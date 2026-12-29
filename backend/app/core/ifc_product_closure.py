@@ -5,7 +5,7 @@ from decimal import Decimal,InvalidOperation,localcontext
 from app.core.cad_revision import proposal_id
 from app.core.ifc_product_delta import compare
 
-ROLES={"schedule","boq","spec_register"}
+ROLES={"schedule","boq","spec_register","native_dxf"}
 UNITS={"m":Decimal(1),"cm":Decimal(100),"mm":Decimal(1000)}
 TOKEN=re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}")
 LENGTH_STATUSES={"explicit_length_value_changed","explicit_other_typed_length_changed"}
@@ -206,7 +206,7 @@ def verify_draft(envelope,approved_contract,receipt=None,expected_evidence_sha25
     receipt_hash=None
     if receipt is not None:
         receipt_hash=_checked_hash(receipt,"receipt_sha256")
-        if receipt.get("status")!="verified_declared_tabular_closure" or receipt.get("contract")!=approved_contract:
+        if receipt.get("status") not in {"verified_declared_tabular_closure","verified_declared_mixed_closure"} or receipt.get("contract")!=approved_contract:
             raise ValueError("Recibo de cierre no coincide con contrato aprobado.")
         for field in ("preview","verification"):
             report=receipt.get(field)

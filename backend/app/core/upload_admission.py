@@ -39,6 +39,7 @@ ROUTE_LIMITS = {
     '/api/v1/release-ledger': 30*MIB,
     '/api/v1/ifc-products': 22*MIB,
     '/api/v1/ifc-product-delta': 40*MIB,
+    '/api/v1/ifc-closure-verification': 54*MIB,
     '/api/v1/project-review': 56*MIB,
 }
 # Full IFC compilation/reconciliation can prefetch two native kernels within
@@ -53,6 +54,7 @@ HEAVY_ROUTES = frozenset({
     '/api/v1/plan-compiler/anchors/schedule/export',
     '/api/v1/plan-compiler/native-reissue/preview',
     '/api/v1/plan-compiler/native-reissue/export',
+    '/api/v1/ifc-closure-verification/verify',
     '/api/v1/project-reissue/preview',
     '/api/v1/project-reissue/export',
     '/api/v1/anchor-revision/preview',

@@ -10,7 +10,7 @@ test('author can declare exact equivalent cell representations and must reconfir
     const [mappings,setMappings]=useState([initial]);
     return <IfcProductClosureDraft report={report} baseline={new File(['a'],'A.ifc')} current={new File(['b'],'B.ifc')} coordinates={false} mappings={mappings} setMappings={setMappings}/>;
   }
-  global.fetch=jest.fn(async()=>({ok:false,json:async()=>({detail:'invalid for test'})}));
+  global.fetch=jest.fn(async()=>({ok:false,text:async()=>JSON.stringify({detail:'invalid for test'})}));
   render(<Holder/>);
   const verify=screen.getByRole('button',{name:/Verificar borrador/});
   expect(verify.disabled).toBe(false);

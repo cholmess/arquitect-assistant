@@ -117,6 +117,11 @@ export default function ReleaseCase(){
       </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
     </Stack></Paper>
     {selected.steps.map((id,index)=><StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'}/>)}
+    <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
+      <Typography variant="subtitle1" fontWeight={700}>¿El cambio proviene de un IFC?</Typography>
+      <Typography variant="body2" color="text.secondary">Si conservaste el borrador IFC, vuelve a cargar ambas fuentes y el ZIP de cierre para reproducir sus hechos y comprobar las copias emitidas, incluidos atributos DXF declarados. No sustituye la revisión profesional.</Typography>
+      <Button component={Link} to="/verificar-cierre-ifc" variant="outlined" sx={{alignSelf:'flex-start'}}>Reverificar origen IFC y copias</Button>
+    </Stack></Paper>
     <Paper component="section" id="demo-sintetica" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Stack spacing={1.5}>
         <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
