@@ -113,7 +113,7 @@ function responseError(status){
 }
 // Dependency injection is for deterministic tests. The production panel uses
 // window.location and fetch; the request URL is always a fixed relative path.
-export function createServerWorkspaceClient({fetchImpl,location}={}){
+export function createServerWorkspaceClient({fetchImpl,location,beforeRequest}={}){
  const page=typeof window==='undefined'?null:window;
  if(fetchImpl===undefined)fetchImpl=page?.fetch?.bind(page);
  if(location===undefined)location=page?.location;
@@ -123,6 +123,7 @@ export function createServerWorkspaceClient({fetchImpl,location}={}){
   if(!validWorkspaceId(id)||!validWorkspaceCredential(token))throw new RemoteWorkspaceError('credential','Identificador o credencial remota no compatible.');
   const path=PREFIX+encodeURIComponent(id),headers={'Accept':'application/json','Authorization':'Bearer '+token};
   if(body!==undefined)headers['Content-Type']='application/json';
+  if(beforeRequest&&beforeRequest()!==true)throw new RemoteWorkspaceError('local_changed','La cartera local cambió de modo; no se envió una copia v1.');
   let response;
   try{
    response=await fetchImpl(path,{method,headers,body,signal,mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});

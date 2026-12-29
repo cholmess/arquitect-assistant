@@ -1,0 +1,7 @@
+# Portfolio first-use refinement (V1 and V2)
+
+Scope: default workspace UI only. No persistence or replay changes. One create action uses “Crear primer proyecto” when empty and “Nuevo proyecto” after creation; import is a real keyboard-operable button connected to the same single native file input; duplicate empty CTA and portfolio self-link removed. The example is compact and independently optional. Active cards and derived V2 coordination readiness precede advanced local settings.
+
+A concise local-only privacy notice and any errors, memory-loss, no-lock or historical-copy warning remain visible above the work area. Export/reload/clear/activation/restore/rollback dialogs remain unchanged and accessible through a focusable “Configuración y copias locales” jump. No source bytes, automatic promotion, silent backup or storage changes are introduced. V1 retains its existing memory-only behavior and V2 still requires Web Locks and the original compare-and-swap.
+
+Actual test: `scripts/smoke_portfolio_first_use.py` opens an empty default app at 1440×900 and 390×844, verifies all three first-action buttons are fully in the first viewport, opens and cancels the real file chooser by keyboard, creates two projects, checks the cards and V2 readiness precede settings, verifies keyboard focus at the settings jump and exact existing warning/confirmation controls. V2 is explicitly activated via the existing migration, backup download and acknowledgment. No source documents used. This is an engineering/browser check, not a customer usability study.

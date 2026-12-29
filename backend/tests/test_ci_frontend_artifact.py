@@ -77,9 +77,15 @@ def test_malformed_archive_fails_closed_even_with_its_new_digest(checkout,mutati
 
 def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
-    required=['coordination','release_ledger','release_session','release_session_adversarial','ledger_dossier','ifc_products','ifc_product_delta','project_review','project_workspace',
-              'original_source_analysis','native_office_reissue','office_profile_closure','office_format_triage','office_literal_register','pdf_change_fields','ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies','cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https']
-    for name in required:assert text.count(f'python scripts/smoke_{name}.py')==1,name
+    required=['coordination','release_ledger','release_session','release_session_adversarial','ledger_dossier','ifc_products','ifc_product_delta',
+              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','office_format_triage','office_literal_register','pdf_change_fields',
+              'ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies',
+              'cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https','workspace_v2_local','workspace_v2_restore','workspace_v2_release_scope',
+              'workspace_v2_adversarial','workspace_v2_master_readiness','portfolio_first_use']
+    for name in required:assert text.count(f'python scripts/smoke_{name}.py')==(2 if name in {'cde_repeat_register', 'workspace_v2_adversarial', 'ledger_dossier'} else 1),name
+    assert 'LEDGER_DOSSIER_V2=1 python scripts/smoke_ledger_dossier.py' in text
+    assert 'CDE_WORKSPACE_V2=1 python scripts/smoke_cde_repeat_register.py' in text
+    assert 'V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py' in text
     assert "LEDGER_NATIVE: '1'" in text and "LEDGER_GATE_BROWSER: '1'" in text
     assert 'fail-fast: false' in text and 'name: backend, frontend and browser' in text and 'if: ${{ always() }}' in text
     assert 'needs: [backend, frontend, browser, verify-server-workspace]' in text and 'needs.browser.result' in text

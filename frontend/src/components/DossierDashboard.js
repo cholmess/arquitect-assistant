@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Divider,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
+import {finishMutation} from './awaitMutation';
 import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
 import {useReleaseSession} from './ReleaseSession';
 import RegisterIntake from './RegisterIntake';
@@ -18,9 +19,9 @@ function SelectField({label,value,onChange,options,disabled=false,all}){
 }
 const blank={title:'',description:'',phase:'design',discipline:'other',required:true,owner:'',role:'',revision:'',dueDate:''};
 function ItemDialog({item,open,onClose,onSave}){
- const [draft,setDraft]=useState(item?Object.fromEntries(editable.map(k=>[k,item[k]])):blank),[reason,setReason]=useState(''),[error,setError]=useState('');
+ const [draft,setDraft]=useState(item?Object.fromEntries(editable.map(k=>[k,item[k]])):blank),[reason,setReason]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
  const field=(k,v)=>setDraft(d=>({...d,[k]:v}));
- return <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>{item?'Editar requisito':'Agregar requisito personalizado'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+ return <Dialog open={open} onClose={pending?undefined:onClose} fullWidth maxWidth="sm"><DialogTitle>{item?'Editar requisito':'Agregar requisito personalizado'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
   <TextField label="Nombre del requisito" value={draft.title} onChange={e=>field('title',e.target.value)} fullWidth/>
   <TextField label="Descripción / evidencia esperada" value={draft.description} onChange={e=>field('description',e.target.value)} multiline minRows={2}/>
   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><SelectField label="Fase" value={draft.phase} onChange={v=>field('phase',v)} options={PHASES}/><SelectField label="Especialidad" value={draft.discipline} onChange={v=>field('discipline',v)} options={DISCIPLINES}/></Stack>
@@ -30,21 +31,21 @@ function ItemDialog({item,open,onClose,onSave}){
   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><TextField fullWidth label="Revisión esperada" value={draft.revision} onChange={e=>field('revision',e.target.value)}/><TextField fullWidth type="date" label="Fecha objetivo del requisito" value={draft.dueDate} onChange={e=>field('dueDate',e.target.value)} InputLabelProps={{shrink:true}}/></Stack>
   {item&&<><Alert severity="info">Editar el requisito invalida su revisión/presentación registrada. Las evidencias previas y el historial se conservan.</Alert><TextField label="Motivo de edición" value={reason} onChange={e=>setReason(e.target.value)} multiline/></>}
   {error&&<Alert severity="error">{error}</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancelar</Button><Button variant="contained" disabled={!draft.title.trim()||(!!item&&!reason.trim())} onClick={()=>{try{onSave(draft,reason);onClose();}catch(e){setError(e.message);}}}>Guardar requisito</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" disabled={pending||!draft.title.trim()||(!!item&&!reason.trim())} onClick={()=>finishMutation(()=>onSave(draft,reason),onClose,e=>setError(e.message),setPending)}>Guardar requisito</Button></DialogActions></Dialog>;
 }
 const ACTIONS={applicable:'Confirmar aplicabilidad (condicional)',review_required:'Marcar corrección / revisión pendiente',reviewed:'Registrar revisión documental',submitted:'Registrar presentación',not_applicable:'Declarar que no aplica',reopen:'Reabrir requisito'};
 function StatusDialog({item,actor,onClose,onSave,archive=false}){
  const pending=item.applicability==='conditional'&&!item.applicabilityDecision&&item.status!=='not_applicable';
- const [target,setTarget]=useState(archive?'archive':pending?'applicable':item.status==='not_applicable'?'reopen':item.status==='reviewed'?'submitted':item.status==='received'?'reviewed':'review_required'),[note,setNote]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState('');
+ const [target,setTarget]=useState(archive?'archive':pending?'applicable':item.status==='not_applicable'?'reopen':item.status==='reviewed'?'submitted':item.status==='received'?'reviewed':'review_required'),[note,setNote]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState(''),[pendingCommit,setPendingCommit]=useState(false);
  const actions=item.applicability==='conditional'?ACTIONS:Object.fromEntries(Object.entries(ACTIONS).filter(([k])=>k!=='applicable'));
- return <Dialog open onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>{archive?'Archivar requisito personalizado':'Registrar estado documental'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+ return <Dialog open onClose={pendingCommit?undefined:onClose} fullWidth maxWidth="sm"><DialogTitle>{archive?'Archivar requisito personalizado':'Registrar estado documental'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
   <Typography fontWeight={600}>{item.title}</Typography><TextField label="Nombre declarado para esta decisión" value={declaredActor} onChange={e=>setDeclaredActor(e.target.value)} helperText="Identidad no autenticada."/>
   {!archive&&<SelectField label="Acción documental" value={target} onChange={setTarget} options={actions}/>}
   <TextField label={target==='submitted'?'Referencia/comprobante de presentación':target==='not_applicable'?'Justificación de no aplicabilidad':target==='applicable'?'Justificación de aplicabilidad':'Nota o justificación'} multiline minRows={3} value={note} onChange={e=>setNote(e.target.value)}/>
   <Alert severity="warning">{target==='submitted'?'Presentado es una declaración local, no aceptación de la autoridad.':target==='reviewed'?'La revisión queda vinculada a la revisión y hashes actuales; no certifica geometría, normativa ni ingeniería.':target==='not_applicable'?'No aplica se excluye del denominador requerido sólo con esta razón explícita y nombre declarado.':target==='applicable'?'Confirmar aplicabilidad no revisa ni aprueba el documento; exige una decisión declarada.':'Se conserva la evidencia y el historial previo.'}</Alert>
 
   {error&&<Alert severity="error">{error}</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancelar</Button><Button variant="contained" disabled={!declaredActor.trim()||!note.trim()} onClick={()=>{try{onSave(target,note,declaredActor.trim());onClose();}catch(e){setError(e.message);}}}>Confirmar registro</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pendingCommit}>Cancelar</Button><Button variant="contained" disabled={pendingCommit||!declaredActor.trim()||!note.trim()} onClick={()=>finishMutation(()=>onSave(target,note,declaredActor.trim()),onClose,e=>setError(e.message),setPendingCommit)}>Confirmar registro</Button></DialogActions></Dialog>;
 }
 function Summary({items}){
  const s=stats(items);
@@ -102,9 +103,11 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
  const [filters,setFilters]=useState({phase:'',discipline:'',status:'',required:'',search:''}),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
  const ref=useRef(dossier),mounted=useRef(true),readOnlyRef=useRef(readOnly);ref.current=dossier;readOnlyRef.current=readOnly;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
- const update=(f,expected=ref.current)=>{
+ const update=(f,expected=ref.current,beforeCommit=null)=>{
   if(!mounted.current||readOnlyRef.current||ref.current!==expected||expected.project.archivedAt)throw new Error('El expediente cambió o saliste de la vista. No se guardó el cambio.');
-  const next=f(expected);onChange(next,expected);ref.current=next;setError('');
+  const next=f(expected),result=onChange(next,expected,beforeCommit);
+  const done=committed=>{if(mounted.current){ref.current=committed||next;setError('');}};
+  if(result&&typeof result.then==='function')return result.then(done);done();
  };
  useEffect(()=>{if(receipt?.candidate&&!receipt.candidate.scopeCurrent()){setReceipt(null);setError('La sesión de entrega cambió. No se conservó el recibo anterior en este requisito.');}},[release,receipt]);
  const projectKey=d=>d.project.id+'|'+d.project.createdAt;
@@ -128,13 +131,11 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   if(!candidate)return update(d=>attachEvidence(d,receipt.item.id,meta,actor),receipt.basis);
   if(candidate!==receipt.candidate||!candidate.isCurrent()||meta.sha256!==candidate.sha256||meta.bytes!==candidate.file.size||meta.revision!==receipt.item.revision)
    throw new Error('La sesión, proyecto o revisión del requisito cambió. No se adjuntó.');
-  const expected=receipt.basis,next=attachEvidence(expected,receipt.item.id,meta,actor);
-  // Parent V1 strict CAS or V2 asynchronous CAS receives the exact prior
-  // dossier. Only the existing metadata evidence_attached event is committed.
-  const outcome=onChange(next,expected);
-  const finish=()=>{if(mounted.current){if(ref.current===expected)ref.current=next;setError('');}};
-  if(outcome&&typeof outcome.then==='function')return outcome.then(finish);
-  finish();
+  // V2 rechecks the selected dossier and session immediately before the
+  // Web Locks CAS write, not merely before its asynchronous validation.
+  return update(d=>attachEvidence(d,receipt.item.id,meta,actor),receipt.basis,()=>{
+   if(!candidate.scopeCurrent())throw new Error('La sesión del recibo cambió antes del guardado; no se adjuntó.');
+  });
  }
  const active=dossier.items.filter(i=>!i.archived),readonly=readOnly||!!dossier.project.archivedAt;
  const filtered=dossier.items.filter(i=>!i.archived&&(!filters.phase||i.phase===filters.phase)&&(!filters.discipline||i.discipline===filters.discipline)&&(!filters.status||i.status===filters.status)&&(!filters.required||i.required===(filters.required==='required'))&&(!filters.search||[i.title,i.description,i.owner,i.role,i.revision].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
@@ -142,7 +143,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
  async function attach(id,file){
   setBusy(true);setError('');
   const expected=ref.current;
-  try{const i=expected.items.find(x=>x.id===id);const e=await evidenceMetadata(file,i.revision);update(d=>attachEvidence(d,id,e,actor),expected);}catch(e){if(mounted.current)setError(e.message);}
+  try{const i=expected.items.find(x=>x.id===id);const e=await evidenceMetadata(file,i.revision);await update(d=>attachEvidence(d,id,e,actor),expected);}catch(e){if(mounted.current)setError(e.message);}
   finally{if(mounted.current)setBusy(false);}
  }
  async function exportFile(){setBusy(true);try{saveJSON(await exportEnvelope(ref.current),'dossier-'+dossier.project.id+'.json');}catch(e){setError(e.message);}finally{setBusy(false);}}
@@ -152,7 +153,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   // Revalidate against the CURRENT dossier, not only the preview captured in
   // the child. Reduce into a temporary state and publish once; a failed row
   // cannot leave a partially imported checklist.
-  update(d=>{
+  return update(d=>{
    const checked=approvedRegister(provenance,provenance.approvedRecords,true,d.items,d.history);
    if(JSON.stringify(checked.values)!==JSON.stringify(values)||JSON.stringify(checked.operations)!==JSON.stringify(operations))throw new Error('La propuesta cambió; vuelve a revisar el registro.');
    return checked.operations.reduce((state,op)=>op.action==='add'?addItem(state,op.values,actor.trim()):editItem(state,op.id,op.values,actor.trim(),op.reason),d);
@@ -175,7 +176,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    {!readonly&&sessionLedger(dossier)&&<Alert severity="info">Expediente exacto disponible en la sesión de este proyecto. Elige el requisito y su revisión, indica tu nombre declarado, e inspecciona el recibo antes de adjuntarlo como recibido. No se ha asignado automáticamente.</Alert>}
    <Button variant="outlined" disabled={readonly||busy||!namedActor} onClick={()=>setIntake(true)}>Importar requisitos desde registro CSV</Button>
    {!namedActor&&!readonly&&<Typography variant="caption" color="text.secondary">Indica tu nombre declarado para importar requisitos.</Typography>}
-   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={readonly||busy} onClick={()=>setEdit({item:null})}>Agregar requisito</Button><SelectField label="Añadir especialidad al alcance" value={discipline} onChange={setDiscipline} options={Object.fromEntries(Object.entries(DISCIPLINES).filter(([id])=>!dossier.activeDisciplines.includes(id)))} all="Seleccionar especialidad" disabled={readonly||busy}/><Button variant="outlined" disabled={!discipline||readonly||busy} onClick={()=>{try{update(d=>addDiscipline(d,discipline,actor));setDiscipline('');}catch(e){setError(e.message);}}}>Añadir especialidad</Button></Stack>
+   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={readonly||busy} onClick={()=>setEdit({item:null})}>Agregar requisito</Button><SelectField label="Añadir especialidad al alcance" value={discipline} onChange={setDiscipline} options={Object.fromEntries(Object.entries(DISCIPLINES).filter(([id])=>!dossier.activeDisciplines.includes(id)))} all="Seleccionar especialidad" disabled={readonly||busy}/><Button variant="outlined" disabled={!discipline||readonly||busy} onClick={()=>finishMutation(()=>update(d=>addDiscipline(d,discipline,actor)),()=>setDiscipline(''),e=>setError(e.message),setBusy)}>Añadir especialidad</Button></Stack>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))',md:'repeat(4,minmax(0,1fr))'},gap:1}}>
     <SelectField label="Filtrar fase" value={filters.phase} onChange={v=>changeFilter('phase',v)} options={PHASES} all="Todas"/>
     <SelectField label="Filtrar especialidad" value={filters.discipline} onChange={v=>changeFilter('discipline',v)} options={DISCIPLINES} all="Todas"/>
@@ -197,6 +198,6 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
   {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
   {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} sessionReceipt={receipt.candidate} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
-  {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));onActorChange?.(declared);}}/>}
+  {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{const result=update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));if(result&&typeof result.then==='function')return result.then(()=>onActorChange?.(declared));onActorChange?.(declared);}}/>}
  </Stack>;
 }

@@ -110,3 +110,26 @@ test('session receipt cannot attach when ticket becomes stale or embedded digest
  await screen.findByText(/La sesión, proyecto o requisito cambió/);
  expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
 });
+
+test('session receipt waits for durable CAS and rejection never reports attached',async()=>{
+ const file=new File(['abc'],'expediente-cambio.json');
+ const candidate={file,sha256:SHA('abc'),manifestSha256:'a'.repeat(64),declaredStatus:'human_drawing_review_required',isCurrent:()=>true,scopeCurrent:()=>true};
+ let reject,resolve;
+ const attach=jest.fn(()=>new Promise((res,rej)=>{resolve=res;reject=rej;})),close=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>body()}));
+ render(<ReceiptAttachmentDialog item={item} sessionReceipt={candidate} onClose={close} onAttach={attach}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar expediente de esta sesión'}));
+ await screen.findByText('Expediente exacto del cambio');
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+ expect(screen.queryByText(/Recibo adjuntado como recibido/)).toBeNull();expect(close).not.toHaveBeenCalled();
+ reject(new Error('La cartera v2 cambió; no se sobrescribe.'));
+ await screen.findByText('La cartera v2 cambió; no se sobrescribe.');
+ expect(screen.queryByText(/Recibo adjuntado como recibido/)).toBeNull();expect(close).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar expediente de esta sesión'}));
+ await screen.findByText('Expediente exacto del cambio');
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(screen.queryByText(/Recibo adjuntado como recibido/)).toBeNull();
+ resolve({committed:true});
+ await screen.findByText(/Recibo adjuntado como recibido/);
+});

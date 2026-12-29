@@ -265,3 +265,21 @@ export async function deriveMilestonesWithSessionAnchors(register,dossier,asOf,a
    status:decisionCurrent?(row.latestDecision==='accepted'?'accepted_declared':'external_decision_not_accepted'):submissionDeclaredCurrent?'submission_declared':row.readyNow?'review_ready':'not_ready',history};
  }));
 }
+
+
+// V2 currentness is an AND between documentary snapshot matching and the
+// validated extension journal's history cursor. Shared by detail and master
+// reports; missing cursors fail closed, never revive historical acceptance.
+export function applyMilestoneCursorFreshness(row,f){
+ const readinessRecordedCurrent=row.readinessRecordedCurrent&&f?.readiness?.historyCurrent===true,
+  submissionDeclaredCurrent=row.submissionDeclaredCurrent&&f?.submission?.historyCurrent===true,
+  decisionCurrent=row.decisionCurrent&&submissionDeclaredCurrent&&f?.decision?.historyCurrent===true;
+ const has=kind=>row.history.some(e=>e.kind===kind);
+ return {...row,readinessRecordedCurrent,submissionDeclaredCurrent,decisionCurrent,
+  externallyAcceptedDeclaredCurrent:decisionCurrent&&row.latestDecision==='accepted',
+  staleReadiness:row.staleReadiness||Boolean(has('readiness')&&!readinessRecordedCurrent),
+  staleSubmission:row.staleSubmission||Boolean(has('submission')&&!submissionDeclaredCurrent),
+  staleExternalDecision:row.staleExternalDecision||Boolean(has('decision')&&!decisionCurrent),
+  status:decisionCurrent?(row.latestDecision==='accepted'?'accepted_declared':'external_decision_not_accepted'):submissionDeclaredCurrent?'submission_declared':row.readyNow?'review_ready':'not_ready',
+  history:row.history.map(e=>({...e,stageMatches:e.latestForStage&&e.stageMatches&&f?.[e.kind]?.historyCurrent===true}))};
+}

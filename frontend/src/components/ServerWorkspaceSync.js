@@ -19,8 +19,10 @@ export function downloadWorkspaceEnvelope(envelope,filename){
  * local basis and apply it explicitly, or throw / return false with no changes.
  * No local persistence or source file access is performed by this component.
  */
-export default function ServerWorkspaceSync({enabled=false,workspace,onLoad,client:providedClient,download=downloadWorkspaceEnvelope}){
- const defaultClient=useRef(null);if(defaultClient.current===null)defaultClient.current=createServerWorkspaceClient();
+export default function ServerWorkspaceSync({enabled=false,workspace,onLoad,client:providedClient,download=downloadWorkspaceEnvelope,canOperate=null}){
+ const guard=useRef(canOperate);guard.current=canOperate;
+ const allowed=()=>!guard.current||guard.current()===true;
+ const defaultClient=useRef(null);if(defaultClient.current===null)defaultClient.current=createServerWorkspaceClient({beforeRequest:allowed});
  const client=providedClient||defaultClient.current;
  const available=Boolean(enabled&&client.available());
  const [workspaceId,setWorkspaceId]=useState(''),[credentialReady,setCredentialReady]=useState(false),[consent,setConsent]=useState(false),
@@ -48,7 +50,7 @@ export default function ServerWorkspaceSync({enabled=false,workspace,onLoad,clie
   const active=session.current;if(!available||!active||busyRef.current)return;
   const generation=epoch.current,controller=new AbortController();controllerRef.current=controller;busyRef.current=true;setBusy(label);setError('');setNotice('');
   const alive=()=>epoch.current===generation&&session.current===active&&!controller.signal.aborted;
-  try{const value=await work(active,controller.signal,alive);if(alive())onSuccess?.(value);}
+  try{if(!allowed())throw changed();const value=await work(active,controller.signal,alive);if(alive())onSuccess?.(value);}
   catch(e){if(alive()&&e?.name!=='AbortError'){setError(safeMessage(e));onFailure?.(e);}}
   finally{if(epoch.current===generation&&controllerRef.current===controller){controllerRef.current=null;busyRef.current=false;setBusy('');}}
  }
@@ -84,7 +86,7 @@ export default function ServerWorkspaceSync({enabled=false,workspace,onLoad,clie
   const pending=confirmation;if(!pending||busyRef.current)return;setConfirmation(null);
   operate(pending.kind==='save'?'Guardando copia remota…':'Aplicando copia remota…',async(s,signal,alive)=>{
    if(staleRef.current||!sameBasis(remoteRef.current,pending.basis))throw changed();
-   const latest=await captureLocal();if(latest.digest!==pending.local.digest||!alive())throw changed();
+   const latest=await captureLocal();if(latest.digest!==pending.local.digest||!alive()||!allowed())throw changed();
    if(pending.kind==='save')return client.put(s.id,s.token,pending.basis.version,pending.local.snapshot,signal);
    if(typeof onLoad!=='function')throw changed();
    const info={workspaceId:s.id,version:pending.basis.version,digest:pending.basis.digest};

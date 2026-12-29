@@ -67,3 +67,9 @@ test('actual Python SQLite server response fixture matches JavaScript digest and
  const verified=await client.get(ID,TOKEN);
  expect(verified.version).toBe(1);expect(verified.snapshot.projects).toHaveLength(2);expect(verified.digest).toBe(fixture.snapshot_sha256);
 });
+test('v2 activation guard executes after async PUT digest and before any network request',async()=>{
+ const fetchImpl=jest.fn(),guard=jest.fn(()=>false),client=createServerWorkspaceClient({fetchImpl,location:LOCATION,beforeRequest:guard});
+ await expect(client.put(ID,TOKEN,0,workspace())).rejects.toMatchObject({code:'local_changed'});
+ await expect(client.get(ID,TOKEN)).rejects.toMatchObject({code:'local_changed'});
+ expect(guard).toHaveBeenCalledTimes(2);expect(fetchImpl).not.toHaveBeenCalled();
+});

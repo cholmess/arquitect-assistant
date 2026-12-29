@@ -207,7 +207,7 @@ def _transition(item,action,actor,reason,at):
     return _reset(item)
 
 
-def replay(value):
+def replay(value,*,capture_seq=None):
     """Mirror reviewed JS replay; reject snapshots that client would reject.
     This detects inconsistent state/events, not a coherent fabricated history.
     """
@@ -217,6 +217,14 @@ def replay(value):
     items=copy.deepcopy(template['items'])
     active=list(template['activeDisciplines'])
     positions={row['id']:i for i,row in enumerate(items)}
+
+    def capture():
+        # Detached plain JSON state. Deep-copy before continuing replay; later
+        # project edits and nested evidence/history must not mutate this view.
+        return copy.deepcopy({'project':project,'activeDisciplines':active,
+                              'items':items,'history':history[:capture_seq]})
+
+    captured=capture() if capture_seq==1 else None
     for e in history[1:]:
         kind=e['type'];data=e['details']['data'];reason=e['details']['summary'];actor=e['actor'];at=e['at'];item_id=e['itemId']
         require(not project['archivedAt'] or kind=='project_restored')
@@ -263,10 +271,12 @@ def replay(value):
             item(updated);items[positions[item_id]]=updated
             if updated['discipline'] not in active:active.append(updated['discipline'])
         project['updatedAt']=at
+        if e['seq']==capture_seq:captured=capture()
     require(project==value['project'] and items==value['items'] and active==value['activeDisciplines'])
+    return captured
 
 
-def dossier(value):
+def dossier(value,*,capture_seq=None):
     require(keys(value,('project','activeDisciplines','items','history')))
     project=value['project'];require(keys(project,PROJECT_FIELDS|{'id','template','createdAt','updatedAt','archivedAt'})
                 and identifier(project['id']) and member(project['template'],TEMPLATES) and timestamp(project['createdAt'])
@@ -280,7 +290,22 @@ def dossier(value):
     history=value['history'];require(isinstance(history,list) and 1<=len(history)<=MAX_HISTORY)
     for i,record in enumerate(history):event(record,i,ids,project)
     require(history[0]['type']=='created' and project['createdAt']==history[0]['at'] and project['updatedAt']==history[-1]['at'])
-    replay(value)
+    return replay(value,capture_seq=capture_seq)
+
+
+def dossier_at_history(value,seq):
+    """Return exact v1 dossier prefix reconstructed by the verified replay.
+
+    Validate the full supplied dossier, including its tail and final state,
+    before exposing any prefix. The returned JSON data are detached from input
+    and replay seeds (no mutation of source or future history). Not a trusted
+    identity or signature. Invalid indices and malformed snapshots fail closed.
+    """
+    require(type(seq) is int and 1<=seq<=MAX_HISTORY)
+    require(isinstance(value,dict) and isinstance(value.get('history'),list) and seq<=len(value['history']))
+    captured=dossier(value,capture_seq=seq)
+    require(captured is not None)
+    return captured
 
 
 def validate_workspace_snapshot(value):

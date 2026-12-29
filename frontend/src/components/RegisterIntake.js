@@ -1,10 +1,11 @@
 import React,{useState,useRef} from 'react';
+import {finishMutation} from './awaitMutation';
 import {REGISTER_FIELDS,REGISTER_LIMITS,parseRegisterCsv,buildRegisterPreview,approvedRegister} from './registerIntakeModel';
 import {DISCIPLINES,PHASES,sha256Bytes,readFile} from './dossierModel';
 
 const initial={discipline:'other',phase:'design',required:true};
 export default function RegisterIntake({existingItems=[],existingHistory,onImport}){
- const [source,setSource]=useState(null),[parsed,setParsed]=useState(null),[delimiter,setDelimiter]=useState(','),[mapping,setMapping]=useState({}),[defaults,setDefaults]=useState(initial),[preview,setPreview]=useState(null),[selected,setSelected]=useState([]),[ack,setAck]=useState(false),[error,setError]=useState(''),[provenance,setProvenance]=useState(null),[repeat,setRepeat]=useState(false),[codeAsTitle,setCodeAsTitle]=useState(false),[aliases,setAliases]=useState({});
+ const [source,setSource]=useState(null),[parsed,setParsed]=useState(null),[delimiter,setDelimiter]=useState(','),[mapping,setMapping]=useState({}),[defaults,setDefaults]=useState(initial),[preview,setPreview]=useState(null),[selected,setSelected]=useState([]),[ack,setAck]=useState(false),[error,setError]=useState(''),[provenance,setProvenance]=useState(null),[repeat,setRepeat]=useState(false),[codeAsTitle,setCodeAsTitle]=useState(false),[aliases,setAliases]=useState({}),[committing,setCommitting]=useState(false);
  const sequence=useRef(0);
  function clearPreview(){setPreview(null);setSelected([]);setAck(false);setError('');setProvenance(null);}
  async function load(file,sep){
@@ -26,7 +27,7 @@ export default function RegisterIntake({existingItems=[],existingHistory,onImpor
   try{
    if(typeof onImport!=='function')throw new Error('Este expediente no admite importación.');
    const result=approvedRegister(preview,selected,ack,existingItems,existingHistory);
-   onImport(result.values,result.provenance,result.operations);setProvenance(result.provenance);setPreview(null);setSelected([]);setAck(false);setError('');
+   finishMutation(()=>onImport(result.values,result.provenance,result.operations),()=>{setProvenance(result.provenance);setPreview(null);setSelected([]);setAck(false);setError('');},e=>setError(e.message),setCommitting);
   }catch(e){setError(e.message);}
  }
  function save(){
@@ -35,7 +36,7 @@ export default function RegisterIntake({existingItems=[],existingHistory,onImpor
  const unmappedDisciplines=parsed&&Number.isInteger(mapping.discipline)?[...new Set(parsed.rows.map(r=>(r[mapping.discipline]||'').trim()))].filter(v=>v&&!Object.entries(DISCIPLINES).some(([k,label])=>k===v||label===v)):[];
  return <section style={{padding:16,border:'1px solid #bcc8d1',borderRadius:8,margin:'16px 0'}}>
   <h3>Importar requisitos desde registro CSV</h3>
-  <p>Exporta el registro desde tu CDE o plan de entregables. No se modifica el archivo, no se evalúan fórmulas y ningún estado externo acredita recepción, revisión, aprobación o cumplimiento.</p>
+  <fieldset disabled={committing} style={{border:0,padding:0,margin:0,minWidth:0}}><p>Exporta el registro desde tu CDE o plan de entregables. No se modifica el archivo, no se evalúan fórmulas y ningún estado externo acredita recepción, revisión, aprobación o cumplimiento.</p>
   <label>Separador <select value={delimiter} onChange={e=>{++sequence.current;setDelimiter(e.target.value);setSource(null);setParsed(null);setMapping({});setAliases({});setCodeAsTitle(false);clearPreview();}}><option value=",">Coma</option><option value=";">Punto y coma</option><option value={'\t'}>Tabulador</option></select></label>{' '}
   <label>Registro CSV UTF-8 <input key={delimiter} type="file" accept=".csv,text/csv" onChange={e=>load(e.target.files?.[0],delimiter)}/></label>
   <p><label><input type="checkbox" checked={repeat} onChange={e=>{setRepeat(e.target.checked);clearPreview();}}/> Actualizar registro existente por código exacto (no elimina filas ausentes)</label></p>
@@ -64,6 +65,6 @@ export default function RegisterIntake({existingItems=[],existingHistory,onImpor
    <p><label><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/> Confirmo el alcance, mapeo, valores y selección. No se aporta evidencia documental.</label></p>
    <button type="button" disabled={!ack||!selected.length||preview.errors.length>0||preview.results.some(r=>r.errors.length)} onClick={accept}>{repeat?'Aplicar '+selected.length+' requisitos seleccionados':'Agregar '+selected.length+' requisitos pendientes'}</button>
   </>}
-  {provenance&&<p role="status">{repeat?'Propuesta aplicada.':'Requisitos importados.'} <button type="button" onClick={save}>Descargar procedencia original y selección (JSON)</button></p>}
+  </fieldset>{provenance&&<p role="status">{repeat?'Propuesta aplicada.':'Requisitos importados.'} <button type="button" onClick={save}>Descargar procedencia original y selección (JSON)</button></p>}
  </section>;
 }

@@ -81,7 +81,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        group: [coordination-ifc, release-cad, workspace, native-office]
+        group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -142,7 +142,9 @@ jobs:
           python scripts/smoke_release_session_adversarial.py
       - name: Project-bound ledger to dossier receipt and exact original
         if: matrix.group == 'release-cad'
-        run: python scripts/smoke_ledger_dossier.py
+        run: |
+          python scripts/smoke_ledger_dossier.py
+          LEDGER_DOSSIER_V2=1 python scripts/smoke_ledger_dossier.py
       - name: Original-source CAD analysis and receipt intake browser
         if: matrix.group == 'release-cad'
         run: |
@@ -164,6 +166,16 @@ jobs:
           python scripts/smoke_v1_memory_navigation.py
           python scripts/smoke_first_use.py
           python scripts/smoke_retail_templates.py
+      - name: Durable local v2 activation, exact restore, adversarial CAS and CDE repeat
+        if: matrix.group == 'workspace-v2'
+        run: |
+          python scripts/smoke_workspace_v2_local.py
+          python scripts/smoke_workspace_v2_restore.py
+          python scripts/smoke_workspace_v2_release_scope.py
+          python scripts/smoke_workspace_v2_master_readiness.py
+          python scripts/smoke_portfolio_first_use.py
+          python scripts/smoke_workspace_v2_adversarial.py
+          CDE_WORKSPACE_V2=1 python scripts/smoke_cde_repeat_register.py
       - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
         run: |
@@ -202,7 +214,9 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
       - name: Run only local HTTPS workspace tests with generated temporary credentials
-        run: python scripts/smoke_server_workspace_https.py
+        run: |
+          python scripts/smoke_server_workspace_https.py
+          V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py
 
   verify:
     # Preserve the existing required check's name. It cannot go green unless
