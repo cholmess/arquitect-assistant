@@ -135,3 +135,43 @@ test('historical raw gate cannot become a current session receipt',async()=>{
  await act(async()=>{await expect(ctx.storeGate(old,register,sha(registerText),ctx.capture())).rejects.toThrow(/recibos históricos/);});
  expect(ctx.state.entries.gate.file).toBe(gate);
 });
+
+test('downloaded closure recovery requires current project, missing closure, exact gate/register identities and replay SHA',async()=>{
+ mount();
+ await act(async()=>ctx.startProject(project,{persisted:false}));
+ await act(async()=>{await ctx.storeGate(gate,register,sha(registerText),ctx.capture());});
+ const e=ctx.state.entries,proof={closure:sha('ZIP bytes'),gate:e.gate.sha256,register:e.register.sha256,receiptSha:'a'.repeat(64)};
+ const upstream={gate,register},ticket=ctx.capture();
+ await act(async()=>{await expect(ctx.recoverClosure(closure,{gate:new File([gateRaw],'control.json'),register},proof,ticket)).rejects.toThrow(/sesión o sus fuentes cambiaron/);});
+ await act(async()=>{await expect(ctx.recoverClosure(closure,upstream,{...proof,closure:'f'.repeat(64)},ticket)).rejects.toThrow(/sesión o sus fuentes cambiaron/);});
+ expect(ctx.state.entries.closure).toBeUndefined();
+ await act(async()=>{await ctx.recoverClosure(closure,upstream,proof,ticket);});
+ expect(ctx.state.entries.closure.file).toBe(closure);
+ expect(ctx.state.entries.gate.file).toBe(gate);
+ expect(ctx.state.entries.mapping).toBeUndefined();
+ const retained=ctx.state.entries;
+ await act(async()=>{await expect(ctx.recoverClosure(closure,upstream,proof,ctx.capture())).rejects.toThrow(/sesión o sus fuentes cambiaron/);});
+ expect(ctx.state.entries).toBe(retained);
+ act(()=>ctx.projectSelection(createDossier({id:'p-other',name:'Proyecto distinto'},'QA'),{persisted:false}));
+ await act(async()=>{await expect(ctx.recoverClosure(closure,upstream,proof,ticket)).rejects.toThrow(/sesión o sus fuentes cambiaron/);});
+ expect(ctx.state.entries).toEqual({});
+});
+
+
+test('recovery races cannot replace another retained ZIP or repopulate a cleared project',async()=>{
+ mount();await act(async()=>ctx.startProject(project,{persisted:false}));
+ await act(async()=>ctx.storeGate(gate,register,sha(registerText),ctx.capture()));
+ const proof={closure:sha('ZIP bytes'),gate:ctx.state.entries.gate.sha256,register:ctx.state.entries.register.sha256,receiptSha:'a'.repeat(64)},upstream={gate,register};
+ const ticket=ctx.capture();
+ await act(async()=>{
+  const results=await Promise.allSettled([ctx.recoverClosure(closure,upstream,proof,ticket),ctx.recoverClosure(new File(['ZIP bytes'],'same.zip'),upstream,proof,ticket)]);
+  expect(results.map(r=>r.status).sort()).toEqual(['fulfilled','rejected']);
+ });
+ expect(ctx.state.entries.closure).toBeDefined();
+ act(()=>ctx.invalidate('closure'));
+ await act(async()=>{
+  const pending=ctx.recoverClosure(closure,upstream,proof,ctx.capture());
+  ctx.clear();await expect(pending).rejects.toThrow(/sesión o sus fuentes cambiaron/);
+ });
+ expect(ctx.state.entries).toEqual({});expect(ctx.state.session).toBeNull();
+});

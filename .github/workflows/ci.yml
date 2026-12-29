@@ -260,6 +260,8 @@ jobs:
           python scripts/smoke_portfolio_first_use.py
           python scripts/smoke_workspace_v2_adversarial.py
           CDE_WORKSPACE_V2=1 python scripts/smoke_cde_repeat_register.py
+          python scripts/smoke_closure_recovery.py
+          CLOSURE_DIRECT_COMBINED=1 python scripts/smoke_closure_recovery.py
       - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
         run: |
