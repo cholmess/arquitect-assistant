@@ -21,12 +21,14 @@ from main import app
 
 BUILD=ROOT/'frontend'/'build'
 app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
+app.mount('/examples',StaticFiles(directory=BUILD/'examples'),name='smoke-examples')
 @app.get('/coordinacion')
 @app.get('/emisiones')
 @app.get('/cad')
 @app.get('/cuadros')
 @app.get('/reemision')
 @app.get('/produccion')
+@app.get('/contrato')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -191,7 +193,7 @@ def run():
             plan_paths=[]
             for name,blob in plan_inputs:
                 model=Path(temp)/name;model.write_bytes(blob);plan_paths.append(str(model))
-            page.get_by_role('link',name='Producción').click()
+            page.get_by_role('link',name='Producción IFC').click()
             page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths)
             for name,discipline in [('arq.ifc','arquitectura'),('san.ifc','alcantarillado')]:
                 page.get_by_role('combobox',name='Especialidad '+name).click()
@@ -206,6 +208,28 @@ def run():
                 assert len(result['sheets'])==2 and result['status']=='documentary_draft_review_required'
                 assert 'planos/alcantarillado.dxf' in z.namelist() and 'planos/arquitectura.pdf' in z.namelist()
             print('PASS: actual IFC geometry → architecture section + specialty projection → layered DXF, PDF and provenance package')
+            page.get_by_role('link',name='Producción por contrato').click()
+            page.get_by_role('button',name='Probar ejemplo sintético A → B').click()
+            page.get_by_text('ejemplo-A.json',exact=True).wait_for()
+            page.get_by_role('button',name='Revisar operaciones y láminas').click()
+            page.get_by_text('4 láminas · 16 operaciones',exact=True).wait_for(timeout=15000)
+            page.get_by_role('combobox',name='Vista previa de lámina').click()
+            page.get_by_role('option',name='N1 · electricidad',exact=True).click()
+            page.get_by_role('img',name='Vista previa documental de lámina').wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo estas operaciones como decisiones documentales a representar, no aprobación técnica.').check()
+            with page.expect_download() as contract_download:
+                page.get_by_role('button',name='Generar todas las láminas PDF + DXF').click()
+            with zipfile.ZipFile(contract_download.value.path()) as z:
+                assert 'planos/N1/alcantarillado.dxf' in z.namelist() and 'planos/N1/residuos.pdf' in z.namelist()
+            page.get_by_role('button',name='Comparar revisiones').click()
+            page.get_by_text('N1 · electricidad · Regenerar',exact=True).wait_for(timeout=15000)
+            page.get_by_text('N1 · arquitectura · Conservar lámina anterior',exact=True).wait_for()
+            page.get_by_role('checkbox',name='Confirmo el delta documental actual.').check()
+            with page.expect_download() as delta_download:
+                page.get_by_role('button',name='Regenerar solo láminas afectadas').click()
+            with zipfile.ZipFile(delta_download.value.path()) as z:
+                assert 'planos/N1/electricidad.dxf' in z.namelist() and 'planos/N1/arquitectura.dxf' not in z.namelist()
+            print('PASS: design contract → four editable discipline sheets → visual preview → approved delta → one selectively regenerated sheet')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
