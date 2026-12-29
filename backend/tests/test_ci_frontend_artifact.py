@@ -1,0 +1,96 @@
+"""Local build handoff regression; no Actions credentials/network required."""
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import zipfile
+
+import pytest
+
+ROOT=Path(__file__).resolve().parents[2]
+spec=importlib.util.spec_from_file_location('ci_frontend_artifact',ROOT/'scripts/ci_frontend_artifact.py')
+ci=importlib.util.module_from_spec(spec);spec.loader.exec_module(ci)
+
+
+@pytest.fixture
+def checkout(tmp_path):
+    frontend=tmp_path/'frontend';frontend.mkdir();(frontend/'package-lock.json').write_text('{"lockfileVersion":3}')
+    subprocess.run(['git','init','--quiet',str(tmp_path)],check=True)
+    subprocess.run(['git','-C',str(tmp_path),'-c','user.name=CI fixture','-c','user.email=ci@example.invalid','add','frontend/package-lock.json'],check=True)
+    subprocess.run(['git','-C',str(tmp_path),'-c','user.name=CI fixture','-c','user.email=ci@example.invalid','commit','-qm','fixture checkout'],check=True)
+    sha=subprocess.check_output(['git','-C',str(tmp_path),'rev-parse','HEAD'],text=True).strip()
+    build=frontend/'build';(build/'static/js').mkdir(parents=True);(build/'index.html').write_bytes(b'<html>synthetic</html>');(build/'static/js/main.js').write_bytes(b'console.log(1);')
+    return tmp_path,sha,build
+
+
+def test_roundtrip_exact_checkout_lock_and_build_bytes(checkout):
+    root,sha,build=checkout;archive=root/'frontend.zip';digest=ci.pack(root,archive,sha)
+    assert ci.digest_file(archive)==digest
+    shutil.rmtree(build)
+    assert ci.restore(root,archive,sha,digest)==2
+    assert (build/'index.html').read_bytes()==b'<html>synthetic</html>' and (build/'static/js/main.js').read_bytes()==b'console.log(1);'
+    with pytest.raises(ci.ArtifactError,match='overwrite'):ci.restore(root,archive,sha,digest)
+
+
+def test_wrong_sha_and_tampered_archive_or_lock_fail_before_restore(checkout):
+    root,sha,build=checkout;archive=root/'frontend.zip'
+    with pytest.raises(ci.ArtifactError,match='checkout SHA'):ci.pack(root,archive,'0'*40)
+    digest=ci.pack(root,archive,sha);shutil.rmtree(build)
+    with pytest.raises(ci.ArtifactError,match='archive SHA'):ci.restore(root,archive,sha,'0'*64)
+    (root/'frontend/package-lock.json').write_text('{"changed":true}')
+    with pytest.raises(ci.ArtifactError,match='source/version'):ci.restore(root,archive,sha,digest)
+    assert not build.exists()
+
+
+def test_reject_symlink_and_hidden_in_pack(checkout):
+    root,sha,build=checkout;archive=root/'frontend.zip'
+    symlink=build/'other.js';symlink.symlink_to(build/'static/js/main.js')
+    with pytest.raises(ci.ArtifactError,match='Symlinks'):ci.pack(root,archive,sha)
+    symlink.unlink();(build/'.env').write_text('FAKE_TEST_SECRET')
+    with pytest.raises(ci.ArtifactError,match='Unsafe artifact path'):ci.pack(root,archive,sha)
+    assert not archive.exists()
+
+
+@pytest.mark.parametrize('mutation',['traversal','extra','member-hash','symlink'])
+def test_malformed_archive_fails_closed_even_with_its_new_digest(checkout,mutation):
+    root,sha,build=checkout;archive=root/'frontend.zip';ci.pack(root,archive,sha);shutil.rmtree(build)
+    with zipfile.ZipFile(archive) as z:parts={n:z.read(n) for n in z.namelist()}
+    manifest=json.loads(parts['manifest.json'])
+    if mutation=='traversal':
+        data=b'bad';name='../escape';manifest['files'].append({'path':name,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()});parts['build/'+name]=data
+        parts['manifest.json']=ci.canonical(manifest)
+    if mutation=='extra':parts['unexpected.txt']=b'extra'
+    if mutation=='member-hash':parts['build/index.html']=b'x'*len(parts['build/index.html'])
+    altered=root/'altered.zip'
+    with zipfile.ZipFile(altered,'w') as z:
+        for n,b in parts.items():
+            if mutation=='symlink' and n=='build/index.html':
+                info=zipfile.ZipInfo(n);info.create_system=3;info.external_attr=(stat.S_IFLNK|0o777)<<16;z.writestr(info,b)
+            else:ci.zip_member(z,n,b)
+    with pytest.raises(ci.ArtifactError):ci.restore(root,altered,sha,ci.digest_file(altered))
+    assert not build.exists() and not (root/'frontend/escape').exists()
+
+
+def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    required=['coordination','release_ledger','ifc_products','ifc_product_delta','project_review','project_workspace',
+              'original_source_analysis','native_office_reissue','ifc_closure_verification','receipt_inspector','example_onboarding','contract_milestones','server_workspace_https']
+    for name in required:assert text.count(f'python scripts/smoke_{name}.py')==1,name
+    assert "LEDGER_NATIVE: '1'" in text and "LEDGER_GATE_BROWSER: '1'" in text
+    assert 'fail-fast: false' in text and 'name: backend, frontend and browser' in text and 'if: ${{ always() }}' in text
+    assert 'needs: [backend, frontend, browser, verify-server-workspace]' in text and 'needs.browser.result' in text
+    assert "needs['verify-server-workspace'].result" in text and 'test "$SERVER_WORKSPACE_RESULT" = success' in text
+    assert 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' in text
+    assert 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093' in text
+    assert 'artifact-ids: ${{ needs.frontend.outputs.artifact_id }}' in text and 'expected-digest' in text
+    assert 'REACT_APP_ENABLE_SERVER_WORKSPACE: \'false\'' in text
+    assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'true'" in text
+    assert 'pull_request_target' not in text and 'continue-on-error' not in text and 'secrets.' not in text
+    actions=re.findall(r'uses: ([^\s]+)',text)
+    assert actions and all(re.fullmatch(r'actions/[a-z-]+@[0-9a-f]{40}',action) for action in actions)
+    assert text.count('persist-credentials: false')==text.count('uses: actions/checkout@')
+    assert text.count('ref: ${{ github.sha }}')==text.count('uses: actions/checkout@')
