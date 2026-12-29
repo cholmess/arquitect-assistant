@@ -21,6 +21,9 @@ def run():
             raise ValueError('Archivos de expediente documental fuera del límite.')
     elif action in PROFILE_ACTIONS:
         if not profile_sizes(action,header["options"],sizes):raise ValueError("Archivos de perfil de oficina fuera de límites.")
+    elif action=='issue_gate_binding_candidates':
+        from app.core.gate_binding_candidates import valid_transport
+        if not valid_transport(header['options'],sizes):raise ValueError('Fuentes del barrido fuera de límites.')
     elif action=='issue_gate_reverify':
         from app.core.gate_source_reverification import valid_sizes
         if not valid_sizes(sizes):raise ValueError('Originales del control fuera de límites.')
@@ -70,6 +73,9 @@ def run():
     elif action=='native_prior_issue_verify':
         from app.core.native_reissue import verify_prior_artifacts
         result=verify_prior_artifacts(b,blobs[1],o['components'])
+    elif action=='issue_gate_binding_candidates':
+        from app.core.gate_binding_candidates import discover
+        result=discover(b,list(zip(o['names'],blobs[1:])),o['config'])
     elif action=='issue_gate_reverify':
         from app.core import gate_source_reverification
         if not isinstance(o,dict) or set(o)!={'names'} or not isinstance(o['names'],list) or len(o['names'])!=len(blobs)-2:
@@ -127,7 +133,9 @@ def run():
         if len(result)>MAX_OUTPUT:raise ValueError('Salida CAD supera el máximo; divide el alcance.')
         return b'B'+result
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()
-    if action=='issue_gate_reverify':
+    if action=='issue_gate_binding_candidates':
+        from app.core.gate_binding_candidates import MAX_OUTPUT as output_limit
+    elif action=='issue_gate_reverify':
         from app.core.gate_source_reverification import MAX_OUTPUT as output_limit
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit

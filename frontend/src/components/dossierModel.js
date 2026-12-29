@@ -13,6 +13,16 @@ const BASE=[
  ['costs','issue','costs','Presupuesto y cantidades','Presupuesto/BOQ y trazabilidad por ID y unidad si forma parte del contrato.','conditional',false],
  ['owner','scope','authority','Requisitos adicionales del mandante','Formatos, BIM, estudios, criterios y aprobaciones específicas del TDR.','conditional',false],
 ];
+// Optional narrowly scoped documentary change, not a legal form or approval.
+// Required conditional rows remain pending until explicit applicability or N/A.
+const BOUNDED_CHANGE=[
+ ['change_scope','scope','coordination','Alcance y autorización del cambio','Identificación del cambio, valor anterior/nuevo y unidad cuando corresponda, responsable profesional, referencia de decisión declarada y límites del alcance.','base',true],
+ ['source_register','scope','coordination','Registro vigente de fuentes afectadas','Lista de documentos y roles afectados, códigos, revisiones y archivos exactos; registro de láminas si corresponde. Identifica fuentes excluidas y su motivo.','base',true],
+ ['tabular_closure','coordination','coordination','Cierre de registros afectados','Confirmar aplicabilidad de cuadros, presupuesto, especificaciones u otros roles declarados. Si aplica, conservar cierre ZIP verificado y resolver dependencias. No autoriza valores técnicos.','conditional',true],
+ ['title_gate','issue','coordination','Control de metadatos de láminas afectadas','Confirmar si existen láminas afectadas; si aplica, conservar control de códigos/revisiones PDF/DXF, registro vigente y pendientes. No demuestra contenido ni equivalencia geométrica.','conditional',true],
+ ['change_dossier','issue','coordination','Expediente exacto del cambio','Confirmar si corresponde vincular el cierre de registros con las láminas. Si aplica, conservar expediente JSON exacto y lista de revisión; las discrepancias siguen pendientes.','conditional',true],
+ ['content_review','issue','coordination','Revisión profesional del contenido afectado','Decisión humana separada sobre documentos y planos realmente afectados, evidencia precisa de versión/localizador, correcciones y pendientes. Recibos de metadatos o cierre no sustituyen esta revisión.','base',true],
+];
 const APP=[
  ['application_scope','scope','administrative','Identificar trámite y confirmar requisitos','Tipo de trámite, autoridad, versión de requisitos y aplicabilidad confirmadas por profesional.','base',true],
  ['application_form','submission','administrative','Solicitud y antecedentes del titular','Formulario y antecedentes profesionales según instrucciones vigentes de la autoridad.','base',true],
@@ -646,6 +656,7 @@ const RETAIL_TEMPLATES={
 };
 export const TEMPLATES={
  technical_delivery:{label:'Entrega técnica contractual',scope:'Checklist documental orientativo de diseño multidisciplinario. El contrato/TDR determina mínimos reales; no es un listado normativo.',sources:[['MOP DA · documentación técnica','https://arquitectura.mop.gob.cl/documentacion-tecnica/'],['Ejemplo contractual D05 V5','https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=54']],rows:BASE},
+ bounded_change:{label:'Cambio documental acotado',scope:'Inventario mínimo para un único cambio o reemisión declarados, no para todo el proyecto ni un trámite. No presupone aprobación, normativa ni aplicabilidad técnica. Registra la decisión y fuentes vigentes; confirma los tres requisitos condicionales o justifica por qué no aplican. La revisión profesional del contenido sigue separada. Agrega requisitos según el encargo.',sources:[],rows:BOUNDED_CHANGE},
  application_dossier:{label:'Expediente de solicitud genérico',scope:'Inventario de preparación de un trámite. Confirma la autoridad, procedimiento y exigencias vigentes; no son requisitos legales universales.',sources:[],rows:APP},
  cl_dom_obra_nueva:{label:'Chile · DOM obra nueva ordinaria (orientativo)',scope:'Plantilla documental de referencia para permiso de obra nueva ordinaria. No cubre declaración jurada, ampliación, alteración, proyecto tipo, regímenes especiales ni recepción; confirmar vigencia, aplicabilidad y firmas con profesional y DOM. Los condicionales quedan pendientes hasta una decisión explícita.',sources:[['OGUC DS47 · art. 5.1.6 y 5.1.7','https://nuevo.leychile.cl/navegar?idNorma=8201'],['MINVU · formulario 2-3.1','https://www.minvu.gob.cl/wp-content/uploads/2019/07/FORMULARIO-2-3.1.f.pdf']],rows:CL},
  ...RETAIL_TEMPLATES,

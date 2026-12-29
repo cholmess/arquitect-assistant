@@ -2,6 +2,10 @@ import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {Alert,Box,Button,Chip,Divider,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
+import GuidedChangeSheet from './GuidedChangeSheet';
+import {sourceProof,validateGuide,sameProof} from './guidedChangeSheetModel';
+import {readFile} from './dossierModel';
+import {parseReleaseJSON} from './releaseConfigJSON';
 
 const paths={closure:'/cierre-cambios',gate:'/control-entrega'};
 const labels={
@@ -36,6 +40,7 @@ export default function ReleaseLedger(){
   const release=useReleaseSession();
   const attached=useRef(null);
   const [mappingText,setMappingText]=useState(''),[notice,setNotice]=useState('');
+  const [guide,setGuide]=useState(null);const guideSerial=useRef(0);
   const [files,setFiles]=useState({closure:null,gate:null,register:null,mapping:null});
   const [report,setReport]=useState(null),[template,setTemplate]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const epoch=useRef(0);
@@ -45,6 +50,7 @@ export default function ReleaseLedger(){
     setReport(null);setError('');setNotice('');
     if(key==='closure'){setTemplate(null);setMappingText('');}
     if(key!=='mapping'){
+      setGuide(null);
       if(attached.current){delete attached.current[key];delete attached.current.mapping;}
       if(release?.state.session)release.invalidate('mapping');
     }else if(release?.state.session&&release.state.entries.mapping?.file!==value){
@@ -55,7 +61,7 @@ export default function ReleaseLedger(){
   function attachSession(){
     const s=release?.current();if(!s?.session)return;
     const next=Object.fromEntries(['closure','gate','register','mapping'].map(k=>[k,s.entries[k]?.file||null]));
-    epoch.current++;attached.current={id:s.session.id,...next};setFiles(next);setTemplate(null);setMappingText('');setReport(null);setError('');setNotice('Archivos de esta sesión seleccionados. Revisa el mapeo y prepara el expediente explícitamente.');
+    epoch.current++;attached.current={id:s.session.id,...next};setFiles(next);setGuide(null);setTemplate(null);setMappingText('');setReport(null);setError('');setNotice('Archivos de esta sesión seleccionados. Revisa el mapeo y prepara el expediente explícitamente.');
   }
   const sessionValid=useCallback(()=>{
     const link=attached.current,s=release?.current();
@@ -63,7 +69,7 @@ export default function ReleaseLedger(){
   },[release]);
   useLayoutEffect(()=>{
     if(!sessionValid()){
-      epoch.current++;attached.current=null;setFiles({closure:null,gate:null,register:null,mapping:null});setTemplate(null);setMappingText('');setReport(null);setError('');setNotice('La sesión o sus fuentes cambiaron. Selecciona de nuevo los archivos actuales.');
+      epoch.current++;attached.current=null;setFiles({closure:null,gate:null,register:null,mapping:null});setGuide(null);setTemplate(null);setMappingText('');setReport(null);setError('');setNotice('La sesión o sus fuentes cambiaron. Selecciona de nuevo los archivos actuales.');
     }
   },[sessionValid]);
   async function keepMapping(file=files.mapping){
@@ -80,7 +86,36 @@ export default function ReleaseLedger(){
   }
   function useEditedMapping(){
     if(!mappingText.trim())return;
+    setGuide(null);
     change('mapping',new File([mappingText],'vinculos-cambio-lamina.csv',{type:'text/csv;charset=utf-8'}));
+  }
+
+  async function loadGuide(){
+    if(!files.closure||!files.gate||!files.register||!sessionValid())return;
+    if(files.mapping)change('mapping',null);
+    const version=epoch.current,ticket=release?.capture();setBusy('guide');setGuide(null);setError('');
+    const stillCurrent=()=>version===epoch.current&&sessionValid()&&(!release||(ticket?.id==null?release.capture()?.id==null:release.matches(ticket)));
+    try{
+      const proof=await sourceProof(files);if(!stillCurrent())return;
+      const gate=parseReleaseJSON(await readFile(files.gate,true),8*1024*1024);if(!stillCurrent())return;
+      async function post(path,key,file){const form=new FormData();form.append(key,file);const r=await fetch(path,{method:'POST',body:form});const body=await r.json();if(!r.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo leer el registro.');return body;}
+      const template=await post('/api/v1/release-ledger/template','closure',files.closure);if(!stillCurrent())return;
+      const register=await post('/api/v1/issue-gate/register','register',files.register);if(!stillCurrent())return;
+      const data=validateGuide(template,register,gate,proof);
+      setGuide({...data,sessionId:ticket?.id??null,serial:++guideSerial.current,files:{closure:files.closure,gate:files.gate,register:files.register}});
+    }catch(e){if(version===epoch.current)setError(e.message);}finally{setBusy('');}
+  }
+  function editGuide(){if(files.mapping)change('mapping',null);}
+  async function useGuide(csv){
+    if(!guide||!sessionValid()||guide.sessionId!==(release?.capture()?.id??null)||!['closure','gate','register'].every(k=>guide.files[k]===files[k])){setGuide(null);setError('La sesión cambió. Prepara de nuevo el mapeo guiado.');return;}
+    const version=epoch.current,ticket=release?.capture();setBusy('guide');setError('');
+    try{
+      if(!sameProof(guide.proof,await sourceProof(files)))throw new Error('Las huellas de las fuentes cambiaron. Prepara de nuevo el mapeo guiado.');
+      if(version!==epoch.current||!sessionValid()||(release&&(ticket?.id==null?release.capture()?.id!=null:!release.matches(ticket))))return;
+      const file=new File([csv],'vinculos-cambio-lamina.csv',{type:'text/csv;charset=utf-8'});
+      if(release?.hasUpstream(files))await keepMapping(file);
+      else change('mapping',file);
+    }catch(e){if(version===epoch.current)setError(e.message);}finally{setBusy('');}
   }
 
   const complete=Object.values(files).every(Boolean);
@@ -135,11 +170,13 @@ export default function ReleaseLedger(){
       <Divider/>
       <Typography fontWeight={700}>2. Declara qué plano debe reflejar cada cambio</Typography>
       <Typography variant="body2" color="text.secondary">Completa el código y la revisión esperada por cambio. Repite una fila para vincular otra lámina. No se infieren vínculos automáticamente.</Typography>
+      <Button variant="contained" disabled={!files.closure||!files.gate||!files.register||!!busy||!sessionValid()} onClick={loadGuide}>Elegir láminas del registro actual</Button>
+      {guide&&<GuidedChangeSheet key={guide.serial} guide={guide} busy={!!busy} onEdited={editGuide} onUse={useGuide}/>}
       <Button variant="outlined" disabled={!files.closure||!!busy} onClick={()=>run('template')}>Preparar plantilla de vínculos</Button>
       {template&&<Alert severity="info" action={<Button color="inherit" onClick={()=>download('\ufeff'+template.mapping_template_csv,'vinculos-cambio-lamina.csv','text/csv;charset=utf-8')}>Descargar CSV</Button>}>{template.changes} {template.changes===1?'cambio':'cambios'} en el recibo. Completa su alcance documental.</Alert>}
-      {template&&<><TextField multiline minRows={3} maxRows={10} label="Editar CSV de vínculos en pantalla" value={mappingText} disabled={!!busy} onChange={e=>{setMappingText(e.target.value);change('mapping',null);}}/><Button variant="outlined" disabled={!!busy||!mappingText.trim()} onClick={useEditedMapping}>Usar CSV editado como mapeo</Button></>}
+      {template&&<><TextField multiline minRows={3} maxRows={10} label="Editar CSV de vínculos en pantalla" value={mappingText} disabled={!!busy} onChange={e=>{setGuide(null);setMappingText(e.target.value);change('mapping',null);}}/><Button variant="outlined" disabled={!!busy||!mappingText.trim()} onClick={useEditedMapping}>Usar CSV editado como mapeo</Button></>}
       {release?.state.demoInputs&&<Button variant="outlined" disabled={!!busy||!release.hasUpstream(files)} onClick={()=>keepMapping(release.state.demoInputs['change-sheet-mapping.csv'])}>Usar y conservar mapeo sintético de esta sesión</Button>}
-      <FileInput label="Vínculos cambio a lámina" accept=".csv" value={files.mapping} disabled={!!busy} description="CSV con canonical_id, field, sheet_id y sheet_revision." onChange={v=>change('mapping',v)}/>
+      <FileInput label="Vínculos cambio a lámina" accept=".csv" value={files.mapping} disabled={!!busy} description="CSV con canonical_id, field, sheet_id y sheet_revision." onChange={v=>{setGuide(null);change('mapping',v);}}/>
       {release?.state.session&&<Button variant="outlined" disabled={!!busy||!files.mapping||!release.hasUpstream(files)} onClick={()=>keepMapping()}>Conservar mapeo exacto en sesión</Button>}
       <Button variant={canRetain?'outlined':'contained'} size="large" disabled={!complete||!!busy||!sessionValid()} onClick={()=>run('build')}>Preparar expediente de cambio</Button>
       {release?.state.session&&<Button variant={canRetain?'contained':'outlined'} size="large" disabled={!complete||!!busy||!sessionValid()||!canRetain} onClick={()=>run('build',true)}>Preparar y conservar expediente exacto en sesión</Button>}

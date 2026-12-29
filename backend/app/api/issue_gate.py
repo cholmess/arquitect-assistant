@@ -74,3 +74,7 @@ router.include_router(pdf_change_fields_router,prefix="/change-fields")
 # Explicit independent replay on exact original sources; no ledger promotion.
 from app.api.gate_source_reverification import router as gate_reverification_router
 router.include_router(gate_reverification_router)
+
+# Optional literal candidate scan; never emits a gate report or approval.
+from app.api.gate_binding_candidates import router as gate_binding_candidates_router
+router.include_router(gate_binding_candidates_router)

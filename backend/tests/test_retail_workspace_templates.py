@@ -20,7 +20,10 @@ def fixture():
 
 def test_old_seed_hash_and_new_template_parity():
     old=copy.deepcopy(SEEDS)
-    old['templates']={k:v for k,v in old['templates'].items() if k not in RETAIL_TEMPLATES}
+    old['templates']={k:v for k,v in old['templates'].items() if k not in RETAIL_TEMPLATES|{'bounded_change'}}
+    # The new coordination-only template can add disciplines that every
+    # historical template already contained. Preserve the frozen old seed.
+    old['disciplineItems']={k:v for k,v in old['disciplineItems'].items() if k not in {'architecture','authority'}}
     digest=hashlib.sha256(json.dumps(old,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
     assert digest=='1cf8efc754b83d122d56fa9d3066d719a88b1333e104e32ffd09dc8e41c330f2'
     workspace=fixture()
