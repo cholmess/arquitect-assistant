@@ -255,3 +255,50 @@ test.each([
  global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
  render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(invalid);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de especialidad/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });
+
+function fullContractFixture(){
+ const ident=(n,bytes=1000)=>({sha256:n.repeat(64),bytes}),counts={active_sheets:19,prior_sheets_preserved:17,delta_sheets_included:2,active_origin_contracts:2,retired_sheets:1};
+ const proof={schema:'documentary-contract-operator-receipt/v1',status:'documentary_review_required',operator_plan_file:ident('1'),operator_confirmation_sha256:'2'.repeat(64),inputs:{previous_zip:ident('3',10000),current_contract_raw:ident('4'),delta_zip:ident('5'),retirement_declaration_raw:ident('6',20)},full_archive:ident('7',50000),manifest_sha256:'8'.repeat(64),core_confirmation_sha256:'9'.repeat(64),baseline_revision:'A',current_revision:'B',current_contract_sha256:'a'.repeat(64),counts,explicit_retirement:[['L2','otra']],full_archive_bytes_reproduced:true,active_origin_artifacts_replayed:true,prior_delta_member_bytes_compared:true,professional_approval:false,authorship_authenticated:false,current_project_revision_verified:false,submission_performed:false,design_inferred:false,previous_archive_mutation_performed:false,limitations:['Exact bytes reproduced from supplied local archives and declared standalone contracts; a self-digest is not a signature or authenticated history.','Active origin compiler replay and prior/delta byte comparison are bounded documentary checks, not physical design, general CAD/PDF visual equivalence or professional approval.','Keep exact inputs, plan and output separately; attach as received evidence only.']};proof.receipt_sha256=SHA(canonical(proof));const raw=JSON.stringify(proof);
+ const response={...body(raw),kind:'full_contract_operator',label:'Recibo de reemisión completa documental',declared_status:proof.status,embedded_digest:{field:'receipt_sha256',sha256:proof.receipt_sha256},metrics:[['Láminas activas declaradas','active_sheets'],['Láminas previas conservadas declaradas','prior_sheets_preserved'],['Láminas delta incluidas declaradas','delta_sheets_included'],['Orígenes activos declarados','active_origin_contracts'],['Retiros explícitos declarados','retired_sheets']].map(([label,k])=>({label,value:counts[k]})),references:[{label:'ZIP anterior declarado',sha256:proof.inputs.previous_zip.sha256},{label:'Contrato actual crudo declarado',sha256:proof.inputs.current_contract_raw.sha256},{label:'ZIP delta declarado',sha256:proof.inputs.delta_zip.sha256},{label:'Declaración de retiros cruda',sha256:proof.inputs.retirement_declaration_raw.sha256},{label:'Plan de operador declarado',sha256:proof.operator_plan_file.sha256},{label:'Confirmación de operador declarada',sha256:proof.operator_confirmation_sha256},{label:'ZIP completo declarado',sha256:proof.full_archive.sha256},{label:'Manifiesto declarado',sha256:proof.manifest_sha256},{label:'Confirmación del núcleo declarada',sha256:proof.core_confirmation_sha256},{label:'Contrato actual canónico declarado',sha256:proof.current_contract_sha256}],scope:'Reemisión documental declarada A → B. Retiros explícitos declarados: L2 / otra. Sólo se inspeccionó el JSON y su estructura. No se recibió ni reprodujo el ZIP completo, anterior, delta, contratos o plan de operador. Las comprobaciones de bytes y orígenes son declaraciones previas, no verificación de autoría, vigencia, fidelidad visual, diseño o aprobación. Adjuntar conserva evidencia recibida.'};return {raw,response};
+}
+test('full contract receipt with explicit retirement remains received-only',async()=>{
+ const {raw,response}=fullContractFixture(),attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de reemisión completa documental');expect(attach).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0].sha256).toBe(SHA(raw));
+});
+test.each([r=>{r.metrics[4].value=0;},r=>{r.references[3].sha256='f'.repeat(64);},r=>{r.scope='Authenticated reissue';},r=>{r.embedded_digest.sha256='f'.repeat(64);},r=>{r.kind='release_ledger';r.declared_status='human_drawing_review_required';}])('full contract rejects changed display with exact raw hash',async mutate=>{
+ const {raw,response}=fullContractFixture();mutate(response);global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de reemisión completa/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
+
+
+test.each([
+ p=>{p.inputs.previous_zip.bytes=23;},
+ p=>{p.inputs.delta_zip.bytes=23;},
+ p=>{p.full_archive.bytes=23;},
+ p=>{p.inputs.retirement_declaration_raw.bytes=1;},
+ p=>{delete p.limitations;},
+ p=>{p.extra='verified';},
+ p=>{p.operator_plan_file.bytes=9999999;},
+ p=>{p.operator_plan_file.bytes=1;},
+ p=>{p.inputs.current_contract_raw.bytes=1;},
+ p=>{p.inputs.delta_zip.sha256=p.inputs.previous_zip.sha256;}
+])('full contract rejects impossible resealed raw declaration even if response exactly echoes it',async mutate=>{
+ const {raw,response}=fullContractFixture(),proof=JSON.parse(raw);mutate(proof);delete proof.receipt_sha256;proof.receipt_sha256=SHA(canonical(proof));const invalid=JSON.stringify(proof);
+ response.file_sha256=SHA(invalid);response.bytes=new TextEncoder().encode(invalid).length;response.embedded_digest.sha256=proof.receipt_sha256;
+ response.references[2].sha256=proof.inputs.delta_zip.sha256;
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(invalid);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de reemisión completa/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
+test('full contract refuses raw decimal numeric lexeme even with JS-canonical digest and matching response',async()=>{
+ const {raw,response}=fullContractFixture(),invalid=raw.replace('"retired_sheets":1','"retired_sheets":1.0');
+ response.file_sha256=SHA(invalid);response.bytes=new TextEncoder().encode(invalid).length;
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(invalid);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de reemisión completa/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
+
+
+test('full contract refuses nine impossible retired levels with matching displayed scope and count',async()=>{
+ const {raw,response}=fullContractFixture(),proof=JSON.parse(raw);proof.explicit_retirement=Array.from({length:9},(_,i)=>['L'+i,'otra']);proof.counts.retired_sheets=9;proof.inputs.retirement_declaration_raw.bytes=1024;
+ delete proof.receipt_sha256;proof.receipt_sha256=SHA(canonical(proof));const invalid=JSON.stringify(proof);
+ response.file_sha256=SHA(invalid);response.bytes=new TextEncoder().encode(invalid).length;response.embedded_digest.sha256=proof.receipt_sha256;response.metrics[4].value=9;
+ response.scope=response.scope.replace('L2 / otra',proof.explicit_retirement.map(k=>k.join(' / ')).join(', '));
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(invalid);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de reemisión completa/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});

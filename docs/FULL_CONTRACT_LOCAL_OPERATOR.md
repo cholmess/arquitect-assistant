@@ -63,8 +63,8 @@ conteos de hojas conservadas, delta, orígenes y retiros. Una huella propia no
 es firma ni prueba de autoría/precedente auténtico; sólo alcance documental
 reproducido desde los inputs aportados. No aprobaciones, diseño, revisión de
 fidelidad visual, estado vigente, entrega o presentación. Adjuntar este JSON
-como **evidencia genérica recibida** del dossier, nunca como revisado; custodiar
-los ZIP/contratos/plan originales por separado. El inspector tipado no se cambia.
+como **evidencia recibida** del dossier, nunca como revisado; custodiar
+los ZIP/contratos/plan originales por separado. El inspector tipado admite el recibo compacto como declaración autocontenida, no como verificación de los archivos ausentes (véase abajo).
 
 ## Evidencia reproducible
 
@@ -96,3 +96,9 @@ La auditoría independiente también reprodujo una novena procedencia activa
 con ocho revisiones sucesivas de especialidades distintas: antes, el plan
 indicaba que podía ensamblarse y el ensamblaje lo rechazaba. Ahora se rechaza
 antes de emitir confirmación de operador. No se amplían los límites.
+
+## Inspección opcional en dossier (sólo recibo compacto)
+
+**Inspeccionar recibo JSON** admite `documentary-contract-operator-receipt/v1` (≤128 KiB). Comprueba autodigest, esquema fijo, entradas y tamaños declarados, revisiones distintas, coherencia aritmética de preservados/delta/activos/orígenes y lista explícita única de retiros. No contiene inventario de miembros ni lista completa de acciones por lámina: estas comprobaciones no pueden certificar bytes, origen o retiro real. El navegador vincula huella exacta del JSON seleccionado, digest incrustado, métricas, referencias y alcance (incluida lista de retiros) a esos mismos bytes.
+
+La inspección no recibe ni reproduce ZIP anterior/delta/completo, contratos ni plan. Las marcas de verificación local previas se leen como declaraciones. Una alteración coherente de identidad hash puede producir un recibo autoconsistente; no autentica que la operación o revisión ocurriera. **Adjuntar como recibido** es explícito, sólo metadatos del JSON exacto al requisito elegido, nunca revisión/entrega/estado técnico. Mantener los archivos exactos privados para la reproducción local independiente descrita arriba. No cambia rutas de geometría ni presupuestos existentes.
