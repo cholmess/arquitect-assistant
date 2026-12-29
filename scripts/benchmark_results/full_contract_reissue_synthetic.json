@@ -1,0 +1,120 @@
+{
+  "synthetic_only": true,
+  "full_archive_schema": "documentary-contract-full-reissue/v2",
+  "all_10_disciplines_two_levels": true,
+  "full_actual_archives": [
+    {
+      "revision": "B",
+      "full_archive_sha256": "a1c9d91349050d08eb4086e6a901d352bc7b684c2abd45e268565084f1eed5cc",
+      "archive_bytes": 138617,
+      "sheets": 20,
+      "preserved_artifact_bytes": 36,
+      "exact_delta_artifact_bytes": 4,
+      "origin_contracts": 2,
+      "retired": [],
+      "preview_seconds": 0.40177129699804937,
+      "export_seconds": 0.6824875290003547,
+      "independent_artifact_audits": [
+        {
+          "origin_revision": "A",
+          "sheets": 18,
+          "dxf_entities": 68,
+          "pdf_path_occurrences": 104,
+          "pdf_labels": 34,
+          "max_endpoint_error_pt": 0.0004950095350295669
+        },
+        {
+          "origin_revision": "B",
+          "sheets": 2,
+          "dxf_entities": 8,
+          "pdf_path_occurrences": 12,
+          "pdf_labels": 4,
+          "max_endpoint_error_pt": 0.0005024587075581621
+        }
+      ]
+    },
+    {
+      "revision": "C",
+      "full_archive_sha256": "1c2405c86a84d5a551dd48019a020f1b6e73f53a94e09a6a2d806b895807061d",
+      "archive_bytes": 139979,
+      "sheets": 20,
+      "preserved_artifact_bytes": 20,
+      "exact_delta_artifact_bytes": 20,
+      "origin_contracts": 3,
+      "retired": [],
+      "preview_seconds": 0.6832593660001294,
+      "export_seconds": 0.8514942010006052,
+      "independent_artifact_audits": [
+        {
+          "origin_revision": "A",
+          "sheets": 9,
+          "dxf_entities": 34,
+          "pdf_path_occurrences": 52,
+          "pdf_labels": 17,
+          "max_endpoint_error_pt": 0.0004950095350295669
+        },
+        {
+          "origin_revision": "B",
+          "sheets": 1,
+          "dxf_entities": 4,
+          "pdf_path_occurrences": 6,
+          "pdf_labels": 2,
+          "max_endpoint_error_pt": 0.00036188561148264853
+        },
+        {
+          "origin_revision": "C",
+          "sheets": 10,
+          "dxf_entities": 38,
+          "pdf_path_occurrences": 58,
+          "pdf_labels": 19,
+          "max_endpoint_error_pt": 0.0005024587075581621
+        }
+      ]
+    },
+    {
+      "revision": "D",
+      "full_archive_sha256": "3c3517bfb7c39957f9ca067e9fc7f7c41dd0b428d5d24f4502b6eddc1b3c6cf7",
+      "archive_bytes": 133366,
+      "sheets": 19,
+      "preserved_artifact_bytes": 38,
+      "exact_delta_artifact_bytes": 0,
+      "origin_contracts": 3,
+      "retired": [
+        [
+          "L2",
+          "otra"
+        ]
+      ],
+      "preview_seconds": 0.4983324700006051,
+      "export_seconds": 0.39909809500022675,
+      "independent_artifact_audits": [
+        {
+          "origin_revision": "A",
+          "sheets": 8,
+          "dxf_entities": 30,
+          "pdf_path_occurrences": 46,
+          "pdf_labels": 15,
+          "max_endpoint_error_pt": 0.0004950095350295669
+        },
+        {
+          "origin_revision": "B",
+          "sheets": 1,
+          "dxf_entities": 4,
+          "pdf_path_occurrences": 6,
+          "pdf_labels": 2,
+          "max_endpoint_error_pt": 0.00036188561148264853
+        },
+        {
+          "origin_revision": "C",
+          "sheets": 10,
+          "dxf_entities": 38,
+          "pdf_path_occurrences": 58,
+          "pdf_labels": 19,
+          "max_endpoint_error_pt": 0.0005024587075581621
+        }
+      ]
+    }
+  ],
+  "original_prior_untouched": true,
+  "automatic_approval": false
+}
