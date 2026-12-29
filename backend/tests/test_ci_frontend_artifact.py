@@ -229,6 +229,8 @@ def test_applicability_workspace_actions_remain_required():
     assert "if: matrix.group == 'workspace'" in step
     assert 'python scripts/smoke_applicability_actions.py' in step
     assert text.count('python scripts/smoke_applicability_actions.py')==1
+    assert 'python scripts/smoke_project_workplan.py' in step
+    assert text.count('python scripts/smoke_project_workplan.py')==1
 
 
 def test_role_target_read_only_smoke_remains_required():

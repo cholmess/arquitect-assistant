@@ -76,7 +76,7 @@ function GroupRows({title,items,field}){
 }
 function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onApplicability,onArchive,lastEvent}){
  const current=currentEvidence(item);
- return <Paper component="section" aria-label={item.title} variant="outlined" sx={{p:1.5,borderColor:item.status==='review_required'?'error.light':'divider'}}>
+ return <Paper component="section" id={'dossier-requirement-'+item.id} tabIndex={-1} aria-label={item.title} variant="outlined" sx={{p:1.5,scrollMarginTop:12,borderColor:item.status==='review_required'?'error.light':'divider'}}>
   <Stack spacing={1}>
    <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" alignItems={{sm:'flex-start'}} spacing={1}>
     <Box sx={{minWidth:0}}><Typography variant="subtitle1" fontWeight={700} sx={{overflowWrap:'anywhere'}}>{item.title}</Typography><Typography variant="body2" color="text.secondary">{PHASES[item.phase]} · {DISCIPLINES[item.discipline]}{item.sourceRef?' · '+item.sourceRef:''}</Typography></Box>
@@ -111,9 +111,9 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
   </Stack>
  </Paper>;
 }
-export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false,initialApplicabilityFilter=false}){
+export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false,initialApplicabilityFilter=false,initialWorkPlanFocus=null}){
  const release=useReleaseSession();
- const [filters,setFilters]=useState(()=>({...initialFilters(),applicability:initialApplicabilityFilter?'pending':''})),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
+ const [filters,setFilters]=useState(()=>({...initialFilters(),applicability:initialApplicabilityFilter?'pending':''})),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20),[pendingWorkFocus,setPendingWorkFocus]=useState(null);
  const ref=useRef(dossier),mounted=useRef(true),readOnlyRef=useRef(readOnly);ref.current=dossier;readOnlyRef.current=readOnly;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const update=(f,expected=ref.current,beforeCommit=null)=>{
@@ -164,6 +164,16 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   if(initialApplicabilityFilter)focusRequirements();
  },[initialApplicabilityFilter]);
  const filtered=dossier.items.filter(i=>!i.archived&&(!filters.applicability||pendingApplicability(i))&&(!filters.phase||i.phase===filters.phase)&&(!filters.discipline||i.discipline===filters.discipline)&&(!filters.status||i.status===filters.status)&&(!filters.required||i.required===(filters.required==='required'))&&(!filters.search||[i.title,i.description,i.owner,i.role,i.revision].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+ useEffect(()=>{
+  if(initialWorkPlanFocus?.id&&ref.current.items.some(i=>i.id===initialWorkPlanFocus.id&&!i.archived)){
+   setFilters(initialFilters());setPendingWorkFocus(initialWorkPlanFocus);
+  }
+ },[initialWorkPlanFocus]);
+ useEffect(()=>{
+  if(!pendingWorkFocus)return;
+  const target=document.getElementById('dossier-requirement-'+pendingWorkFocus.id);
+  if(target){target.focus({preventScroll:true});target.scrollIntoView?.({block:'start'});setPendingWorkFocus(null);}
+ },[pendingWorkFocus,filtered]);
  // Prioritize the operator's actual next decision after received evidence;
  // preserve the source checklist sequence within each group.
  if(filters.applicability)filtered.sort((a,b)=>Number(currentEvidence(b).length>0)-Number(currentEvidence(a).length>0));

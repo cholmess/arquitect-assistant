@@ -4,6 +4,7 @@ import {Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,Dialog
 import {Link} from 'react-router-dom';
 import {finishMutation} from './awaitMutation';
 import WorkspaceV2Local from './WorkspaceV2Local';
+import ProjectDeliveryPlan from './ProjectDeliveryPlan';
 import WorkspaceImportButton from './WorkspaceImportButton';
 import WorkspaceV2RestoreDialog from './WorkspaceV2RestoreDialog';
 import {V2_LOCAL_KEY} from './workspaceExtensionsModel';
@@ -75,7 +76,7 @@ function initial(){
 }
 function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,onActivateV2}){
  const release=useReleaseSession();
- const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[checklistFocus,setChecklistFocus]=useState(null),[showArchive,setShowArchive]=useState(false),[migration,setMigration]=useState(null),[migrationActor,setMigrationActor]=useState(''),[migrationError,setMigrationError]=useState(''),[backupDownloaded,setBackupDownloaded]=useState(false),[acceptMigration,setAcceptMigration]=useState(false),[acceptUnmigrated,setAcceptUnmigrated]=useState(false),[v2External,setV2External]=useState(false),[restoreDialog,setRestoreDialog]=useState(null);
+ const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[checklistFocus,setChecklistFocus]=useState(null),[workPlanFocus,setWorkPlanFocus]=useState(null),[showArchive,setShowArchive]=useState(false),[migration,setMigration]=useState(null),[migrationActor,setMigrationActor]=useState(''),[migrationError,setMigrationError]=useState(''),[backupDownloaded,setBackupDownloaded]=useState(false),[acceptMigration,setAcceptMigration]=useState(false),[acceptUnmigrated,setAcceptUnmigrated]=useState(false),[v2External,setV2External]=useState(false),[restoreDialog,setRestoreDialog]=useState(null);
  const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null),mounted=useRef(true),flags=useRef({persist,conflict,busy}),externalV2=useRef(false),migrationLock=useRef(false);
  const milestoneSession=useRef(new Map()),milestoneAnchorSession=useRef(new Map()),milestoneVisited=useRef(new Set()),dependencySession=useRef(new Map()),dependencyVisited=useRef(new Set());
  const projectKey=d=>d.project.id+'|'+d.project.createdAt;
@@ -142,7 +143,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
  },[w,persist,conflict]);
 
  useEffect(()=>{release?.projectSelection(selected||null,{persisted:persist,conflict});},[release,selected,persist,conflict]);
- const open=id=>{setChecklistFocus(null);setTab('checklist');commit(selectProject(ref.current,id));};
+ const open=id=>{setWorkPlanFocus(null);setChecklistFocus(null);setTab('checklist');commit(selectProject(ref.current,id));};
  const openApplicability=(id,createdAt)=>{
   const d=ref.current.projects.find(p=>p.project.id===id&&p.project.createdAt===createdAt&&!p.project.archivedAt);
   if(!d){setError('El proyecto de estas decisiones cambió. Vuelve a consultar la cartera.');return;}
@@ -150,7 +151,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
   // state is changed until the operator records a separate decision.
   try{if(ref.current.selectedId!==id)commit(selectProject(ref.current,id));}
   catch(e){setError(e.message);return;}
-  setChecklistFocus(projectKey(d));setTab('checklist');
+  setWorkPlanFocus(null);setChecklistFocus(projectKey(d));setTab('checklist');
  };
  const update=(d,expected=null)=>{
   if(!mounted.current)throw new Error('Saliste del expediente; no se guardó el cambio.');
@@ -267,8 +268,12 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
   </Stack>:<Stack spacing={2}>
    <Paper variant="outlined" sx={{p:1.5}}><Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" spacing={1}><Box><Typography fontWeight={700}>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Typography variant="body2" color="text.secondary">Fecha objetivo: {selected.project.dueDate||'sin declarar'} · {selected.project.archivedAt?'Archivado':'Activo'}</Typography></Box>
    <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button size="small" onClick={()=>setEditing({project:selected.project})}>Editar proyecto</Button>}<Button size="small" onClick={()=>lifeAction(selected.project.archivedAt?'restore':'archive',selected)}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" color="error" onClick={()=>lifeAction('delete',selected)}>Eliminar</Button></Stack></Stack></Paper>
-   <Stack direction={{xs:'column',sm:'row'}} flexWrap="wrap" useFlexGap spacing={1}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>{setChecklistFocus(null);setTab('checklist');}}>Checklist y evidencias</Button>{ProjectReporting&&<Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button>}<Button variant={tab==='milestones'?'contained':'outlined'} onClick={()=>{milestoneVisited.current.add(projectKey(selected));setTab('milestones');}}>Hitos contractuales</Button><Button variant={tab==='dependencies'?'contained':'outlined'} onClick={()=>{dependencyVisited.current.add(projectKey(selected));setTab('dependencies');}}>Dependencias</Button></Stack>
-   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected} onOpenApplicability={()=>openApplicability(selected.project.id,selected.project.createdAt)}/>:tab==='checklist'&&<DossierDashboard key={projectKey(selected)} dossier={selected} initialApplicabilityFilter={checklistFocus===projectKey(selected)} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt||conflict||busy||v2External}/>}
+   <ProjectDeliveryPlan dossier={selected} readOnly={conflict||busy||v2External} onFocusItem={id=>{
+    if(ref.current.selectedId!==selected.project.id||ref.current.projects.find(d=>projectKey(d)===projectKey(selected))!==selected)return;
+    setChecklistFocus(null);setWorkPlanFocus({key:projectKey(selected),id});setTab('checklist');
+   }}/>
+   <Stack direction={{xs:'column',sm:'row'}} flexWrap="wrap" useFlexGap spacing={1}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>{setWorkPlanFocus(null);setChecklistFocus(null);setTab('checklist');}}>Checklist y evidencias</Button>{ProjectReporting&&<Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button>}<Button variant={tab==='milestones'?'contained':'outlined'} onClick={()=>{milestoneVisited.current.add(projectKey(selected));setTab('milestones');}}>Hitos contractuales</Button><Button variant={tab==='dependencies'?'contained':'outlined'} onClick={()=>{dependencyVisited.current.add(projectKey(selected));setTab('dependencies');}}>Dependencias</Button></Stack>
+   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected} onOpenApplicability={()=>openApplicability(selected.project.id,selected.project.createdAt)}/>:tab==='checklist'&&<DossierDashboard key={projectKey(selected)} dossier={selected} initialApplicabilityFilter={checklistFocus===projectKey(selected)} initialWorkPlanFocus={workPlanFocus?.key===projectKey(selected)?workPlanFocus:null} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt||conflict||busy||v2External}/>}
    {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null} initialAnchors={milestoneAnchorSession.current.get(projectKey(selected))||{}}
      onRegisterChange={(register,_journal,anchors)=>{if(migrationLock.current)throw new Error('Hay una migración v2 en preparación; vuelve a intentarlo al cancelar.');if(!mounted.current||ref.current.selectedId!==selected.project.id||ref.current.projects.find(d=>projectKey(d)===projectKey(selected))!==selected)throw new Error('Proyecto o expediente cambió; no se registró el hito.');milestoneSession.current.set(projectKey(selected),register);milestoneAnchorSession.current.set(projectKey(selected),anchors);}}/></Box>}
    {dependencyVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='dependencies'?'block':'none',minWidth:0}}><DossierDependencies key={projectKey(selected)} dossier={selected} initialGraph={dependencySession.current.get(projectKey(selected))||null}

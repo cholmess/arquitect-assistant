@@ -262,3 +262,20 @@ QA reprodujo que una reapertura/revisión y presentación con metadatos idéntic
 - Reemisión completa del contrato generativo: conserva bytes históricos sin cambios, copia sólo pares delta y exige retiro declarado. CLI local con plan exacto, confirmación separada, ensamblaje y verificación independiente. La auditoría reproduce 20 láminas/10 especialidades, luego una retirada explícita; las huellas históricas sin originales permanecen declaradas.
 - IFC real licenciado: inventario de membresía espacial explícita y producción parcial local de geometría existente, con avisos visibles en DXF/PDF. En un caso de electricidad se contrastaron 36 elementos de un espacio con 936 del nivel; 36/36 multiconjuntos de segmentos coinciden, sin inferir cobertura ni estructura/seguridad. El nivel completo, los modelos no alineados y los límites siguen separados.
 - La ruta crítica comercial ya no es acumular formatos. Medir primero elegibilidad de fuentes reales autorizadas (nativa, exportación ordinaria, manual/no soportada, permiso ausente), luego comparar calidad y esfuerzo humano con las herramientas de la oficina. No hay cliente, ahorro real, renovación ni disposición a pagar demostrados por estas pruebas. Ver [piloto paso a paso](docs/PILOTO_OFICINA_PRIMER_CAMBIO.md) y [protocolo](PILOT_EVALUATION.md).
+
+## Orquestación: objetivo de proyecto, herramientas y prueba
+
+El salto de producto no es sustituir el criterio arquitectónico ni incorporar otro chat. Es convertir una instrucción documental autorizada en un plan ejecutable, con herramientas acotadas, comprobaciones independientes y las decisiones humanas pendientes visibles.
+
+| Etapa | Acción posible | Decisión/responsabilidad que no se infiere |
+|---|---|---|
+| Definir trabajo | Vincular decisión explícita, alcance, roles, fuentes/revisiones y entregables | Identidad, facultad, alcance técnico, autorización |
+| Planificar | Enumerar precondiciones, fuentes admitidas, pasos de lectura/comparación, resultados esperados y pendientes | Equivalencia de fuentes, geometría o mapeo semántico |
+| Ejecutar lectura | Inventariar IFC/documentos, comprobar fuente y mapeo, buscar coincidencias literales, previsualizar cambios | Cambiar datos nativos, aprobar o emitir planos |
+| Confirmar | Presentar cambios exactos, hashes, controles, abstenciones y alcance de verificación | La persona competente confirma instrucciones y roles; ningún paso confirma automáticamente |
+| Generar derivados | Ejecutar únicamente el escritor/compilador acotado sobre fuentes exactas y producir copias/recibos | Nunca alterar originales, inventar instalaciones ni convertir un pendiente en resuelto |
+| Verificar y escalar | Reabrir artefactos de prueba, revisar vínculos, preservar versiones históricas y registrar bloqueos | Revisión de contenido, autorización de emisión, firma, cumplimiento normativo o seguridad |
+
+El plan debe congelar las fuentes y el alcance antes de ejecución, e invalidarse cuando cambian. Una respuesta parcial sigue siendo parcial. Los errores o formatos no soportados no se ocultan ni solucionan mediante reescritura automática; se deriva una acción verificable a la persona responsable.
+
+La primera implementación es determinista, local y acotada. Un eventual modelo de lenguaje puede ayudar a proponer pasos o extraer candidatos **sin autorización de ejecutarlos**, siempre que el plan resultante pase los mismos contratos y precondiciones. No debe tener credenciales, escritura libre ni permisos para emitir datos fuera del alcance. Ningún modelo externo ni una interfaz de chat constituyen en sí la validación de esta hipótesis.
