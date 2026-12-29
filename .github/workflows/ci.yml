@@ -309,7 +309,9 @@ jobs:
   verify-server-workspace-v2:
     name: optional V2 workspace HTTPS security smoke
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Keep a 15-minute dependency ceiling, but leave room to run the
+    # mandatory security checks after a late successful signed apt install.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -322,6 +324,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install bounded backend and browser dependencies
+        timeout-minutes: 15
         run: |
           python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt
           python -m pip check

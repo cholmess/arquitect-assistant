@@ -16,9 +16,10 @@ def test_four_native_formats_explicit_mapping_only_no_values():
         start=triage.inspect(name,b)
         assert start["selected_mapping_check"]["status"]=="not_declared"
         assert start["read_only"] and not start["role_inferred"] and not start["approval_inferred"]
-        assert start["source_sha256"]==closure.sha(b)
+        assert start["source_sha256"]==closure.sha(b) and start["selected_mapping_sha256"] is None
         verified=triage.inspect(name,b,{"mapping":m[name]})
         assert verified["selected_mapping_check"]["status"]=="mapped_structure_verified",verified
+        assert verified["selected_mapping_sha256"]==closure.digest(m[name])
         assert verified["selected_header_or_tags"]["declared_id_counts"]["token_safe"]==1
         raw=json.dumps(verified)
         assert "SECRET-OLD" not in raw and "PRIVATE-TARGET" not in raw and "approved_by" not in raw and "mappings" not in raw
@@ -62,6 +63,10 @@ def test_csv_explicit_delimiter_token_ambiguity_and_private_values():
     counts=r["selected_header_or_tags"]["declared_id_counts"]
     assert (counts["records"],counts["non_token"],counts["duplicate_occurrences"],counts["missing_or_complex"])==(4,1,2,1)
     assert r["selected_mapping_check"]["status"]=="mapped_structure_blocked"
+    assert r["selected_mapping_sha256"]==closure.digest(m)
+    alternate={**m,"fields":{"value":{"value_column":"Value","fixed_unit":"u"}}}
+    other=triage.inspect("source.csv",b,{"mapping":alternate})
+    assert other["selected_locator"]==r["selected_locator"] and other["selected_mapping_sha256"]==closure.digest(alternate)!=r["selected_mapping_sha256"]
     assert "PRIVATE" not in json.dumps(r) and "DUP" not in json.dumps(r)
 
 
