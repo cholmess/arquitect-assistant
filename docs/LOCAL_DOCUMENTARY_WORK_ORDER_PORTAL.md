@@ -1,0 +1,118 @@
+# Portal local de orden documental (piloto opcional)
+
+Interfaz de operador **sólo en el mismo equipo Linux** para la orden explícita
+existente. No es un nuevo asistente de diseño, API remota, LLM, ni sustituto de
+un arquitecto. La orden JSON (contrato declarado, roles, mapeos, fuentes, pares,
+vínculos y obligaciones manuales) se prepara según
+[`DOCUMENTARY_WORK_ORDER.md`](DOCUMENTARY_WORK_ORDER.md). No se adivinan ni se
+completan esos datos desde texto libre.
+
+## Lanzamiento explícito y cierre
+
+En un entorno local confiable con las dependencias del backend instaladas:
+
+```sh
+python scripts/documentary_work_order_portal.py --enable-local-portal --port 8765
+```
+
+El comando sin `--enable-local-portal` no abre servicio. El operador arranca
+únicamente un proceso de loopback en `127.0.0.1`, en el puerto indicado; no
+modifica `main.py`, el proxy, el frontend de producción, el instalador/arranque
+por defecto ni las rutas existentes. No publicar, redirigir puertos, hacer
+túneles ni montar tras un proxy. Usa un **perfil de navegador limpio** y un
+puerto/origen local que no haya alojado apps no confiables (sin service worker
+previo). El enlace de acceso se imprime sólo en la terminal del lanzamiento,
+con un token aleatorio nuevo de esta sesión. Abrirlo en ese mismo equipo, no
+compartirlo, copiarlo a un ticket ni guardarlo en el repositorio. No se registra
+la cabecera de credenciales ni se reutiliza el token entre lanzamientos. El
+listener se reserva antes de mostrar el enlace, evitando mostrar un token para
+un puerto ya ocupado. El fragmento no viaja en HTTP y se retira de la URL
+y entrada de historial actuales con `replaceState`; eso **no promete borrar
+telemetría, sincronización de historial, portapapeles ni datos del navegador**.
+No hay cookies ni almacenamiento de navegador de la app. Recargar/cerrar la
+pestaña pierde selección, plan y token en memoria; vuelve a abrir el enlace.
+
+Cierra la terminal con **Ctrl+C** al terminar. Espera que termine cualquier
+operación en curso; no se conserva un resultado en el servidor. Una petición
+interrumpida puede mantener ocupado el operador hasta finalizar el trabajador
+acotado; no se libera el cupo antes. No es un servicio multiusuario, un sandbox
+para código hostil ni una garantía contra software malicioso del mismo equipo,
+perfiles previamente comprometidos, service workers no confiables o un proceso
+local que pueda leer memoria/terminal. No usar en un equipo compartido o con
+orígenes/proxies no confiables. El archivo de salida se descarga por decisión
+explícita del operador a su ubicación local; el portal no crea carpetas ni
+archivos de fuentes en el servidor. No se afirma que el SO/navegador no use
+mecanismos propios de swap, caché o telemetría.
+
+## Uso
+
+1. Selecciona el **JSON de orden** real y, separadamente, todos los archivos
+   originales exactos enumerados. La página muestra nombre, tamaño y SHA;
+   comprueba el SHA-256 de cada archivo seleccionado. El operador vuelve a
+   comprobar la orden, límites, nombres y hashes antes de cualquier herramienta
+   nativa. Sin mapeo/roles/obligaciones explícitos no hay inferencia automática.
+2. **Preparar plan de sólo lectura** ejecuta el plan del runner existente.
+   Muestra cinco pasos y bloqueos: cierre literal, metadatos de lámina, vínculos,
+   obligación nativa manual y revisión humana de contenido. Abre el JSON exacto
+   para revisar íntegramente valores, celdas, advertencias y fuentes. Descargar
+   el plan conserva los bytes exactos. Un plan bloqueado es evidencia de revisión,
+   no desbloquea el escritor. Una fuente nativa manual pendiente no se convierte
+   en equivalente a un CSV operativo aunque ese cierre sea posible.
+3. Sólo un plan listo permite marcar la **declaración humana de revisión exacta**
+   y ejecutar la orden. El backend vuelve a releer los originales y reproducir
+   byte por byte el plan confirmado, usa los trabajadores existentes y verifica
+   el paquete. La página coteja el SHA y tamaño del paquete, orden, plan y recibo
+   exactos antes de permitir descargar los archivos. Descarga el ZIP de revisión
+   y el recibo JSON exacto. No hay presentación, aprobación, revisión del dibujo
+   ni cambio automático de estado de proyecto. La coincidencia de metadatos
+   nunca se presenta como verificación de contenido. La casilla se reinicia al
+   ejecutar; no autoriza una siguiente ejecución. Reemplazar cualquier archivo,
+   aun con el mismo nombre, invalida selección, plan, confirmación y resultado.
+
+## Límites y transporte
+
+El portal limita originales a **32 MiB agregados** (más estricto que CLI),
+orden JSON hasta 512 KiB, plan hasta 16 MiB, salida de revisión hasta el límite
+existente de 42 MiB más recibo acotado. Sigue aplicando límites por formato,
+roles y número de fuentes del runner. Si el caso excede el portal, usa el CLI
+local ya documentado con sus propios límites, no reduzcas/alteres originales.
+
+No se usa multipart ni archivos temporales para cargar fuentes: orden binaria,
+fuentes concatenadas en el orden exacto derivado y plan (sólo ejecución), con
+longitudes declaradas y un plazo absoluto de carga de 60 s. La autenticación se
+verifica antes del cuerpo; Host, cliente/servidor loopback, Origin exacto y
+bearer, sin forwarded, CORS ni compresión/transferencia sin longitud. Se sirve
+HTML/JS/CSS local sin dependencias de red, CSP restrictiva, `no-store`, no
+referrer. Una admisión abarca carga, trabajo y respuesta (máximo 30 s para enviar
+respuesta), no hay cola ni almacenamiento de resultados. El trabajo no bloquea
+el event loop; una cancelación mantiene el permiso hasta que el trabajo termina.
+Los trabajadores nativos usan sus límites existentes de CPU/memoria/plazo; el
+operador limita espacio virtual a 3 GiB y no añade un plazo acumulado de CPU
+entre solicitudes de una sesión. No se ofrece capacidad de producción ni
+protección frente a un adversario local que controle el equipo.
+
+## QA reproducible
+
+Fuentes ficticias públicas LUMEN y negativos generados (sin omitir pruebas).
+El directorio ORIÓN sintético local autorizado, si se indica, agrega casos exactos:
+
+```sh
+PYTHONPATH=backend:backend/tests python -m pytest -q backend/tests/test_local_work_order_portal.py
+ORION_SYNTHETIC_DIR=/ruta/autorizada/operator PYTHONPATH=backend:backend/tests python -m pytest -q backend/tests/test_local_work_order_portal.py
+python scripts/smoke_local_work_order_portal.py --orion-dir /ruta/autorizada/operator
+```
+
+Pruebas reales del runner LUMEN: plan y confirmación separados, rechazo de
+plan/fuente obsoletos, descarga ZIP/recibo exactos y replay independiente. ORIÓN:
+libro con fórmula bloqueado; alternativa operacional literal declarada tampoco
+permite crear paquete si la obligación nativa queda pendiente. Pruebas de
+transporte: servicio deshabilitado, token/Host/Origin/proxy/duplicados/longitud,
+plazo de carga y admisión única durante cancelación y envío de respuesta. No se
+publican originales ORIÓN ni se afirman ahorros de tiempo humano.
+
+El smoke Chromium compara también los bytes del plan descargado con una
+segunda ejecución independiente del núcleo `op.plan`, no con una reserialización
+de JSON de transporte del navegador. El ZIP descargado se reabre con replay
+independiente y se coteja su digest con el recibo. La prueba del lanzador real
+verifica arranque/plan con su límite de memoria y cierre SIGINT; no imprime la
+credencial de la prueba. Ante puerto ya ocupado no aparece enlace de acceso.
