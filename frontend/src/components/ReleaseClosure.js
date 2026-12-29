@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {Link} from 'react-router-dom';
 import {readFile,sha256Bytes} from './dossierModel';
 import OfficeMappingProfile from './OfficeMappingProfile';
+import ExactMappingCandidates from './ExactMappingCandidates';
 import NativeMappingGuide,{RoleAliases,ObservedField,parseAliasesText} from './NativeMappingGuide';
 import {parseReleaseJSON} from './releaseConfigJSON';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
@@ -165,7 +166,7 @@ export default function ReleaseClosure() {
   ), [contract.changes]);
   const roles = Object.keys(ROLES).filter(r => required[r].length > 0);
   const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null); setConfirmed(false); setError(''); setDownloaded(false); };
-  function changeContract(patch) { setContract(c => ({ ...c, ...patch, approved: false })); clear(); }
+  function changeContract(patch) { setContract(c => ({ ...c, ...patch, approved: false })); setArtifacts(a=>Object.fromEntries(Object.entries(a).map(([role,old])=>[role,old.candidateBinding?{...old,id_column:'',fields:Object.fromEntries(Object.entries(old.fields).map(([f,b])=>[f,{...b,value_column:''}])),candidateBinding:null}:old]))); clear(); }
   function editChange(index, patch) {
     changeContract({ changes: contract.changes.map((ch, i) => i === index ? { ...ch, ...patch } : ch) });
   }
@@ -179,8 +180,13 @@ export default function ReleaseClosure() {
     }
     setArtifacts(a => {
       const old=a[role],replaced=Object.hasOwn(patch,'file'),locatorChanged=['worksheet','header_row','delimiter','table_index','layout','block'].some(k=>Object.hasOwn(patch,k));
-      const base=(replaced&&(bound||old.guide))?emptyArtifact():old;
-      return {...a,[role]:{...base,...((replaced||locatorChanged)&&!Object.hasOwn(patch,'guide')?{guide:null}:{}),...patch}};
+      const unitBinding=b=>Object.hasOwn(b||{},'unit_column')?['column',b.unit_column]:['fixed',b?.fixed_unit];
+      const unitChanged=Object.hasOwn(patch,'fields')&&[...new Set([...Object.keys(old.fields),...Object.keys(patch.fields)])].some(f=>JSON.stringify(unitBinding(old.fields[f]))!==JSON.stringify(unitBinding(patch.fields[f])));
+      const candidateStale=old.candidateBinding&&(replaced||locatorChanged||Object.hasOwn(patch,'aliasesText')||unitChanged);
+      const base=(replaced&&(bound||old.guide||old.candidateBinding))?emptyArtifact():old;
+      const next={...base,...((replaced||locatorChanged)&&!Object.hasOwn(patch,'guide')?{guide:null}:{}),...patch};
+      if(candidateStale){next.id_column='';next.fields=Object.fromEntries(Object.entries(next.fields).map(([f,b])=>[f,{...b,value_column:''}]));next.candidateBinding=null;}
+      return {...a,[role]:next};
     });
     clear();
   }
@@ -454,6 +460,10 @@ export default function ReleaseClosure() {
       {!roles.length && <Typography color="text.secondary">Completa un campo y selecciona sus roles en el paso anterior.</Typography>}
       {roles.map(role => {
         const a = artifacts[role];
+        const candidateLocator=role==='native_dxf'?null:isXlsx(a)?(a.worksheet.trim()?{worksheet:a.worksheet,header_row:Number(a.header_row)}:null):isDocx(a)?{table_index:Number(a.table_index),header_row:Number(a.header_row)}:{delimiter:a.delimiter};
+        let candidateAliases=null;try{candidateAliases=parseAliasesText(a.aliasesText);}catch{}
+        const candidateUnits=Object.fromEntries(required[role].map(f=>{const b=a.fields[f]||blankBinding(role);return [f,Object.hasOwn(b,'unit_column')?{unit_column:b.unit_column}:{fixed_unit:b.fixed_unit}];}));
+        const candidateEmpty=!a.id_column&&required[role].every(f=>!(a.fields[f]?.value_column));
         return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
           <Typography variant="subtitle1">{ROLES[role]}</Typography>
           {role==='boq'&&<Typography variant="caption" color="text.secondary">Incluye presupuesto, cubicación o registro tabular de cotización/orden del proveedor si cumple el rol declarado por el contrato.</Typography>}
@@ -521,6 +531,7 @@ export default function ReleaseClosure() {
           })}
           <RoleAliases ids={contract.changes.filter(ch=>ch.required_roles.includes(role)).map(ch=>ch.id)} roleLabel={ROLES[role]}
             value={a.aliasesText} disabled={!!busy} onChange={aliasesText=>editArtifact(role,{aliasesText})}/>
+          {role!=='native_dxf'&&a.file&&<ExactMappingCandidates file={a.file} role={role} roleLabel={ROLES[role]} locator={candidateLocator} contract={contract} aliases={candidateAliases} units={candidateUnits} observedOptions={a.guide?.options} disabled={!!busy||!candidateEmpty||!validContract(contract)} sourceEpoch={sourceEpoch.current} currentEpoch={()=>sourceEpoch.current} onCopy={c=>{if(candidateEmpty)editArtifact(role,{id_column:c.id_column,fields:{...a.fields,...c.fields},candidateBinding:true});}}/>}
         </Stack></Paper>;
       })}
       <Button variant="contained" disabled={!ready || !!busy} onClick={() => run('preview')}>Verificar dependencias</Button>
