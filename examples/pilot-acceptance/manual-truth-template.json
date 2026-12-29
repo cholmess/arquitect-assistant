@@ -1,0 +1,20 @@
+{
+  "kind": "real_independently_labeled",
+  "projects": [
+    {
+      "project": "REPLACE_PSEUDONYM",
+      "independent_reviewer_ref": "",
+      "frozen_scope_ref": "",
+      "checks": [
+        {
+          "check": "stable-opportunity-id",
+          "expected": "finding",
+          "finding_type": "replace_exact_category",
+          "eligible": true,
+          "critical": true,
+          "reference": ""
+        }
+      ]
+    }
+  ]
+}

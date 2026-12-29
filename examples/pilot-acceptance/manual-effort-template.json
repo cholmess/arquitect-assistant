@@ -1,0 +1,141 @@
+{
+  "schema": "release-pilot-effort/v1",
+  "kind": "observed_human",
+  "currency": null,
+  "projects": [
+    {
+      "project": "REPLACE_PSEUDONYM",
+      "scope_ref": "",
+      "ground_truth_ref": "",
+      "baseline_method": "",
+      "baseline": {
+        "completed": false,
+        "deliverable_ref": "",
+        "observations_ref": "",
+        "allocated_recurring_cost": null,
+        "events": [
+          {
+            "stage": "setup",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "mapping",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "qa",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "rework",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "issues",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "release",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "reporting",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          }
+        ]
+      },
+      "assisted": {
+        "completed": false,
+        "deliverable_ref": "",
+        "observations_ref": "",
+        "allocated_recurring_cost": null,
+        "events": [
+          {
+            "stage": "setup",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "mapping",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "qa",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "rework",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "issues",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "release",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "reporting",
+            "actor": "",
+            "start_s": null,
+            "end_s": null,
+            "reference": "",
+            "labor_cost_per_hour": null
+          }
+        ]
+      }
+    }
+  ]
+}

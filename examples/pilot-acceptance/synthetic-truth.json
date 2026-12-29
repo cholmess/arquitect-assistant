@@ -1,0 +1,142 @@
+{
+  "kind": "synthetic",
+  "label_basis": "Fixture authoring specification; not inferred from detector output. Same package variants, not independent customers.",
+  "checks": [
+    {
+      "check": "normal:tabular:boq",
+      "expected": "finding",
+      "reference": "local017-boq.csv row 3; planted GR-100 expected GR-200",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "update_required"
+    },
+    {
+      "check": "normal:tabular:schedule",
+      "expected": "finding",
+      "reference": "local017-equipos.xlsx Equipos B4; planted GR-100 expected GR-200",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "update_required"
+    },
+    {
+      "check": "normal:tabular:spec_register",
+      "expected": "finding",
+      "reference": "local017-eett.docx table 1 row 2 col 2; planted GR-100 expected GR-200",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "update_required"
+    },
+    {
+      "check": "conflict:tabular:boq",
+      "expected": "finding",
+      "reference": "local017-boq.csv row 3; planted GR-999",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "conflicting_value"
+    },
+    {
+      "check": "conflict:tabular:schedule",
+      "expected": "finding",
+      "reference": "local017-equipos.xlsx Equipos B4; planted GR-100 expected GR-200",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "update_required"
+    },
+    {
+      "check": "conflict:tabular:spec_register",
+      "expected": "finding",
+      "reference": "local017-eett.docx table 1 row 2 col 2; planted GR-100 expected GR-200",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "update_required"
+    },
+    {
+      "check": "normal:metadata:SAN-101:pdf",
+      "expected": "clear",
+      "reference": "fixture generator: SAN-101 pdf; correct sheet/revision",
+      "eligible": true,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "normal:metadata:SAN-101:dxf",
+      "expected": "clear",
+      "reference": "fixture generator: SAN-101 dxf; correct sheet/revision",
+      "eligible": true,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "normal:metadata:SAN-601:pdf",
+      "expected": "clear",
+      "reference": "fixture generator: SAN-601 pdf; correct sheet/revision",
+      "eligible": true,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "normal:metadata:SAN-601:dxf",
+      "expected": "clear",
+      "reference": "fixture generator: SAN-601 dxf; correct sheet/revision",
+      "eligible": true,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "bad_metadata:metadata:SAN-101:pdf",
+      "expected": "finding",
+      "reference": "fixture generator: SAN-101 pdf; revision_mismatch",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "revision_mismatch"
+    },
+    {
+      "check": "bad_metadata:metadata:SAN-101:dxf",
+      "expected": "finding",
+      "reference": "fixture generator: SAN-101 dxf; ambiguous_titleblock",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "ambiguous_titleblock"
+    },
+    {
+      "check": "bad_metadata:metadata:SAN-601:pdf",
+      "expected": "clear",
+      "reference": "fixture generator: SAN-601 pdf; correct sheet/revision",
+      "eligible": true,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "bad_metadata:metadata:SAN-601:dxf",
+      "expected": "clear",
+      "reference": "fixture generator: SAN-601 dxf; correct sheet/revision",
+      "eligible": true,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "stale_mapping:SAN-101",
+      "expected": "finding",
+      "reference": "change-sheet-mapping.csv: C expected, B planted",
+      "eligible": true,
+      "critical": true,
+      "finding_type": "stale_or_conflicting_sheet_revision"
+    },
+    {
+      "check": "normal:drawing:SAN-101",
+      "expected": "finding",
+      "reference": "PDF page 1 / DXF PLANTA: old callout GR-100 planted outside metadata box",
+      "eligible": false,
+      "critical": true,
+      "finding_type": null
+    },
+    {
+      "check": "normal:drawing:SAN-601",
+      "expected": "clear",
+      "reference": "PDF page 2 / DXF DETALLE: GR-200",
+      "eligible": false,
+      "critical": false,
+      "finding_type": null
+    }
+  ]
+}
