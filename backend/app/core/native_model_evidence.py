@@ -72,7 +72,7 @@ def _appearance(doc,e,kind):
         if len(candidates)!=1:raise ValueError("Capa IFC previa no identificada.")
         expected_color=COLORS[candidates[0]]
     layer=doc.layers.get(name)
-    if (layer.is_off() or layer.is_frozen() or not layer.dxf.plot or layer.dxf.color!=expected_color
+    if (layer.is_off() or layer.is_frozen() or not layer.dxf.plot or layer.transparency!=0 or layer.dxf.color!=expected_color
             or layer.dxf.linetype.casefold()!="continuous" or layer.dxf.lineweight!=-3 or layer.dxf.hasattr("true_color")
             or d.get("color",256)!=256 or d.hasattr("true_color") or d.get("linetype","BYLAYER").casefold()!="bylayer"
             or d.get("lineweight",-1)!=-1 or d.get("ltscale",1)!=1):

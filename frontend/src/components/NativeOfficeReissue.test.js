@@ -1,9 +1,15 @@
 import '@testing-library/jest-dom';
 import {fireEvent,render,screen} from '@testing-library/react';
-import NativeOfficeReissue from './NativeOfficeReissue';
+import {createHash} from 'crypto';
+import {TextEncoder} from 'util';
+import NativeOfficeReissue,{validateNativePdfReview} from './NativeOfficeReissue';
+const V2='native-ifc-pdf-vector-emission/v2',LEGACY='native-ifc-pdf-vector-emission/legacy-shape-v1';
+const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
+const inventory={sheets:[{level:'N1',discipline:'arquitectura',sheet_metadata:{revision:'R1'},native_pdf_emission_schema_declared:LEGACY}],package_sha256:'a',source_bindings:{'a.ifc':'b'},config:{native_titleblock:{request:{source_sha256:'t'}},sheet_profile:{project_code:'P'}}};
+function seal(report){const {confirmation_sha256,...body}=report;return {...body,confirmation_sha256:createHash('sha256').update(canonical(body)).digest('hex')};}
+const review=seal({native_pdf_review_policy:'native-ifc-pdf-vector-review/v1',previous_package_sha256:'a',actions:[{level:'N1',discipline:'arquitectura',sheet_id:'A1',action:'regenerated',before_revision:'R1',after_revision:'R2',before_native_pdf_emission_schema:LEGACY,before_native_pdf_endpoint_status:'legacy_unverified',after_native_pdf_emission_schema:V2,after_native_pdf_endpoint_status:'v2_check_required_on_generation'}]});
+beforeAll(()=>{global.TextEncoder=TextEncoder;Object.defineProperty(global,'crypto',{configurable:true,value:{subtle:{digest:async(_,b)=>Uint8Array.from(createHash('sha256').update(Buffer.from(b)).digest()).buffer}}});});
 test('requires exact source uploads and fresh reviewed actions before export',async()=>{
- const inventory={sheets:[{}],package_sha256:'a',source_bindings:{'a.ifc':'b'},config:{native_titleblock:{request:{source_sha256:'t'}},sheet_profile:{project_code:'P'}}};
- const review={confirmation_sha256:'c',actions:[{level:'N1',discipline:'arquitectura',sheet_id:'A1',action:'regenerated',before_revision:'R1',after_revision:'R2'}]};
  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.endsWith('/inspect')?inventory:review,blob:async()=>new Blob(['ZIP'])}));
  URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();
  jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
@@ -18,6 +24,7 @@ test('requires exact source uploads and fresh reviewed actions before export',as
  fireEvent.change(screen.getByLabelText('Plantilla original para reemisión nativa'),{target:{files:[new File(['dxf'],'source.dxf')]}});
  expect(compare).not.toBeDisabled();fireEvent.click(compare);
  const exportBtn=await screen.findByText('Descargar reemisión nativa confirmada');expect(exportBtn).toBeDisabled();
+ expect(screen.getByText('PDF previo legado: extremos no verificados.')).toBeInTheDocument();expect(screen.getByText(/exigir verificación v2 de extremos al generar/)).toBeInTheDocument();
  fireEvent.click(screen.getByLabelText(/Confirmo estas acciones exactas/));expect(exportBtn).not.toBeDisabled();
  fireEvent.change(screen.getByLabelText('Configuración y registro actual de reemisión (JSON)'),{target:{value:'{"sheet_profile":{"project_code":"P","revision":"R2"}}'}});
  expect(screen.queryByText('Descargar reemisión nativa confirmada')).not.toBeInTheDocument();
@@ -27,6 +34,8 @@ test('requires exact source uploads and fresh reviewed actions before export',as
  const f=global.fetch.mock.calls.at(-1)[1].body;
  expect(f.get('native_template').name).toBe('source.dxf');
  expect(f.get('old_files').name).toBe('a.ifc');expect(f.get('new_files').name).toBe('a.ifc');
- expect(f.get('confirmed_sha256')).toBe('c');
+ expect(f.get('confirmed_sha256')).toBe(review.confirmation_sha256);
  expect(JSON.parse(f.get('manifest')).native_titleblock).toEqual(inventory.config.native_titleblock);
 });
+test.each(['before_native_pdf_emission_schema','before_native_pdf_endpoint_status','after_native_pdf_emission_schema','after_native_pdf_endpoint_status'])('reject coherent wrong action status %s',async k=>{let r=JSON.parse(JSON.stringify(review));r.actions[0][k]='forged';await expect(validateNativePdfReview(seal(r),inventory)).rejects.toThrow('contradictorios');});
+test('legacy copy remains legacy, absent or digest altered policy rejected',async()=>{const r=JSON.parse(JSON.stringify(review));Object.assign(r.actions[0],{action:'copied_unchanged',after_revision:'R1',after_native_pdf_emission_schema:LEGACY,after_native_pdf_endpoint_status:'legacy_copy_unverified'});await expect(validateNativePdfReview(seal(r),inventory)).resolves.toBeTruthy();delete r.native_pdf_review_policy;await expect(validateNativePdfReview(seal(r),inventory)).rejects.toThrow();await expect(validateNativePdfReview({...review,confirmation_sha256:'f'.repeat(64)},inventory)).rejects.toThrow();});

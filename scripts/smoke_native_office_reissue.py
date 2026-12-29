@@ -164,9 +164,13 @@ def finish_reissue(page,out_path,unchanged_rev,new_rev):
     page.get_by_role('button',name='Verificar fuentes y comparar láminas').click()
     page.get_by_text('Conservar bytes · '+unchanged_rev+' → '+unchanged_rev,exact=True).wait_for(timeout=150000)
     page.get_by_text(re.compile('Regenerar · .* → '+new_rev+r'$')).wait_for()
+    page.get_by_text('Tras confirmar: conservar bytes v2 re-leídos, no verificar píxeles.',exact=True).wait_for()
+    page.get_by_text('Tras confirmar: exigir verificación v2 de extremos al generar; todavía no generado.',exact=True).wait_for()
     page.get_by_role('checkbox',name='Confirmo estas acciones exactas, incluidas las láminas retiradas y las que se conservan byte por byte.').check()
     out=download(page,'Descargar reemisión nativa confirmada',out_path)
     inspect_package(out)
+    _,_,verified_sheets=artifacts(out)
+    assert all(x['native_pdf_emission']['schema']=='native-ifc-pdf-vector-emission/v2' and x['native_pdf_emission']['endpoint_multiset_rechecked'] is True and x['native_pdf_emission']['pixel_visibility_verified'] is False for x in verified_sheets.values())
     return out
 
 
