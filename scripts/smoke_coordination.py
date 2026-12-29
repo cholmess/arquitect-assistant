@@ -23,6 +23,7 @@ BUILD=ROOT/'frontend'/'build'
 app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
 @app.get('/coordinacion')
 @app.get('/emisiones')
+@app.get('/cad')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -93,7 +94,28 @@ def run():
             exported=json.loads(Path(download.value.path()).read_text())
             assert len(exported['reference_review_queue'])==1
             assert exported['changes'][0]['status']=='difference_detected'
+            sys.path.insert(0,str(ROOT/'backend'/'tests'))
+            from test_cad_revision import drawing
+            import zipfile
+            dxf=Path(temp)/'rooms.dxf'
+            dxf.write_bytes(drawing([('R-01','Bodega'),('R-02','Bodega')]))
+            page.get_by_role('link',name='CAD').click()
+            page.get_by_label('Archivos DXF').set_input_files(str(dxf))
+            page.get_by_label('ID 1',exact=True).fill('R-01')
+            page.get_by_label('Valor anterior 1').fill('Bodega')
+            page.get_by_label('Valor nuevo 1').fill('Archivo')
+            page.get_by_role('button',name='Generar propuestas').click()
+            check=page.get_by_role('checkbox',name='rooms.dxf · R-01 · Bodega → Archivo')
+            check.wait_for(timeout=15000)
+            check.check()
+            with page.expect_download() as download:
+                page.get_by_role('button',name='Descargar copias seleccionadas (1)').click()
+            with zipfile.ZipFile(download.value.path()) as z:
+                changed=z.read('copies/01.dxf')
+                pairs=[(x,y) for x,y in zip(dxf.read_bytes().splitlines(),changed.splitlines()) if x!=y]
+                assert pairs==[(b'Bodega',b'Archivo')]
             browser.close()
+            print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
             print('PASS: two actual PDF packages → revision compare → evidenced reference queue → JSON download')
             print('PASS: synthetic PDFs → actual preflight API → page previews → 3 anchors → real alignment overlay in Chromium')
     finally:
