@@ -31,8 +31,32 @@ jobs:
         working-directory: backend
         run: python -m pytest -q
 
+  frontend-tests:
+    name: Frontend full tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Install pinned frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Frontend full Jest suite
+        working-directory: frontend
+        env:
+          CI: 'true'
+          REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'
+        run: npm test -- --watchAll=false --runInBand
+
   frontend:
-    name: Frontend full tests and single default build
+    # Default build is independent of Jest so browsers can start sooner.
+    # The final required check still requires Jest and this exact-head build.
+    name: Frontend single default build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -49,14 +73,12 @@ jobs:
       - name: Install pinned frontend dependencies
         working-directory: frontend
         run: npm ci --no-audit --no-fund
-      - name: Frontend tests and production build
+      - name: Default production build
         working-directory: frontend
         env:
           CI: 'true'
           REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'
-        run: |
-          npm test -- --watchAll=false --runInBand
-          npm run build
+        run: npm run build
       - name: Package exact-head default frontend output
         id: pack
         run: |
@@ -79,7 +101,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5
       matrix:
         group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]
     steps:
@@ -109,17 +131,19 @@ jobs:
           EXPECTED_ARCHIVE_SHA256: ${{ needs.frontend.outputs.archive_sha256 }}
         run: |
           python scripts/ci_frontend_artifact.py restore --archive .ci-frontend-download/frontend-ci.zip --expected-commit "$GITHUB_SHA" --expected-digest "$EXPECTED_ARCHIVE_SHA256"
-      - name: Install backend and OCR engine
+      - name: Install backend and browser dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa
-          python -m pip install -r backend/requirements.txt
+          python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt
           python -m pip check
-      - name: Install test browser
+      - name: Install test browser and OCR engine
         run: |
-          python -m pip install -r scripts/requirements-smoke.txt
-          python -m pip check
+          # Pinned Playwright 1.62.0 install-deps runs apt-get update before
+          # installing system Chromium dependencies. Reuse that fresh signed
+          # package index; do not perform a second apt network refresh.
           python -m playwright install --with-deps chromium
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa
+          tesseract --list-langs | grep -Fx eng
+          tesseract --list-langs | grep -Fx spa
       - name: Browser coordination and IFC products / revisions / mixed closure
         if: matrix.group == 'coordination-ifc'
         run: |
@@ -222,7 +246,7 @@ jobs:
     # Preserve the existing required check's name. It cannot go green unless
     # every non-conditional suite and every browser matrix shard succeeds.
     name: backend, frontend and browser
-    needs: [backend, frontend, browser, verify-server-workspace]
+    needs: [backend, frontend-tests, frontend, browser, verify-server-workspace]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -230,11 +254,13 @@ jobs:
       - name: Require all exact-head checks to have succeeded
         env:
           BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_TESTS_RESULT: ${{ needs['frontend-tests'].result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
           SERVER_WORKSPACE_RESULT: ${{ needs['verify-server-workspace'].result }}
         run: |
           test "$BACKEND_RESULT" = success
+          test "$FRONTEND_TESTS_RESULT" = success
           test "$FRONTEND_RESULT" = success
           test "$BROWSER_RESULT" = success
           test "$SERVER_WORKSPACE_RESULT" = success
