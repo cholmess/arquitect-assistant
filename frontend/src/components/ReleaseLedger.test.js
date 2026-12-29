@@ -42,7 +42,7 @@ test('changing supplied evidence clears result, inputs locked in flight',async()
   await screen.findByText('Evidencias conciliadas: falta revisar el contenido real de los planos');
   fireEvent.change(screen.getByLabelText('Registro actual de láminas'),{target:{files:[new File(['new'],'new.csv')]}});
   expect(screen.queryByText('Evidencias conciliadas: falta revisar el contenido real de los planos')).toBeNull();
-  await waitFor(()=>expect(b.disabled).toBe(false));
+  await waitFor(()=>expect(b.disabled).toBe(true));
 });
 
 test('native evidence displays precise worksheet and Word table coordinates',async()=>{

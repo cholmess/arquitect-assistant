@@ -1,25 +1,33 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+import {readFile} from './dossierModel';
+import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {Link} from 'react-router-dom';
 import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 function download(data,name,mime='text/csv'){
-  const u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  const u=URL.createObjectURL((data instanceof Blob?data:new Blob([data],{type:mime}))),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
 const IDENTITY_POLICY='strict-native-literal/v2';
 const STRICT_VISIBILITY='strict_native_literal_glyph_font_paint_raster_checks_not_render_proof';
 function parseBox(v){try{const b=JSON.parse(v);return Array.isArray(b)&&b.length===4&&b.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1)&&b[0]<b[2]&&b[1]<b[3]?b:null;}catch{return null;}}
 
 export default function IssueGate(){
+  const release=useReleaseSession();
+  const [handoff,setHandoff]=useState(false),[sourceClass,setSourceClass]=useState('manual');
+  const handoffAllowed=release?.state.session&&(release.state.session.kind==='demo'?sourceClass==='session-demo':sourceClass==='manual');
+  const manualSource=()=>{if(sourceClass!=='manual')setSourceClass('mixed');};
   const [register,setRegister]=useState(null),[registerInfo,setRegisterInfo]=useState(null),[bindings,setBindings]=useState(null),[files,setFiles]=useState([]),
     [pdfName,setPdfName]=useState(''),[page,setPage]=useState('1'),[image,setImage]=useState(null),[mode,setMode]=useState('code'),[start,setStart]=useState(null),
     [codeBox,setCodeBox]=useState(''),[revBox,setRevBox]=useState(''),[codePrefix,setCodePrefix]=useState('SHEET'),[revPrefix,setRevPrefix]=useState('REV'),
     [cadName,setCadName]=useState(''),[cadInfo,setCadInfo]=useState(null),[block,setBlock]=useState(''),[codeTag,setCodeTag]=useState(''),[revTag,setRevTag]=useState(''),
     [report,setReport]=useState(null),[reportRaw,setReportRaw]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const configEpoch=useRef(0);
-  const reset=()=>{configEpoch.current+=1;setReport(null);setReportRaw(null);setError('');};
+  useEffect(()=>()=>{configEpoch.current++;},[]);
+  const reset=()=>{configEpoch.current+=1;release?.invalidate('gate');setHandoff(false);setReport(null);setReportRaw(null);setError('');};
   const cb=parseBox(codeBox),rb=parseBox(revBox);
   const ready=register&&bindings&&files.length&&cb&&rb&&block.trim()&&codeTag.trim()&&revTag.trim()&&!busy;
   async function request(action){
+    if(action==='verify')reset();
     const epoch=configEpoch.current;
     setBusy(action);setError('');
     try{
@@ -34,8 +42,8 @@ export default function IssueGate(){
       }
       const r=await fetch('/api/v1/issue-gate/'+action,{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo verificar el paquete.');}
-      const raw=action==='verify'?await r.text():null;
-      const x=raw===null?await r.json():JSON.parse(raw);
+      const raw=action==='verify'?await r.blob():null;
+      const x=raw===null?await r.json():JSON.parse(await readFile(raw,true));
       if(epoch!==configEpoch.current)return;
       if(action==='register')setRegisterInfo(x);
       else if(action==='pdf-preview'){setImage(x);setStart(null);}
@@ -46,6 +54,28 @@ export default function IssueGate(){
         })))throw new Error('Control de identidad PDF anterior o incompleto: repite con la política estricta vigente.');
         setReport(x);setReportRaw(raw);
       }
+    }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
+  }
+  async function loadSessionDemo(){
+    const a=release?.state.demoInputs;if(!a)return;
+    reset();setBusy('demo');const epoch=configEpoch.current;
+    try{
+      const c=JSON.parse(await readFile(a['gate-config.json'],true));
+      if(epoch!==configEpoch.current)return;
+      setRegister(a['sheet-register.csv']);setRegisterInfo(null);setBindings(a['sheet-bindings.csv']);
+      const f=[a['local-017-planos.pdf'],a['local-017-planos.dxf']];setFiles(f);setPdfName(f[0].name);setCadName(f[1].name);
+      setImage(null);setCadInfo(null);setCodeBox(JSON.stringify(c.pdf_code_box));setRevBox(JSON.stringify(c.pdf_revision_box));
+      setCodePrefix(c.pdf_code_prefix);setRevPrefix(c.pdf_revision_prefix);setBlock(c.dxf_block);setCodeTag(c.dxf_code_tag);setRevTag(c.dxf_revision_tag);setSourceClass('session-demo');
+    }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
+  }
+  async function sendGate(){
+    const epoch=configEpoch.current,ticket=release?.capture();
+    if(!handoffAllowed||!reportRaw||!register||!report)return;
+    setBusy('handoff');setError('');
+    try{
+      const gate=new File([reportRaw],'control-documental.json',{type:'application/json'});
+      await release.storeGate(gate,register,report.register_sha256,ticket);
+      if(epoch===configEpoch.current)setHandoff(true);
     }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
   }
   function selectBox(event){
@@ -60,17 +90,19 @@ export default function IssueGate(){
   }
   return <Stack spacing={3}>
     <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline">Control de entrega independiente</Typography><Typography variant="h4" gutterBottom>Verifica las revisiones de planos recibidos</Typography><Typography sx={{color:'#c7d8e9'}}>Contrasta el registro autorizado con los campos de título realmente presentes en PDF y DXF de terceros, incluso si fueron producidos con otra herramienta.</Typography></Box>
+    <ReleaseSessionBanner/>
     <Alert severity="warning">Política estricta de identidad PDF v2: texto nativo literal, fuente y glifos verificables, sin incertidumbre detectada de visibilidad. Un PDF complejo o escaneado puede requerir revisión. Especialidad/rol se declara en el registro, no se comprueba en la viñeta. No demuestra visibilidad renderizada, equivalencia PDF/CAD, normativa, diseño ni aprobación profesional.</Alert>
     <Button component={Link} to="/cierre-cambios">Propagar un cambio aprobado entre registros tabulares</Button>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Registro autorizado y archivos de emisión</Typography>
-      <Button component="label" variant="outlined" disabled={!!busy}>Registro de láminas CSV<input hidden disabled={!!busy} type="file" accept=".csv" aria-label="Registro externo de láminas" onChange={e=>{setRegister(e.target.files[0]);setRegisterInfo(null);reset();}}/></Button>
+      {release?.state.demoInputs&&<Button variant="contained" disabled={!!busy} onClick={loadSessionDemo}>Cargar planos, registro y viñeta del ejemplo de esta sesión</Button>}
+      <Button component="label" variant="outlined" disabled={!!busy}>Registro de láminas CSV<input hidden disabled={!!busy} type="file" accept=".csv" aria-label="Registro externo de láminas" onChange={e=>{manualSource();setRegister(e.target.files[0]);setRegisterInfo(null);reset();}}/></Button>
       {register&&<Typography>{register.name}</Typography>}
       <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button disabled={!register||!!busy} onClick={()=>request('register')}>Leer códigos esperados</Button><Button disabled={!registerInfo} onClick={()=>download(registerInfo.binding_template_csv,'vinculos-laminas.csv')}>Descargar tabla de vínculos</Button><Button onClick={()=>download('sheet_id,discipline,sheet_revision\nA101,arquitectura,B\n','registro-ejemplo.csv')}>Registro ejemplo</Button></Stack>
       {registerInfo&&<Typography>{registerInfo.sheets.length} láminas esperadas. Vincula explícitamente archivo PDF, página, archivo DXF y layout por código.</Typography>}
-      <Button component="label" variant="outlined" disabled={!!busy}>Vínculos CSV completados<input hidden disabled={!!busy} type="file" accept=".csv" aria-label="Vínculos de páginas y layouts" onChange={e=>{setBindings(e.target.files[0]);reset();}}/></Button>
+      <Button component="label" variant="outlined" disabled={!!busy}>Vínculos CSV completados<input hidden disabled={!!busy} type="file" accept=".csv" aria-label="Vínculos de páginas y layouts" onChange={e=>{manualSource();setBindings(e.target.files[0]);reset();}}/></Button>
       {bindings&&<Typography>{bindings.name}</Typography>}
-      <Button component="label" variant="outlined" disabled={!!busy}>Planos PDF y DXF<input hidden disabled={!!busy} multiple type="file" accept=".pdf,.dxf" aria-label="Planos externos PDF DXF" onChange={e=>{const f=Array.from(e.target.files);setFiles(f);setPdfName(f.find(x=>x.name.toLowerCase().endsWith('.pdf'))?.name||'');setCadName(f.find(x=>x.name.toLowerCase().endsWith('.dxf'))?.name||'');setImage(null);setCadInfo(null);reset();}}/></Button>
+      <Button component="label" variant="outlined" disabled={!!busy}>Planos PDF y DXF<input hidden disabled={!!busy} multiple type="file" accept=".pdf,.dxf" aria-label="Planos externos PDF DXF" onChange={e=>{manualSource();const f=Array.from(e.target.files);setFiles(f);setPdfName(f.find(x=>x.name.toLowerCase().endsWith('.pdf'))?.name||'');setCadName(f.find(x=>x.name.toLowerCase().endsWith('.dxf'))?.name||'');setImage(null);setCadInfo(null);reset();}}/></Button>
       <Typography>{files.length} archivos seleccionados (hasta 12 por paquete).</Typography>
     </Stack></Paper>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
@@ -123,6 +155,9 @@ export default function IssueGate(){
       {(report.unsupported||[]).map((x,i)=><Typography variant="body2" key={i} color="error">Archivo no verificable: {x.filename}</Typography>)}
       <Alert severity="warning">{report.limitations.join(' ')}</Alert>
       <Button variant="contained" disabled={!reportRaw} onClick={()=>download(reportRaw,'control-documental.json','application/json')}>Descargar reporte con evidencia y hashes</Button>
+      {release?.state.session&&<Button variant="outlined" disabled={!handoffAllowed||!reportRaw||!!busy} onClick={sendGate}>Usar control y registro exactos en expediente</Button>}
+      {release?.state.session&&!handoffAllowed&&<Alert severity="info">Carga las fuentes del contexto correcto para conservar resultados en la sesión (ejemplo precargado o proyecto manual, no mezcla).</Alert>}
+      {handoff&&<Alert severity="success" action={<Button component={Link} to="/expediente-cambio" color="inherit">Siguiente: expediente de cambio</Button>}>Control y registro exactos conservados en sesión. Los pendientes del control siguen pendientes.</Alert>}
     </Stack></Paper>}
   </Stack>;
 }

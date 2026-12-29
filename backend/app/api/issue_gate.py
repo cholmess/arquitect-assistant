@@ -2,6 +2,7 @@ import json
 from pathlib import PurePath
 from fastapi import APIRouter,File,Form,HTTPException,UploadFile
 from starlette.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from app.core.cad_execution import run as execute
 from app.core.issue_gate import MAX_CSV
 
@@ -14,7 +15,12 @@ def unique_object(pairs):
         result[key]=value
     return result
 
-@router.post('/verify')
+class GateReceiptResponse(JSONResponse):
+    # Declare the exact UTF-8 encoding to HTTP clients and DevTools readers.
+    # FastAPI still uses its normal JSON serialization.
+    media_type = 'application/json; charset=utf-8'
+
+@router.post('/verify', response_class=GateReceiptResponse)
 async def verify(register:UploadFile=File(...),bindings:UploadFile=File(...),files:list[UploadFile]=File(...),config:str=Form(...)):
     try:
         if not 1<=len(files)<=12 or len(config)>64*1024:raise HTTPException(413,'Máximo 12 archivos y configuración de 64 KB.')

@@ -1,10 +1,10 @@
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Divider,FormControl,FormControlLabel,LinearProgress,Paper,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
 import {Link} from 'react-router-dom';
 
-// All file handoffs are explicit downloads/uploads in the relevant tool. This
-// landing tracks only user-declared preparation in memory, never approvals,
-// artifacts, filenames, hashes, or private files in browser storage.
+// Handoffs are explicit transient session choices or manual downloads/uploads.
+// Preparation marks never approve or submit a step.
 const TOOLS={
   ifc:{title:'Evidencia IFC (opcional)',description:'Identifica dimensiones, tipos, relaciones y posiciones explícitas de productos o qué hechos cambiaron entre versiones.',
     input:'Un IFC STEP, o dos versiones IFC con GUID comparables.',output:'Registro de productos o historial de diferencias ZIP con evidencia JSON y CSV.',
@@ -48,7 +48,7 @@ const ASSET_GROUPS=[
   {name:'3. Expediente y revisión',files:['change-sheet-mapping.csv'],
     instruction:'Carga los dos recibos que acabas de generar, el mismo sheet-register.csv y el mapeo. Descarga el expediente y su lista; vuelve al plano físico a comprobar la llamada de modelo.'},
 ];
-function StageCard({id,index,marked,onMark,full}){
+function StageCard({id,index,marked,onMark,full,sessionLinked=null}){
   const stage=TOOLS[id], isHuman=id==='human';
   return <Paper component="section" aria-label={stage.title} variant="outlined" sx={{p:{xs:2,sm:2.5},borderColor:isHuman?'warning.main':'divider'}}>
     <Stack spacing={1.5}>
@@ -67,7 +67,8 @@ function StageCard({id,index,marked,onMark,full}){
       <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={1}>
         {stage.actions.map(([label,path],i)=><Button key={path} component={Link} to={path} variant={i===0&&!isHuman?'contained':'outlined'} sx={{alignSelf:{sm:'flex-start'}}}>{label}</Button>)}
       </Stack>
-      {stage.check&&<Box sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1,borderTop:'1px solid',borderColor:'divider',pt:.5}}>
+      {stage.check&&sessionLinked!==null&&<Chip size="small" color={sessionLinked?'info':'default'} label={sessionLinked?'Archivo exacto conservado · no aprobación':'Aún no conservado en sesión'} sx={{alignSelf:'flex-start'}}/>}
+      {stage.check&&sessionLinked===null&&<Box sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1,borderTop:'1px solid',borderColor:'divider',pt:.5}}>
         <FormControlLabel control={<Checkbox checked={marked} onChange={e=>onMark(id,e.target.checked)}/>} label={stage.check}/>
         <Chip size="small" color={marked?'info':'default'} label={marked?'Preparado · declarado':'Por preparar'}/>
       </Box>}
@@ -76,11 +77,23 @@ function StageCard({id,index,marked,onMark,full}){
   </Paper>;
 }
 export default function ReleaseCase(){
+  const release=useReleaseSession();const [demoBusy,setDemoBusy]=useState(false),[demoError,setDemoError]=useState('');
+  const demoVersion=useRef(0);
+  async function startDemo(){const v=++demoVersion.current;setDemoBusy(true);setDemoError('');setMarked({});try{await release.startDemo();}catch(e){if(v===demoVersion.current)setDemoError(e.message);}finally{if(v===demoVersion.current)setDemoBusy(false);}}
   const [mode,setMode]=useState('full'),[marked,setMarked]=useState({});
+  useEffect(()=>{setMarked({});},[release?.state.session?.id]);
   const selected=MODES.find(x=>x.id===mode)||MODES[0];
   const n=selected.required.filter(id=>marked[id]).length,total=selected.required.length;
   const next=selected.required.find(id=>!marked[id]);
   const mark=(id,value)=>setMarked(previous=>({...previous,[id]:value}));
+  const current=release?.current(),activeSession=current?.session,e=current?.entries||{};
+  const linked={closure:!!e.closure,gate:!!(e.gate&&e.register),ledger:!!e.ledger};
+  const attachments=activeSession?.kind==='project'?release.ledgerAttachments():[];
+  const currentAttachments=attachments.filter(x=>x.current);
+  const nextSession= !linked.closure?['Conservar cierre','/cierre-cambios']:!linked.gate?['Conservar control y registro','/control-entrega']:!e.mapping?['Declarar y conservar mapeo','/expediente-cambio']:!linked.ledger?['Preparar y conservar expediente','/expediente-cambio']:
+    activeSession?.kind==='project'&&!currentAttachments.length?['Elegir requisito y adjuntar expediente','/proyectos']:
+    activeSession?.kind==='project'?['Revisar requisitos del proyecto','/proyectos']:['Revisar contenido de planos','/verificacion-campos-pdf'];
+
   return <Stack spacing={3}>
     <Paper sx={{p:{xs:2.5,sm:4},bgcolor:'#102b47',color:'white',borderRadius:3}}>
       <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
@@ -91,6 +104,7 @@ export default function ReleaseCase(){
         <Button component="a" href="#demo-sintetica" variant="outlined" color="inherit">Ver ejemplo completo</Button>
       </Stack>
     </Paper>
+    <ReleaseSessionBanner/>
     <Alert severity="warning">Ningún paso aprueba una emisión profesional. Los cambios técnicos requieren autorización explícita y el contenido real de las láminas necesita revisión humana, aunque sus metadatos coincidan.</Alert>
     <Paper component="section" id="elegir-flujo" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Typography component="h2" variant="h6">¿Qué necesitas hacer hoy?</Typography>
@@ -108,15 +122,27 @@ export default function ReleaseCase(){
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.2}>
       <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} justifyContent="space-between" spacing={1}>
         <Typography component="h2" variant="h6">{selected.name}</Typography>
-        {total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
+        {!activeSession&&total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
       </Stack>
-      {total>0?<><Typography variant="body2" fontWeight={600}>{n} de {total} entregables marcados como preparados (declaración personal)</Typography>
+      {activeSession?<><Typography fontWeight={700}>{Object.values(linked).filter(Boolean).length} de 3 recibos exactos conservados en esta sesión</Typography>
+        <LinearProgress variant="determinate" value={100*Object.values(linked).filter(Boolean).length/3} aria-label="Recibos exactos conservados"/>
+        <Stack direction="row" spacing={.5} useFlexGap flexWrap="wrap">
+          <Chip label={linked.closure?'Cierre conservado':'Cierre pendiente'} color={linked.closure?'info':'default'}/>
+          <Chip label={linked.gate?'Control y registro conservados':'Control y registro pendientes'} color={linked.gate?'info':'default'}/>
+          <Chip label={e.mapping?'Mapeo conservado':'Mapeo pendiente'} color={e.mapping?'info':'default'}/>
+          <Chip label={linked.ledger?'Expediente conservado':'Expediente pendiente'} color={linked.ledger?'info':'default'}/>
+        </Stack>
+        {activeSession.kind==='project'&&linked.ledger&&<Alert severity={currentAttachments.length?'info':'warning'}>{currentAttachments.length?'Metadatos de evidencia recibida registrados en '+currentAttachments.length+' requisito(s) de revisión vigente.':'Aún no se adjuntó este recibo a un requisito vigente.'}{attachments.length>currentAttachments.length?' Existen también vínculos de revisión anterior o inactivos.':''} No significa revisión ni aprobación.</Alert>}
+        {activeSession.kind==='demo'&&linked.ledger&&<Alert severity="info">Expediente sintético conservado. No se asocia a un proyecto real desde esta sesión.</Alert>}
+        <Button component={Link} to={nextSession[1]} variant="contained" sx={{alignSelf:'flex-start'}}>{nextSession[0]}</Button>
+        <Typography variant="caption" color="text.secondary">Disponibilidad exacta de archivos, no estados aprobados. El control puede contener pendientes; los planos mantienen revisión humana.</Typography>
+      </>:total>0?<><Typography variant="body2" fontWeight={600}>{n} de {total} entregables marcados como preparados (declaración personal)</Typography>
         <LinearProgress variant="determinate" value={100*n/total} aria-label="Preparación declarada de archivos"/>
         <Typography variant="body2" color="text.secondary">{next?'Siguiente archivo por preparar: '+TOOLS[next].title+'.':'Los archivos están marcados como preparados. Verifica sus estados en las herramientas; la revisión profesional sigue pendiente.'}</Typography>
         <Typography variant="caption" color="text.secondary">Las marcas existen solo mientras esta vista está abierta; no validan archivos, no se guardan en el navegador y no significan aprobación.</Typography>
       </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
     </Stack></Paper>
-    {selected.steps.map((id,index)=><StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'}/>)}
+    {selected.steps.map((id,index)=><StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} sessionLinked={activeSession?!!linked[id]:null}/>)}
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
       <Typography variant="subtitle1" fontWeight={700}>¿El cambio proviene de un IFC?</Typography>
       <Typography variant="body2" color="text.secondary">Si conservaste el borrador IFC, vuelve a cargar ambas fuentes y el ZIP de cierre para reproducir sus hechos y comprobar las copias emitidas, incluidos atributos DXF declarados. No sustituye la revisión profesional.</Typography>
@@ -129,6 +155,7 @@ export default function ReleaseCase(){
       <Stack spacing={1.5}>
         <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
         <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
+        {release&&<><Button variant="contained" disabled={demoBusy} onClick={startDemo}>{release.state.session?'Cambiar a sesión del ejemplo (borra sesión anterior)':'Iniciar ejemplo con archivos en memoria'}</Button>{demoBusy&&<LinearProgress/>}{demoError&&<Alert severity="error">{demoError}</Alert>}{release.state.demoInputs&&<Alert severity="success">10 archivos sintéticos verificados por SHA-256. En cada herramienta elige cargar sus fuentes; reconfirma el contrato y ejecuta cada control de forma explícita.</Alert>}</>}
         <Accordion disableGutters>
           <AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Abrir archivos e instrucciones del ejemplo</Typography></AccordionSummary>
           <AccordionDetails><Stack spacing={2}>
