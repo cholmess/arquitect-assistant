@@ -8,6 +8,8 @@ import RegisterIntake from './RegisterIntake';
 import {approvedRegister} from './registerIntakeModel';
 import {PHASES,DISCIPLINES,STATUS,TEMPLATES,editable,stats,groupStats,currentEvidence,addItem,editItem,addDiscipline,archiveItem,evidenceMetadata,attachEvidence,transition,exportEnvelope} from './dossierModel';
 
+const pendingApplicability=i=>i.applicability==='conditional'&&!i.applicabilityDecision&&i.status!=='not_applicable'&&!i.archived;
+const initialFilters=()=>({phase:'',discipline:'',status:'',required:'',search:'',applicability:''});
 const statusColor=s=>s==='reviewed'||s==='submitted'?'info':s==='review_required'?'error':s==='received'?'warning':'default';
 export function saveJSON(value,name){
  const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -34,25 +36,31 @@ function ItemDialog({item,open,onClose,onSave}){
  </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" disabled={pending||!draft.title.trim()||(!!item&&!reason.trim())} onClick={()=>finishMutation(()=>onSave(draft,reason),onClose,e=>setError(e.message),setPending)}>Guardar requisito</Button></DialogActions></Dialog>;
 }
 const ACTIONS={applicable:'Confirmar aplicabilidad (condicional)',review_required:'Marcar corrección / revisión pendiente',reviewed:'Registrar revisión documental',submitted:'Registrar presentación',not_applicable:'Declarar que no aplica',reopen:'Reabrir requisito'};
-function StatusDialog({item,actor,onClose,onSave,archive=false}){
- const pending=item.applicability==='conditional'&&!item.applicabilityDecision&&item.status!=='not_applicable';
- const [target,setTarget]=useState(archive?'archive':pending?'applicable':item.status==='not_applicable'?'reopen':item.status==='reviewed'?'submitted':item.status==='received'?'reviewed':'review_required'),[note,setNote]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState(''),[pendingCommit,setPendingCommit]=useState(false);
- const actions=item.applicability==='conditional'?ACTIONS:Object.fromEntries(Object.entries(ACTIONS).filter(([k])=>k!=='applicable'));
- return <Dialog open onClose={pendingCommit?undefined:onClose} fullWidth maxWidth="sm"><DialogTitle>{archive?'Archivar requisito personalizado':'Registrar estado documental'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
-  <Typography fontWeight={600}>{item.title}</Typography><TextField label="Nombre declarado para esta decisión" value={declaredActor} onChange={e=>setDeclaredActor(e.target.value)} helperText="Identidad no autenticada."/>
-  {!archive&&<SelectField label="Acción documental" value={target} onChange={setTarget} options={actions}/>}
-  <TextField label={target==='submitted'?'Referencia/comprobante de presentación':target==='not_applicable'?'Justificación de no aplicabilidad':target==='applicable'?'Justificación de aplicabilidad':'Nota o justificación'} multiline minRows={3} value={note} onChange={e=>setNote(e.target.value)}/>
-  <Alert severity="warning">{target==='submitted'?'Presentado es una declaración local, no aceptación de la autoridad.':target==='reviewed'?'La revisión queda vinculada a la revisión y hashes actuales; no certifica geometría, normativa ni ingeniería.':target==='not_applicable'?'No aplica se excluye del denominador requerido sólo con esta razón explícita y nombre declarado.':target==='applicable'?'Confirmar aplicabilidad no revisa ni aprueba el documento; exige una decisión declarada.':'Se conserva la evidencia y el historial previo.'}</Alert>
+function StatusDialog({item,actor,onClose,onSave,archive=false,applicabilityOnly=false,readOnly=false}){
+ const pending=pendingApplicability(item);
+ const [target,setTarget]=useState(archive?'archive':applicabilityOnly||pending?'':item.status==='not_applicable'?'reopen':item.status==='reviewed'?'submitted':item.status==='received'?'reviewed':'review_required'),[note,setNote]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState(''),[pendingCommit,setPendingCommit]=useState(false);
+ const actions=applicabilityOnly?{applicable:'Aplica a este expediente',not_applicable:'No aplica a este expediente'}:item.applicability==='conditional'?ACTIONS:Object.fromEntries(Object.entries(ACTIONS).filter(([k])=>k!=='applicable'));
+ return <Dialog open onClose={pendingCommit?undefined:onClose} fullWidth maxWidth="sm"><DialogTitle>{applicabilityOnly?'Decidir aplicabilidad':archive?'Archivar requisito personalizado':'Registrar estado documental'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+  <Typography fontWeight={600}>{item.title}</Typography>
+  {applicabilityOnly&&<><Typography variant="body2">Estado actual: {STATUS[item.status]} · revisión {item.revision||'sin declarar'} · responsable {item.owner||'sin asignar'}.</Typography><Alert severity="info">Decide únicamente si este requisito corresponde al alcance declarado. La evidencia y el historial se conservan; no se registra revisión, presentación ni aprobación. Si necesitas editar responsable, revisión o alcance, hazlo antes de confirmar: una edición posterior vuelve a dejar la aplicabilidad pendiente.</Alert></>}
+  <TextField label="Nombre declarado para esta decisión" value={declaredActor} disabled={pendingCommit||readOnly} onChange={e=>setDeclaredActor(e.target.value)} helperText="Identidad no autenticada."/>
+  {!archive&&<SelectField label={applicabilityOnly?'Decisión de aplicabilidad':'Acción documental'} value={target} disabled={pendingCommit||readOnly} onChange={v=>{setTarget(v);if(applicabilityOnly||pending)setNote('');}} options={actions} all={applicabilityOnly||pending?'Selecciona explícitamente':undefined}/>}
+  <TextField label={target==='submitted'?'Referencia/comprobante de presentación':target==='not_applicable'?'Justificación de no aplicabilidad':target==='applicable'?'Justificación de aplicabilidad':'Nota o justificación'} multiline minRows={3} value={note} disabled={pendingCommit||readOnly} onChange={e=>setNote(e.target.value)}/>
+  <Alert severity="warning">{target==='submitted'?'Presentado es una declaración local, no aceptación de la autoridad.':target==='reviewed'?'La revisión queda vinculada a la revisión y hashes actuales; no certifica geometría, normativa ni ingeniería.':target==='not_applicable'?'No aplica se excluye del denominador requerido sólo con esta razón explícita y nombre declarado. Se conservan las evidencias históricas.':target==='applicable'?'Confirmar aplicabilidad no revisa ni aprueba el documento; si ya se recibió evidencia, sigue recibida sin revisar.':applicabilityOnly?'Selecciona Aplica o No aplica y justifica tu decisión.':'Se conserva la evidencia y el historial previo.'}</Alert>
 
-  {error&&<Alert severity="error">{error}</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pendingCommit}>Cancelar</Button><Button variant="contained" disabled={pendingCommit||!declaredActor.trim()||!note.trim()} onClick={()=>finishMutation(()=>onSave(target,note,declaredActor.trim()),onClose,e=>setError(e.message),setPendingCommit)}>Confirmar registro</Button></DialogActions></Dialog>;
+  {readOnly&&!pendingCommit&&<Alert severity="warning">La copia actual no admite cambios. Cancela y vuelve a abrir la decisión en una cartera vigente.</Alert>}{error&&<Alert severity="error">{error}</Alert>}
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pendingCommit}>Cancelar</Button><Button variant="contained" disabled={pendingCommit||readOnly||!target||!declaredActor.trim()||!note.trim()} onClick={()=>finishMutation(()=>onSave(target,note,declaredActor.trim()),onClose,e=>setError(e.message),setPendingCommit)}>Confirmar registro</Button></DialogActions></Dialog>;
 }
-function Summary({items}){
- const s=stats(items);
+function Summary({items,onPending}){
+ const s=stats(items),receivedPending=items.filter(i=>pendingApplicability(i)&&currentEvidence(i).length>0).length;
  return <Stack spacing={1}>
   <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
    <Chip label={s.required+' requeridos activos (declarados)'}/><Chip color={s.blocked?'error':'default'} label={s.blocked+' bloqueos / faltantes'}/><Chip color="warning" label={s.pendingReview+' recibidos por revisar'}/><Chip label={s.notApplicable+' N/A justificados'}/><Chip color={s.pendingApplicability?'warning':'default'} label={(s.pendingApplicability||0)+' condicionales por confirmar (incl. opcionales)'}/><Chip label={s.optional+' opcionales'}/>
   </Stack>
+  {s.pendingApplicability>0&&<Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={.75}>
+    <Typography variant="body2">Faltan {s.pendingApplicability} decisiones de aplicabilidad; {receivedPending} ya tienen evidencia vigente. Recibir evidencia no decide el alcance.</Typography>
+    <Button variant="outlined" size="small" onClick={onPending}>Ver decisiones de aplicabilidad pendientes ({s.pendingApplicability})</Button>
+  </Stack>}
   {[['Recibidos con evidencia vigente',s.received],['Revisados documentalmente',s.reviewed],['Presentados (declarados)',s.submitted]].map(([label,n])=><Box key={label}>
    <Stack direction="row" justifyContent="space-between"><Typography variant="body2">{label}</Typography><Typography variant="body2" fontWeight={600}>{n}/{s.required}</Typography></Stack>
    <LinearProgress aria-label={label} variant="determinate" value={s.required?100*n/s.required:0} color={label.startsWith('Presentados')?'secondary':'primary'}/>
@@ -66,7 +74,7 @@ function GroupRows({title,items,field}){
   <LinearProgress variant="determinate" value={s.required?100*s.reviewed/s.required:0}/><Typography variant="caption" color="text.secondary">{s.received} recibidos · {s.submitted} presentados · {s.notApplicable} N/A</Typography>
  </Box>)}</Paper>;
 }
-function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onArchive,lastEvent}){
+function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onApplicability,onArchive,lastEvent}){
  const current=currentEvidence(item);
  return <Paper component="section" aria-label={item.title} variant="outlined" sx={{p:1.5,borderColor:item.status==='review_required'?'error.light':'divider'}}>
   <Stack spacing={1}>
@@ -76,6 +84,11 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
    </Stack>
    {item.description&&<Typography variant="body2">{item.description}</Typography>}
    <Typography variant="body2" color="text.secondary">Responsable: {item.owner||'sin asignar'}{item.role?' · '+item.role:''} · Revisión: {item.revision||'sin declarar'} · Fecha: {item.dueDate||'sin fijar'}</Typography>
+   {pendingApplicability(item)&&<Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={.75} sx={{bgcolor:'#fff8eb',border:'1px solid',borderColor:'warning.light',p:1,borderRadius:1}}>
+    <Box sx={{flex:1,minWidth:0}}><Typography variant="body2" fontWeight={700}>Siguiente decisión: ¿aplica este requisito?</Typography>
+    <Typography variant="body2">{current.length?'Hay evidencia vigente, pero la aplicabilidad sigue pendiente.':'La aplicabilidad aún no está declarada.'} Confirmar que aplica no revisa contenido; justificar N/A conserva las evidencias y excluye el requisito del denominador si es requerido.{!item.owner?' Si ya conoces al responsable, asígnalo antes de decidir; editar el requisito reinicia la aplicabilidad.':''}</Typography></Box>
+    <Button variant="outlined" size="small" disabled={readOnly||busy} onClick={onApplicability}>Decidir aplicabilidad</Button>
+   </Stack>}
    {item.applicabilityDecision&&<Typography variant="body2" color="info.main">Aplica: {item.applicabilityDecision.reason} · {item.applicabilityDecision.actor}</Typography>}
    {item.na&&<Alert severity="info">No aplica: {item.na.reason} · {item.na.actor}</Alert>}
    {item.review&&<Typography variant="body2" color="info.main">Revisión documental declarada: {item.review.actor} · {item.review.note}</Typography>}
@@ -98,9 +111,9 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
   </Stack>
  </Paper>;
 }
-export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false}){
+export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false,initialApplicabilityFilter=false}){
  const release=useReleaseSession();
- const [filters,setFilters]=useState({phase:'',discipline:'',status:'',required:'',search:''}),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
+ const [filters,setFilters]=useState(()=>({...initialFilters(),applicability:initialApplicabilityFilter?'pending':''})),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
  const ref=useRef(dossier),mounted=useRef(true),readOnlyRef=useRef(readOnly);ref.current=dossier;readOnlyRef.current=readOnly;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const update=(f,expected=ref.current,beforeCommit=null)=>{
@@ -137,8 +150,23 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    if(!candidate.scopeCurrent())throw new Error('La sesión del recibo cambió antes del guardado; no se adjuntó.');
   });
  }
- const active=dossier.items.filter(i=>!i.archived),readonly=readOnly||!!dossier.project.archivedAt;
- const filtered=dossier.items.filter(i=>!i.archived&&(!filters.phase||i.phase===filters.phase)&&(!filters.discipline||i.discipline===filters.discipline)&&(!filters.status||i.status===filters.status)&&(!filters.required||i.required===(filters.required==='required'))&&(!filters.search||[i.title,i.description,i.owner,i.role,i.revision].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+ const active=dossier.items.filter(i=>!i.archived),readonly=readOnly||!!dossier.project.archivedAt,requirementsHeading=useRef(null),priorInitialFilter=useRef(initialApplicabilityFilter);
+ function focusRequirements(){const node=requirementsHeading.current;node?.focus({preventScroll:true});node?.scrollIntoView?.({block:'start'});}
+ function showPending(){setFilters({...initialFilters(),applicability:'pending'});focusRequirements();}
+ useEffect(()=>{
+  // A drill-down navigation prop changes while this same dashboard remains
+  // mounted when the normal Checklist tab is pressed. Reset that route
+  // filter, but do not overwrite the operator's own local filter on rerender.
+  if(priorInitialFilter.current!==initialApplicabilityFilter){
+   priorInitialFilter.current=initialApplicabilityFilter;
+   setFilters({...initialFilters(),applicability:initialApplicabilityFilter?'pending':''});
+  }
+  if(initialApplicabilityFilter)focusRequirements();
+ },[initialApplicabilityFilter]);
+ const filtered=dossier.items.filter(i=>!i.archived&&(!filters.applicability||pendingApplicability(i))&&(!filters.phase||i.phase===filters.phase)&&(!filters.discipline||i.discipline===filters.discipline)&&(!filters.status||i.status===filters.status)&&(!filters.required||i.required===(filters.required==='required'))&&(!filters.search||[i.title,i.description,i.owner,i.role,i.revision].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+ // Prioritize the operator's actual next decision after received evidence;
+ // preserve the source checklist sequence within each group.
+ if(filters.applicability)filtered.sort((a,b)=>Number(currentEvidence(b).length>0)-Number(currentEvidence(a).length>0));
  const changeFilter=(k,v)=>setFilters(f=>({...f,[k]:v}));
  async function attach(id,file){
   setBusy(true);setError('');
@@ -166,13 +194,14 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    {dossier.history[0]?.details?.data?.routeConfirmation&&<Alert severity="info">Alcance/ruta declarada al crear: {dossier.history[0].details.data.routeConfirmation.professional} · {dossier.history[0].details.data.routeConfirmation.reference} · Registrado por {dossier.history[0].actor} para {dossier.history[0].details.data.name}{dossier.history[0].details.data.code?' · código '+dossier.history[0].details.data.code:''} al {dossier.history[0].at.slice(0,10)}. No autentica ni certifica cumplimiento; si cambia el alcance, revisa el trámite. {(dossier.project.name!==dossier.history[0].details.data.name||dossier.project.code!==dossier.history[0].details.data.code)?'El nombre/código cambió desde la declaración inicial; confirma que sigue correspondiendo al mismo proyecto.':''}</Alert>}
    {!!template.sources.length&&<Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{template.sources.map(([n,u])=><Button key={u} component="a" href={u} target="_blank" rel="noopener noreferrer" size="small" sx={{textTransform:'none'}}>{n}</Button>)}</Stack>}
    <Alert severity="warning">Estados documentales declarados, no aprobación técnica ni legal. Adjuntar un archivo sólo registra su SHA-256, nombre, revisión y tamaño; no se interpreta, no se almacena ni se envía el contenido.</Alert>
-   {readonly&&<Alert severity="info">Proyecto archivado. Restaura desde la cartera para editar.</Alert>}
+   {readonly&&<Alert severity="info">{dossier.project.archivedAt?'Proyecto archivado. Restaura desde la cartera para editar.':'Cartera de sólo lectura o con operación pendiente. No se pueden registrar cambios en esta copia.'}</Alert>}
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}><TextField fullWidth label="Tu nombre declarado" value={actor} onChange={e=>onActorChange?.(e.target.value)} disabled={busy} helperText="No autenticado; se registra con las decisiones."/><Button variant="outlined" disabled={busy} onClick={exportFile}>Exportar proyecto JSON</Button><Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button></Stack>
-   <Summary items={dossier.items}/>
+   <Summary items={dossier.items} onPending={showPending}/>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'minmax(0,1fr) minmax(0,1fr)'},gap:1}}><GroupRows title="Avance por fase" items={dossier.items} field="phase"/><GroupRows title="Avance por especialidad" items={dossier.items} field="discipline"/></Box>
   </Stack></Paper>
   <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
-   <Typography component="h2" variant="h6">Requisitos y evidencias</Typography>
+   <Typography component="h2" variant="h6" ref={requirementsHeading} tabIndex={-1} sx={{scrollMarginTop:16}}>Requisitos y evidencias</Typography>
+   {filters.applicability&&<Alert severity="info" action={<Button color="inherit" size="small" onClick={()=>changeFilter('applicability','')}>Quitar filtro</Button>}>Mostrando requisitos con aplicabilidad pendiente, primero los que tienen evidencia vigente. Sólo es un filtro de consulta.</Alert>}
    {!readonly&&sessionLedger(dossier)&&<Alert severity="info">Expediente exacto disponible en la sesión de este proyecto. Elige el requisito y su revisión, indica tu nombre declarado, e inspecciona el recibo antes de adjuntarlo como recibido. No se ha asignado automáticamente.</Alert>}
    <Button variant="outlined" disabled={readonly||busy||!namedActor} onClick={()=>setIntake(true)}>Importar requisitos desde registro CSV</Button>
    {!namedActor&&!readonly&&<Typography variant="caption" color="text.secondary">Indica tu nombre declarado para importar requisitos.</Typography>}
@@ -188,7 +217,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    {busy&&<LinearProgress aria-label="Procesando evidencia"/>}{error&&<Alert severity="error">{error}</Alert>}
    {!filtered.length&&<Typography color="text.secondary">No hay requisitos con estos filtros.</Typography>}
    {filtered.map(i=><ItemCard key={i.id} item={i} actor={actor} busy={busy} readOnly={readonly} lastEvent={[...dossier.history].reverse().find(e=>e.itemId===i.id&&e.type==='status_changed')}
-    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onReceipt={()=>openReceipt(i)} onStatus={()=>setStatus({item:i,archive:false})} onArchive={()=>setStatus({item:i,archive:true})}/>)}
+    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onReceipt={()=>openReceipt(i)} onStatus={()=>setStatus({item:i,archive:false,basis:ref.current})} onApplicability={()=>setStatus({item:i,applicabilityOnly:true,basis:ref.current})} onArchive={()=>setStatus({item:i,archive:true,basis:ref.current})}/>)}
   </Stack></Paper>
   <Accordion disableGutters><AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Historial local ({dossier.history.length} eventos)</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
    {[...dossier.history].reverse().slice(0,historyCount).map(e=><Box key={e.seq} sx={{p:1,borderBottom:'1px solid',borderColor:'divider'}}><Typography variant="body2" fontWeight={600}>{e.details.summary}</Typography><Typography variant="caption" color="text.secondary">#{e.seq} · {new Date(e.at).toLocaleString()} · {e.actor}{e.itemId?' · '+e.itemId:''}</Typography><Typography component="pre" variant="caption" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',m:0}}>{JSON.stringify(e.details.data)}</Typography></Box>)}
@@ -198,6 +227,8 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
   {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
   {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} sessionReceipt={receipt.candidate} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
-  {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{const result=update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));if(result&&typeof result.then==='function')return result.then(()=>onActorChange?.(declared));onActorChange?.(declared);}}/>}
+  {status&&<StatusDialog key={status.item.id+'-'+status.archive+'-'+status.applicabilityOnly} item={status.item} actor={actor} archive={status.archive} applicabilityOnly={status.applicabilityOnly} readOnly={readonly||status.basis!==ref.current} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{const result=update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note),status.basis,()=>{
+    if(!mounted.current||ref.current!==status.basis)throw new Error('El expediente cambió antes del guardado. No se registró la decisión.');
+   });if(result&&typeof result.then==='function')return result.then(()=>{if(mounted.current)onActorChange?.(declared);});onActorChange?.(declared);}}/>}
  </Stack>;
 }

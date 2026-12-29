@@ -128,7 +128,7 @@ export function deriveProject(dossier,asOf,window=7){
   const items=(dossier.items||[]).map(item=>itemState(item,asOf,window));
   const summary=summarize(items),active=items.filter(r=>!r.archived);
   const calendar=active.filter(r=>!r.validNA&&civilDay(r.dueDate)!==null).map(r=>({
-    id:r.id,kind:'item',title:r.title,date:r.dueDate,status:r.status,required:r.counted,owner:r.owner,
+    id:r.id,kind:'item',title:r.title,date:r.dueDate,status:r.status,required:r.counted,owner:r.owner,revision:r.revision,pendingApplicability:r.pendingApplicability,
     complete:r.reviewed,deadline:r.due.state
   }));
   const target=deadline(project.dueDate,asOf,window);
@@ -172,7 +172,7 @@ export function projectReportHTML(report){
   const body='<p>Proyecto: '+esc(p.code||p.id)+' · '+esc(p.name)+' · Responsable '+esc(p.owner||'sin asignar')+' · actualización declarada '+esc(p.updatedAt||'sin fecha')+' · objetivo '+esc(p.dueDate||'sin fecha')+(p.archivedAt?' · Archivado':'')+'</p>'+metrics(report.summary)+
     '<h2>Por especialidad</h2>'+table(['Especialidad','Requeridos','Revisados','Bloqueos','Vencidos'],report.disciplines.map(d=>[d.name,d.required,d.reviewed,d.blockers,d.overdue]))+
     '<h2>Por fase</h2>'+table(['Fase','Requeridos','Revisados','Bloqueos','Vencidos'],report.phases.map(d=>[d.name,d.required,d.reviewed,d.blockers,d.overdue]))+
-    '<h2>Calendario</h2>'+table(['Fecha','Hito / documento','Estado','Responsable'],report.calendar.map(m=>[m.date,m.title,m.kind==='project'?'Objetivo declarado':STATUS_LABELS[m.status],m.owner||'No asignado']))+
+    '<h2>Calendario</h2>'+table(['Fecha','Hito / documento','Estado','Responsable'],report.calendar.map(m=>[m.date,m.title+(m.kind==='item'&&m.revision?' · Rev. '+m.revision:''),m.kind==='project'?'Objetivo declarado':STATUS_LABELS[m.status]+(m.pendingApplicability?' · Aplicabilidad pendiente':''),m.owner||'No asignado']))+
     '<h2>Bloqueos: responsable y acción documental</h2>'+table(['Documento','Responsable','Fecha declarada','Acción de seguimiento'],report.blockers.map(r=>[r.title,r.owner||'Sin asignar',r.dueDate||'Sin fecha',r.nextAction]))+ '<h2>Aplicabilidad pendiente</h2>'+table(['Documento','Responsable','Requerido','Fuente declarada','Acción'],report.items.filter(r=>!r.archived&&r.pendingApplicability).map(r=>[r.title,r.owner||'Sin asignar',r.counted?'Sí':'No',r.sourceRef||'—',r.nextAction]))+'<h2>Registro de entregables</h2>'+table(['ID / título','Fase / especialidad','Requerido','Estado documental','Revisión / evidencia','Responsable','Vence','Aplicabilidad','Fuente declarada','Nota de consistencia'],
       report.items.slice().sort(rowSort).map(r=>[r.id+' · '+r.title,r.phase+' / '+r.discipline,r.counted?'Sí':r.archived?'Archivado':r.validNA?'N/A':'Opcional',
         r.archived?'Archivado':STATUS_LABELS[r.status],(r.revision||'Sin revisión')+' · '+FRESHNESS_LABELS[r.freshness]+' ('+r.currentEvidence+'/'+r.totalEvidence+')',r.owner||'No asignado',
