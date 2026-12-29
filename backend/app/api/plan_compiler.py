@@ -207,6 +207,9 @@ def anchor_export(name,blob,config,rules,confirmation_sha256,build):
     with zipfile.ZipFile(io.BytesIO(package)) as old,zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
         for path in old.namelist():z.writestr(path,old.read(path))
         z.writestr('anchor-review.json',json.dumps(proposal,ensure_ascii=False,indent=2))
+        from app.core.anchor_revision import baseline_recipe
+        from app.core.anchor_drafting import catalog
+        z.writestr('reissue-recipe.json',json.dumps(baseline_recipe(catalog(name,blob,config),config,proposal),ensure_ascii=False,indent=2))
     return buffer.getvalue()
 
 
@@ -262,6 +265,10 @@ def schedule_export(name,blob,config,rows,templates,confirmation_sha256):
         z.writestr('schedule-review.json',json.dumps(proposal,ensure_ascii=False,indent=2))
         z.writestr('source-schedule.csv',rows)
         z.writestr('placement-templates.json',json.dumps(templates,ensure_ascii=False,indent=2))
+        if not proposal['schedule_blockers']:
+            from app.core.anchor_revision import baseline_recipe
+            from app.core.anchor_drafting import catalog
+            z.writestr('reissue-recipe.json',json.dumps(baseline_recipe(catalog(name,blob,config),config,p),ensure_ascii=False,indent=2))
     return buffer.getvalue()
 
 

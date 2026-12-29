@@ -234,7 +234,8 @@ def export_cad_package(name,blob,config,request,confirmation_sha256):
     catalogue=cad_catalog(name,blob,config)
     proposal=make_overlay(catalogue,request)
     if proposal['confirmation_sha256']!=confirmation_sha256:raise ValueError('Propuesta cambiada: confirma el catálogo y regla actuales.')
-    return write_cad_package(blob,config,proposal)
+    from app.core.anchor_revision import baseline_recipe
+    return write_cad_package(blob,config,proposal,{"reissue-recipe.json":json.dumps(baseline_recipe(catalogue,config,proposal),ensure_ascii=False,indent=2)})
 
 def write_cad_package(blob,config,proposal,extra_files=None):
     spec=proposal['overlay_contract'];reports=[];out=io.BytesIO()
@@ -264,7 +265,11 @@ def cad_schedule_proposal(name,blob,config,rows,templates):
 def cad_schedule_export(name,blob,config,rows,templates,confirmed):
     r=cad_schedule_proposal(name,blob,config,rows,templates)
     if confirmed!=r['confirmation_sha256']:raise ValueError('Cuadro o dibujo CAD cambiado; revisa propuesta actual.')
-    return write_cad_package(blob,config,r['placement_proposal'],{'schedule-review.json':json.dumps(r,ensure_ascii=False,indent=2),'source-schedule.csv':rows,'placement-templates.json':json.dumps(templates,ensure_ascii=False,indent=2)})
+    extra={'schedule-review.json':json.dumps(r,ensure_ascii=False,indent=2),'source-schedule.csv':rows,'placement-templates.json':json.dumps(templates,ensure_ascii=False,indent=2)}
+    if not r['schedule_blockers']:
+        from app.core.anchor_revision import baseline_recipe
+        extra['reissue-recipe.json']=json.dumps(baseline_recipe(cad_catalog(name,blob,config),config,r['placement_proposal']),ensure_ascii=False,indent=2)
+    return write_cad_package(blob,config,r['placement_proposal'],extra)
 
 
 def cad_overlay_preview(name,blob,unit,level,spec,confirm_coordinates):

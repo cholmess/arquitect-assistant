@@ -12,6 +12,7 @@ import PlanCompiler from './components/PlanCompiler';
 import DraftContract from './components/DraftContract';
 import AnchorDrafting from './components/AnchorDrafting';
 import CadRoomDrafting from './components/CadRoomDrafting';
+import AnchorRevision from './components/AnchorRevision';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -83,6 +84,7 @@ function App() {
               <Button component={Link} to="/contrato" color="inherit">Producción por contrato</Button>
               <Button component={Link} to="/anclajes" color="inherit">Anclajes</Button>
               <Button component={Link} to="/cad-base" color="inherit">Producción CAD</Button>
+              <Button component={Link} to="/reemitir" color="inherit">Reemisión anclada</Button>
             </Toolbar>
           </AppBar>
           
@@ -97,6 +99,7 @@ function App() {
               <Route path="/contrato" element={<DraftContract />} />
               <Route path="/anclajes" element={<AnchorDrafting />} />
               <Route path="/cad-base" element={<CadRoomDrafting />} />
+              <Route path="/reemitir" element={<AnchorRevision />} />
               <Route 
                 path="/" 
                 element={
