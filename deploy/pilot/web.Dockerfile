@@ -8,7 +8,8 @@ USER node
 RUN npm ci --include=dev --no-audit --no-fund
 COPY --chown=node:node frontend/public/ ./public/
 COPY --chown=node:node frontend/src/ ./src/
-ENV CI=true GENERATE_SOURCEMAP=false INLINE_RUNTIME_CHUNK=false
+ENV CI=true GENERATE_SOURCEMAP=false INLINE_RUNTIME_CHUNK=false \
+    REACT_APP_ENABLE_SERVER_WORKSPACE=false REACT_APP_ENABLE_SERVER_WORKSPACE_V2=false
 RUN npm run build
 
 FROM ${NGINX_IMAGE}

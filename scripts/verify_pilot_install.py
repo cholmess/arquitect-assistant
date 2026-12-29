@@ -19,6 +19,17 @@ HTTP_DEMO='/examples/retail-mep-pilot/retail-mep-pilot.zip'
 MAX_DEMO=64*1024*1024
 REV=re.compile(r'[0-9a-f]{40}\Z')
 BUILD_ROOTS=('backend/app/','frontend/src/','frontend/public/','deploy/pilot/')
+PRIVATE_NETWORK='arquitect-local-pilot_pilot_private'
+INGRESS_NETWORK='arquitect-local-pilot_pilot_ingress'
+RUNTIME_FORMAT=(
+    '{"user":{{json .Config.User}},"read_only":{{json .HostConfig.ReadonlyRootfs}},'
+    '"privileged":{{json .HostConfig.Privileged}},"cap_drop":{{json .HostConfig.CapDrop}},'
+    '"security_opt":{{json .HostConfig.SecurityOpt}},"bind_count":{{len .HostConfig.Binds}},'
+    '"mount_types":"{{range .Mounts}}{{.Type}}:{{.Destination}};{{end}}",'
+    '"log_driver":{{json .HostConfig.LogConfig.Type}},"restart":{{json .HostConfig.RestartPolicy.Name}},'
+    '"memory":{{json .HostConfig.Memory}},"swap":{{json .HostConfig.MemorySwap}},'
+    '"pids":{{json .HostConfig.PidsLimit}}}'
+)
 
 
 def require(value,message):
@@ -83,6 +94,25 @@ def get_loopback(path,cap):
     finally:conn.close()
 
 
+def verify_runtime_policy(docker,cid,service):
+    # Select only nonsensitive runtime fields; never inspect container env,
+    # mount source paths, application logs or full Docker configuration.
+    flags=json.loads(run(*docker,'inspect','--format',RUNTIME_FORMAT,cid))
+    require(flags.get('user')=='10001:10001' and flags.get('read_only') is True
+            and flags.get('privileged') is False and flags.get('cap_drop')==['ALL']
+            and any(v in ('no-new-privileges:true','no-new-privileges') for v in flags.get('security_opt') or []),
+            f'{service} runtime security differs from the pilot profile.')
+    require(flags.get('bind_count')==0 and flags.get('mount_types') in ('','tmpfs:/tmp;')
+            and flags.get('log_driver')=='none' and flags.get('restart')=='no',
+            f'{service} runtime persistence/restart differs from the pilot profile.')
+    require(type(flags.get('memory')) is int and flags['memory']>0 and flags.get('swap')==flags['memory']
+            and flags.get('pids')==(128 if service=='api' else 64),
+            f'{service} runtime memory/process ceilings differ from the pilot profile.')
+    names=set(run(*docker,'inspect','--format','{{range $n,$v := .NetworkSettings.Networks}}{{$n}} {{end}}',cid).split())
+    expected={PRIVATE_NETWORK} if service=='api' else {PRIVATE_NETWORK,INGRESS_NETWORK}
+    require(names==expected,f'{service} runtime network identity differs from the pilot profile.')
+
+
 def verify_running(docker,compose,revision):
     require(run(*compose,'port','web','8080')=='127.0.0.1:8080','Web is not published at exact loopback port.')
     image_ids={}
@@ -97,7 +127,12 @@ def verify_running(docker,compose,revision):
         require(run(*docker,'inspect','--format','{{len .NetworkSettings.Networks}}',cid)==str(networks),'Unexpected network membership count.')
         ports=run(*docker,'inspect','--format','{{range $p,$m := .NetworkSettings.Ports}}{{range $m}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}',cid)
         require(ports==('' if service=='api' else '127.0.0.1:8080'),'Unexpected published ports.')
+        verify_runtime_policy(docker,cid,service)
         image_ids[service]=image
+    require(run(*docker,'network','inspect','--format','{{.Internal}} {{.Driver}}',PRIVATE_NETWORK)=='true bridge',
+            'API private Docker network is not internal-only.')
+    require(run(*docker,'network','inspect','--format','{{.Internal}} {{.Driver}} {{index .Options "com.docker.network.bridge.host_binding_ipv4"}}',INGRESS_NETWORK)=='false bridge 127.0.0.1',
+            'Web ingress Docker network does not retain loopback-default binding.')
     langs=run(*compose,'exec','-T','api','tesseract','--list-langs').splitlines()
     require({'eng','spa'}<=set(langs),'Running API missing English/Spanish OCR packs.')
     health=json.loads(get_loopback('/health',65536))
@@ -120,7 +155,12 @@ def main():
         result={'checkout_revision':revision,'local_docker_preflight':host,
                 'revision_label_is_declaration_not_signed_attestation':True}
         if args.running:result.update(verify_running(docker,compose,revision))
-        else:result['build_command']=f'docker compose -f compose.pilot.json build --build-arg ARCHITECT_PILOT_REVISION={revision}'
+        else:
+            # Pin the reviewed socket context in copyable commands instead of
+            # resolving a possibly changed active context at build/start time.
+            prefix=' '.join(compose)
+            result['build_command']=f'{prefix} build --build-arg ARCHITECT_PILOT_REVISION={revision}'
+            result['start_command']=f'{prefix} up -d --no-build --wait --wait-timeout 90'
         print(json.dumps(result,indent=2))
         return 0
     except (RuntimeError,ValueError,OSError) as exc:

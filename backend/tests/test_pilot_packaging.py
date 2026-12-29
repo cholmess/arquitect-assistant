@@ -32,6 +32,13 @@ def test_startup_refuses_unsafe_slot_or_remote_storage_override():
         ({**base,'ARCHITECT_WORKSPACE_V2_SERVER_ENABLED':'true'},2),
         ({**base,'ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE':'/fake/v2.json'},2),
         ({**base,'ARCHITECT_WORKSPACE_V2_DB_PATH':'/fake/v2.sqlite'},2),
+        ({**base,'ARCHITECT_WORKSPACE_V2_PRINCIPAL_MODE':'true'},2),
+        ({**base,'ARCHITECT_LARGE_IFC_TOKEN_SHA256':'a'*64},2),
+        ({**base,'ARCHITECT_LARGE_IFC_DEDICATED_HOST':'8GiB-2CPU-single-worker'},2),
+        ({**base,'ARCHITECT_LARGE_IFC_SPECIALTY_DRAFT':'true'},2),
+        ({**base,'ARCHITECT_LARGE_IFC_ASYNC_JOBS':'true'},2),
+        ({**base,'DATABASE_URL':'sqlite:///persistent.sqlite'},2),
+        ({**base,'DEBUG':'true'},2),
         ({**base,'ARCHITECT_WORKSPACE_DB_PATH':'/fake/data.sqlite'},2),
         ({},2),
     ]:
@@ -159,15 +166,71 @@ def test_operator_running_revision_mismatch_stops_before_serving(monkeypatch):
 
 
 def test_operator_running_checks_exact_demo_and_languages(monkeypatch):
-    import hashlib
+    import hashlib,json
     verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
     docker=('docker','--context','default');compose=(*docker,'compose','-f','compose.pilot.json')
     revision='1'*40
+    flags={'user':'10001:10001','read_only':True,'privileged':False,'cap_drop':['ALL'],
+        'security_opt':['no-new-privileges:true'],'bind_count':0,'mount_types':'tmpfs:/tmp;',
+        'log_driver':'none','restart':'no','memory':4096,'swap':4096}
     responses=iter(['127.0.0.1:8080','ab'*32,'sha256:'+'ef'*32,revision,'healthy','1','',
-                    'cd'*32,'sha256:'+'12'*32,revision,'healthy','2','127.0.0.1:8080','List of available languages\neng\nspa'])
+                    json.dumps({**flags,'pids':128}),verify.PRIVATE_NETWORK,
+                    'cd'*32,'sha256:'+'12'*32,revision,'healthy','2','127.0.0.1:8080',
+                    json.dumps({**flags,'pids':64}),verify.PRIVATE_NETWORK+' '+verify.INGRESS_NETWORK,
+                    'true bridge','false bridge 127.0.0.1','List of available languages\neng\nspa'])
     demo=(ROOT/verify.DEMO).read_bytes()
     monkeypatch.setattr(verify,'run',lambda *args,**kwargs:next(responses))
     monkeypatch.setattr(verify,'get_loopback',lambda path,cap:b'{"status":"healthy"}' if path=='/health' else demo)
     result=verify.verify_running(docker,compose,revision)
     assert result['running_revision_labels_match'] and result['synthetic_demo_sha256']==hashlib.sha256(demo).hexdigest()
     assert result['ocr_languages']==['eng','spa']
+
+@pytest.mark.parametrize('overrides',[
+    {'read_only':False},{'user':'0:0'},{'privileged':True},{'cap_drop':[]},
+    {'security_opt':[]},{'bind_count':1},{'mount_types':'volume:/data;'},
+    {'log_driver':'json-file'},{'restart':'always'},{'swap':8192},{'pids':0},
+])
+def test_runtime_pilot_rejects_unsafe_actual_container_policy(monkeypatch,overrides):
+    import json
+    verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
+    flags={'user':'10001:10001','read_only':True,'privileged':False,'cap_drop':['ALL'],
+        'security_opt':['no-new-privileges:true'],'bind_count':0,'mount_types':'tmpfs:/tmp;',
+        'log_driver':'none','restart':'no','memory':4096,'swap':4096,'pids':128}
+    monkeypatch.setattr(verify,'run',lambda *a,**k:json.dumps({**flags,**overrides}))
+    with pytest.raises(RuntimeError,match='runtime'):verify.verify_runtime_policy(('docker',),'ab'*32,'api')
+
+
+def test_runtime_pilot_rejects_different_network_with_same_count(monkeypatch):
+    import json
+    verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
+    flags={'user':'10001:10001','read_only':True,'privileged':False,'cap_drop':['ALL'],
+        'security_opt':['no-new-privileges:true'],'bind_count':0,'mount_types':'',
+        'log_driver':'none','restart':'no','memory':4096,'swap':4096,'pids':128}
+    results=iter([json.dumps(flags),'external'])
+    monkeypatch.setattr(verify,'run',lambda *a,**k:next(results))
+    with pytest.raises(RuntimeError,match='network identity'):verify.verify_runtime_policy(('docker',),'ab'*32,'api')
+
+
+def test_operator_preflight_prints_context_pinned_build_and_start(monkeypatch,capsys):
+    import json,sys
+    verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
+    revision='1'*40
+    docker=('docker','--context','reviewed-local')
+    compose=(*docker,'compose','-f','compose.pilot.json')
+    monkeypatch.setattr(sys,'argv',['verify_pilot_install.py'])
+    monkeypatch.setattr(verify,'checkout_revision',lambda:revision)
+    monkeypatch.setattr(verify,'local_docker',lambda:(docker,compose,{'engine':'28.1'}))
+    assert verify.main()==0
+    result=json.loads(capsys.readouterr().out)
+    prefix='docker --context reviewed-local compose -f compose.pilot.json'
+    assert result['build_command']==prefix+' build --build-arg ARCHITECT_PILOT_REVISION='+revision
+    assert result['start_command']==prefix+' up -d --no-build --wait --wait-timeout 90'
+
+def test_direct_development_entrypoint_defaults_to_loopback():
+    import ast
+    tree=ast.parse((ROOT/'backend/main.py').read_text())
+    calls=[node for node in ast.walk(tree) if isinstance(node,ast.Call) and isinstance(node.func,ast.Attribute)
+           and isinstance(node.func.value,ast.Name) and node.func.value.id=='uvicorn' and node.func.attr=='run']
+    assert len(calls)==1
+    host=next(kw.value for kw in calls[0].keywords if kw.arg=='host')
+    assert ast.literal_eval(host)=='127.0.0.1'

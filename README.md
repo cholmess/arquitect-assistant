@@ -77,13 +77,13 @@ sudo apt-get install tesseract-ocr
 
 ## 🏃‍♂️ Ejecución
 
-### Iniciar servidor backend:
+### Iniciar servidor backend (sólo desarrollo local, no piloto empaquetado):
 ```bash
 cd backend
-python main.py
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-El servidor estará disponible en `http://localhost:8000`
+El servidor estará disponible en `http://127.0.0.1:8000`. No publica una API en la red; para el piloto utiliza el perfil Compose anterior.
 
 ### Documentación API:
 - Swagger UI: `http://localhost:8000/docs`
@@ -229,18 +229,24 @@ DEFAULT_CONSTRUCTIBILITY_COEF=1.0
 DATABASE_URL=sqlite:///./arquitect_assistant.db
 ```
 
-## 🚀 Despliegue
+## 🚀 Instalación piloto local
 
-### Docker
+El perfil soportado es el Compose local descrito en [LOCAL_PILOT.md](LOCAL_PILOT.md).
+Desde un checkout limpio y revisado:
+
 ```bash
-docker build -t arquitect-assistant .
-docker run -p 8000:8000 arquitect-assistant
+python scripts/check_pilot_packaging.py
+python scripts/verify_pilot_install.py
 ```
 
-### Producción
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4
-```
+Copia los comandos de construcción y arranque que imprime el verificador;
+incluyen el contexto Docker local revisado y la revisión exacta. Después,
+ejecuta `python scripts/verify_pilot_install.py --running` y abre
+`http://127.0.0.1:8080`. No publiques el puerto de la API ni uses varios
+workers para aumentar capacidad: este piloto no ofrece autenticación pública
+ni presupuesto de recursos entre procesos. No hay un perfil de producción
+validado; un despliegue externo exige revisión separada de identidad,
+seguridad, infraestructura y límites.
 
 ## 🤝 Contribución
 
