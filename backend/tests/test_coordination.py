@@ -54,3 +54,53 @@ async def test_api_upload_and_bad_pdf():
         assert res.json()['findings'][0]['discipline'] == 'alcantarillado'
         res = await client.post('/api/v1/coordination/review', data={'manifest':manifest}, files={'files':('bad.pdf',b'not a PDF','application/pdf')})
         assert res.status_code == 422
+
+
+def test_ocr_scanned_pdf_and_manual_provenance():
+    from app.core.coordination_ocr import available_language
+    try:
+        language = available_language()
+    except Exception:
+        language = None
+    if not language:
+        pytest.skip('Tesseract local no disponible')
+    with fitz.open(stream=pdf(['PLANO: ELE-101', 'REV: A', 'VER PLANO ARQ-101']), filetype='pdf') as source:
+        pix = source[0].get_pixmap(matrix=fitz.Matrix(3, 3))
+        with fitz.open() as scan:
+            page = scan.new_page()
+            page.insert_image(page.rect, pixmap=pix)
+            scanned = scan.tobytes()
+    files = [Document('ele.pdf', 'electricidad', scanned), Document('arq.pdf', 'arquitectura', pdf(['PLANO: ARQ-101', 'REV: B']))]
+    result = review_package(files, ['arquitectura', 'electricidad'], ocr=True)
+    p = result['pages'][0]
+    assert p['text_source'] == 'ocr'
+    assert p['effective_sheet_code'] is None
+    assert any(x['value'] == 'ELE-101' and x['evidence']['source'] == 'ocr' for x in p['sheet_codes'])
+    correction = {'file': p['file'], 'file_sha256': p['file_sha256'], 'page': p['page'], 'sheet_code': 'ELE-101', 'revision': 'A'}
+    reviewed = review_package(files, ['arquitectura','electricidad'], ocr=True, corrections=[correction])
+    assert reviewed['registered_pages'] == 2
+    assert reviewed['pages'][0]['sheet_code_source'] == 'manual'
+    assert reviewed['pages'][0]['sheet_codes'][0]['evidence']['source'] == 'ocr'
+    assert reviewed['status'] == 'review_required'
+    with pytest.raises(ValueError, match='versión exacta'):
+        review_package(files, ['arquitectura'], corrections=[dict(correction,file_sha256='stale')])
+
+
+def test_manual_unknown_preserves_native_evidence_and_does_not_pass():
+    files = [Document('a.pdf','arquitectura',pdf(['PLANO: A-101','REV: B']))]
+    initial = review_package(files,['arquitectura'])['pages'][0]
+    corrected = review_package(files,['arquitectura'],corrections=[{'file':'a.pdf','file_sha256':initial['file_sha256'],'page':1,'sheet_code':None}])
+    assert corrected['registered_pages'] == 0
+    assert corrected['pages'][0]['sheet_codes'][0]['value'] == 'A-101'
+    assert corrected['pages'][0]['sheet_code_source'] == 'manual_unknown'
+    assert corrected['findings'][0]['evidence'][0]['source'] == 'manual'
+
+
+def test_ocr_budget_does_not_misrepresent_unread_pages(monkeypatch):
+    import app.core.coordination as module
+    monkeypatch.setattr(module,'available_language',lambda: 'eng')
+    monkeypatch.setattr(module,'extract_ocr_lines',lambda page,language: [])
+    result = review_package([Document('a.pdf','arquitectura',pdf(*([[]]*10)))], ['arquitectura'], ocr=True)
+    assert result['ocr_attempted_pages'] == 8
+    assert [p['ocr_status'] for p in result['pages']][-2:] == ['budget_exhausted','budget_exhausted']
+    assert result['registered_pages'] == 0

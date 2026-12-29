@@ -1,0 +1,81 @@
+"""Optional local browser smoke test against a real backend + built frontend.
+Run from repo root after npm run build: python scripts/smoke_coordination.py
+Requires Playwright Python and Chromium. Only synthetic drawings; local loopback.
+"""
+import os
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import fitz
+import uvicorn
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'backend'))
+from main import app
+
+BUILD=ROOT/'frontend'/'build'
+app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
+@app.get('/coordinacion')
+def frontend():
+    return FileResponse(BUILD/'index.html')
+
+
+def pdf(path, code, offset):
+    with fitz.open() as doc:
+        p=doc.new_page(width=400,height=400)
+        p.insert_text((15,25),f'PLANO: {code}')
+        p.insert_text((15,45),'REV: A')
+        p.draw_rect(fitz.Rect(70+offset,70,250+offset,250),width=2)
+        p.draw_line(fitz.Point(70+offset,70),fitz.Point(250+offset,250),width=2)
+        doc.save(path)
+
+
+def run():
+    # Uvicorn on a private test socket; no public deployment.
+    import socket
+    sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
+    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    for _ in range(100):
+        if server.started: break
+        time.sleep(.05)
+    assert server.started
+    try:
+        with tempfile.TemporaryDirectory() as temp, sync_playwright() as p:
+            a,b=Path(temp)/'arq.pdf',Path(temp)/'ele.pdf';pdf(a,'ARQ-101',0);pdf(b,'ELE-101',20)
+            options={'headless':True}
+            if os.environ.get('CHROMIUM_PATH'):
+                options['executable_path']=os.environ['CHROMIUM_PATH']
+            browser=p.chromium.launch(**options)
+            page=browser.new_page(viewport={'width':1440,'height':1000})
+            page.goto(f'http://127.0.0.1:{port}/coordinacion')
+            page.locator('input[type=file]').set_input_files([str(a),str(b)])
+            selectors=page.get_by_role('combobox')
+            selectors.nth(0).click();page.get_by_role('option',name='Arquitectura').click()
+            selectors.nth(1).click();page.get_by_role('option',name='Electricidad').click()
+            page.get_by_role('button',name='Revisar paquete').click()
+            page.get_by_text('Registro de láminas',exact=True).wait_for(timeout=15000)
+            page.get_by_role('combobox',name='Plano base (azul)').click();page.get_by_role('option',name='arq.pdf',exact=False).click()
+            page.get_by_role('combobox',name='Especialidad a comparar (naranja)').click();page.get_by_role('option',name='ele.pdf',exact=False).click()
+            page.get_by_role('button',name='Preparar vistas').click()
+            for name,points in [('Vista Base',[(.175,.175),(.625,.175),(.175,.625)]),('Vista Especialidad',[(.225,.175),(.675,.175),(.225,.625)])]:
+                img=page.get_by_role('img',name=name);img.wait_for(timeout=10000);img.scroll_into_view_if_needed()
+                bounds=img.bounding_box();assert bounds and bounds['width']>100
+                for x,y in points:
+                    img.click(position={'x':bounds['width']*x,'y':bounds['height']*y})
+            page.get_by_role('button',name='Comprobar alineación y superponer').click()
+            overlay=page.get_by_role('img',name='Superposición visual de plano base azul y especialidad naranja')
+            overlay.wait_for(timeout=15000)
+            assert overlay.get_attribute('src').startswith('data:image/png;base64,')
+            browser.close()
+            print('PASS: synthetic PDFs → actual preflight API → page previews → 3 anchors → real alignment overlay in Chromium')
+    finally:
+        server.should_exit=True;thread.join(timeout=5)
+
+if __name__=='__main__':run()
