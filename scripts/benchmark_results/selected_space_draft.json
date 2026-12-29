@@ -1,0 +1,86 @@
+{
+  "source_sha256": "70c436de1f1e8a860acfba61b68da1c9243d18dcbbddb98b88b550a642d95d32",
+  "source_bytes": 6800204,
+  "selection_policy": "largest explicitly populated space on declared storey, benchmark only",
+  "catalog_seconds": 2.408858066999528,
+  "selected_generation_seconds": 4.495205274997716,
+  "full_generation_seconds": 29.722755374998087,
+  "selected": {
+    "coverage": {
+      "included_elements": 36,
+      "selected_omitted": 0,
+      "unselected_elements": 2082,
+      "selected_elements": 36,
+      "triangles": 21242,
+      "segments": 1134,
+      "direct_selected_elements": 0,
+      "space_descendant_selected_elements": 36,
+      "direct_included_elements": 0,
+      "space_descendant_included_elements": 36,
+      "direct_selected_omitted": 0,
+      "space_descendant_selected_omitted": 0
+    },
+    "omission_reasons": {},
+    "unselected_reasons": {
+      "not_explicitly_selected_space": 900,
+      "space_ancestor_other_storey": 1167,
+      "different_explicit_spatial_target": 15
+    },
+    "extent_m": [
+      -47.17333,
+      21.59046,
+      -33.49603,
+      38.44841
+    ],
+    "package_bytes": 56641,
+    "uncompressed_package_bytes": 843590,
+    "segment_content_sha256": "aaa20df15ae6687f0d99bff30926a1b12a8ed23a167aee51a230b7970a858b98",
+    "dxf_lines_rechecked": 1134,
+    "pdf_lines_rechecked": 1134,
+    "max_pdf_endpoint_deviation_pt": 7.838644205548917e-05,
+    "source_identities_and_ancestry_rechecked": 36,
+    "source_elements_spot_checked": 3,
+    "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+    "professional_approval": false
+  },
+  "full": {
+    "coverage": {
+      "included_elements": 936,
+      "selected_omitted": 0,
+      "unselected_elements": 1182,
+      "selected_elements": 936,
+      "triangles": 188866,
+      "segments": 10894,
+      "direct_selected_elements": 14,
+      "space_descendant_selected_elements": 922,
+      "direct_included_elements": 14,
+      "space_descendant_included_elements": 922,
+      "direct_selected_omitted": 0,
+      "space_descendant_selected_omitted": 0
+    },
+    "omission_reasons": {},
+    "unselected_reasons": {
+      "space_ancestor_other_storey": 1167,
+      "different_explicit_spatial_target": 15
+    },
+    "extent_m": [
+      -47.38476,
+      9.87302,
+      0.242,
+      50.72492
+    ],
+    "package_bytes": 269257,
+    "uncompressed_package_bytes": 4148593,
+    "segment_content_sha256": "1fce57be7c9d9bec06fe62f7a43674dc7b7c39f0ff2915ca18ad3247d77221a5",
+    "dxf_lines_rechecked": 10894,
+    "pdf_lines_rechecked": 10894,
+    "max_pdf_endpoint_deviation_pt": 7.913232047940255e-05,
+    "source_identities_and_ancestry_rechecked": 936,
+    "source_elements_spot_checked": 5,
+    "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+    "professional_approval": false
+  },
+  "exact_same_element_segment_multisets": 36,
+  "partial_scope_stamp_in_both": true,
+  "no_design_or_room_coverage_claim": true
+}

@@ -342,6 +342,7 @@ def inspect(raw):
                 info["segments"]=r["segments"];included[step]=info
             else:
                 require(isinstance(r.get("reason"),str) and 0<len(r["reason"])<=120,"Missing exclusion reason")
+                require(r["reason"]!="not_explicitly_selected_space","Partial-space inventory cannot be relabeled full-storey.")
                 info["reason"]=r["reason"]
             inventory[step]=info
             if guid_ok(g):guids[g].append(info)
@@ -378,6 +379,11 @@ def inspect(raw):
     modelspace=doc.modelspace()
     require(doc.units==6 and len(modelspace)==c["segments"],"DXF units/modelspace population mismatch")
     recheck_nominal_viewport(doc,config,e)
+    # Even a consistently rehashed relabel must not contradict actual
+    # native partial-scope text. This is literal DXF evidence, not PDF
+    # vector reread or proof that an externally changed title is authentic.
+    require(not any(t.dxf.text.startswith("DRAFT | PARTIAL SPACES STEP ") or t.dxf.text.endswith(" | PARTIAL MEMBERS ONLY - NO ROOM COVERAGE")
+                    for t in doc.layouts.get("LAMINA").query("TEXT")),"Partial-space DXF cannot be relabeled full-storey.")
     groups={}
     for line in modelspace:
         require(line.dxftype()=="LINE" and line.has_xdata("ARQUITECT"),"Unexpected modelspace entity")
