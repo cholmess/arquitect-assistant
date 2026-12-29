@@ -164,6 +164,9 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None):
     if overlay_spec is not None:
         from app.core.draft_contract import spec_to_ir
         overlay=spec_to_ir(overlay_spec,require_architecture=False)
+        actual={name:sha(blob) for name,blob in files}
+        if any(actual.get(name)!=digest for name,digest in overlay['source_bindings'].items()):
+            raise ValueError('Contrato anclado a una versión IFC distinta o fuente faltante.')
         if overlay['spec_sha256']!=confirmed_overlay_sha256 or overlay['scale']!=config['scale'] or overlay['paper']!=config.get('paper','A3') or set(overlay['levels'])!={l['level'] for l in levels}:
             raise ValueError('Confirma el contrato; sus niveles, escala y papel deben coincidir exactamente con el proyecto IFC.')
     batches=[{'reports':[],'by_disc':{},'labels':[]} for _ in levels]

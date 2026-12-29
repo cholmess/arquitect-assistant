@@ -1,0 +1,23 @@
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import AnchorDrafting from './AnchorDrafting';
+test('selected room anchors become an explicit rule and require confirmation',async()=>{
+  global.fetch=jest.fn(async(url)=>({ok:true,json:async()=>url.endsWith('/catalog')?{catalog_sha256:'cat',anchors:[{anchor_id:'a1',level:'N1',name:'R1',label:'Sala',guid:'G1',position_m:[1,2]}],omitted:[]}:{proposed:1,requested:1,blocked:[],provenance:[],limitations:['review'],confirmation_sha256:'conf'},blob:async()=>new Blob(['zip'])}));
+  URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  render(<AnchorDrafting/>);
+  fireEvent.change(screen.getByLabelText('IFC para anclajes'),{target:{files:[new File(['ifc'],'a.ifc')]}});
+  fireEvent.click(screen.getByRole('button',{name:'Extraer catálogo de recintos'}));
+  await screen.findByText('1 anclajes · 0 registros omitidos');
+  fireEvent.click(screen.getByRole('button',{name:'Seleccionar visibles'}));
+  fireEvent.click(screen.getByRole('button',{name:'Usar símbolo ilustrativo'}));
+  fireEvent.change(screen.getByLabelText('Fuente de decisión aprobada'),{target:{value:'Lista explícita'}});
+  fireEvent.click(screen.getByRole('button',{name:'Proponer colocaciones ancladas'}));
+  await screen.findByText('1/1 colocaciones propuestas; 0 bloqueadas');
+  const r=JSON.parse(global.fetch.mock.calls[1][1].body.get('rules'));
+  expect(r.rules[0].anchor_ids).toEqual(['a1']);
+  const btn=screen.getByRole('button',{name:'Producir paquete IFC + símbolos'});
+  expect(btn.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo estas colocaciones/}));
+  fireEvent.click(btn);
+  await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(3));
+  expect(global.fetch.mock.calls[2][1].body.get('confirmation_sha256')).toBe('conf');
+});

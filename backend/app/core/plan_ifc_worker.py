@@ -22,7 +22,7 @@ def run():
     text=raw.decode('utf-8-sig')
     if not text.lstrip().startswith('ISO-10303-21;') or not text.rstrip().endswith('END-ISO-10303-21;'):raise ValueError
     model=ifcopenshell.file.from_string(text)
-    candidates=[x for x in model.by_type('IfcElement') if not x.is_a('IfcOpeningElement')]
+    candidates=[] if cfg.get('rooms_only') else [x for x in model.by_type('IfcElement') if not x.is_a('IfcOpeningElement')]
     if len(candidates)>MAX_ELEMENTS:return {'error':'Máximo 3500 elementos IFC por modelo.'}
     rooms=model.by_type('IfcSpace') if cfg.get('include_rooms') else []
     if len(rooms)>2000:return {'error':'Máximo 2000 recintos IFC por modelo.'}

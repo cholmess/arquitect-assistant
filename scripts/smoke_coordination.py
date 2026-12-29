@@ -29,6 +29,7 @@ app.mount('/examples',StaticFiles(directory=BUILD/'examples'),name='smoke-exampl
 @app.get('/reemision')
 @app.get('/produccion')
 @app.get('/contrato')
+@app.get('/anclajes')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -265,6 +266,38 @@ def run():
                 assert 'planos/electricidad.dxf' in z.namelist() and result['overlay_spec_sha256']
                 assert next(s for s in result['sheets'] if s['discipline']=='electricidad')['overlay_operation_ids']==['E1','E2']
             print('PASS: architecture IFC + explicit design operations for a new specialty → hybrid editable package')
+
+            from test_anchor_drafting import room_source
+            anchor_model=Path(temp)/'anchor.ifc';anchor_model.write_bytes(room_source())
+            page.get_by_role('link',name='Anclajes').click()
+            page.get_by_label('IFC para anclajes').set_input_files(str(anchor_model))
+            page.get_by_role('button',name='Extraer catálogo de recintos').click()
+            page.get_by_text('2 anclajes · 0 registros omitidos',exact=True).wait_for(timeout=15000)
+            page.get_by_role('button',name='Seleccionar visibles').click()
+            page.get_by_role('button',name='Usar símbolo ilustrativo').click()
+            page.get_by_label('Fuente de decisión aprobada').fill('Explicit fixture schedule')
+            page.get_by_role('button',name='Proponer colocaciones ancladas').click()
+            page.get_by_text('2/2 colocaciones propuestas; 0 bloqueadas',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo estas colocaciones documentales y revisaré su validez profesional.').check()
+            with page.expect_download(timeout=30000) as anchored_download:
+                page.get_by_role('button',name='Producir paquete IFC + símbolos').click()
+            with zipfile.ZipFile(anchored_download.value.path()) as z:
+                assert 'planos/electricidad.dxf' in z.namelist() and json.loads(z.read('anchor-review.json'))['proposed']==2
+            print('PASS: IFC rooms → selected anchors → one explicit symbol rule → verified hybrid CAD/PDF')
+            schedule_csv=Path(temp)/'schedule.csv'
+            schedule_csv.write_text('level,room,discipline,symbol,template,quantity,source_ref\nN1,R1,electricidad,DEV,TWO,2,Explicit fixture\nN1,R2,electricidad,DEV,TWO,2,Explicit fixture\n')
+            templates_file=Path(temp)/'templates.json'
+            templates_file.write_text(json.dumps({'project':'Demo','revision':'A','scale':50,'paper':'A3','symbols':{'DEV':[{'kind':'circle','center':[0,0],'radius':.1}]},'templates':{'TWO':[{'offset_m':[-.5,0],'rotation_deg':0},{'offset_m':[.5,0],'rotation_deg':0}]}}))
+            page.get_by_label('Cuadro de equipos CSV').set_input_files(str(schedule_csv))
+            page.get_by_label('Biblioteca de plantillas JSON').set_input_files(str(templates_file))
+            page.get_by_role('button',name='Proponer documentación por cuadro').click()
+            page.get_by_text('4/4 colocaciones · 2 reglas agrupadas',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo los datos y plantillas aportados para estos borradores documentales.').check()
+            with page.expect_download(timeout=30000) as sched_download:
+                page.get_by_role('button',name='Exportar paquete generado desde cuadro').click()
+            with zipfile.ZipFile(sched_download.value.path()) as z:
+                assert z.read('source-schedule.csv')==schedule_csv.read_bytes() and json.loads(z.read('schedule-review.json'))['proposed']==4
+            print('PASS: room equipment schedule + placement templates → grouped rules → native editable hybrid package')
 
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')

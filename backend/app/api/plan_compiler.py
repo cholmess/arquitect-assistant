@@ -157,3 +157,122 @@ async def generate_hybrid(files: list[UploadFile]=File(...),manifest: str=Form(.
     finally:
         await spec.close()
         for f in files:await f.close()
+
+
+async def anchor_input(model,manifest):
+    blob=await model.read(MAX_FILE+1)
+    if len(blob)>MAX_FILE:raise HTTPException(413,'Máximo 16 MB por IFC.')
+    return PurePath(model.filename or '').name,blob,json.loads(manifest)
+
+
+@router.post('/anchors/catalog')
+async def anchors_catalog(model: UploadFile=File(...),manifest: str=Form(...)):
+    from app.core.anchor_drafting import catalog
+    try:
+        name,blob,config=await anchor_input(model,manifest)
+        return await run_in_threadpool(catalog,name,blob,config)
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo extraer catálogo de recintos IFC.') from exc
+    finally:await model.close()
+
+
+def anchor_proposal(name,blob,config,request):
+    from app.core.anchor_drafting import catalog,make_overlay
+    return make_overlay(catalog(name,blob,config),request)
+
+
+@router.post('/anchors/propose')
+async def anchors_propose(model: UploadFile=File(...),manifest: str=Form(...),rules: str=Form(...)):
+    try:
+        if len(rules)>512*1024:raise HTTPException(413,'Reglas demasiado extensas.')
+        name,blob,config=await anchor_input(model,manifest)
+        return await run_in_threadpool(anchor_proposal,name,blob,config,json.loads(rules))
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo proponer colocaciones.') from exc
+    finally:await model.close()
+
+
+def anchor_export(name,blob,config,rules,confirmation_sha256,build):
+    proposal=anchor_proposal(name,blob,config,rules)
+    if proposal['confirmation_sha256']!=confirmation_sha256:raise ValueError('Colocaciones cambiaron o no fueron confirmadas.')
+    spec=proposal['overlay_contract']
+    if not build:return json.dumps(spec,ensure_ascii=False,indent=2).encode()
+    # The catalog and overlay are recomputed against these very source bytes.
+    manifest={'levels':config['levels'],'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
+    package=compile_plans([(name,blob)],manifest,spec,proposal['overlay_spec_sha256'])
+    import io,zipfile
+    buffer=io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as old,zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
+        for path in old.namelist():z.writestr(path,old.read(path))
+        z.writestr('anchor-review.json',json.dumps(proposal,ensure_ascii=False,indent=2))
+    return buffer.getvalue()
+
+
+@router.post('/anchors/export')
+async def anchors_export(model: UploadFile=File(...),manifest: str=Form(...),rules: str=Form(...),confirmation_sha256: str=Form(...),build: bool=Form(False)):
+    try:
+        if len(rules)>512*1024:raise HTTPException(413,'Reglas demasiado extensas.')
+        name,blob,config=await anchor_input(model,manifest)
+        result=await run_in_threadpool(anchor_export,name,blob,config,json.loads(rules),confirmation_sha256,build)
+        filename='planos-anclados-borrador.zip' if build else 'overlay-contract.json'
+        return Response(result,media_type='application/zip' if build else 'application/json',headers={'Content-Disposition':f'attachment; filename="{filename}"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo exportar colocaciones documentales.') from exc
+    finally:await model.close()
+
+
+async def schedule_inputs(model,manifest,schedule,templates):
+    name,blob,config=await anchor_input(model,manifest)
+    rows=await schedule.read(512*1024+1)
+    template_blob=await templates.read(256*1024+1)
+    if len(rows)>512*1024 or len(template_blob)>256*1024:raise HTTPException(413,'Cuadro o biblioteca demasiado extensos.')
+    return name,blob,config,rows,json.loads(template_blob)
+
+
+def schedule_proposal(name,blob,config,rows,templates):
+    from app.core.anchor_drafting import catalog,schedule_to_rules
+    return schedule_to_rules(catalog(name,blob,config),rows,templates)
+
+
+@router.post('/anchors/schedule/propose')
+async def anchors_schedule_propose(model: UploadFile=File(...),manifest: str=Form(...),schedule: UploadFile=File(...),templates: UploadFile=File(...)):
+    try:
+        inputs=await schedule_inputs(model,manifest,schedule,templates)
+        return await run_in_threadpool(schedule_proposal,*inputs)
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo interpretar cuadro de equipos.') from exc
+    finally:
+        for f in (model,schedule,templates):await f.close()
+
+
+def schedule_export(name,blob,config,rows,templates,confirmation_sha256):
+    proposal=schedule_proposal(name,blob,config,rows,templates)
+    if proposal['confirmation_sha256']!=confirmation_sha256:raise ValueError('Cuadro o plantillas cambiaron; recalcula propuesta.')
+    p=proposal['placement_proposal'];spec=p['overlay_contract']
+    manifest={'levels':config['levels'],'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
+    package=compile_plans([(name,blob)],manifest,spec,p['overlay_spec_sha256'])
+    import io,zipfile
+    buffer=io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as old,zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as z:
+        for path in old.namelist():z.writestr(path,old.read(path))
+        z.writestr('schedule-review.json',json.dumps(proposal,ensure_ascii=False,indent=2))
+        z.writestr('source-schedule.csv',rows)
+        z.writestr('placement-templates.json',json.dumps(templates,ensure_ascii=False,indent=2))
+    return buffer.getvalue()
+
+
+@router.post('/anchors/schedule/export')
+async def anchors_schedule_export(model: UploadFile=File(...),manifest: str=Form(...),schedule: UploadFile=File(...),templates: UploadFile=File(...),confirmation_sha256: str=Form(...)):
+    try:
+        inputs=await schedule_inputs(model,manifest,schedule,templates)
+        result=await run_in_threadpool(schedule_export,*inputs,confirmation_sha256)
+        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="planos-cuadro-borrador.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo producir cuadro de equipos.') from exc
+    finally:
+        for f in (model,schedule,templates):await f.close()
