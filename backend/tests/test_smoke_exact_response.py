@@ -23,9 +23,6 @@ def test_exact_response_captures_chunked_asgi_bytes_even_when_devtools_reencodes
     class Response:
         status = 200
 
-        def finished(self):
-            return None
-
         def body(self):
             return exact.decode("latin-1").encode("utf-8")
 

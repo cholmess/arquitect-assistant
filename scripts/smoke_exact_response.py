@@ -44,11 +44,10 @@ class ExactResponseCapture:
     def take(self, path, response):
         assert response.status == 200
         # expect_response fires on headers, not necessarily final body frame.
-        assert response.finished() is None
+        devtools = response.body()  # Waits for final frame as well as returning diagnostic bytes.
         with self._lock:
             status, exact = self._responses.pop(path)
         assert status == 200 and exact
-        devtools = response.body()
         if devtools != exact:
             fingerprint = lambda b: (len(b), hashlib.sha256(b).hexdigest())
             print(f"NOTE: DevTools decoded body differs from emitted ASGI bytes at {path}: "
