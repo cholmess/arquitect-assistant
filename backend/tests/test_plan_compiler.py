@@ -100,3 +100,22 @@ def test_room_label_fits_inside_unique_polygon_and_reproduces_in_pdf_dxf():
         assert {e.dxf.text for e in d.modelspace().query('TEXT')}=={'R-01','Bodega'}
         with fitz.open(stream=z.read('planos/arquitectura.pdf'),filetype='pdf') as pdf:
             assert 'R-01' in pdf[0].get_text() and 'Bodega' in pdf[0].get_text()
+
+def test_hybrid_ifc_base_and_document_overlay_new_specialty():
+    from app.core.draft_contract import preview_overlay
+    blob=box_ifc(width=4)
+    spec={'schema':'draft-contract/v1','project':'Hybrid','revision':'A','units':'m','paper':'A3','scale':50,'levels':['N1'],
+          'symbols':{'DEV':[{'kind':'circle','center':[0,0],'radius':.1}]},
+          'operations':[{'id':'E1','level':'N1','discipline':'electricidad','kind':'symbol','symbol':'DEV','at':[1,1],'rotation_deg':0,'source_ref':'Approved point'},
+                        {'id':'E2','level':'N1','discipline':'electricidad','kind':'route','points':[[1,1],[2,1]],'closed':False,'source_ref':'Approved path'}]}
+    cfg={'level':'N1','section_z':1.2,'band_bottom':0,'band_top':3,'scale':50,'disciplines':{'arq.ifc':'arquitectura'},'confirm_common_coordinates':True}
+    r=preview_overlay(spec)
+    with zipfile.ZipFile(io.BytesIO(compile_plans([('arq.ifc',blob)],cfg,spec,r['spec_sha256']))) as z:
+        m=json.loads(z.read('manifest.json'))
+        assert m['overlay_spec_sha256']==r['spec_sha256']
+        assert len(m['sheets'])==2
+        doc=ezdxf.read(io.StringIO(z.read('planos/electricidad.dxf').decode()))
+        assert len(doc.modelspace().query('INSERT'))==1 and len(doc.modelspace().query('LWPOLYLINE'))==1
+        assert sum(e.has_xdata('ARQUITECT_DRAFT') for e in doc.modelspace())==2
+        assert all(e.has_xdata('ARQUITECT') for e in doc.modelspace().query('LINE'))
+    with pytest.raises(ValueError,match='Confirma'):compile_plans([('arq.ifc',blob)],cfg,spec,'bad')

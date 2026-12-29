@@ -71,7 +71,7 @@ def bounds(elements):
 def overlaps(a,b):
     return a and b and max(a[0],b[0])<=min(a[2],b[2]) and max(a[1],b[1])<=min(a[3],b[3])
 
-def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=()):
+def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),overlay=None,operations=()):
     pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
     doc=ezdxf.new('R2018');doc.units=6 # meters
     doc.appids.new('ARQUITECT')
@@ -91,6 +91,9 @@ def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=()):
                 ent=msp.add_text(text,dxfattribs={'layer':'ARQUITECTURA_ROOM_TAGS','height':h})
                 ent.set_placement((x,y+dy),align=TextEntityAlignment.MIDDLE_CENTER)
                 ent.set_xdata('ARQUITECT',[(1000,r['source_sha256']),(1000,str(r['guid'])),(1071,r['step_id'])])
+    if operations:
+        from app.core.draft_contract import append_draft_entities
+        append_draft_entities(doc,msp,overlay,operations)
     # A3 paper space uses millimetres; viewport height in model-space metres.
     paper=doc.layouts.new('LAMINA')
     paper.page_setup(size=(pw,ph),margins=(5,5,5,5),units='mm')
@@ -105,11 +108,12 @@ def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=()):
     data=out.getvalue().encode('utf-8')
     check=ezdxf.read(io.StringIO(data.decode()))
     assert len(check.modelspace().query('LINE'))==sum(len(e['segments']) for e in elements) and check.units==6
-    assert len(check.modelspace().query('TEXT'))==2*len(labels)
+    assert len(check.modelspace())==sum(len(e['segments']) for e in elements)+2*len(labels)+sum(len(r['primitives']) for r in operations)
+    assert sum(e.has_xdata('ARQUITECT_DRAFT') for e in check.modelspace())==sum(len(r['primitives']) for r in operations)
     assert any(math.isclose(v.dxf.view_height,vh*scale/1000) for v in check.layouts.get('LAMINA').query('VIEWPORT'))
     return data
 
-def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=()):
+def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=(),overlay=None,operations=()):
     pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
     PAGE_W,PAGE_H=pw*PT,ph*PT
     minx,miny,maxx,maxy=extent; factor=1000*PT/scale
@@ -139,8 +143,11 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
             for text,dy in [(room['name'],-.25*font),(room['label'],1.05*font)]:
                 w=fitz.get_text_length(text,fontname='helv',fontsize=font)
                 page.insert_text((x-w/2,y+dy),text,fontsize=font,color=(.12,.12,.12))
+        if operations:
+            from app.core.draft_contract import draw_draft_records
+            draw_draft_records(page,point,overlay,operations,factor)
         # Compact legend separate from drawing region.
-        for i,discipline in enumerate(sorted({e['discipline'] for e in elements})):
+        for i,discipline in enumerate(sorted({e['discipline'] for e in elements}|{r['discipline'] for r in operations})):
             x=(105+i*65)*PT; y=(ph-17)*PT
             page.draw_line((x,y),(x+12*PT,y),color=PDF_COLORS[discipline],width=1.4)
             page.insert_text((x+15*PT,y+2),discipline,fontsize=8)
@@ -150,9 +157,15 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
         page.insert_text((PAGE_W-155*PT,y+10),'DXF: metros / coordenadas del proyecto',fontsize=8)
         return doc.tobytes()
 
-def compile_plans(files,config):
+def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None):
     mapping=validate(files,config)
     levels=levels_from_config(config)
+    overlay=None
+    if overlay_spec is not None:
+        from app.core.draft_contract import spec_to_ir
+        overlay=spec_to_ir(overlay_spec,require_architecture=False)
+        if overlay['spec_sha256']!=confirmed_overlay_sha256 or overlay['scale']!=config['scale'] or overlay['paper']!=config.get('paper','A3') or set(overlay['levels'])!={l['level'] for l in levels}:
+            raise ValueError('Confirma el contrato; sus niveles, escala y papel deben coincidir exactamente con el proyecto IFC.')
     batches=[{'reports':[],'by_disc':{},'labels':[]} for _ in levels]
     for name,data in files:
         disc=mapping[name]
@@ -183,6 +196,12 @@ def compile_plans(files,config):
                 continue
             all_elements.extend(els)
         extent=bounds(all_elements)
+        level_ops=[r for r in overlay['operations'] if r['level']==level['level']] if overlay else []
+        if level_ops:
+            from app.core.draft_contract import extent as draft_extent
+            ob=draft_extent(level_ops,overlay['library'],overlay['scale'])
+            if not overlaps(ob,base_bounds):raise ValueError('El contrato documental no coincide con la extensión IFC del nivel. Revisa coordenadas.')
+            extent=[min(extent[0],ob[0]),min(extent[1],ob[1]),max(extent[2],ob[2]),max(extent[3],ob[3])]
         placed=[]
         for room in batch['labels']:
             x0,y0,x1,y1=room['box_m']
@@ -191,17 +210,21 @@ def compile_plans(files,config):
             else:
                 warnings.append({'reason':'room_label_outside_sheet_geometry','guid':room['guid']})
         sheets=[]
-        for disc in sorted(by_disc,key=lambda d:(d!='arquitectura',d)):
-            if disc!='arquitectura' and not overlaps(bounds(by_disc[disc]),base_bounds):continue
-            elements=base if disc=='arquitectura' else base+by_disc[disc]
+        overlay_disc={r['discipline'] for r in level_ops}
+        for disc in sorted(set(by_disc)|overlay_disc,key=lambda d:(d!='arquitectura',d)):
+            ops=[r for r in level_ops if r['discipline']=='arquitectura' or r['discipline']==disc]
+            own=by_disc.get(disc,[])
+            has_model=overlaps(bounds(own),base_bounds)
+            if disc!='arquitectura' and not has_model and disc not in overlay_disc:continue
+            elements=base if disc=='arquitectura' else base+(own if has_model else [])
             total+=sum(len(e['segments']) for e in elements)
             if total>250_000:raise ValueError('Paquete supera 250000 segmentos de salida; divide los niveles.')
-            dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],config.get('paper','A3'),placed)
-            pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],config.get('paper','A3'),placed)
+            dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],config.get('paper','A3'),placed,overlay,ops)
+            pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],config.get('paper','A3'),placed,overlay,ops)
             prefix='planos' if len(levels)==1 else f'planos/nivel-{i:02}'
             paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
             files_out.extend(paths.items())
-            sheets.append({'level':level['level'],'discipline':disc,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed)})
+            sheets.append({'level':level['level'],'discipline':disc,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops]})
         all_sheets.extend(sheets)
         level_reports.append({'level':level,'source_models':reports,'sheets':sheets,'extent_m':extent,'warnings':warnings})
     if not all_sheets:raise ValueError('No se generaron secciones de arquitectura en los niveles declarados.')
@@ -211,10 +234,15 @@ def compile_plans(files,config):
             'Etiquetas IfcSpace con Name/LongName explícitos y polígono de corte cerrado; se omiten si no caben o se solapan. No evalúa áreas oficiales ni verifica interferencias de etiquetas con otras entidades.',
             'Mallas y curvas aproximadas, elementos omitidos enumerados. No se afirma cobertura completa ni conformidad normativa.',
             'PDF A3/A2/A1 a escala nominal al imprimir 100%; DXF editable en modelspace y layout de papel nominal; no DWG nativo ni impresión CAD verificada. Revisión profesional obligatoria antes de usar o emitir.']}
+    if overlay:
+        record['overlay_spec_sha256']=overlay['spec_sha256']
+        record['overlay_operations']=[{k:r[k] for k in ('id','level','discipline','kind','source_ref','operation_sha256')} for r in overlay['operations']]
+        record['limitations'].append('Operaciones del contrato son geometría documental separada, sin edición IFC ni comprobación automática de conexión, colisión o registro.')
     if len(levels)==1:
         record.update({k:level_reports[0][k] for k in ('source_models','extent_m','warnings')})
     out=io.BytesIO()
     with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
         for path,data in files_out:z.writestr(path,data)
         z.writestr('manifest.json',json.dumps(record,ensure_ascii=False,indent=2))
+        if overlay:z.writestr('overlay-contract.json',json.dumps(overlay_spec,ensure_ascii=False,indent=2))
     return out.getvalue()

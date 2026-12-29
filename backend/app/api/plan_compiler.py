@@ -90,3 +90,70 @@ async def contract_regenerate(baseline: UploadFile=File(...),current: UploadFile
     except Exception as exc:raise HTTPException(422,'No se pudieron regenerar las láminas.') from exc
     finally:
         await baseline.close();await current.close()
+
+
+async def get_order(baseline,order,commands,revision,source_ref):
+    from app.core.change_order import make_controlled_order
+    if bool(order)==bool(commands):
+        raise ValueError('Proporciona orden JSON o instrucciones controladas, no ambas.')
+    if order:
+        if len(order)>256*1024:raise ValueError('Orden JSON demasiado grande.')
+        return json.loads(order)
+    return await run_in_threadpool(make_controlled_order,baseline,revision,source_ref,commands)
+
+
+@router.post('/order/preview')
+async def order_preview(baseline: UploadFile=File(...),order: str=Form(''),commands: str=Form(''),revision: str=Form(''),source_ref: str=Form('')):
+    from app.core.change_order import apply_order
+    try:
+        base=await read_contract(baseline)
+        resolved=await get_order(base,order,commands,revision,source_ref)
+        return await run_in_threadpool(apply_order,base,resolved)
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo interpretar la orden documental.') from exc
+    finally:await baseline.close()
+
+
+@router.post('/order/export')
+async def order_export(baseline: UploadFile=File(...),order: str=Form(...),confirmation_sha256: str=Form(...)):
+    from app.core.change_order import export_order
+    try:
+        base=await read_contract(baseline)
+        resolved=await get_order(base,order,'','','')
+        data=await run_in_threadpool(export_order,base,resolved,confirmation_sha256)
+        return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="orden-documental-borrador.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo producir la orden documental.') from exc
+    finally:await baseline.close()
+
+
+@router.post('/overlay/preview')
+async def overlay_preview(spec: UploadFile=File(...)):
+    from app.core.draft_contract import preview_overlay
+    try:
+        return await run_in_threadpool(preview_overlay,await read_contract(spec))
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'Contrato de superposición inválido.') from exc
+    finally:await spec.close()
+
+
+@router.post('/generate-hybrid')
+async def generate_hybrid(files: list[UploadFile]=File(...),manifest: str=Form(...),spec: UploadFile=File(...),confirmed_sha256: str=Form(...)):
+    try:
+        if not 1<=len(files)<=6:raise ValueError('Máximo seis modelos IFC.')
+        docs=[];size=0
+        for f in files:
+            blob=await f.read(MAX_FILE+1);size+=len(blob)
+            if len(blob)>MAX_FILE or size>MAX_TOTAL:raise HTTPException(413,'Máximo 16 MB por IFC, 60 MB totales.')
+            docs.append((PurePath(f.filename or '').name,blob))
+        result=await run_in_threadpool(compile_plans,docs,json.loads(manifest),await read_contract(spec),confirmed_sha256)
+        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="planos-hibridos-borrador.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo compilar el paquete híbrido.') from exc
+    finally:
+        await spec.close()
+        for f in files:await f.close()

@@ -110,7 +110,7 @@ def compile_op(op,library,scale):
         return [primitive('polyline',points=pts,closed=True),primitive('text',at=(p.x,p.y),value=text(op['name'],48)+' '+text(op['label'],70))]
     raise ValueError('Operación desconocida.')
 
-def spec_to_ir(spec):
+def spec_to_ir(spec,require_architecture=True):
     if not isinstance(spec,dict) or set(spec)!={'schema','project','revision','units','paper','scale','levels','symbols','operations'} or spec['schema']!=SCHEMA or spec['units']!='m':
         raise ValueError('Contrato inválido: draft-contract/v1, unidades m.')
     text(spec['project'],80);key(spec['revision'])
@@ -137,7 +137,7 @@ def spec_to_ir(spec):
         records.append({'id':oid,'level':level,'discipline':op['discipline'],'kind':op['kind'],'source_ref':source,
                         'operation_sha256':proposal_id(op),'primitives':primitives})
     for lvl in levels:
-        if not any(o['level']==lvl and o['discipline']=='arquitectura' and o['kind'] in ('room','wall','polyline') for o in records):
+        if require_architecture and not any(o['level']==lvl and o['discipline']=='arquitectura' and o['kind'] in ('room','wall','polyline') for o in records):
             raise ValueError('Cada nivel requiere geometría arquitectónica explícita.')
     return {'spec_sha256':proposal_id(spec),'project':spec['project'],'revision':spec['revision'],'paper':spec['paper'],'scale':spec['scale'],
             'levels':levels,'library':lib,'operations':records}
@@ -199,9 +199,8 @@ def preview_spec(spec):
                            'Muros son contornos de eje/espesor declarados, recintos son polígonos documentales, no unión automática ni aberturas.',
                            'La cota mide distancia entre puntos declarados. No constituye verificación de medida normativa.']}
 
-def dxf_sheet(ir,level,disc,records):
-    doc=ezdxf.new('R2018');doc.units=6;doc.appids.new('ARQUITECT_DRAFT')
-    msp=doc.modelspace()
+def append_draft_entities(doc,msp,ir,records):
+    if 'ARQUITECT_DRAFT' not in doc.appids:doc.appids.new('ARQUITECT_DRAFT')
     height=8/(PT*1000/ir['scale'])
     # Only used library blocks are included; primitives are document-owned inputs.
     for r in records:
@@ -228,6 +227,12 @@ def dxf_sheet(ir,level,disc,records):
                 ent=msp.add_blockref(name,p['at'],dxfattribs={**attr,'rotation':p['rotation']})
             else:raise ValueError('Primitiva no soportada.')
             ent.set_xdata('ARQUITECT_DRAFT',[(1000,ir['spec_sha256']),(1000,r['id']),(1000,r['operation_sha256']),(1000,r['source_ref'])])
+
+
+def dxf_sheet(ir,level,disc,records):
+    doc=ezdxf.new('R2018');doc.units=6
+    msp=doc.modelspace()
+    append_draft_entities(doc,msp,ir,records)
     b=level_extent(ir,level);pw,ph=PAPERS[ir['paper']]
     paper=doc.layouts.new('LAMINA');paper.page_setup(size=(pw,ph),margins=(5,5,5,5),units='mm')
     paper.add_lwpolyline([(5,5),(pw-5,5),(pw-5,ph-5),(5,ph-5)],close=True)
@@ -241,6 +246,26 @@ def dxf_sheet(ir,level,disc,records):
         raise ValueError('La relectura no confirma entidades documentales.')
     return data
 
+def draw_draft_records(page,xy,ir,records,factor):
+    for r in records:
+        color=PDF_COLORS[r['discipline']]
+        for original in r['primitives']:
+            for p in expanded(original,ir['library']):
+                k=p['kind']
+                if k=='polyline':
+                    q=[xy(x) for x in p['points']]
+                    if p['closed']:q.append(q[0])
+                    page.draw_polyline(q,color=color,width=.65)
+                elif k=='circle':page.draw_circle(xy(p['center']),p['radius']*factor,color=color,width=.65)
+                elif k=='dimension':
+                    a,b1,p1,q=map(xy,(p['start'],p['end'],p['p'],p['q']))
+                    page.draw_polyline([a,p1,q,b1],color=color,width=.5)
+                    cx=(p1[0]+q[0])/2;cy=(p1[1]+q[1])/2
+                    page.insert_text((cx-fitz.get_text_length(p['value'],fontsize=8)/2,cy-3),p['value'],fontsize=8,color=color)
+                else:
+                    x,y=xy(p['at']);w=fitz.get_text_length(p['value'],fontsize=8)
+                    page.insert_text((x-w/2,y+3),p['value'],fontsize=8,color=color)
+
 def pdf_sheet(ir,level,disc,records):
     b=level_extent(ir,level);pw,ph=PAPERS[ir['paper']];factor=1000*PT/ir['scale']
     ox=15*PT+((pw-30)*PT-(b[2]-b[0])*factor)/2
@@ -251,24 +276,7 @@ def pdf_sheet(ir,level,disc,records):
         page.draw_rect(fitz.Rect(5*PT,5*PT,(pw-5)*PT,(ph-5)*PT),color=(.2,.2,.2),width=.6)
         page.insert_text((15*PT,17*PT),f'{ir["project"]} | {level} | {disc} | Rev {ir["revision"]} | 1:{ir["scale"]}',fontsize=13)
         page.insert_text((15*PT,26*PT),'BORRADOR DOCUMENTAL - operaciones explicitas; revision profesional requerida.',fontsize=9)
-        for r in records:
-            color=PDF_COLORS[r['discipline']]
-            for original in r['primitives']:
-                for p in expanded(original,ir['library']):
-                    k=p['kind']
-                    if k=='polyline':
-                        q=[xy(x) for x in p['points']]
-                        if p['closed']:q.append(q[0])
-                        page.draw_polyline(q,color=color,width=.65)
-                    elif k=='circle':page.draw_circle(xy(p['center']),p['radius']*factor,color=color,width=.65)
-                    elif k=='dimension':
-                        a,b1,p1,q=map(xy,(p['start'],p['end'],p['p'],p['q']))
-                        page.draw_polyline([a,p1,q,b1],color=color,width=.5)
-                        cx=(p1[0]+q[0])/2;cy=(p1[1]+q[1])/2
-                        page.insert_text((cx-fitz.get_text_length(p['value'],fontsize=8)/2,cy-3),p['value'],fontsize=8,color=color)
-                    else:
-                        x,y=xy(p['at']);w=fitz.get_text_length(p['value'],fontsize=8)
-                        page.insert_text((x-w/2,y+3),p['value'],fontsize=8,color=color)
+        draw_draft_records(page,xy,ir,records,factor)
         page.insert_text((15*PT,(ph-12)*PT),'No certifica geometria de obra, dimensionamiento ni cumplimiento normativo.',fontsize=8)
         return pdf.tobytes()
 
@@ -353,3 +361,10 @@ def regenerate_contract(baseline,current,confirmed_diff_sha256):
         z.writestr('revision-review.json',json.dumps(report,ensure_ascii=False,indent=2))
         z.writestr('current-contract.json',json.dumps(current,ensure_ascii=False,indent=2))
     return out.getvalue()
+
+
+def preview_overlay(spec):
+    ir=spec_to_ir(spec,require_architecture=False)
+    return {'status':'overlay_review_required','spec_sha256':ir['spec_sha256'],'levels':ir['levels'],'paper':ir['paper'],'scale':ir['scale'],
+            'operations':[{k:r[k] for k in ('id','level','discipline','kind','source_ref','operation_sha256')} for r in ir['operations']],
+            'limitations':['Operaciones documentales declaradas; coordenadas se deben confirmar con el IFC de entrada. No modifica el modelo ni diseña instalaciones.']}
