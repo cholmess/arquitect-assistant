@@ -785,6 +785,51 @@ def specialty_portable_receipt(r):
     return result("large_specialty_portable","Borrador de especialidad IFC declarado",r,"receipt_sha256",r["status"],metrics,references,scope)
 
 
+
+def full_contract_operator_receipt(r):
+    # Compact declaration only: do not open a ZIP or invoke compiler replay.
+    from app.core import contract_full_operator as operator,contract_full_reissue as full,draft_contract as dc
+    fields=("schema","status","operator_plan_file","operator_confirmation_sha256","inputs","full_archive","manifest_sha256","core_confirmation_sha256","baseline_revision","current_revision","current_contract_sha256","counts","explicit_retirement","full_archive_bytes_reproduced","active_origin_artifacts_replayed","prior_delta_member_bytes_compared","professional_approval","authorship_authenticated","current_project_revision_verified","submission_performed","design_inferred","previous_archive_mutation_performed","limitations","receipt_sha256")
+    require(exact(r,fields) and r["schema"]==operator.RECEIPT and r["status"]=="documentary_review_required","Formato de recibo de reemisión completa no reconocido.")
+    hashcheck(r,"receipt_sha256")
+    require(all(r[k] is True for k in ("full_archive_bytes_reproduced","active_origin_artifacts_replayed","prior_delta_member_bytes_compared")) and all(r[k] is False for k in ("professional_approval","authorship_authenticated","current_project_revision_verified","submission_performed","design_inferred","previous_archive_mutation_performed")),"Alcance declarado de reemisión contradictorio.")
+    require(r["limitations"]==["Exact bytes reproduced from supplied local archives and declared standalone contracts; a self-digest is not a signature or authenticated history.","Active origin compiler replay and prior/delta byte comparison are bounded documentary checks, not physical design, general CAD/PDF visual equivalence or professional approval.","Keep exact inputs, plan and output separately; attach as received evidence only."],"Límites declarados de reemisión alterados.")
+    require(all(good(r[k]) for k in ("operator_confirmation_sha256","manifest_sha256","core_confirmation_sha256","current_contract_sha256")),"Huellas declaradas de reemisión inválidas.")
+    require(dc.key(r["baseline_revision"]) and dc.key(r["current_revision"]) and r["baseline_revision"]!=r["current_revision"],"Revisiones declaradas inválidas o iguales.")
+    def identity(o,cap,minimum=1):return exact(o,("bytes","sha256")) and type(o["bytes"]) is int and minimum<=o["bytes"]<=cap and good(o["sha256"])
+    inputs=r["inputs"];require(exact(inputs,("previous_zip","current_contract_raw","delta_zip","retirement_declaration_raw")) and identity(inputs["previous_zip"],full.MAX_ARCHIVE,23) and identity(inputs["delta_zip"],full.MAX_ARCHIVE,23) and identity(inputs["current_contract_raw"],full.MAX_CONTRACT) and (inputs["retirement_declaration_raw"] is None or identity(inputs["retirement_declaration_raw"],operator.MAX_RETIRE)) and identity(r["operator_plan_file"],operator.MAX_PLAN) and identity(r["full_archive"],full.MAX_ARCHIVE,23),"Identidad/tamaño declarado de entradas o ZIP inválido.")
+    require(len({inputs["previous_zip"]["sha256"],inputs["delta_zip"]["sha256"],r["full_archive"]["sha256"]})==3,"Identidades de archivo declaradas contradictorias.")
+    c=r["counts"];require(exact(c,("active_sheets","prior_sheets_preserved","delta_sheets_included","active_origin_contracts","retired_sheets")) and all(type(v) is int and 0<=v<=full.MAX_SHEETS for v in c.values()) and 1<=c["active_sheets"]<=full.MAX_SHEETS and c["prior_sheets_preserved"]+c["delta_sheets_included"]==c["active_sheets"] and c["prior_sheets_preserved"]+c["retired_sheets"]<=full.MAX_SHEETS,"Conteos de láminas declarados contradictorios.")
+    # Current delta contributes exactly one active origin if nonempty; old
+    # retained sheets can have one through min(retained, MAX_ORIGINS) origins.
+    prior=c["prior_sheets_preserved"];delta=c["delta_sheets_included"];origins=c["active_origin_contracts"]
+    require((int(prior>0)+int(delta>0))<=origins<=min(full.MAX_ORIGINS,prior+int(delta>0),c["active_sheets"]),"Conteos de orígenes declarados contradictorios.")
+    retired=r["explicit_retirement"];require(isinstance(retired,list) and len(retired)==c["retired_sheets"] and all(isinstance(k,list) and len(k)==2 and isinstance(k[0],str) and re.fullmatch(r'[A-Za-z0-9_-]{1,48}',k[0]) and k[1] in dc.DISCIPLINES for k in retired) and retired==sorted(retired) and len(set(tuple(k) for k in retired))==len(retired) and (not retired or inputs["retirement_declaration_raw"] is not None),"Retiro explícito declarado incoherente.")
+    levels={k[0] for k in retired};require(len(levels)<=8 and len({x.casefold() for x in levels})==len(levels),"Niveles de retiro declarados imposibles para el contrato previo.")
+    # No member inventory is present in this compact receipt. Use only lower
+    # bound from known minimum number of simple ZIP members; do not infer
+    # byte preservation, compression ratio or actual origin identity.
+    # Both local and central records repeat names; every accepted member is
+    # nonempty. Shortest possible artifact path is one-letter level + "otra".
+    def zip_min(sheets,metadata):
+        return 22+sheets*sum(77+2*len(n) for n in full.path_names("a","otra"))+sum(77+2*len(n) for n in metadata)
+    require(r["full_archive"]["bytes"]>=zip_min(c["active_sheets"],[full.CURRENT,full.BASELINE,full.MANIFEST,full.REVIEW]+["origins/"+"a"*64+".json"]*origins),"Tamaño declarado del archivo completo imposible para su inventario mínimo.")
+    require(inputs["previous_zip"]["bytes"]>=zip_min(max(1,prior+c["retired_sheets"]),[full.CURRENT,"review.json"]) and inputs["delta_zip"]["bytes"]>=zip_min(delta,["revision-review.json","current-contract.json"]),"Tamaño declarado de ZIP anterior o delta imposible para su inventario mínimo.")
+    require(inputs["retirement_declaration_raw"] is None or inputs["retirement_declaration_raw"]["bytes"]>=len(full.canonical(retired)),"Tamaño declarado de retiros imposible para su alcance.")
+    # Known exact field subsets provide conservative minimum JSON lengths;
+    # these are not reconstructed missing plans or contracts.
+    require(inputs["current_contract_raw"]["bytes"]>=len(full.canonical({"schema":dc.SCHEMA,"revision":r["current_revision"]})) and r["operator_plan_file"]["bytes"]>=len(full.canonical({"schema":operator.SCHEMA,"status":r["status"],"inputs":inputs,"operator_confirmation_sha256":r["operator_confirmation_sha256"]})),"Tamaño declarado de contrato o plan imposible para sus campos conocidos.")
+
+    scope=(f"Reemisión documental declarada {r['baseline_revision']} → {r['current_revision']}. Retiros explícitos declarados: "
+           + (", ".join(f"{l} / {d}" for l,d in retired) if retired else "ninguno")
+           + ". Sólo se inspeccionó el JSON y su estructura. No se recibió ni reprodujo el ZIP completo, anterior, delta, contratos o plan de operador. Las comprobaciones de bytes y orígenes son declaraciones previas, no verificación de autoría, vigencia, fidelidad visual, diseño o aprobación. Adjuntar conserva evidencia recibida.")
+    metrics=[metric(label,c[k]) for label,k in (("Láminas activas declaradas","active_sheets"),("Láminas previas conservadas declaradas","prior_sheets_preserved"),("Láminas delta incluidas declaradas","delta_sheets_included"),("Orígenes activos declarados","active_origin_contracts"),("Retiros explícitos declarados","retired_sheets"))]
+    references=[ref("ZIP anterior declarado",inputs["previous_zip"]["sha256"]),ref("Contrato actual crudo declarado",inputs["current_contract_raw"]["sha256"]),ref("ZIP delta declarado",inputs["delta_zip"]["sha256"])]
+    if inputs["retirement_declaration_raw"] is not None:references.append(ref("Declaración de retiros cruda",inputs["retirement_declaration_raw"]["sha256"]))
+    references.extend([ref("Plan de operador declarado",r["operator_plan_file"]["sha256"]),ref("Confirmación de operador declarada",r["operator_confirmation_sha256"]),ref("ZIP completo declarado",r["full_archive"]["sha256"]),ref("Manifiesto declarado",r["manifest_sha256"]),ref("Confirmación del núcleo declarada",r["core_confirmation_sha256"]),ref("Contrato actual canónico declarado",r["current_contract_sha256"])])
+    return result("full_contract_operator","Recibo de reemisión completa documental",r,"receipt_sha256",r["status"],metrics,references,scope)
+
+
 def inspect(blob):
     try:
         r=ledger.decode(blob)
@@ -796,6 +841,10 @@ def inspect(blob):
             out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
         elif schema=="gate-source-reverification/v1":out=gate_source_reverification_receipt(r)
         elif schema=="release-review-archive-replay/v1":out=review_archive_replay_receipt(r)
+        elif schema=="documentary-contract-operator-receipt/v1":
+            from app.core.contract_full_operator import MAX_RECEIPT
+            require(len(blob)<=MAX_RECEIPT,"Recibo de reemisión excede límite.")
+            out=full_contract_operator_receipt(r)
         elif schema=="large-specialty-portable-receipt/v1":
             from app.core.large_specialty_receipt import MAX_RECEIPT
             require(len(blob)<=MAX_RECEIPT,"Recibo de especialidad excede límite.")

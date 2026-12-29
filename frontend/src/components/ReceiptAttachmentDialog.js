@@ -6,7 +6,7 @@ import {parseReleaseJSON} from './releaseConfigJSON';
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable'];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator'];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -30,7 +30,8 @@ const STATUS_LABELS={
  review_archive_reproduced_pending:'Replay de paquete declarado; revisión humana pendiente',
  review_archive_reproduced_blocked:'Replay de paquete declarado; sigue bloqueado',
  received_only_human_declarations:'Declaraciones humanas recibidas; no revisión verificada',
- documentary_draft_review_required:'Borrador de especialidad declarado; revisión humana pendiente'
+ documentary_draft_review_required:'Borrador de especialidad declarado; revisión humana pendiente',
+ documentary_review_required:'Reemisión completa declarada; revisión documental pendiente'
 };
 const NEW_KIND_STATUSES={
  office_literal_register:['literal_derivative_not_approved'],
@@ -38,7 +39,8 @@ const NEW_KIND_STATUSES={
  gate_source_reverification:['strict_gate_replay_metadata_match_declared','strict_gate_replay_with_pending_declared'],
  review_archive_replay:['review_archive_reproduced_pending','review_archive_reproduced_blocked'],
  document_review_declarations:['received_only_human_declarations'],
- large_specialty_portable:['documentary_draft_review_required']
+ large_specialty_portable:['documentary_draft_review_required'],
+ full_contract_operator:['documentary_review_required']
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -128,12 +130,58 @@ async function bindSpecialtyDeclaration(report,raw,parsed){
  const scope=`Alcance declarado: ${expanded?'nivel directo + espacios explícitos':'nivel directo'}; nivel IFC ${p.displayed_ifc_level} (STEP ${cfg.storey_step_id}), ${cfg.discipline}, ${cfg.mode}, papel ${cfg.paper} escala 1:${cfg.scale}. Banda y extensión declaradas en metros, sin verificar unidad de fuente. Sólo se inspeccionó el JSON: no se recibió ni reabrió ZIP, manifiesto, IFC, DXF o PDF. El recibo declara comprobaciones locales previas, no autentica fuente, vigencia, geometría, cobertura total, diseño o aprobación. Adjuntar conserva evidencia recibida.`;
  if(canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references)||report.scope!==scope)throw fail();
 }
+const fullContractSchema='documentary-contract-operator-receipt/v1',fullContractKind='full_contract_operator';
+async function bindFullContractDeclaration(report,raw,parsed){
+ if(parsed?.schema!==fullContractSchema&&report.kind!==fullContractKind)return;
+ const fail=()=>new Error('La respuesta no coincide con el recibo exacto de reemisión completa seleccionado.');
+ const p=parseReleaseJSON(raw,128*1024),c=p?.counts,i=p?.inputs;
+ if(p?.schema!==fullContractSchema||report.kind!==fullContractKind||p.status!=='documentary_review_required'||report.declared_status!==p.status||report.label!=='Recibo de reemisión completa documental'||report.embedded_digest.field!=='receipt_sha256'||report.embedded_digest.sha256!==p.receipt_sha256||!c||!i||!p.operator_plan_file||!p.full_archive||!Array.isArray(p.explicit_retirement)||
+    ['full_archive_bytes_reproduced','active_origin_artifacts_replayed','prior_delta_member_bytes_compared'].some(k=>p[k]!==true)||['professional_approval','authorship_authenticated','current_project_revision_verified','submission_performed','design_inferred','previous_archive_mutation_performed'].some(k=>p[k]!==false))throw fail();
+ // All numeric fields in this receipt are integers. JSON.parse erases
+ // 1.0/e0 and -0; reject such raw numeric lexemes before JS digesting.
+ for(let j=0;j<raw.length;j++){
+  if(raw[j]==='"'){for(j++;j<raw.length;j++){if(raw[j]==='\\'){j++;continue;}if(raw[j]==='"')break;}continue;}
+  if(/[0-9-]/.test(raw[j])){const from=j;while(j+1<raw.length&&/[0-9eE+.-]/.test(raw[j+1]))j++;if(!/^(0|[1-9][0-9]*)$/.test(raw.slice(from,j+1)))throw fail();}
+ }
+ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+ const fields=['schema','status','operator_plan_file','operator_confirmation_sha256','inputs','full_archive','manifest_sha256','core_confirmation_sha256','baseline_revision','current_revision','current_contract_sha256','counts','explicit_retirement','full_archive_bytes_reproduced','active_origin_artifacts_replayed','prior_delta_member_bytes_compared','professional_approval','authorship_authenticated','current_project_revision_verified','submission_performed','design_inferred','previous_archive_mutation_performed','limitations','receipt_sha256'];
+ const limitations=['Exact bytes reproduced from supplied local archives and declared standalone contracts; a self-digest is not a signature or authenticated history.','Active origin compiler replay and prior/delta byte comparison are bounded documentary checks, not physical design, general CAD/PDF visual equivalence or professional approval.','Keep exact inputs, plan and output separately; attach as received evidence only.'];
+ const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$(?![\s\S])/.test(v);
+ const revision=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,48}$(?![\s\S])/.test(v)&&v!=='.'&&v!=='..';
+ const level=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$(?![\s\S])/.test(v);
+ const discipline=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+ const M=1024*1024,identity=(x,cap,min=1)=>exact(x,['bytes','sha256'])&&Number.isSafeInteger(x.bytes)&&x.bytes>=min&&x.bytes<=cap&&hash(x.sha256);
+ if(!exact(p,fields)||canonicalArchive(p.limitations)!==canonicalArchive(limitations)||!['operator_confirmation_sha256','manifest_sha256','core_confirmation_sha256','current_contract_sha256','receipt_sha256'].every(k=>hash(p[k]))||
+    !revision(p.baseline_revision)||!revision(p.current_revision)||p.baseline_revision===p.current_revision||
+    !exact(i,['previous_zip','current_contract_raw','delta_zip','retirement_declaration_raw'])||!identity(i.previous_zip,48*M,23)||!identity(i.delta_zip,48*M,23)||!identity(i.current_contract_raw,2*M)||!(i.retirement_declaration_raw===null||identity(i.retirement_declaration_raw,32*1024))||!identity(p.operator_plan_file,256*1024)||!identity(p.full_archive,48*M,23)||
+    new Set([i.previous_zip.sha256,i.delta_zip.sha256,p.full_archive.sha256]).size!==3)throw fail();
+ const {receipt_sha256,...declared}=p;if(await sha256Bytes(new TextEncoder().encode(canonicalArchive(declared)))!==receipt_sha256)throw fail();
+ const countFields=['active_sheets','prior_sheets_preserved','delta_sheets_included','active_origin_contracts','retired_sheets'];
+ if(!exact(c,countFields)||countFields.some(k=>!Number.isSafeInteger(c[k])||c[k]<0||c[k]>72)||c.active_sheets<1||c.prior_sheets_preserved+c.delta_sheets_included!==c.active_sheets||c.prior_sheets_preserved+c.retired_sheets>72||c.active_origin_contracts<Number(c.prior_sheets_preserved>0)+Number(c.delta_sheets_included>0)||c.active_origin_contracts>Math.min(8,c.active_sheets,c.prior_sheets_preserved+Number(c.delta_sheets_included>0))||p.explicit_retirement.length!==c.retired_sheets||p.explicit_retirement.some(k=>!Array.isArray(k)||k.length!==2||!level(k[0])||!discipline.includes(k[1]))||new Set(p.explicit_retirement.map(canonicalArchive)).size!==c.retired_sheets||(c.retired_sheets>0&&!i.retirement_declaration_raw))throw fail();
+ const levels=new Set(p.explicit_retirement.map(k=>k[0]));if(levels.size>8||new Set([...levels].map(x=>x.toLowerCase())).size!==levels.size)throw fail();
+ const sorted=p.explicit_retirement.slice().sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:a[1]<b[1]?-1:a[1]>b[1]?1:0);
+ const zipMin=(sheets,metadata)=>22+sheets*['planos/a/otra.dxf','planos/a/otra.pdf'].reduce((n,k)=>n+77+2*k.length,0)+metadata.reduce((n,k)=>n+77+2*k.length,0);
+ if(canonicalArchive(sorted)!==canonicalArchive(p.explicit_retirement)||
+   p.full_archive.bytes<zipMin(c.active_sheets,['design-contract.json','baseline-contract.json','contract-reissue-manifest.json','contract-reissue-review.json',...Array(c.active_origin_contracts).fill('origins/'+'a'.repeat(64)+'.json')])||
+   i.previous_zip.bytes<zipMin(Math.max(1,c.prior_sheets_preserved+c.retired_sheets),['design-contract.json','review.json'])||
+   i.delta_zip.bytes<zipMin(c.delta_sheets_included,['revision-review.json','current-contract.json'])||
+   i.retirement_declaration_raw!==null&&i.retirement_declaration_raw.bytes<new TextEncoder().encode(canonicalArchive(p.explicit_retirement)).length||
+   i.current_contract_raw.bytes<new TextEncoder().encode(canonicalArchive({schema:'draft-contract/v1',revision:p.current_revision})).length||
+   p.operator_plan_file.bytes<new TextEncoder().encode(canonicalArchive({schema:'documentary-contract-operator-plan/v1',status:p.status,inputs:i,operator_confirmation_sha256:p.operator_confirmation_sha256})).length)throw fail();
+ const metrics=[['Láminas activas declaradas','active_sheets'],['Láminas previas conservadas declaradas','prior_sheets_preserved'],['Láminas delta incluidas declaradas','delta_sheets_included'],['Orígenes activos declarados','active_origin_contracts'],['Retiros explícitos declarados','retired_sheets']].map(([label,k])=>({label,value:c[k]}));
+ const references=[{label:'ZIP anterior declarado',sha256:i.previous_zip?.sha256},{label:'Contrato actual crudo declarado',sha256:i.current_contract_raw?.sha256},{label:'ZIP delta declarado',sha256:i.delta_zip?.sha256}];
+ if(i.retirement_declaration_raw!==null)references.push({label:'Declaración de retiros cruda',sha256:i.retirement_declaration_raw?.sha256});
+ references.push({label:'Plan de operador declarado',sha256:p.operator_plan_file.sha256},{label:'Confirmación de operador declarada',sha256:p.operator_confirmation_sha256},{label:'ZIP completo declarado',sha256:p.full_archive.sha256},{label:'Manifiesto declarado',sha256:p.manifest_sha256},{label:'Confirmación del núcleo declarada',sha256:p.core_confirmation_sha256},{label:'Contrato actual canónico declarado',sha256:p.current_contract_sha256});
+ const scope=`Reemisión documental declarada ${p.baseline_revision} → ${p.current_revision}. Retiros explícitos declarados: ${p.explicit_retirement.length?p.explicit_retirement.map(([l,d])=>l+' / '+d).join(', '):'ninguno'}. Sólo se inspeccionó el JSON y su estructura. No se recibió ni reprodujo el ZIP completo, anterior, delta, contratos o plan de operador. Las comprobaciones de bytes y orígenes son declaraciones previas, no verificación de autoría, vigencia, fidelidad visual, diseño o aprobación. Adjuntar conserva evidencia recibida.`;
+ if(references.some(r=>!HASH.test(r.sha256))||canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references)||report.scope!==scope)throw fail();
+}
 async function bindSelectedDeclaration(report,selected){
  const raw=await readFile(selected,true);let parsed;
  try{parsed=JSON.parse(raw);}catch{}
  await bindArchiveDeclaration(report,raw,parsed);
  await bindHumanDeclaration(report,raw,parsed);
  await bindSpecialtyDeclaration(report,raw,parsed);
+ await bindFullContractDeclaration(report,raw,parsed);
 }
 export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
