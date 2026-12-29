@@ -25,6 +25,7 @@ import CadAnnotations from './components/CadAnnotations';
 import IfcProductRegister from './components/IfcProductRegister';
 import IfcProductDelta from './components/IfcProductDelta';
 import IfcClosureVerification from './components/IfcClosureVerification';
+import PdfChangeFieldProof from './components/PdfChangeFieldProof';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import ProjectWorkspace from './components/ProjectWorkspace';
@@ -105,6 +106,7 @@ function App() {
               <Route path="/productos-ifc" element={<IfcProductRegister />} />
               <Route path="/productos-ifc-revision" element={<IfcProductDelta />} />
               <Route path="/verificar-cierre-ifc" element={<IfcClosureVerification />} />
+              <Route path="/verificacion-campos-pdf" element={<PdfChangeFieldProof />} />
               <Route path="/contrato" element={<DraftContract />} />
               <Route path="/anclajes" element={<AnchorDrafting />} />
               <Route path="/cad-base" element={<CadRoomDrafting />} />

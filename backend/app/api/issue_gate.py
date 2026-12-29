@@ -59,3 +59,8 @@ async def pdf_preview(file:UploadFile=File(...),page:int=Form(...)):
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     finally:await file.close()
+
+# Separately scoped native content-field proof; existing metadata gate does
+# not infer changed drawing content or alter its receipt semantics.
+from app.api.pdf_change_proof import router as pdf_change_fields_router
+router.include_router(pdf_change_fields_router,prefix="/change-fields")

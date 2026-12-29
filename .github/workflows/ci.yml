@@ -149,9 +149,11 @@ jobs:
           python scripts/smoke_project_workspace.py
           python scripts/smoke_example_onboarding.py
           python scripts/smoke_contract_milestones.py
-      - name: Native office titleblock and repeated selective reissue browser
+      - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
-        run: python scripts/smoke_native_office_reissue.py
+        run: |
+          python scripts/smoke_native_office_reissue.py
+          python scripts/smoke_pdf_change_fields.py
 
   verify-server-workspace:
     name: optional workspace HTTPS security smoke

@@ -95,7 +95,7 @@ def validate(config):
     if config['dxf_code_tag'].casefold()==config['dxf_revision_tag'].casefold():raise ValueError('Atributos CAD deben ser distintos.')
     return config
 
-def pdf_field(page,region,prefix,all_words,traces,paint):
+def pdf_field(page,region,prefix,all_words,traces,paint,*,value_validator=token):
     # Extract full tokens first: clipped extraction silently truncates characters.
     # Normalize against the displayed crop and transform to unrotated text space.
     r=page.rect;display=fitz.Rect(r.x0+region[0]*r.width,r.y0+region[1]*r.height,r.x0+region[2]*r.width,r.y0+region[3]*r.height)
@@ -133,7 +133,7 @@ def pdf_field(page,region,prefix,all_words,traces,paint):
     if prefix:
         if not raw.startswith(prefix+' '):return {'status':'unrecognized',**base}
         value=raw[len(prefix)+1:]
-    if not token(value):return {'status':'ambiguous',**base}
+    if not value_validator(value):return {'status':'ambiguous',**base}
     return {'status':'observed','value':value,**base,'visibility':'native_text_trace_no_detected_obstruction_not_render_proof'}
 
 def pdf_evidence(doc,page_number,config):
