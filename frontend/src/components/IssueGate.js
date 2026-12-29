@@ -16,6 +16,8 @@ function download(data,name,mime='text/csv'){
 }
 const IDENTITY_POLICY='strict-native-literal/v2';
 const STRICT_VISIBILITY='strict_native_literal_glyph_font_paint_raster_checks_not_render_proof';
+const boxHint='Ejemplo de sintaxis: [0.10,0.20,0.30,0.40]. Cuatro coordenadas 0–1, con corchetes, punto decimal y comas; x0 < x1 e y0 < y1. Origen arriba a la izquierda.';
+const boxesOverlap=(a,b)=>a&&b&&Math.min(a[2],b[2])>Math.max(a[0],b[0])&&Math.min(a[3],b[3])>Math.max(a[1],b[1]);
 function parseBox(v){try{const b=JSON.parse(v);return Array.isArray(b)&&b.length===4&&b.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1)&&b[0]<b[2]&&b[1]<b[3]?b:null;}catch{return null;}}
 
 export default function IssueGate(){
@@ -40,9 +42,9 @@ export default function IssueGate(){
   const clearGuided=()=>{if(guidedBasis.current){guidedBasis.current=null;setGuidedActive(false);setBindings(null);}};
   const forgetCandidateDraft=()=>{candidateDraft.current=false;setCandidateSeed(null);};
   const clearCandidateDraft=()=>{if(candidateDraft.current){forgetCandidateDraft();clearGuided();setBindings(null);setGuideEpoch(n=>n+1);}};
-  const configChanged=()=>{clearCandidateDraft();reset();};
+  const configChanged=()=>{setStart(null);clearCandidateDraft();reset();};
   const sourceChanged=()=>{
-    clearCandidateDraft();clearGuided();setGuideEpoch(n=>n+1);setInventories([]);
+    setStart(null);clearCandidateDraft();clearGuided();setGuideEpoch(n=>n+1);setInventories([]);
     profileSource.current++;setProfileKey(profileSource.current);
     // In contrast to manually typed fields, configurations imported for one
     // exact source selection must be explicitly re-applied after changing it.
@@ -50,14 +52,18 @@ export default function IssueGate(){
   };
   const guideEdited=()=>{if(guidedBasis.current){clearGuided();reset();}};
   const bindingCurrent=!guidedActive||guidedBasis.current?.register===register&&guidedBasis.current?.files===files&&guidedBasis.current?.sessionId===sessionId();
-  const cb=parseBox(codeBox),rb=parseBox(revBox);
+  const cb=parseBox(codeBox),rb=parseBox(revBox),overlap=!!boxesOverlap(cb,rb);
+  const codeInvalid=codeBox!==''&&!cb,revInvalid=revBox!==''&&!rb;
+  const boxHelper=invalid=>invalid?'Caja inválida. '+boxHint:overlap?'Las cajas de código y revisión no deben solaparse.':boxHint;
   const profileReady=!!register&&files.some(f=>f.name.toLowerCase().endsWith('.pdf'))&&files.some(f=>f.name.toLowerCase().endsWith('.dxf'));
   const titleConfig={pdf_code_box:cb,pdf_revision_box:rb,pdf_code_prefix:codePrefix,pdf_revision_prefix:revPrefix,dxf_block:block,dxf_code_tag:codeTag,dxf_revision_tag:revTag};
+  let titleReady=false,titleError='';
+  if(cb&&rb&&!overlap&&block&&codeTag&&revTag)try{validateTitleConfig(titleConfig);titleReady=true;}catch(e){titleError=e.message;}
   let candidateReady=false;
-  if(profileReady&&registerInfo)try{validateTitleConfig(titleConfig);inspectBindingInputs(registerInfo,files);candidateReady=true;}catch{/* keep the manual workflow available */}
-  const ready=register&&bindings&&bindingCurrent&&files.length&&cb&&rb&&block.trim()&&codeTag.trim()&&revTag.trim()&&!busy;
+  if(profileReady&&registerInfo&&titleReady&&!start)try{inspectBindingInputs(registerInfo,files);candidateReady=true;}catch{/* keep the manual workflow available */}
+  const ready=register&&bindings&&bindingCurrent&&files.length&&titleReady&&!start&&!busy;
   async function request(action,explicitCadFile=null){
-    if(action==='verify'){if(!bindingCurrent)return;reset();}
+    if(action==='verify'){if(!ready)return;reset();}
     const epoch=configEpoch.current;
     const inspectionFile=action==='cad-inspect'?(explicitCadFile||files.find(x=>x.name===cadName)):null;
     if(action==='cad-inspect'&&!files.includes(inspectionFile))return;
@@ -179,7 +185,7 @@ export default function IssueGate(){
   function selectBox(event){
     if(busy)return;
     const r=event.currentTarget.getBoundingClientRect(),p=[Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))];
-    if(!start){setStart(p);return;}
+    if(!start){configChanged();setStart(p);return;}
     const b=[Math.min(start[0],p[0]),Math.min(start[1],p[1]),Math.max(start[0],p[0]),Math.max(start[1],p[1])];
     (mode==='code'?setCodeBox:setRevBox)(JSON.stringify(b.map(x=>Math.round(x*10000)/10000)));setStart(null);configChanged();
   }
@@ -217,10 +223,11 @@ export default function IssueGate(){
       </Stack>
       {image&&<><Stack direction="row"><Button disabled={!!busy} variant={mode==='code'?'contained':'outlined'} onClick={()=>{setMode('code');setStart(null);}}>Marcar código</Button><Button disabled={!!busy} variant={mode==='revision'?'contained':'outlined'} onClick={()=>{setMode('revision');setStart(null);}}>Marcar revisión</Button></Stack>
         <Box sx={{position:'relative',maxWidth:900,cursor:'crosshair'}} onClick={selectBox}><Box component="img" alt="Vista de viñeta PDF" src={'data:image/png;base64,'+image.png_base64} sx={{width:'100%',display:'block'}}/>{rect(cb,'#1976d2')}{rect(rb,'#d97706')}{start&&<Box sx={{position:'absolute',left:(start[0]*100)+'%',top:(start[1]*100)+'%',width:5,height:5,borderRadius:2,bgcolor:'red'}}/>}</Box>
+      {start&&<Alert severity="info" action={<Button disabled={!!busy} onClick={()=>setStart(null)}>Cancelar selección</Button>}>Selecciona la segunda esquina. El control está pendiente.</Alert>}
       </>}
-      <TextField disabled={!!busy} label="Caja de código PDF [x0,y0,x1,y1]" value={codeBox} onChange={e=>{setCodeBox(e.target.value);configChanged();}} helperText="Coordenadas 0–1, origen arriba a la izquierda."/>
+      <TextField disabled={!!busy} label="Caja de código PDF [x0,y0,x1,y1]" value={codeBox} onChange={e=>{setCodeBox(e.target.value);configChanged();}} error={codeInvalid||overlap} helperText={boxHelper(codeInvalid)}/>
       <TextField disabled={!!busy} label="Prefijo exacto de código PDF" value={codePrefix} onChange={e=>{setCodePrefix(e.target.value);configChanged();}} helperText="Vacío si el campo solo contiene el código."/>
-      <TextField disabled={!!busy} label="Caja de revisión PDF [x0,y0,x1,y1]" value={revBox} onChange={e=>{setRevBox(e.target.value);configChanged();}}/>
+      <TextField disabled={!!busy} label="Caja de revisión PDF [x0,y0,x1,y1]" error={revInvalid||overlap} helperText={boxHelper(revInvalid)} value={revBox} onChange={e=>{setRevBox(e.target.value);configChanged();}}/>
       <TextField disabled={!!busy} label="Prefijo exacto de revisión PDF" value={revPrefix} onChange={e=>{setRevPrefix(e.target.value);configChanged();}}/>
     </Stack></Paper>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
@@ -233,6 +240,7 @@ export default function IssueGate(){
       <TextField disabled={!!busy} label="Nombre exacto de bloque CAD" value={block} onChange={e=>{setBlock(e.target.value);configChanged();}}/>
       <TextField disabled={!!busy} label="Tag de código CAD" value={codeTag} onChange={e=>{setCodeTag(e.target.value);configChanged();}}/>
       <TextField disabled={!!busy} label="Tag de revisión CAD" value={revTag} onChange={e=>{setRevTag(e.target.value);configChanged();}}/>
+      {titleError&&<Alert severity="warning">{titleError}</Alert>}
       <GateBindingCandidates ready={candidateReady} disabled={!!busy} result={candidateResult} onScan={scanCandidates} onCopy={copyCandidates}/>
       <Button variant="contained" disabled={!ready} onClick={()=>request('verify')}>Verificar coherencia de código y revisión</Button>
     </Stack></Paper>

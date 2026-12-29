@@ -45,12 +45,12 @@ def exercise(browser,url,d,mode,capture):
         with page.expect_file_chooser() as ev: page.get_by_label("Archivo "+role,exact=True).locator("..").click()
         ev.value.set_files(str(d/n))
     page.goto(url)
-    fill("Profesional responsable","RESPONSIBLE-SYNTHETIC-ACTOR")
+    fill("Responsable que autorizó el cambio","RESPONSIBLE-SYNTHETIC-ACTOR")
     fill("Referencia de aprobación","SYNTH-CHANGE-ONLY-FOR-TEST")
     for i,(key,old,new) in enumerate([("SYNTH-FS-A","DEMO-MINT-ONE","DEMO-MINT-TWO"),("SYNTH-FS-B","DEMO-SAND-ONE","DEMO-SAND-TWO")],1):
         if i==2:click("Añadir cambio")
         for label,v in [("ID de equipo",key),("Campo","model_token"),("Valor anterior",old),("Valor aprobado",new),("Unidad","text")]:fill(f"{label} {i}",v)
-    if mode=="candidate":click("Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).",role="checkbox")
+    if mode=="candidate":click("Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).",role="checkbox")
     phase="mapping"
     for role,name,header,vid,ids in ROLE_ROWS:
         pick(role,name)
@@ -91,7 +91,7 @@ def exercise(browser,url,d,mode,capture):
             page.get_by_role("button",name="Confirmar y copiar candidato · "+role).wait_for()
             click("Confirmar y copiar candidato · "+role)
     phase="approval"
-    if mode!="candidate":click("Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).",role="checkbox")
+    if mode!="candidate":click("Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).",role="checkbox")
     with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as ev:click("Verificar dependencias")
     assert ev.value.status==200;review=json.loads(capture.take('/api/v1/release-closure/preview',ev.value))
     assert len(review["proposals"])==5 and not review["blockers"],review

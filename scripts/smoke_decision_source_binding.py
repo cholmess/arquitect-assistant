@@ -27,9 +27,9 @@ def run():
             page.on('request',lambda req:(requests.append(req.url) if req.url.startswith(('http://','https://')) else None,posts.append(req.url) if req.method=='POST' else None))
             page.add_init_script("""(() => {const original=crypto.subtle.digest.bind(crypto.subtle); window.qaBlockDigest=false; window.qaReleaseDigest=null; crypto.subtle.digest=(...args)=>{if(!window.qaBlockDigest)return original(...args);window.qaBlockDigest=false;return new Promise(resolve=>{window.qaReleaseDigest=()=>{window.qaReleaseDigest=null;original(...args).then(resolve)};});};})()""")
             page.goto(f'http://127.0.0.1:{port}/cierre-cambios')
-            for label,k in [('Profesional responsable','approved_by'),('Referencia de aprobación','approval_ref')]:page.get_by_label(label,exact=True).fill(contract[k])
+            for label,k in [('Responsable que autorizó el cambio','approved_by'),('Referencia de aprobación','approval_ref')]:page.get_by_label(label,exact=True).fill(contract[k])
             for label,k in [('ID de equipo 1','id'),('Campo 1','field'),('Valor anterior 1','old'),('Valor aprobado 1','new'),('Unidad 1','unit')]:page.get_by_label(label,exact=True).fill(contract['changes'][0][k])
-            page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).').check()
+            page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check()
             page.get_by_role('button',name='Opcional: vincular fuente escrita de decisión').click();page.wait_for_load_state('networkidle');initial_requests=len(requests)
             def choose(s):page.get_by_label('TXT original de decisión documental').set_input_files({'name':NAME,'mimeType':'text/plain','buffer':s});page.get_by_label('Decisión original numerada').wait_for()
             def select():
@@ -73,9 +73,9 @@ def run():
             # signed comma/point decimals, CRLF and safe literal rendering.
             contract['approved_by']='Coordinación 🧪';contract['approval_ref']='REF-Ñ'
             contract['changes'][0].update(old='-4,25',new='-3.5',unit='mm')
-            for label,k in [('Profesional responsable','approved_by'),('Referencia de aprobación','approval_ref')]:page.get_by_label(label,exact=True).fill(contract[k])
+            for label,k in [('Responsable que autorizó el cambio','approved_by'),('Referencia de aprobación','approval_ref')]:page.get_by_label(label,exact=True).fill(contract[k])
             for label,k in [('Valor anterior 1','old'),('Valor aprobado 1','new'),('Unidad 1','unit')]:page.get_by_label(label,exact=True).fill(contract['changes'][0][k])
-            page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).').check()
+            page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check()
             mixed=('Cabecera 🧪\r\nReferencia: REF-Ñ\r\nResponsable: Coordinación 🧪\r\nNota completa.\r\n'
                    '🧪 LUM-CTRL-08 modelo_controlador -4,25 a -3.5 mm <img src="/qa-source-leak" onerror="window.qaInjected=true"> '+'X'*3500+'\r\n').encode()
             choose(mixed);receipt(mixed)

@@ -122,3 +122,51 @@ test('same-name source replacement during guided register hashing cannot activat
   if(cryptoDescriptor)Object.defineProperty(globalThis,'crypto',cryptoDescriptor);else delete globalThis.crypto;
  }
 });
+
+test('explicit box syntax and overlap errors block final verification; input is never silently rewritten',()=>{
+ global.fetch=jest.fn();
+ const verify=configure(),code=screen.getByLabelText('Caja de código PDF [x0,y0,x1,y1]'),rev=screen.getByLabelText('Caja de revisión PDF [x0,y0,x1,y1]');
+ expect(screen.getAllByText(/Ejemplo de sintaxis/)).toHaveLength(2);
+ for(const bad of ['0.1,0.1,0.2,0.2','[0.2,0.1,0.1,0.2]','[0.1,0.1,1.2,0.2]','[0.1,0.1,0.2]','[0.1,0.1,"0.2",0.2]',' ']){
+  fireEvent.change(code,{target:{value:bad}});
+  expect(code.value).toBe(bad);expect(code.getAttribute('aria-invalid')).toBe('true');expect(verify.disabled).toBe(true);
+  expect(screen.getByText(/Caja inválida/)).toBeTruthy();
+ }
+ fireEvent.change(code,{target:{value:'[0.1,0.1,0.2,0.2]'}});
+ fireEvent.change(rev,{target:{value:'[0.15,0.15,0.3,0.3]'}});
+ expect(verify.disabled).toBe(true);expect(screen.getAllByText(/no deben solaparse/)).toHaveLength(2);
+ expect(code.getAttribute('aria-invalid')).toBe('true');expect(rev.getAttribute('aria-invalid')).toBe('true');
+ fireEvent.change(rev,{target:{value:'[0.3,0.3,0.4,0.4]'}});
+ expect(verify.disabled).toBe(false);expect(code.getAttribute('aria-invalid')).toBe('false');expect(rev.getAttribute('aria-invalid')).toBe('false');
+ expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('manual verify refuses invalid CAD tags and prefix; touching boxes are allowed',()=>{
+ global.fetch=jest.fn();const verify=configure(),revTag=screen.getByLabelText('Tag de revisión CAD');
+ fireEvent.change(revTag,{target:{value:'sheet'}});expect(verify.disabled).toBe(true);
+ expect(screen.getByText('Los tags CAD de código y revisión deben ser distintos.')).toBeTruthy();
+ fireEvent.change(revTag,{target:{value:'REV'}});expect(verify.disabled).toBe(false);
+ const prefix=screen.getByLabelText('Prefijo exacto de código PDF');
+ for(const value of [' CODE','x'.repeat(41),'CODE\u202e']){
+  fireEvent.change(prefix,{target:{value}});expect(verify.disabled).toBe(true);
+ }
+ fireEvent.change(prefix,{target:{value:''}});
+ fireEvent.change(screen.getByLabelText('Caja de revisión PDF [x0,y0,x1,y1]'),{target:{value:'[0.2,0.1,0.4,0.2]'}});
+ expect(verify.disabled).toBe(false);expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('starting a visual edit invalidates old result and blocks request until second corner or explicit cancellation',async()=>{
+ global.fetch=jest.fn(async url=>url.endsWith('/pdf-preview')?{ok:true,json:async()=>({png_base64:'AA=='})}:{ok:true,blob:async()=>new Blob([JSON.stringify(baseReport)])});
+ const verify=configure();fireEvent.click(verify);await screen.findByText('Paquete: campos documentales coinciden');
+ fireEvent.click(screen.getByRole('button',{name:'Vista de página'}));const img=await screen.findByAltText('Vista de viñeta PDF');
+ const frame=img.parentElement;frame.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100});
+ fireEvent.click(img,{clientX:10,clientY:10});
+ expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
+ expect(screen.getByText('Selecciona la segunda esquina. El control está pendiente.')).toBeTruthy();
+ expect(verify.disabled).toBe(true);expect(global.fetch).toHaveBeenCalledTimes(2);
+ fireEvent.click(img,{clientX:20,clientY:20});
+ expect(verify.disabled).toBe(false);expect(screen.getByLabelText('Caja de código PDF [x0,y0,x1,y1]').value).toBe('[0.1,0.1,0.2,0.2]');
+ fireEvent.click(img,{clientX:10,clientY:10});
+ expect(verify.disabled).toBe(true);fireEvent.click(screen.getByRole('button',{name:'Cancelar selección'}));
+ expect(verify.disabled).toBe(false);expect(global.fetch).toHaveBeenCalledTimes(2);
+});

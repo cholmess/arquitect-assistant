@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import ReleaseClosure,{commonUnitCandidates} from './ReleaseClosure';
+import ReleaseClosure,{commonUnitCandidates,validCanonicalToken,validClosureLiteral} from './ReleaseClosure';
 
 const reviewed = {
   status: 'review_required', preview_sha256: 'preview-hash', contract_sha256: 'contract-hash',
@@ -71,7 +71,7 @@ test('import JSON does not inherit approval or files', async () => {
   fireEvent.click(screen.getByText('Importar contrato y mapeos JSON'));
   fireEvent.click(screen.getByRole('button', { name: 'Rellenar JSON de ejemplo' }));
   fireEvent.click(screen.getByRole('button', { name: 'Importar configuración' }));
-  expect(screen.getByLabelText('Profesional responsable').value).toBe('Profesional DEMO');
+  expect(screen.getByLabelText('Responsable que autorizó el cambio').value).toBe('Profesional DEMO');
   expect(screen.getByLabelText(/Declaro que estos cambios/).checked).toBe(false);
   approve();
   expect(checkButton().disabled).toBe(true);
@@ -230,4 +230,59 @@ test('common unit candidates abstain on mixed/blank contract units and preserve 
  for(const unit of ['',' ','TEXT','texto '])expect(commonUnitCandidates([row,{...row,unit}],a)).toEqual([]);
  expect(commonUnitCandidates([row],{...a,schedule:{...a.schedule,file:null}})).toEqual([]);
  expect(commonUnitCandidates([row],{...a,schedule:artifact({value_column:'Modelo',fixed_unit:'mm'})})).toEqual([]);
+});
+
+test('invalid natural-language canonical field blocks mapping and verification without conversion or lost roles',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>reviewed}));
+ render(<ReleaseClosure/>);example();
+ const field=screen.getByLabelText('Campo 1'),id=screen.getByLabelText('ID de equipo 1');
+ expect(screen.getByText(/Identificador canónico, por ejemplo referencia_catalogo/)).toBeTruthy();
+ for(const bad of ['Referencia catálogo','referencia catalogo','_modelo','modelo ','x'.repeat(129)]){
+  fireEvent.change(field,{target:{value:bad}});
+  expect(field.value).toBe(bad);expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(screen.getByText(/Campo canónico inválido/)).toBeTruthy();
+  expect(screen.queryByLabelText('Archivo Cuadro de equipos / artefactos')).toBeNull();
+  approve();expect(checkButton().disabled).toBe(true);
+  expect(global.fetch).not.toHaveBeenCalled();
+ }
+ fireEvent.change(field,{target:{value:'modelo'}});
+ expect(field.getAttribute('aria-invalid')).toBe('false');
+ expect(screen.getByLabelText('Archivo Cuadro de equipos / artefactos')).toBeTruthy();
+ fireEvent.change(id,{target:{value:'EQ DOS'}});
+ expect(id.getAttribute('aria-invalid')).toBe('true');approve();expect(checkButton().disabled).toBe(true);
+ fireEvent.change(id,{target:{value:'FX-01'}});
+ expect(screen.getByLabelText(/Declaro que estos cambios/).checked).toBe(false);
+ approve();expect(checkButton().disabled).toBe(false);fireEvent.click(checkButton());
+ await screen.findByText('1 cambios propuestos');
+ expect(JSON.parse(global.fetch.mock.calls[0][1].body.get('contract')).changes[0]).toMatchObject({id:'FX-01',field:'modelo',required_roles:['schedule','boq','spec_register']});
+ expect(validCanonicalToken('A._:/-9')).toBe(true);expect(validCanonicalToken('a\n')).toBe(false);
+ expect(validCanonicalToken('a'.repeat(128))).toBe(true);expect(validCanonicalToken('a'.repeat(129))).toBe(false);
+});
+
+test('canonical ASCII grammar and literal Unicode/negative value parity',()=>{
+ for(const valid of ['a','0','A._:/-9','a'.repeat(128)])expect(validCanonicalToken(valid)).toBe(true);
+ for(const invalid of [null,0,'','-1','+1','_a','é','Ａ','😀','a\n','a\u0000','a\u00a0','a'.repeat(129)])expect(validCanonicalToken(invalid)).toBe(false);
+ for(const valid of ['Ana Pérez','-12','-12,34','-١٢.٣','😀'.repeat(256),'a\u2028b'])expect(validClosureLiteral(valid)).toBe(true);
+ for(const invalid of [null,0,'',' Ana','Ana ','=formula','＋12','－12','-abc','a\u202e','a\u0000','😀'.repeat(257)])expect(validClosureLiteral(invalid)).toBe(false);
+});
+
+test('invalid authority reference or value does not submit a contract; a negative literal survives exactly',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>reviewed}));render(<ReleaseClosure/>);example();
+ const auth=screen.getByLabelText('Referencia de aprobación'),value=screen.getByLabelText('Valor aprobado 1');
+ fireEvent.change(auth,{target:{value:'=formula'}});approve();expect(checkButton().disabled).toBe(true);
+ expect(auth.getAttribute('aria-invalid')).toBe('true');expect(global.fetch).not.toHaveBeenCalled();
+ fireEvent.change(auth,{target:{value:'CO-42'}});fireEvent.change(value,{target:{value:'＋1'}});approve();
+ expect(value.getAttribute('aria-invalid')).toBe('true');expect(checkButton().disabled).toBe(true);
+ fireEvent.change(value,{target:{value:'-1,25'}});approve();expect(checkButton().disabled).toBe(false);
+ fireEvent.click(checkButton());await screen.findByText('1 cambios propuestos');
+ expect(JSON.parse(global.fetch.mock.calls[0][1].body.get('contract')).changes[0].new).toBe('-1,25');
+});
+
+test('duplicate canonical target cannot submit a declared change contract',()=>{
+ global.fetch=jest.fn();render(<ReleaseClosure/>);example();
+ fireEvent.click(screen.getByRole('button',{name:'Añadir cambio'}));
+ for(const [label,value] of [['ID de equipo 2','FX-01'],['Campo 2','modelo'],['Valor anterior 2','MX-100'],['Valor aprobado 2','MX-300'],['Unidad 2','texto']])
+  fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ approve();expect(screen.getByText('No repitas un mismo ID y campo canónico en más de un cambio.')).toBeTruthy();
+ expect(checkButton().disabled).toBe(true);expect(global.fetch).not.toHaveBeenCalled();
 });

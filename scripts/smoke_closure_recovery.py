@@ -53,7 +53,7 @@ def run():
                 page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
             enter_project()
             click('Abrir cierre de cambios','link')
-            fill('Profesional responsable','Coordinación DEMO Lumen')
+            fill('Responsable que autorizó el cambio','Coordinación DEMO Lumen')
             fill('Referencia de aprobación','DEMO-LUM-12-REV')
             for label,v in [('ID de equipo','LUM-CTRL-08'),('Campo','modelo_controlador'),('Valor anterior','DEMO-PRISMA-4'),('Valor aprobado','DEMO-PRISMA-5'),('Unidad','text')]:fill(label+' 1',v)
             bindings=[
@@ -69,7 +69,7 @@ def run():
                 select('Tipo unidad modelo_controlador · '+role,'Columna de unidad')
                 fill('Columna unidad modelo_controlador · '+role,unitcol)
                 fill('Alias local LUM-CTRL-08 · '+role,alias)
-            click('Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).','checkbox')
+            click('Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).','checkbox')
             click('Verificar dependencias');page.get_by_text('3 cambios propuestos',exact=True).wait_for()
             click('Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.','checkbox')
             # A fabricated successful export cannot be retained/down­loaded.
