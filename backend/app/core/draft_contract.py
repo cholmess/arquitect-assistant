@@ -111,8 +111,13 @@ def compile_op(op,library,scale):
     raise ValueError('Operación desconocida.')
 
 def spec_to_ir(spec,require_architecture=True):
-    if not isinstance(spec,dict) or set(spec)!={'schema','project','revision','units','paper','scale','levels','symbols','operations'} or spec['schema']!=SCHEMA or spec['units']!='m':
+    required={'schema','project','revision','units','paper','scale','levels','symbols','operations'}
+    if not isinstance(spec,dict) or not required<=set(spec) or set(spec)-required-{'source_bindings'} or spec['schema']!=SCHEMA or spec['units']!='m':
         raise ValueError('Contrato inválido: draft-contract/v1, unidades m.')
+    bindings=spec.get('source_bindings',{})
+    if not isinstance(bindings,dict) or len(bindings)>6 or not all(isinstance(n,str) and re.fullmatch(r'[\w .()_-]{1,120}\.ifc',n,re.I) and isinstance(h,str) and re.fullmatch(r'[0-9a-f]{64}',h) for n,h in bindings.items()):
+        raise ValueError('Vínculos de fuente IFC inválidos.')
+    if require_architecture and bindings:raise ValueError('Contrato vinculado a IFC: usa producción híbrida con fuentes correspondientes.')
     text(spec['project'],80);key(spec['revision'])
     if spec['paper'] not in PAPERS or spec['scale'] not in (20,25,50,75,100,150,200,250,500):raise ValueError('Papel o escala inválidos.')
     levels=spec['levels']
@@ -140,7 +145,7 @@ def spec_to_ir(spec,require_architecture=True):
         if require_architecture and not any(o['level']==lvl and o['discipline']=='arquitectura' and o['kind'] in ('room','wall','polyline') for o in records):
             raise ValueError('Cada nivel requiere geometría arquitectónica explícita.')
     return {'spec_sha256':proposal_id(spec),'project':spec['project'],'revision':spec['revision'],'paper':spec['paper'],'scale':spec['scale'],
-            'levels':levels,'library':lib,'operations':records}
+            'levels':levels,'library':lib,'operations':records,'source_bindings':bindings}
 
 def expanded(p,lib):
     if p['kind']!='symbol':return [p]
@@ -367,4 +372,5 @@ def preview_overlay(spec):
     ir=spec_to_ir(spec,require_architecture=False)
     return {'status':'overlay_review_required','spec_sha256':ir['spec_sha256'],'levels':ir['levels'],'paper':ir['paper'],'scale':ir['scale'],
             'operations':[{k:r[k] for k in ('id','level','discipline','kind','source_ref','operation_sha256')} for r in ir['operations']],
+            'source_bindings':ir['source_bindings'],
             'limitations':['Operaciones documentales declaradas; coordenadas se deben confirmar con el IFC de entrada. No modifica el modelo ni diseña instalaciones.']}
