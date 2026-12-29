@@ -157,7 +157,7 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
         page.insert_text((PAGE_W-155*PT,y+10),'DXF: metros / coordenadas del proyecto',fontsize=8)
         return doc.tobytes()
 
-def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*,preview_only=False,only_sheets=None):
+def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*,preview_only=False,only_sheets=None,geometry_cache=None):
     mapping=validate(files,config)
     levels=levels_from_config(config)
     overlay=None
@@ -174,8 +174,14 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
         disc=mapping[name]
         mode='section' if disc in ('arquitectura','estructura') else 'projection'
         views=[{'mode':mode,'z':level['section_z'],'bottom':level['band_bottom'],'top':level['band_top']} for level in levels]
-        models=geometry(data,{'views':views,'include_rooms':disc=='arquitectura' and config.get('room_tags',True) is True})['views']
+        geometry_config={'views':views,'include_rooms':disc=='arquitectura' and config.get('room_tags',True) is True}
         digest=sha(data)
+        cache_key=(digest,proposal_id(geometry_config))
+        if geometry_cache is not None and cache_key in geometry_cache:
+            models=geometry_cache[cache_key]
+        else:
+            models=geometry(data,geometry_config)['views']
+            if geometry_cache is not None:geometry_cache[cache_key]=models
         for model,batch in zip(models,batches):
             elements=[{**e,'discipline':disc,'source_sha256':digest} for e in model['elements']]
             batch['by_disc'][disc]=elements

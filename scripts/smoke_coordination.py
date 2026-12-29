@@ -301,6 +301,33 @@ def run():
                 assert not any(n.endswith('.dxf') for n in z.namelist())
                 assert len(json.loads(z.read('reissue-review.json'))['sheet_delta'])==2
             print('PASS: previous IFC recipe + revised source → content-equivalent sheet preservation → verified reissue audit')
+            page.get_by_role('link',name='Emisión completa',exact=True).click()
+            page.get_by_label('ZIP de emisión previa').set_input_files(anchored_download.value.path())
+            page.get_by_label('ZIP delta de reemisión').set_input_files(revision_download.value.path())
+            page.get_by_role('button',name='Verificar y preparar emisión').click()
+            page.get_by_text('2 láminas activas (par DXF/PDF por lámina)',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo el inventario documental y conservaré el historial; no es una aprobación profesional.').check()
+            with page.expect_download() as complete_download:
+                page.get_by_role('button',name='Exportar emisión completa verificada').click()
+            with zipfile.ZipFile(complete_download.value.path()) as z,zipfile.ZipFile(anchored_download.value.path()) as old:
+                assert z.read('planos/electricidad.dxf')==old.read('planos/electricidad.dxf')
+                assert json.loads(z.read('assembly-review.json'))['active_sheets']==2
+            print('PASS: prior issue + delta → verified byte-exact carry-forward → complete issue with lineage')
+            page.get_by_role('link',name='Proyecto',exact=True).click()
+            page.get_by_label('Paquete previo del proyecto').set_input_files(anchored_download.value.path())
+            page.get_by_role('button',name='Abrir proyecto desde emisión').click()
+            page.get_by_text('Proyecto documental · Revisión A',exact=True).wait_for(timeout=15000)
+            page.get_by_label('IFC original del proyecto').set_input_files(str(anchor_model))
+            page.get_by_label('IFC revisado del proyecto').set_input_files(str(revised_model))
+            page.get_by_role('button',name='Revisar impacto y preparar nueva emisión').click()
+            page.get_by_text('2 Conservar',exact=True).wait_for(timeout=30000)
+            page.get_by_role('checkbox',name='Confirmo el impacto y el paquete documental; conservaré la emisión anterior y revisaré profesionalmente.').check()
+            with page.expect_download(timeout=30000) as integrated_download:
+                page.get_by_role('button',name='Generar emisión completa del proyecto').click()
+            with zipfile.ZipFile(integrated_download.value.path()) as z,zipfile.ZipFile(anchored_download.value.path()) as old:
+                assert z.read('planos/arquitectura.pdf')==old.read('planos/arquitectura.pdf')
+                assert json.loads(z.read('reissue-recipe.json'))['source_file']=='anchor-rev.ifc'
+            print('PASS: project prior issue → exact source config → new IFC → one confirmed full issue without manual recipe extraction')
             page.get_by_role('link',name='Anclajes').click()
             page.get_by_label('IFC para anclajes').set_input_files(str(anchor_model))
             page.get_by_role('button',name='Extraer catálogo de recintos').click()
