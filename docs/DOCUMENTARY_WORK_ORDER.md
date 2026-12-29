@@ -196,3 +196,99 @@ consulta [`LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md`](LOCAL_DOCUMENTARY_WORK_ORDER
 Es un lanzamiento explícito separado en loopback, no una ruta del servidor
 normal; conserva la orden JSON exacta, confirma el plan por separado y limita
 las fuentes agregadas a 32 MiB. No crea ni infiere mapeos.
+
+## Preparar una orden sin calcular hashes manualmente
+
+El compositor local opcional **no es una nueva herramienta de aprobación**.
+Reutiliza el JSON exacto del contrato/mapeos de cierre con dos claves
+`contract,mappings` (como `closure-config.json` de ejemplo), el JSON de los
+siete campos de configuración de viñeta (`gate-config.json`), y los tres
+CSV manualmente declarados. No acepta como contrato un perfil estructural,
+un recibo anterior, un preview ni su hash. Un perfil de viñeta exportado
+debe proporcionar sus siete campos de configuración como JSON separado;
+el compositor nunca hereda su resultado de verificación.
+
+Crear además `seleccion.json` con este inventario de nombres explícitos:
+
+```json
+{
+  "schema": "documentary-work-order-selection/v1",
+  "work_order_id": "CASO-EMISION-ACTUAL",
+  "purpose": "current",
+  "current_authorization": {
+    "confirmed": true,
+    "approved_by": "<responsable declarado en el contrato actual>",
+    "approval_ref": "<referencia actual exactamente coincidente>"
+  },
+  "sources": {
+    "closure": ["cuadro.xlsx", "presupuesto.csv", "especificacion.docx"],
+    "sheets": ["laminas.pdf", "laminas.dxf"],
+    "register": "registro.csv",
+    "bindings": "pares.csv",
+    "change_sheet_mapping": "vinculos.csv"
+  },
+  "manual_obligations": []
+}
+```
+
+El operador debe verificar externamente que el contrato corresponde al
+cambio y revisión **actuales** y declarar esa autorización expresa; no
+basta que un contrato viejo diga `approved=true`. Los nombres y roles
+deben corresponder exactamente al mapeo existente. No se infiere una
+asociación por nombre ni se localizan archivos recursivamente. Para un
+ejemplo ficticio usar `purpose: "synthetic"` y prefijo de ID `DEMO-`
+(permanece en la orden); se rechaza un ID/ref o responsable DEMO reconocible en
+modo `current`. Estas son declaraciones, no un detector de datos ficticios,
+ni evidencia de identidad/autenticidad/vigencia externa. No se puede
+deducir que una autorización anterior siga vigente; confirmar cada
+nueva composición es responsabilidad del operador.
+
+Una obligación manual se declara con las mismas claves anteriores
+excepto que `source` es sólo el nombre exacto del archivo nativo pendiente,
+por ejemplo `"source":"cuadro-original.xlsx"`. El compositor añade
+su tamaño y SHA, conserva el motivo/referencia y **no** la sustituye.
+Si una obligación sigue pendiente, el runner bloquea la salida combinada.
+
+```sh
+python scripts/documentary_work_order_composer.py preview ./fuentes \
+  --closure-config closure-config.json --gate-config gate-config.json \
+  --selection seleccion.json
+# Revisar en terminal local confiable toda la orden candidata, cada fuente,
+# rol/campo/alias, control y declaración. La salida contiene esos datos;
+# no usar logs públicos. Sólo después copiar el confirmation_sha256 mostrado.
+python scripts/documentary_work_order_composer.py compose ./fuentes \
+  --closure-config closure-config.json --gate-config gate-config.json \
+  --selection seleccion.json --confirm SHA_COMPOSICION --output orden.json
+# Todavía no hay preview de cambios, revisión ni copias. Usar el runner:
+python scripts/documentary_work_order.py plan orden.json ./fuentes --output plan.json
+```
+
+El primer comando sólo lee y presenta la orden candidata, con identidad de
+bytes crudos de ambos JSON de configuración, selección y todas las fuentes.
+Comprueba tamaño de cada archivo y agregado antes de leer, esquema/mapeos
+exactos, ausencia de duplicados por nombre/inodo/contenido y correspondencia
+del registro (hashes de dibujos, revisión) y vínculos CSV declarados. No
+abre formatos nativos, no llama a trabajadores, no verifica código/revisión
+dentro de PDF/DXF, no comprueba la ejecutabilidad de cambios literales ni
+infiere alcance faltante. La segunda invocación vuelve a leer y reproduce
+la misma composición, exige el hash de confirmación completo, falla si
+algún byte o declaración cambió y emite únicamente la orden canónica
+privada/exclusiva (0600), compatible con runner y portal documental.
+En el compositor las rutas de entrada y el directorio de salida no admiten
+componentes ascendentes ni symlinks; las fuentes y declaraciones no admiten
+hardlinks (incluidos enlaces a archivos no seleccionados). El directorio de
+salida se mantiene abierto desde el inicio; la publicación exclusiva impide
+sobrescribir, incluso si aparece un archivo durante la composición. Usar
+carpetas locales confiables, no adversarios locales manipulando su sistema de
+archivos.
+Después sigue siendo obligatorio un **nuevo plan** y confirmación del
+runner, con sus mismos trabajadores, límites y bloqueantes.
+
+Validación local:
+`PYTHONPATH=backend python -m pytest -q backend/tests/test_documentary_work_order_composer.py`.
+Incluye LUMEN ficticio desde partes declaradas, composición real, plan y
+ejecución independiente del runner; originales intactos y paquete siempre
+pendiente de revisión humana. Pruebas negativas sobre cambios de bytes,
+declaraciones obsoletas, JSON duplicado, rol faltante/extráneo, rutas,
+symlink/FIFO/hardlink, tamaños, registro/vínculo incompatibles y obligaciones
+manuales conservadas. Nada se publica o persiste en un servidor.
