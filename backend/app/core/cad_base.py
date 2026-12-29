@@ -56,22 +56,36 @@ def _polygon(entity,factor):
     p=Polygon(xy)
     return p if p.is_valid and p.area>.01 else None
 
+def _planar_tag_point(entity, position, *, ocs):
+    # TEXT and INSERT placement coordinates are in object coordinates (OCS),
+    # while MTEXT insertion is WCS. In particular a negative Z extrusion
+    # reverses X; treating raw coordinates as WCS silently mirrors anchors.
+    # Unsupported tilted planes are deliberately omitted.
+    try:
+        normal=entity.dxf.extrusion
+        if not (normal.isclose((0,0,1)) or normal.isclose((0,0,-1))):return None
+        p=entity.ocs().to_wcs(position) if ocs else position
+        if not all(math.isfinite(float(v)) and abs(float(v))<=1e12 for v in p) or abs(float(p.z))>1e-6:return None
+        return p
+    except (ValueError,TypeError,OverflowError,ZeroDivisionError):
+        return None
+
 def tag_data(entity,config):
     mode=config['tag_mode']
     if mode=='text':
         if entity.dxftype()=='TEXT':
-            p=entity.get_placement()[1];v=entity.dxf.text
+            p=_planar_tag_point(entity,entity.get_placement()[1],ocs=True);v=entity.dxf.text
         elif entity.dxftype()=='MTEXT':
-            p=entity.dxf.insert;v=entity.plain_text()
+            p=_planar_tag_point(entity,entity.dxf.insert,ocs=False);v=entity.plain_text()
         else:return None
-        if abs(float(p.z))>1e-6 or not isinstance(v,str) or not v.strip() or '\n' in v.strip():return None
+        if p is None or not isinstance(v,str) or not v.strip() or '\n' in v.strip():return None
         return p.x,p.y,v.strip(),v.strip(),entity.dxf.handle
     if mode=='block':
         if entity.dxftype()!='INSERT' or entity.dxf.name.upper()!=config['tag_block'].upper() or entity.mcount!=1:return None
-        if abs(float(entity.dxf.insert.z))>1e-6:return None
+        p=_planar_tag_point(entity,entity.dxf.insert,ocs=True)
+        if p is None:return None
         attrs={k:[a for a in entity.attribs if a.dxf.tag.upper()==config[k].upper() and not a.has_embedded_mtext_entity and not a.has_extension_dict] for k in ('id_tag','label_tag')}
         if any(len(v)!=1 for v in attrs.values()):return None
-        p=entity.dxf.insert
         return p.x,p.y,attrs['id_tag'][0].dxf.text,attrs['label_tag'][0].dxf.text,entity.dxf.handle
     return None
 
@@ -145,16 +159,21 @@ def cad_catalog(name,blob,config):
             if int(j)<=i:continue
             other,q,f=boundaries[int(j)]
             if p.intersection(q).area>1e-7:ambiguous.update([h,other])
-    tags={}
+    tags={};tag_counts=collections.Counter()
     if mode!='xdata_pair':
         for ent in d.modelspace():
             if ent.dxf.layer!=config['tag_layer']:continue
             tag=tag_data(ent,config)
             if not tag:continue
-            x,y,rid,label,handle=tag;loc=Point(x*factor,y*factor)
+            x,y,rid,label,handle=tag;tag_counts[rid]+=1;loc=Point(x*factor,y*factor)
             matches=[boundaries[int(j)][0] for j in tree.query(loc,predicate='within')]
             if len(matches)==1:tags.setdefault(matches[0],[]).append((rid,label,handle))
             else:omitted.append({'handle':handle,'reason':'tag_not_inside_unique_boundary'})
+    else:
+        for ent in d.modelspace():
+            if ent.dxf.layer!=layer:continue
+            tag=xdata_tag(ent,config['xdata_appid'])
+            if tag:tag_counts[tag[0]]+=1
     proposed=[]
     for handle,p,e in boundaries:
         if handle in ambiguous:
@@ -167,9 +186,9 @@ def cad_catalog(name,blob,config):
         except ValueError:
             omitted.append({'handle':handle,'reason':'invalid_room_text'});continue
         proposed.append((handle,p,rid,label,tag_handle))
-    counts=collections.Counter(i[2] for i in proposed);anchors=[];digest=sha(blob)
+    anchors=[];digest=sha(blob)
     for handle,p,rid,label,tag_handle in proposed:
-        if counts[rid]!=1:
+        if tag_counts[rid]!=1:
             omitted.append({'handle':handle,'reason':'duplicate_room_id'});continue
         interior=p.representative_point()
         rec={'level':level,'guid':handle,'source_kind':'DXF','step_id':0,'name':rid,'label':label,

@@ -1,6 +1,5 @@
 """IFC-derived room anchors and explicitly authorized repetitive drafting rules."""
 import math,re
-from collections import Counter
 from shapely.geometry import Polygon,Point,LineString
 from app.core.cad_revision import sha,proposal_id
 from app.core.plan_compiler import geometry,levels_from_config,valid_name,DISCIPLINES,PAPERS
@@ -20,7 +19,12 @@ def catalog(name,blob,config):
     results=geometry(blob,{'views':views,'include_rooms':True,'rooms_only':True})['views']
     digest=sha(blob);anchors=[];omitted=[]
     for l,r in zip(levels,results):
-        guids=Counter(x.get('guid') for x in r['rooms'])
+        # An entity omitted from this view can still duplicate a globally
+        # assigned IFC GUID. Never certify an ID only among drawable rooms.
+        guid_steps={}
+        for x in r['rooms']+r['room_omissions']:
+            guid_steps.setdefault(x.get('guid'),set()).add(x.get('step_id'))
+        guids={g:len(steps) for g,steps in guid_steps.items()}
         for x in r['room_omissions']:
             omitted.append({'level':l['level'],**x})
         for room in r['rooms']:
@@ -186,7 +190,9 @@ def schedule_to_rules(catalogue,rows_blob,templates):
             if identity in seen:
                 blocks.append({'row':n,'room':room,'reason':'duplicate_schedule_row','quantity':int(qty)});continue
             seen.add(identity)
-            matches=by_guid.get((level,room)) or by_name.get((level,room),[])
+            # The CSV column accepts a room name OR GUID/handle; an exact
+            # name colliding with a different anchor's GUID is ambiguous.
+            matches=list({a['anchor_id']:a for a in by_guid.get((level,room),[])+by_name.get((level,room),[])}.values())
             if len(matches)!=1:
                 blocks.append({'row':n,'room':room,'reason':'room_not_unique_or_missing','quantity':int(qty)});continue
             if sym not in library or template not in temp or len(temp[template])!=int(qty):

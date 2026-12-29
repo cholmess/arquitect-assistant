@@ -44,7 +44,7 @@ def proposal(blob):
     if len(audit.fixes)>MAX_FIXES:raise ValueError('Demasiadas correcciones de auditoría; revisión nativa necesaria.')
     if fingerprints(doc)!=before or [l.name for l in doc.layouts]!=layouts or doc.units!=units:
         raise ValueError('Auditoría modificaría entidades gráficas o layouts; no se autoriza normalización.')
-    changes=[];remove=set()
+    changes=[];remove=set();deleted_handles=set()
     if audit.fixes:
         lines,pairs,records=raw_objects(blob)
         for fix in audit.fixes:
@@ -71,9 +71,17 @@ def proposal(blob):
                 # first 330 is owner; other 330 entries are IDBUFFER payload
                 if pairs[i]!=(0,b'IDBUFFER') or not owners or owners[0]!=b'0':
                     raise ValueError('Propietario de IDBUFFER no verificable.')
-                indices=set(range(i,j));change={'kind':'remove_orphan_idbuffer','handle':h,'owner':'0'}
+                indices=set(range(i,j));deleted_handles.add(handle);change={'kind':'remove_orphan_idbuffer','handle':h,'owner':'0'}
             if remove&indices:raise ValueError('Correcciones de objeto superpuestas.')
             remove.update(indices);change['group_pairs_removed']=len(indices);changes.append(change)
+        # The ezdxf audit may classify an object as orphaned by owner while
+        # another entity still points to it (notably XDATA code 1005). A
+        # byte-preserving graphical fingerprint does not prove referenced
+        # metadata stays valid. Refuse deletion if any retained DXF handle
+        # pointer references the removed object.
+        for i,(code,value) in enumerate(pairs):
+            if i not in remove and (320<=code<=369 or 390<=code<=399 or code in (480,481,1005)) and value.strip().upper() in deleted_handles:
+                raise ValueError('Objeto huérfano todavía referenciado por otro registro DXF; requiere reparación CAD nativa.')
         candidate=b''.join(lines[2*i]+lines[2*i+1] for i in range(len(pairs)) if i not in remove)
     else:candidate=blob
     checked=read_document(candidate);after=fingerprints(checked)

@@ -45,3 +45,20 @@ async def test_normalization_api_optin():
         g=await c.post('/api/v1/cad-base/normalize/export',files=f,data={'confirmation_sha256':p.json()['confirmation_sha256']})
         assert g.status_code==200,g.text
         with zipfile.ZipFile(io.BytesIO(g.content)) as z:assert z.read('original/base.dxf')==b
+
+
+def test_invalid_owner_idbuffer_still_referenced_by_graphical_xdata_is_not_removed():
+    doc = ezdxf.new('R2018')
+    doc.units = 4
+    doc.appids.new('TEST')
+    line = doc.modelspace().add_line((0, 0), (1000, 0))
+    meta = doc.objects.new_entity('IDBUFFER', dxfattribs={'owner': '0'})
+    line.set_xdata('TEST', [(1005, meta.dxf.handle)])
+    stream = io.StringIO()
+    doc.write(stream)
+    raw = stream.getvalue().encode(doc.output_encoding)
+    # Native audit only flags the invalid owner, NOT retained XDATA reference.
+    fixes = parse_document(raw).audit().fixes
+    assert len(fixes) == 1 and int(fixes[0].code) == 202
+    with pytest.raises(ValueError, match='todavía referenciado'):
+        proposal(raw)
