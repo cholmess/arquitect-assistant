@@ -87,6 +87,7 @@ def kernel_slot():
 # parsing in the web process, not just after subprocess.communicate() accumulates.
 _WORKERS = {
     'metadata': ('ifc_worker.py',15,32*1024**2),
+    'products': ('ifc_products_worker.py',40,40*1024**2),
     'geometry': ('plan_ifc_worker.py',90,64*1024**2),
 }
 IFC_ENV = {

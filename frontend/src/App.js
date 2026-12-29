@@ -20,6 +20,8 @@ import ReleaseClosure from './components/ReleaseClosure';
 import ReleaseLedger from './components/ReleaseLedger';
 import CadNormalization from './components/CadNormalization';
 import CadAnnotations from './components/CadAnnotations';
+import IfcProductRegister from './components/IfcProductRegister';
+import IfcProductDelta from './components/IfcProductDelta';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -89,6 +91,7 @@ function App() {
               <Button component={Link} to="/cuadros" color="inherit">Cuadros</Button>
               <Button component={Link} to="/reemision" color="inherit">Reemisión</Button>
               <Button component={Link} to="/produccion" color="inherit">Producción IFC</Button>
+              <Button component={Link} to="/productos-ifc" color="inherit">Inventario IFC</Button>
               <Button component={Link} to="/contrato" color="inherit">Producción por contrato</Button>
               <Button component={Link} to="/anclajes" color="inherit">Anclajes</Button>
               <Button component={Link} to="/cad-base" color="inherit">Producción CAD</Button>
@@ -109,6 +112,8 @@ function App() {
               <Route path="/cuadros" element={<ScheduleRevision />} />
               <Route path="/reemision" element={<ReissueReview />} />
               <Route path="/produccion" element={<PlanCompiler />} />
+              <Route path="/productos-ifc" element={<IfcProductRegister />} />
+              <Route path="/productos-ifc-revision" element={<IfcProductDelta />} />
               <Route path="/contrato" element={<DraftContract />} />
               <Route path="/anclajes" element={<AnchorDrafting />} />
               <Route path="/cad-base" element={<CadRoomDrafting />} />

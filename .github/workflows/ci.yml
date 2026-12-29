@@ -53,3 +53,7 @@ jobs:
           LEDGER_NATIVE: '1'
           LEDGER_GATE_BROWSER: '1'
         run: python scripts/smoke_release_ledger.py
+      - name: IFC register browser smoke
+        run: python scripts/smoke_ifc_products.py
+      - name: IFC source changes to closure draft browser smoke
+        run: python scripts/smoke_ifc_product_delta.py

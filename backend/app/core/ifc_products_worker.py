@@ -1,0 +1,376 @@
+"""Local bounded IFC product metadata and explicit placement reader (no geometry kernel)."""
+import json
+import math
+import re
+import sys
+from decimal import Decimal,localcontext
+from collections import Counter, defaultdict
+
+MAX_BYTES = 16 * 1024 * 1024
+MAX_PRODUCTS = 3000
+MAX_ROOTS = 250000
+MAX_EDGES = 400000
+MAX_FACTS = 100000
+MAX_TEXT = 512
+GUID = re.compile(r"[0-3][0-9A-Za-z_$]{21}\Z")
+LENGTH_NAMES = {"Width", "Height", "Length", "Depth", "Diameter", "NominalDiameter", "OverallWidth",
+                "OverallHeight", "OverallDepth", "Thickness", "NetWidth", "NetHeight"}
+SI_PREFIX = {"EXA": 1e18, "PETA": 1e15, "TERA": 1e12, "GIGA": 1e9, "MEGA": 1e6,
+             "KILO": 1e3, "HECTO": 1e2, "DECA": 10, None: 1., "DECI": .1, "CENTI": .01,
+             "MILLI": .001, "MICRO": 1e-6, "NANO": 1e-9, "PICO": 1e-12,
+             "FEMTO": 1e-15, "ATTO": 1e-18}
+BASE_CLASSES = ("IfcDoor", "IfcWindow", "IfcFurnishingElement", "IfcDistributionElement",
+                "IfcTransportElement")
+SPATIAL = ("IfcSpace", "IfcBuildingStorey", "IfcBuilding", "IfcSite")
+
+
+class ProductInputError(ValueError):
+    """Only fixed, user-facing validation messages from our own bounds."""
+
+
+def valid_value(x):
+    return type(x) in (float, int) and math.isfinite(x)
+
+
+def safe_str(x):
+    return x if isinstance(x, str) and len(x) <= MAX_TEXT and all(c.isprintable() for c in x) else None
+
+
+def by_type(model, cls):
+    try:
+        return model.by_type(cls)
+    except RuntimeError:  # schema does not contain this class
+        return []
+
+
+def entity_ref(entity):
+    return {"step_id": entity.id(), "ifc_class": entity.is_a(),
+            "guid": safe_str(getattr(entity, "GlobalId", None)),
+            "name": safe_str(getattr(entity, "Name", None))}
+
+
+def unit_factor(unit, seen=None):
+    if unit is None or getattr(unit, "UnitType", None) != "LENGTHUNIT":
+        return None
+    seen = set() if seen is None else seen
+    if unit.id() in seen or len(seen) >= 12:
+        return None
+    seen = seen | {unit.id()}
+    if unit.is_a() == "IfcSIUnit" and unit.Name == "METRE":
+        return SI_PREFIX.get(unit.Prefix)
+    if unit.is_a() == "IfcConversionBasedUnit":
+        conversion = unit.ConversionFactor
+        if not conversion or not conversion.ValueComponent or conversion.ValueComponent.is_a() not in ("IfcLengthMeasure", "IfcPositiveLengthMeasure", "IfcNonNegativeLengthMeasure"):
+            return None
+        value = conversion.ValueComponent.wrappedValue
+        underlying = unit_factor(conversion.UnitComponent, seen)
+        if underlying and valid_value(value) and value > 0:
+            factor = underlying * value
+            if math.isfinite(factor) and 1e-15 <= factor <= 1e15:
+                return factor
+    return None
+
+
+
+def exact_unit_factor(unit,seen=None):
+    """Exact decimal product of parsed numerical representations, not STEP lexemes."""
+    if unit is None or getattr(unit,"UnitType",None)!="LENGTHUNIT":return None
+    seen=set() if seen is None else seen
+    if unit.id() in seen or len(seen)>=12:return None
+    seen=seen|{unit.id()}
+    if unit.is_a()=="IfcSIUnit" and unit.Name=="METRE":
+        factor=SI_PREFIX.get(unit.Prefix)
+        return Decimal(str(factor)) if factor is not None else None
+    if unit.is_a()=="IfcConversionBasedUnit":
+        conversion=unit.ConversionFactor
+        if not conversion or not conversion.ValueComponent or conversion.ValueComponent.is_a() not in ("IfcLengthMeasure","IfcPositiveLengthMeasure","IfcNonNegativeLengthMeasure"):return None
+        value=conversion.ValueComponent.wrappedValue
+        underlying=exact_unit_factor(conversion.UnitComponent,seen)
+        if underlying is not None and valid_value(value) and value>0:
+            # At most twelve finite IEEE values, <=17 digits per parsed
+            # representation. Keep their complete decimal product.
+            with localcontext() as ctx:
+                ctx.prec=256
+                return underlying*Decimal(str(value))
+    return None
+
+
+def project_unit(model):
+    projects = by_type(model, "IfcProject")
+    if len(projects) != 1 or not projects[0].UnitsInContext:
+        return None, {"status": "missing_or_ambiguous_project_units"}
+    assignment = projects[0].UnitsInContext
+    units = [u for u in assignment.Units if getattr(u, "UnitType", None) == "LENGTHUNIT"]
+    if len(units) != 1:
+        return None, {"status": "missing_or_ambiguous_length_unit", "assignment_step_id": assignment.id()}
+    unit = units[0]
+    factor = unit_factor(unit)
+    return unit, {"status": "explicit" if factor else "unsupported_length_unit",
+                  "assignment_step_id": assignment.id(), "unit_step_id": unit.id(),
+                  "ifc_class": unit.is_a(), "name": safe_str(getattr(unit, "Name", None)),
+                  "prefix": safe_str(getattr(unit, "Prefix", None)), "metres_per_unit": factor}
+
+
+def as_dimension(owner, scope, name, value, source, project_length, explicit_unit=None):
+    if not valid_value(value):
+        return None
+    unit = explicit_unit if explicit_unit is not None else project_length
+    factor = unit_factor(unit)
+    exact_factor=exact_unit_factor(unit) if factor is not None else None
+    converted = value * factor if factor is not None else None
+    if converted is not None and not math.isfinite(converted):
+        converted = None
+    # Exact semantic label, never infer size from custom property or geometric context.
+    named_dimension=name in LENGTH_NAMES
+    return {"scope": scope, "owner_step_id": owner.id(), "name": name,
+            "semantic_status":"named_dimension" if named_dimension else "other_typed_length",
+            "raw_value": value, "raw_numeric_repr":str(value), "metres_per_unit_decimal":str(exact_factor) if exact_factor is not None else None, "value_m": converted,
+            "value_status":("positive" if value>0 else "non_positive_length") if named_dimension else "typed_finite_value",
+            "unit_status": ("explicit_property_unit" if explicit_unit is not None else "explicit_project_unit") if factor else "unresolved",
+            "unit_step_id": unit.id() if unit is not None else None, **source}
+
+
+def facts(owner, scope, property_definitions, project_length, type_rel_id=None):
+    result = []
+    omitted_labels = invalid_values = 0
+    for attr in ("OverallWidth", "OverallHeight"):
+        raw=getattr(owner,attr,None)
+        if raw is None:continue
+        v = as_dimension(owner, scope, attr, raw,
+                         {"kind": "attribute", "value_step_id": owner.id(), "type_relation_step_id": type_rel_id,
+                          "value_ifc_type":"IfcPositiveLengthMeasure"}, project_length)
+        if v:result.append(v)
+        else:invalid_values+=1
+    for rel_id, definition in property_definitions:
+        props = []
+        if definition.is_a("IfcElementQuantity"):
+            props = [q for q in definition.Quantities if q.is_a("IfcQuantityLength")]
+        elif definition.is_a("IfcPropertySet"):
+            props = [q for q in definition.HasProperties if q.is_a("IfcPropertySingleValue")
+                     and q.NominalValue is not None and q.NominalValue.is_a() in ("IfcLengthMeasure", "IfcPositiveLengthMeasure", "IfcNonNegativeLengthMeasure")]
+        for prop in props:
+            label=safe_str(prop.Name)
+            if not label:
+                omitted_labels+=1
+                continue
+            is_quantity=prop.is_a("IfcQuantityLength")
+            value = prop.LengthValue if is_quantity else prop.NominalValue.wrappedValue
+            v = as_dimension(owner, scope, label, value, {
+                "kind": "quantity_length" if is_quantity else "property_length",
+                "value_ifc_type": "IfcLengthMeasure" if is_quantity else prop.NominalValue.is_a(),
+                "set_step_id": definition.id(), "set_name": safe_str(definition.Name), "value_step_id": prop.id(),
+                "property_relation_step_id": rel_id, "type_relation_step_id": type_rel_id
+            }, project_length, prop.Unit)
+            if v:result.append(v)
+            else:invalid_values+=1
+    if len(result) > 200:
+        raise ProductInputError("Límite de hechos dimensionales por producto excedido.")
+    return result,omitted_labels,invalid_values
+
+
+def placement(product, factor):
+    """Compose standard local placements, no mapped geometry/fallback or georeferencing."""
+    if factor is None:
+        return {"status": "unit_unresolved"}
+    import numpy as np
+    chain, seen, steps = [], set(), []
+    obj = getattr(product, "ObjectPlacement", None)
+    if obj is None:
+        return {"status": "missing"}
+    try:
+        while obj:
+            if obj.is_a() != "IfcLocalPlacement" or obj.id() in seen or len(seen) >= 64:
+                raise ValueError
+            seen.add(obj.id())
+            a = obj.RelativePlacement
+            if a is None or a.is_a() not in ("IfcAxis2Placement3D", "IfcAxis2Placement2D"):
+                raise ValueError
+            coords = a.Location.Coordinates
+            two = a.is_a() == "IfcAxis2Placement2D"
+            if len(coords) != (2 if two else 3) or not all(valid_value(v) and abs(v) <= 1e9 for v in coords):
+                raise ValueError
+            origin = np.array((*coords, 0.) if two else coords, dtype=float)
+            ref = a.RefDirection
+            axis = None if two else a.Axis
+            x = np.array(ref.DirectionRatios if ref else ((1., 0.) if two else (1., 0., 0.)), dtype=float)
+            if two and x.shape == (2,):
+                x = np.array((*x, 0.))
+            z = np.array(axis.DirectionRatios if axis else (0., 0., 1.), dtype=float)
+            if x.shape != (3,) or z.shape != (3,) or not np.isfinite(x).all() or not np.isfinite(z).all():
+                raise ValueError
+            xn, zn = np.linalg.norm(x), np.linalg.norm(z)
+            if not (1e-12 < xn < 1e12 and 1e-12 < zn < 1e12):
+                raise ValueError
+            x, z = x/xn, z/zn
+            x = x - np.dot(x, z) * z
+            if np.linalg.norm(x) < 1e-10:
+                raise ValueError
+            x /= np.linalg.norm(x)
+            y = np.cross(z, x)
+            t = np.eye(4); t[:3, :3] = np.column_stack([x, y, z]); t[:3, 3] = origin
+            chain.append(t)
+            steps.append({"local_placement_step_id": obj.id(), "relative_placement_step_id": a.id(),
+                          "location_step_id": a.Location.id(), "ref_direction_step_id": ref.id() if ref else None,
+                          "axis_step_id": axis.id() if axis else None, "ifc_default_axes": not ref or (not two and not axis)})
+            obj = obj.PlacementRelTo
+        transform = np.eye(4)
+        for t in reversed(chain):
+            transform = transform @ t
+        xyz = transform[:3, 3] * factor
+        if not np.isfinite(xyz).all() or max(abs(v) for v in xyz) > 1e5:
+            raise ValueError
+        upright = bool(np.allclose(transform[:3, 2], [0., 0., 1.], rtol=0, atol=1e-8))
+        rotation = math.degrees(math.atan2(transform[1, 0], transform[0, 0])) if upright else None
+        return {"status": "explicit_local_chain", "origin_m": xyz.tolist(), "upright_xy": upright,
+                "rotation_deg": rotation, "chain": steps}
+    except (ValueError, AttributeError, TypeError, OverflowError, ArithmeticError):
+        return {"status": "unsupported_or_invalid_placement"}
+
+
+def extract(model):
+    roots = by_type(model, "IfcRoot")
+    if len(roots) > MAX_ROOTS:
+        raise ProductInputError("Modelo demasiado complejo para registro de productos.")
+    counts = Counter(getattr(r, "GlobalId", None) for r in roots)
+    candidates = {}
+    for cls in BASE_CLASSES:
+        for product in by_type(model, cls):
+            candidates[product.id()] = product
+            if len(candidates) > MAX_PRODUCTS:
+                raise ProductInputError("Máximo 3000 productos por modelo; divide la fuente.")
+    direct, parent, types, props, refs, boundaries = (defaultdict(list) for _ in range(6))
+    edges = 0
+    for cls, related, target, index in (
+        ("IfcRelContainedInSpatialStructure","RelatedElements","RelatingStructure",direct),
+        ("IfcRelAggregates","RelatedObjects","RelatingObject",parent),
+        ("IfcRelDefinesByType","RelatedObjects","RelatingType",types),
+        ("IfcRelDefinesByProperties","RelatedObjects","RelatingPropertyDefinition",props),
+        ("IfcRelReferencedInSpatialStructure","RelatedElements","RelatingStructure",refs),
+    ):
+        for rel in by_type(model, cls):
+            t = getattr(rel, target, None)
+            if not t:
+                continue
+            for entity in getattr(rel, related, ()) or ():
+                edges += 1
+                if edges > MAX_EDGES:
+                    raise ProductInputError("Límite de relaciones IFC excedido.")
+                keep = entity.id() in candidates or (index is parent and any(entity.is_a(s) for s in SPATIAL))
+                if keep:
+                    # IFC4 IfcPropertySetDefinitionSet is non-entity list in some producers; skip ambiguous select.
+                    if hasattr(t, "is_a") and t.id() > 0:
+                        index[entity.id()].append((rel.id(), t))
+    for rel in by_type(model, "IfcRelSpaceBoundary"):
+        e = rel.RelatedBuildingElement
+        if e and e.id() in candidates and rel.RelatingSpace:
+            edges += 1
+            if edges > MAX_EDGES:
+                raise ProductInputError("Límite de relaciones IFC excedido.")
+            boundaries[e.id()].append((rel.id(), rel.RelatingSpace))
+    project_length, unit_report = project_unit(model)
+    factor = unit_report.get("metres_per_unit")
+    rows, fact_count = [], 0
+
+    def identity(e):
+        g = getattr(e, "GlobalId", None)
+        return "unique" if isinstance(g, str) and GUID.fullmatch(g) and counts[g] == 1 else "invalid_or_ambiguous"
+
+    def relationship_rows(items):
+        return [{"relation_step_id": rid, "target": {**entity_ref(e), "identity_status": identity(e)}} for rid, e in sorted(items, key=lambda x:(x[0],x[1].id()))]
+
+    def level_path(entity):
+        path, visited = [], set()
+        while entity is not None:
+            if entity.id() in visited or len(visited) >= 32:
+                return None, path, "invalid_or_ambiguous_spatial_ancestry"
+            visited.add(entity.id())
+            if entity.is_a("IfcBuildingStorey"):
+                return entity, path, "explicit"
+            rels = parent.get(entity.id(), [])
+            if len(rels) != 1:
+                return None, path, "missing_or_ambiguous_spatial_ancestry"
+            rid, ancestor = rels[0]
+            if not any(ancestor.is_a(s) for s in SPATIAL):
+                return None, path, "unsupported_spatial_ancestry"
+            path.append({"relation_step_id": rid, "from_step_id": entity.id(), "to_step_id": ancestor.id()})
+            entity = ancestor
+        return None, path, "missing_spatial_ancestry"
+
+    for step, product in sorted(candidates.items()):
+        containment = direct.get(step, [])
+        room = storey = None
+        ancestry = []
+        spatial_status = "missing_containment"
+        if len(containment) == 1:
+            _, spatial = containment[0]
+            room = spatial if spatial.is_a("IfcSpace") else None
+            if any(spatial.is_a(s) for s in SPATIAL):
+                storey, ancestry, spatial_status = level_path(spatial)
+            else:
+                spatial_status = "unsupported_spatial_containment"
+        elif containment:
+            spatial_status = "ambiguous_containment"
+        t = types.get(step, [])
+        type_refs = relationship_rows(t)
+        for ref, (_, typ) in zip(type_refs, sorted(t,key=lambda x:(x[0],x[1].id()))):
+            ref["target"].update({"element_type":safe_str(getattr(typ,"ElementType",None)),
+                                  "predefined_type":safe_str(getattr(typ,"PredefinedType",None)),
+                                  "operation_type":safe_str(getattr(typ,"OperationType",None)),
+                                  "construction_type":safe_str(getattr(typ,"ConstructionType",None))})
+        dimensions,omitted_labels,invalid_values = facts(product, "occurrence", props.get(step, []), project_length)
+        # Preserve every type assignment as evidence; only a unique one is used for dimensions.
+        if len(t) == 1:
+            rid, typ = t[0]
+            type_sets = [(None, definition) for definition in getattr(typ, "HasPropertySets", ()) or ()]
+            type_facts,type_omitted,type_invalid=facts(typ, "type", type_sets, project_length, rid)
+            dimensions += type_facts;omitted_labels+=type_omitted;invalid_values+=type_invalid
+        fact_count += len(dimensions)
+        if fact_count > MAX_FACTS:
+            raise ProductInputError("Límite de hechos dimensionales excedido.")
+        p = {**entity_ref(product), "identity_status": identity(product),
+             "tag": safe_str(getattr(product, "Tag", None)), "description": safe_str(getattr(product, "Description", None)),
+             "object_type": safe_str(getattr(product, "ObjectType", None)),
+             "predefined_type": safe_str(getattr(product, "PredefinedType", None)),
+             "type_status": "explicit" if len(t)==1 else "missing_or_ambiguous",
+             "type_assignments": type_refs,
+             "omitted_length_labels":omitted_labels,"invalid_length_values":invalid_values,
+             "dimensions": sorted(dimensions, key=lambda d:(d["scope"],d["value_step_id"],d["name"],d.get("property_relation_step_id") or 0)),
+             "spatial": {"status": spatial_status, "containment": relationship_rows(containment),
+                         "storey": {**entity_ref(storey),"identity_status":identity(storey)} if storey else None,
+                         "room": {**entity_ref(room),"identity_status":identity(room)} if room else None,
+                         "storey_ancestry": ancestry,
+                         "space_boundaries": relationship_rows(boundaries.get(step,[])),
+                         "spatial_references": relationship_rows(refs.get(step,[]))},
+             "placement": placement(product, factor)}
+        rows.append(p)
+    return {"ifc_schema":model.schema, "length_unit":unit_report, "product_classes":list(BASE_CLASSES),
+            "products":rows}
+
+
+def main():
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CPU,(30,30))
+        resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
+    except ImportError:
+        pass
+    import ifcopenshell
+    raw = sys.stdin.buffer.read(MAX_BYTES+1)
+    if not raw or len(raw)>MAX_BYTES:
+        raise ProductInputError("IFC vacío o supera 16 MB.")
+    source=raw.decode("utf-8-sig")
+    if not source.lstrip().startswith("ISO-10303-21;") or not source.rstrip().endswith("END-ISO-10303-21;"):
+        raise ProductInputError("Solo IFC STEP de texto.")
+    result=extract(ifcopenshell.file.from_string(source))
+    payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+    if len(payload)>40*1024*1024:
+        raise ProductInputError("Registro de productos supera el límite de salida.")
+    sys.stdout.buffer.write(payload)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ProductInputError as exc:
+        print(json.dumps({"error":str(exc)}, ensure_ascii=False))
+    except Exception:
+        print(json.dumps({"error":"IFC STEP inválido o extracción de productos no compatible."}))
