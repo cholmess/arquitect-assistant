@@ -53,3 +53,80 @@ class ExactResponseCapture:
             status, exact = self._responses.pop(path)
         assert status == expected_status and exact
         return exact
+
+
+class ControlledResponse:
+    """One-shot test-only mutation or hold of a REAL successful ASGI POST.
+
+    Unlike route.fetch(), this preserves the browser's original multipart bytes.
+    No fabricated transport success: a real status 200 and nonempty bounded
+    original body are prerequisites for forwarding any altered response.
+    """
+    def __init__(self, app, path, *, max_bytes=32 * 1024 * 1024):
+        self.app = app
+        self.path = path
+        self.max_bytes = max_bytes
+        self._lock = threading.Lock()
+        self._armed = None
+
+    def arm(self, transform=None, *, hold=False):
+        with self._lock:
+            assert self._armed is None, "Previous controlled response not consumed"
+            ticket = ControlledResponseTicket(transform, hold)
+            self._armed = ticket
+            return ticket
+
+    async def __call__(self, scope, receive, send):
+        import asyncio
+        ticket = None
+        if scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path") == self.path:
+            with self._lock:
+                ticket, self._armed = self._armed, None
+        if ticket is None:
+            return await self.app(scope, receive, send)
+        start = None
+        body = bytearray()
+
+        async def intercept(message):
+            nonlocal start
+            if message["type"] == "http.response.start":
+                assert start is None
+                start = message
+            elif message["type"] == "http.response.body":
+                body.extend(message.get("body", b""))
+                assert len(body) <= self.max_bytes
+                if message.get("more_body", False):
+                    return
+                assert start is not None and start["status"] == 200 and body, "Real controlled POST did not succeed"
+                ticket.original = bytes(body)
+                headers = dict(start["headers"])
+                output = ticket.original
+                if ticket.transform:
+                    output, headers = ticket.transform(output, headers)
+                    assert isinstance(output, bytes) and 0 < len(output) <= self.max_bytes
+                    headers[b"content-length"] = str(len(output)).encode()
+                # Send real response headers before holding the final body.
+                # A scope change may abort fetch; the browser must still have
+                # observed a genuine status 200 rather than a mocked request.
+                await send({**start, "headers": list(headers.items())})
+                ticket.ready.set()
+                if ticket.hold:
+                    assert await asyncio.to_thread(ticket.release.wait, 30), "Timed out holding actual response"
+                await send({"type": "http.response.body", "body": output})
+            else:
+                await send(message)
+
+        await self.app(scope, receive, intercept)
+
+
+class ControlledResponseTicket:
+    def __init__(self, transform, hold):
+        self.transform = transform
+        self.hold = hold
+        self.original = None
+        self.ready = threading.Event()
+        self.release = threading.Event()
+
+    def exact(self):
+        assert self.ready.wait(30) and self.original, "No actual successful controlled response"
+        return self.original

@@ -83,3 +83,29 @@ async def review_archive_replay(request: Request, archive: UploadFile = File(...
     except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError,zipfile.BadZipFile,csv.Error) as exc:
         raise HTTPException(422,str(exc) or "Paquete no verificable.") from exc
     finally:await archive.close()
+
+async def _document_review(request,archive,declarations=None):
+    from app.core.release_review_archive import MAX_ARCHIVE
+    from app.core.document_review_declarations import MAX_DECLARATIONS
+    wanted={'archive':archive} if declarations is None else {'archive':archive,'declarations':declarations}
+    try:
+        entries=(await request.form()).multi_items()
+        if len(entries)!=len(wanted) or any(n not in wanted or f is not wanted[n] for n,f in entries):
+            raise HTTPException(422,'Archivos exactos de revisión requeridos, sin duplicados.')
+        blobs=[await read(archive,MAX_ARCHIVE)]
+        if declarations is not None:blobs.append(await read(declarations,MAX_DECLARATIONS))
+        result=await run_in_threadpool(execute,'document_review_template' if declarations is None else 'document_review_build',{},blobs)
+        return Response(json.dumps(result,ensure_ascii=False,separators=(',',':'),allow_nan=False),media_type='application/json',headers={'Cache-Control':'no-store'})
+    except HTTPException:raise
+    except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError,zipfile.BadZipFile,csv.Error) as exc:
+        raise HTTPException(422,str(exc) or 'Declaraciones no verificables.') from exc
+    finally:
+        for f in wanted.values():await f.close()
+
+@router.post('/document-review-template')
+async def document_review_template(request:Request,archive:UploadFile=File(...)):
+    return await _document_review(request,archive)
+
+@router.post('/document-review-build')
+async def document_review_build(request:Request,archive:UploadFile=File(...),declarations:UploadFile=File(...)):
+    return await _document_review(request,archive,declarations)

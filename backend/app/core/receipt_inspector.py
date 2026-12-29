@@ -674,6 +674,73 @@ def review_archive_replay_receipt(r):
                   "El recibo declara reproducción previa del paquete archivado. Aquí sólo se inspeccionó el JSON y su estructura; no se recibió ni reabrió el ZIP, sus miembros ni los originales del control, no se autenticó origen, vigencia, firma o aprobación. Adjuntar conserva únicamente evidencia recibida.")
 
 
+
+def document_review_declaration_receipt(r):
+    from datetime import date
+    from app.core import document_review_declarations as declarations,release_review_archive as archive,release_review_package as package
+    fields=("schema","status","baseline","declaration_file_sha256","counts","rows","ledger_exactly_reproduced",
+            "gate_original_source_bytes_reread","drawing_content_independently_verified","reviewer_identity_authenticated",
+            "professional_approval","submission_performed","project_review_status_changed","impact_scope_complete_verified","limitations","receipt_sha256")
+    require(exact(r,fields) and r["schema"]=="document-review-declaration-receipt/v1" and r["status"]=="received_only_human_declarations",
+            "Formato de declaraciones humanas no reconocido.")
+    hashcheck(r,"receipt_sha256")
+    require(r["ledger_exactly_reproduced"] is True and good(r["declaration_file_sha256"]) and all(r[k] is False for k in (
+        "gate_original_source_bytes_reread","drawing_content_independently_verified","reviewer_identity_authenticated","professional_approval",
+        "submission_performed","project_review_status_changed","impact_scope_complete_verified")),"Alcance de declaraciones humanas contradictorio.")
+    require(r["limitations"]==["Declaraciones humanas de contenido por lámina explícitamente afectada; no verificación independiente de notas ni referencias declaradas.",
+                               "El expediente se reproduce con los cinco archivos exactos aportados; originales del control PDF/DXF no se reciben ni releen.",
+                               "No implica aprobación profesional, autenticación, estado de proyecto revisado, emisión, entrega ni cobertura de impacto completa."],"Limitaciones de declaraciones alteradas.")
+    baseline=r["baseline"];base_fields={"ledger_file_sha256","ledger_manifest_sha256","ledger_source_bindings"}
+    require(isinstance(baseline,dict) and set(baseline) in (base_fields,base_fields|{"review_archive"}) and all(good(baseline[k]) for k in ("ledger_file_sha256","ledger_manifest_sha256")),"Expediente declarado inválido.")
+    binds=baseline["ledger_source_bindings"]
+    require(exact(binds,("closure_archive_sha256","closure_receipt_sha256","gate_json_sha256","gate_report_sha256","current_register_sha256","mapping_csv_sha256")) and all(good(v) for v in binds.values()),"Vínculos de fuentes declarados inválidos.")
+    if "review_archive" in baseline:
+        a=baseline["review_archive"]
+        require(exact(a,("archive_sha256","archive_bytes","package_manifest_sha256")) and good(a["archive_sha256"]) and good(a["package_manifest_sha256"]) and type(a["archive_bytes"]) is int and 22+sum(77+2*len(n.encode("ascii")) for n in package.ALL_MEMBERS)<=a["archive_bytes"]<=archive.MAX_ARCHIVE,"ZIP declarado inválido.")
+    rows=r["rows"];require(isinstance(rows,list) and 1<=len(rows)<=min(ledger.MAX_EDGES,gate.MAX_ROWS),"Inventario de declaraciones inválido.")
+    ids=set();sheets=set();file_hashes={};locators=set();global_changes={};links=0
+    row_fields=("row_id","sheet_id","revision","discipline","source_locators","affected_changes","reviewer_declared","date_declared","decision","note","evidence_ref_declared","evidence_locators_declared")
+    sheet_fields=("sheet_id","revision","discipline","source_locators","affected_changes")
+    for row in rows:
+        require(exact(row,row_fields) and good(row["row_id"]) and row["row_id"] not in ids and gate.token(row["sheet_id"]) and row["sheet_id"].casefold() not in sheets and gate.token(row["revision"]) and row["discipline"] in gate.DISCIPLINES,"Identidad de declaración/lámina inválida o duplicada.")
+        ids.add(row["row_id"]);sheets.add(row["sheet_id"].casefold())
+        require(row["row_id"]==ledger.digest({"baseline":baseline,"sheet":{k:row[k] for k in sheet_fields}}),"Identidad de fila declarada no coincide.")
+        refs=row["source_locators"];require(isinstance(refs,list) and 1<=len(refs)<=2,"Localizadores de fuente declarados inválidos.")
+        formats=[]
+        for ref_row in refs:
+            fmt=ref_row.get("format");require(fmt in ("pdf","dxf"),"Formato de localizador inválido.")
+            field="page" if fmt=="pdf" else "layout"
+            require(exact(ref_row,("format","filename","file_sha256",field)) and gate.safe_name(ref_row["filename"],"."+fmt) and good(ref_row["file_sha256"]),"Fuente declarada inválida.")
+            loc=ref_row[field];require(type(loc) is int and 1<=loc<=100 if fmt=="pdf" else declarations.literal(loc,80),"Página/layout declarado inválido.")
+            name=ref_row["filename"];key=(name.casefold(),loc if fmt=="pdf" else loc.casefold())
+            require(key not in locators and file_hashes.get(name.casefold(),(name,ref_row["file_sha256"]))==(name,ref_row["file_sha256"]),"Fuentes/locadores declarados contradictorios.")
+            locators.add(key);file_hashes[name.casefold()]=(name,ref_row["file_sha256"]);formats.append(fmt)
+        require(formats in (["pdf"],["dxf"],["pdf","dxf"]) and len(file_hashes)<=12,"Inventario de fuentes declaradas inválido.")
+        chosen=row["evidence_locators_declared"];allowed={declarations.canonical(x) for x in refs}
+        require(isinstance(chosen,list) and 1<=len(chosen)<=len(allowed),"Selección de evidencia declarada inválida.")
+        picked=[declarations.canonical(x) for x in chosen]
+        require(len(set(picked))==len(picked) and set(picked)<=allowed,"Selección de evidencia fuera del alcance declarado.")
+        changes=row["affected_changes"];require(isinstance(changes,list) and 1<=len(changes)<=closure.MAX_CHANGES,"Cambios afectados declarados inválidos.")
+        keys=[]
+        for c in changes:
+            require(exact(c,("canonical_id","field","old","new","unit")) and closure.token(c["canonical_id"]) and closure.token(c["field"]) and all(closure.safe_text(c[k]) for k in ("old","new","unit")) and c["old"]!=c["new"],"Cambio afectado declarado inválido.")
+            k=(c["canonical_id"],c["field"]);require(global_changes.get(k,c)==c,"Cambio declarado contradictorio entre láminas.")
+            keys.append(k);global_changes[k]=c;links+=1
+        require(keys==sorted(set(keys)) and len(global_changes)<=closure.MAX_CHANGES and links<=ledger.MAX_EDGES,"Población de cambios declarados incoherente.")
+        require(row["decision"] in declarations.DECISIONS and declarations.literal(row["reviewer_declared"],120) and declarations.literal(row["note"],500) and declarations.literal(row["evidence_ref_declared"],300),"Declaración humana incompleta o decisión no admitida.")
+        d=row["date_declared"];require(isinstance(d,str) and len(d)==10 and date.fromisoformat(d).isoformat()==d,"Fecha declarada inválida.")
+    require([row["row_id"] for row in rows]==sorted(ids),"Orden de declaraciones incoherente.")
+    counts=r["counts"];expected=Counter(row["decision"] for row in rows)
+    require(isinstance(counts,dict) and all(type(v) is int and v>0 for v in counts.values()) and counts==expected,"Conteos de declaraciones contradictorios.")
+    references=[ref("Expediente original declarado",baseline["ledger_file_sha256"]),ref("Manifiesto de expediente declarado",baseline["ledger_manifest_sha256"]),ref("Declaraciones originales declaradas",r["declaration_file_sha256"])]
+    if "review_archive" in baseline:references.append(ref("ZIP de revisión declarado",baseline["review_archive"]["archive_sha256"]))
+    references.extend(ref(k,v) for k,v in binds.items())
+    return result("document_review_declarations","Declaraciones humanas por lámina",r,"receipt_sha256",r["status"],
+                  [metric("Láminas con declaración",len(rows)),metric("Contenido revisado según declaración",counts.get("reviewed_content_declared",0)),
+                   metric("Corrección requerida declarada",counts.get("correction_required",0)),metric("Pendientes declarados",counts.get("pending",0))],references,
+                  "Sólo se inspeccionó el JSON autocontenido y su estructura. No se recibió ni reprodujo el ZIP, expediente, declaraciones originales o PDF/DXF; no se comprueba que la persona revisó el contenido ni se autentica su identidad, vigencia o aprobación. Adjuntar conserva evidencia recibida, no revisión o presentación.")
+
+
 def inspect(blob):
     try:
         r=ledger.decode(blob)
@@ -685,6 +752,10 @@ def inspect(blob):
             out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
         elif schema=="gate-source-reverification/v1":out=gate_source_reverification_receipt(r)
         elif schema=="release-review-archive-replay/v1":out=review_archive_replay_receipt(r)
+        elif schema=="document-review-declaration-receipt/v1":
+            from app.core.document_review_declarations import MAX_DECLARATIONS
+            require(len(blob)<=MAX_DECLARATIONS,"Recibo de declaraciones excede límite.")
+            out=document_review_declaration_receipt(r)
         elif schema=="release-case-ledger/v1":out=ledger_receipt(r)
         elif schema=="ifc-product-closure-draft/v1":out=ifc_draft(r)
         elif schema=="ifc-closure-reverification/v1":out=ifc_reverification(r)

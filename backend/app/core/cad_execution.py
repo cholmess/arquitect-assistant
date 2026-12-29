@@ -9,7 +9,7 @@ MAX_INPUT=70*1024*1024
 MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
-LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','release_review_archive_replay','receipt_inspect'}
+LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','release_review_archive_replay','document_review_template','document_review_build','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
 PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register','office_literal_reverify'}
 MAX_PROFILE_OUTPUT=2*1024*1024
@@ -29,6 +29,10 @@ def worker_environment():
 def ledger_limits(action):
     from app.core.release_ledger import MAX_ZIP,MAX_JSON,MAX_MAPPING
     from app.core.issue_gate import MAX_CSV
+    if action in ('document_review_template','document_review_build'):
+        from app.core.release_review_archive import MAX_ARCHIVE
+        from app.core.document_review_declarations import MAX_DECLARATIONS
+        return (MAX_ARCHIVE,) if action=='document_review_template' else (MAX_ARCHIVE,MAX_DECLARATIONS)
     if action=='receipt_inspect':return (MAX_JSON,)
     if action=='release_review_archive_replay':
         from app.core.release_review_archive import MAX_ARCHIVE
@@ -104,6 +108,8 @@ def run(action,options,blobs):
         from app.core.gate_source_reverification import MAX_OUTPUT as limit
     elif action=='release_ledger_review_package':
         from app.core.release_review_package import MAX_PACKAGE as limit
+    elif action in ('document_review_template','document_review_build'):
+        from app.core.document_review_declarations import MAX_DECLARATIONS as limit
     elif profile:limit=MAX_PROFILE_OUTPUT
     elif pdf_change:
         from app.core.pdf_change_proof import MAX_OUTPUT as limit

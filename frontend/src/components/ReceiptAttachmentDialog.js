@@ -6,7 +6,7 @@ import {parseReleaseJSON} from './releaseConfigJSON';
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay'];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations'];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -28,13 +28,15 @@ const STATUS_LABELS={
  strict_gate_replay_metadata_match_declared:'Replay de metadatos coincidentes declarado en el recibo',
  strict_gate_replay_with_pending_declared:'Replay de control con pendientes declarados (no conforme)',
  review_archive_reproduced_pending:'Replay de paquete declarado; revisión humana pendiente',
- review_archive_reproduced_blocked:'Replay de paquete declarado; sigue bloqueado'
+ review_archive_reproduced_blocked:'Replay de paquete declarado; sigue bloqueado',
+ received_only_human_declarations:'Declaraciones humanas recibidas; no revisión verificada'
 };
 const NEW_KIND_STATUSES={
  office_literal_register:['literal_derivative_not_approved'],
  office_literal_reverification:['literal_derivative_reverified','literal_derivative_reverification_blocked'],
  gate_source_reverification:['strict_gate_replay_metadata_match_declared','strict_gate_replay_with_pending_declared'],
- review_archive_replay:['review_archive_reproduced_pending','review_archive_reproduced_blocked']
+ review_archive_replay:['review_archive_reproduced_pending','review_archive_reproduced_blocked'],
+ document_review_declarations:['received_only_human_declarations']
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -49,9 +51,7 @@ function validateResponse(r,e){
 const archiveSchema='release-review-archive-replay/v1',archiveKind='review_archive_replay';
 const archiveScope='El recibo declara reproducción previa del paquete archivado. Aquí sólo se inspeccionó el JSON y su estructura; no se recibió ni reabrió el ZIP, sus miembros ni los originales del control, no se autenticó origen, vigencia, firma o aprobación. Adjuntar conserva únicamente evidencia recibida.';
 const canonicalArchive=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(canonicalArchive).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonicalArchive(x[k])).join(',')+'}';
-async function bindArchiveDeclaration(report,selected){
- const raw=await readFile(selected,true);let parsed;
- try{parsed=JSON.parse(raw);}catch{}
+async function bindArchiveDeclaration(report,raw,parsed){
  if(parsed?.schema!==archiveSchema&&report.kind!==archiveKind)return;
  const fail=()=>new Error('La respuesta no coincide con la constancia exacta de replay seleccionada.');
  const p=parseReleaseJSON(raw,MAX_JSON);
@@ -64,6 +64,39 @@ async function bindArchiveDeclaration(report,selected){
  const metrics=[{label:'Cambios declarados',value:p.counts.changes},{label:'Vínculos declarados',value:p.counts.sheet_links},{label:'Bloqueos declarados',value:p.counts.blockers},{label:'Contenido de planos revisado',value:0}];
  const references=[{label:'ZIP declarado',sha256:p.archive_sha256},{label:'Manifiesto de paquete declarado',sha256:p.package_manifest_sha256},{label:'Expediente declarado',sha256:p.ledger_manifest_sha256},...p.members.map(m=>({label:m.name,sha256:m.sha256}))];
  if(canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references))throw fail();
+}
+const humanSchema='document-review-declaration-receipt/v1',humanKind='document_review_declarations';
+const humanScope='Sólo se inspeccionó el JSON autocontenido y su estructura. No se recibió ni reprodujo el ZIP, expediente, declaraciones originales o PDF/DXF; no se comprueba que la persona revisó el contenido ni se autentica su identidad, vigencia o aprobación. Adjuntar conserva evidencia recibida, no revisión o presentación.';
+async function bindHumanDeclaration(report,raw,parsed){
+ if(parsed?.schema!==humanSchema&&report.kind!==humanKind)return;
+ const fail=()=>new Error('La respuesta no coincide con las declaraciones humanas exactas del recibo seleccionado.');
+ const p=parseReleaseJSON(raw,2*1024*1024);
+ if(p?.schema!==humanSchema||report.kind!==humanKind||p.status!=='received_only_human_declarations'||report.declared_status!==p.status||
+    report.embedded_digest.field!=='receipt_sha256'||report.embedded_digest.sha256!==p.receipt_sha256||
+    report.label!=='Declaraciones humanas por lámina'||report.scope!==humanScope||
+    !Array.isArray(p.rows)||!p.rows.length||!p.counts||!p.baseline?.ledger_source_bindings||
+    p.ledger_exactly_reproduced!==true||['gate_original_source_bytes_reread','drawing_content_independently_verified','reviewer_identity_authenticated','professional_approval','submission_performed','project_review_status_changed','impact_scope_complete_verified'].some(k=>p[k]!==false))throw fail();
+ const {receipt_sha256,...declared}=p;
+ if(await sha256Bytes(new TextEncoder().encode(canonicalArchive(declared)))!==receipt_sha256)throw fail();
+ const counts={};
+ for(const row of p.rows){
+  if(!['reviewed_content_declared','correction_required','pending'].includes(row?.decision))throw fail();
+  counts[row.decision]=(counts[row.decision]||0)+1;
+ }
+ if(canonicalArchive(counts)!==canonicalArchive(p.counts))throw fail();
+ const metrics=[{label:'Láminas con declaración',value:p.rows.length},{label:'Contenido revisado según declaración',value:counts.reviewed_content_declared||0},
+  {label:'Corrección requerida declarada',value:counts.correction_required||0},{label:'Pendientes declarados',value:counts.pending||0}];
+ const references=[{label:'Expediente original declarado',sha256:p.baseline.ledger_file_sha256},{label:'Manifiesto de expediente declarado',sha256:p.baseline.ledger_manifest_sha256},
+  {label:'Declaraciones originales declaradas',sha256:p.declaration_file_sha256}];
+ if(p.baseline.review_archive)references.push({label:'ZIP de revisión declarado',sha256:p.baseline.review_archive.archive_sha256});
+ references.push(...Object.entries(p.baseline.ledger_source_bindings).map(([label,sha256])=>({label,sha256})));
+ if(canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references))throw fail();
+}
+async function bindSelectedDeclaration(report,selected){
+ const raw=await readFile(selected,true);let parsed;
+ try{parsed=JSON.parse(raw);}catch{}
+ await bindArchiveDeclaration(report,raw,parsed);
+ await bindHumanDeclaration(report,raw,parsed);
 }
 export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
@@ -95,7 +128,7 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
    if(!mounted.current||version!==epoch.current)return;
    if(!response.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo inspeccionar el recibo.');
    validateResponse(body,meta);
-   await bindArchiveDeclaration(body,selected);
+   await bindSelectedDeclaration(body,selected);
    if(!mounted.current||version!==epoch.current)return;
    if(candidate&&(!candidate.isCurrent()||meta.sha256!==candidate.sha256||body.kind!=='release_ledger'||
      body.embedded_digest.sha256!==candidate.manifestSha256||body.declared_status!==candidate.declaredStatus))

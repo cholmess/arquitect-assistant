@@ -8,7 +8,7 @@ El workspace actual administra metadatos **locales al navegador**, no almacena b
 
 ### Piloto local empaquetado
 
-Con Docker/Compose compatible y recursos indicados en [LOCAL_PILOT.md](LOCAL_PILOT.md), ejecutar localmente `docker compose -f compose.pilot.json up --build` y abrir `http://127.0.0.1:8080/proyectos`. Sólo loopback, API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.
+Con Docker/Compose compatible, sigue [LOCAL_PILOT.md](LOCAL_PILOT.md): comprueba el checkout y el motor local, construye con la revisión exacta declarada, arranca y verifica las imágenes, salud, OCR y acceso sólo loopback. Luego abre `http://127.0.0.1:8080/proyectos`. Para una primera tarea de oficina, consulta [Piloto de primer cambio documental](docs/PILOTO_OFICINA_PRIMER_CAMBIO.md). API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.
 
 ## Módulo original: cálculo de cabidas OGUC
 
