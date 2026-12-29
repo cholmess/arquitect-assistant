@@ -4,6 +4,7 @@ from pathlib import Path
 import ezdxf,fitz
 from app.core.cad_revision import sha,proposal_id
 from app.core.plan_annotations import place_room_labels
+from app.core.sheet_profile import validate_profile,fitted_header,csv_register
 
 MAX_FILE=16*1024*1024
 MAX_TOTAL=60*1024*1024
@@ -71,7 +72,7 @@ def bounds(elements):
 def overlaps(a,b):
     return a and b and max(a[0],b[0])<=min(a[2],b[2]) and max(a[1],b[1])<=min(a[3],b[3])
 
-def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),overlay=None,operations=()):
+def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),overlay=None,operations=(),sheet_meta=None):
     pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
     doc=ezdxf.new('R2018');doc.units=6 # meters
     doc.appids.new('ARQUITECT')
@@ -98,8 +99,12 @@ def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),over
     paper=doc.layouts.new('LAMINA')
     paper.page_setup(size=(pw,ph),margins=(5,5,5,5),units='mm')
     paper.add_lwpolyline([(5,5),(pw-5,5),(pw-5,ph-5),(5,ph-5)],close=True)
-    paper.add_text(f'{disc.upper()} | {level} | 1:{scale}',dxfattribs={'insert':(15,ph-19),'height':5})
-    paper.add_text('BORRADOR DOCUMENTAL - REVISION PROFESIONAL',dxfattribs={'insert':(15,ph-28),'height':3})
+    if sheet_meta:
+        for (value,size),y in zip(fitted_header(sheet_meta,scale,pw,PT),(ph-14,ph-21,ph-28,ph-35)):
+            paper.add_text(value,dxfattribs={'insert':(15,y),'height':size/PT})
+    else:
+        paper.add_text(f'{disc.upper()} | {level} | 1:{scale}',dxfattribs={'insert':(15,ph-19),'height':5})
+        paper.add_text('BORRADOR DOCUMENTAL - REVISION PROFESIONAL',dxfattribs={'insert':(15,ph-28),'height':3})
     paper.add_text(f'IFC existente / Modelo en metros / Papel {paper_size} mm',dxfattribs={'insert':(15,12),'height':3})
     cx=(extent[0]+extent[2])/2;cy=(extent[1]+extent[3])/2
     vp=paper.add_viewport(center=(pw/2,ph-42-vh/2),size=(vw,vh),view_center_point=(cx,cy),view_height=vh*scale/1000)
@@ -113,7 +118,7 @@ def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),over
     assert any(math.isclose(v.dxf.view_height,vh*scale/1000) for v in check.layouts.get('LAMINA').query('VIEWPORT'))
     return data
 
-def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=(),overlay=None,operations=()):
+def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=(),overlay=None,operations=(),sheet_meta=None):
     pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
     PAGE_W,PAGE_H=pw*PT,ph*PT
     minx,miny,maxx,maxy=extent; factor=1000*PT/scale
@@ -128,9 +133,13 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
         page.draw_rect(fitz.Rect(5*PT,5*PT,PAGE_W-5*PT,PAGE_H-5*PT),color=(.25,.25,.25),width=.6)
         page.draw_line((5*PT,37*PT),(PAGE_W-5*PT,37*PT),color=(.25,.25,.25),width=.4)
         page.draw_line((5*PT,(ph-24)*PT),(PAGE_W-5*PT,(ph-24)*PT),color=(.25,.25,.25),width=.4)
-        page.insert_text((left,16*PT),f'{disc.upper()}  |  {level}  |  1:{scale}',fontsize=15)
-        page.insert_text((left,24*PT),f'BORRADOR DOCUMENTAL - corte arquitectura {z:g} m / banda {bottom:g} a {top:g} m',fontsize=9)
-        page.insert_text((left,31*PT),'Geometria IFC existente. Sin diseno, verificacion de interferencias ni aprobacion profesional.',fontsize=9)
+        if sheet_meta:
+            for (value,size),y in zip(fitted_header(sheet_meta,scale,pw,PT),(13,20,27,34)):
+                page.insert_text((left,y*PT),value,fontsize=size)
+        else:
+            page.insert_text((left,16*PT),f'{disc.upper()}  |  {level}  |  1:{scale}',fontsize=15)
+            page.insert_text((left,24*PT),f'BORRADOR DOCUMENTAL - corte arquitectura {z:g} m / banda {bottom:g} a {top:g} m',fontsize=9)
+            page.insert_text((left,31*PT),'Geometria IFC existente. Sin diseno, verificacion de interferencias ni aprobacion profesional.',fontsize=9)
         for discipline in sorted({e['discipline'] for e in elements}):
             shape=page.new_shape()
             for e in elements:
@@ -160,6 +169,7 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
 def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*,preview_only=False,only_sheets=None,geometry_cache=None):
     mapping=validate(files,config)
     levels=levels_from_config(config)
+    profile=config.get('sheet_profile');sheet_meta_by_id=validate_profile(profile,{l['level'] for l in levels},DISCIPLINES)
     overlay=None
     if overlay_spec is not None:
         from app.core.draft_contract import spec_to_ir
@@ -232,17 +242,22 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
             paper=config.get('paper','A3');pw,ph=PAPERS[paper]
             if (extent[2]-extent[0])*1000/config['scale']>pw-30 or (extent[3]-extent[1])*1000/config['scale']>ph-72:
                 raise ValueError('Geometría no cabe en el papel a la escala declarada.')
-            signature=proposal_id({'schema':'ifc-document-sheet/v1','level':level,'discipline':disc,'paper':paper,'scale':config['scale'],'extent':extent,'path_prefix':prefix,
+            sheet_meta=sheet_meta_by_id.get((level['level'],disc))
+            if profile is not None and not sheet_meta:raise ValueError(f'Falta registro de lámina para {level["level"]} / {disc}.')
+            if sheet_meta:fitted_header(sheet_meta,config['scale'],pw,PT)
+            signature_payload={'schema':'ifc-document-sheet/v1','level':level,'discipline':disc,'paper':paper,'scale':config['scale'],'extent':extent,'path_prefix':prefix,
                 'elements':[{k:e[k] for k in ('discipline','type','guid','segments')} for e in elements],
                 'labels':[{k:v for k,v in r.items() if k not in ('source_sha256','step_id')} for r in placed],
-                'operations':ops,'symbols':{p['name']:overlay['library'][p['name']] for r in ops for p in r['primitives'] if p['kind']=='symbol'}})
+                'operations':ops,'symbols':{p['name']:overlay['library'][p['name']] for r in ops for p in r['primitives'] if p['kind']=='symbol'}}
+            if sheet_meta:signature_payload['sheet_metadata']=sheet_meta
+            signature=proposal_id(signature_payload)
             paths={}
             if not preview_only and (only_sheets is None or (level['level'],disc) in only_sheets):
-                dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],paper,placed,overlay,ops)
-                pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],paper,placed,overlay,ops)
+                dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],paper,placed,overlay,ops,sheet_meta)
+                pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],paper,placed,overlay,ops,sheet_meta)
                 paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
                 files_out.extend(paths.items())
-            sheets.append({'level':level['level'],'discipline':disc,'content_sha256':signature,'file_prefix':prefix,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops]})
+            sheets.append({'level':level['level'],'discipline':disc,'content_sha256':signature,'file_prefix':prefix,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops],**({'sheet_metadata':sheet_meta} if sheet_meta else {})})
         all_sheets.extend(sheets)
         level_reports.append({'level':level,'source_models':reports,'sheets':sheets,'extent_m':extent,'warnings':warnings})
     if not all_sheets:raise ValueError('No se generaron secciones de arquitectura en los niveles declarados.')
@@ -252,6 +267,10 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
             'Etiquetas IfcSpace con Name/LongName explícitos y polígono de corte cerrado; se omiten si no caben o se solapan. No evalúa áreas oficiales ni verifica interferencias de etiquetas con otras entidades.',
             'Mallas y curvas aproximadas, elementos omitidos enumerados. No se afirma cobertura completa ni conformidad normativa.',
             'PDF A3/A2/A1 a escala nominal al imprimir 100%; DXF editable en modelspace y layout de papel nominal; no DWG nativo ni impresión CAD verificada. Revisión profesional obligatoria antes de usar o emitir.']}
+    if profile is not None:
+        used={(s['level'],s['discipline']) for s in all_sheets}
+        record['sheet_profile_sha256']=proposal_id(profile)
+        record['unused_sheet_register']=[v for k,v in sheet_meta_by_id.items() if k not in used]
     if overlay:
         record['overlay_spec_sha256']=overlay['spec_sha256']
         record['overlay_operations']=[{k:r[k] for k in ('id','level','discipline','kind','source_ref','operation_sha256')} for r in overlay['operations']]
@@ -263,5 +282,8 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
     with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
         for path,data in files_out:z.writestr(path,data)
         z.writestr('manifest.json',json.dumps(record,ensure_ascii=False,indent=2))
+        if profile is not None:
+            default_origin={'revision':overlay['revision'],'source_sha256':next(iter(overlay['source_bindings'].values())) if len(overlay['source_bindings'])==1 else ''} if overlay else None
+            z.writestr('sheet-register.csv',csv_register(all_sheets,default_origin))
         if overlay:z.writestr('overlay-contract.json',json.dumps(overlay_spec,ensure_ascii=False,indent=2))
     return out.getvalue()

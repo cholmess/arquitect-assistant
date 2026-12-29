@@ -17,7 +17,7 @@ MAX_SHEETS=72
 HEX=re.compile(r'[0-9a-f]{64}\Z')
 PLAN=re.compile(r'planos/(?:nivel-[0-9]{2}/)?[a-z_]+\.(?:dxf|pdf)\Z')
 META={'manifest.json','overlay-contract.json','anchor-review.json','schedule-review.json','source-schedule.csv',
-      'placement-templates.json','reissue-review.json','reissue-recipe.json','assembly-review.json'}
+      'placement-templates.json','reissue-review.json','reissue-recipe.json','assembly-review.json','sheet-register.csv'}
 
 def digest(value):
     return isinstance(value,str) and bool(HEX.fullmatch(value))
@@ -48,11 +48,16 @@ def inspect(blob,delta=False):
         require(digest(recipe['source_sha256']) and digest(recipe['baseline_confirmation_sha256']) and contract['source_bindings']=={recipe['source_file']:recipe['source_sha256']} and manifest['overlay_spec_sha256']==proposal_id(contract),'Fuente, receta y contrato no coinciden.')
         require(contract['revision']==recipe['rules']['revision'],'Revisión de receta y contrato no coincide.')
         require(isinstance(manifest['sheets'],list) and 1<=len(manifest['sheets'])<=MAX_SHEETS,'Inventario de láminas inválido.')
+        from app.core.sheet_profile import validate_profile
+        profile=recipe['config'].get('sheet_profile')
+        profile_by_id=validate_profile(profile,{l['level'] for l in recipe['config']['levels']},DISCIPLINES)
+        require((profile is None and 'sheet_profile_sha256' not in manifest) or (profile is not None and manifest.get('sheet_profile_sha256')==proposal_id(profile)),'Perfil de láminas no coincide con receta.')
         sheets={};paths=set()
         for s in manifest['sheets']:
             level=key(s['level']);disc=s['discipline'];prefix=s['file_prefix'];sid=(level,disc)
             require(disc in DISCIPLINES and sid not in sheets and digest(s['content_sha256']),'Identidad o firma de lámina inválida.')
             require(isinstance(prefix,str) and (prefix=='planos' or re.fullmatch(r'planos/nivel-[0-9]{2}',prefix)),'Prefijo de ruta inválido.')
+            require(s.get('sheet_metadata')==profile_by_id.get(sid) and (profile is None or sid in profile_by_id),'Metadatos de lámina no coinciden con registro.')
             expected={f'{prefix}/{disc}.dxf',f'{prefix}/{disc}.pdf'};declared=s['files']
             require(isinstance(declared,dict) and (set(declared)==expected or delta and not declared),'Cada lámina activa requiere par DXF/PDF, salvo conservadas en delta.')
             for path,d in declared.items():
@@ -68,6 +73,10 @@ def inspect(blob,delta=False):
                 require(sid not in nested and s['level']==l['level']['level'],'Inventario por nivel contradictorio.')
                 nested[sid]=s
         require(nested==sheets,'Inventario de láminas por nivel no coincide.')
+        if profile is not None:
+            from app.core.sheet_profile import csv_register
+            require(files.get('sheet-register.csv')==csv_register(manifest['sheets'],{'revision':contract['revision'],'source_sha256':recipe['source_sha256']}),'Registro CSV de láminas no coincide.')
+        else:require('sheet-register.csv' not in files,'Registro de láminas sin perfil declarado.')
         if 'assembly-review.json' in files:
             require(not delta,'Un delta no debe ser una emisión ya ensamblada.')
             ar=json.loads(files['assembly-review.json'])
@@ -154,4 +163,7 @@ def assemble_prepared(prepared):
         for path,b in data.items():z.writestr(path,b)
         for path in ('overlay-contract.json','reissue-recipe.json','reissue-review.json'):z.writestr(path,new['files'][path])
         z.writestr('manifest.json',json_bytes(manifest));z.writestr('assembly-review.json',json_bytes(result))
+        if 'sheet_profile_sha256' in manifest:
+            from app.core.sheet_profile import csv_register
+            z.writestr('sheet-register.csv',csv_register(manifest['sheets']))
     return out.getvalue()
