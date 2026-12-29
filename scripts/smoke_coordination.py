@@ -25,6 +25,7 @@ app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
 @app.get('/emisiones')
 @app.get('/cad')
 @app.get('/cuadros')
+@app.get('/reemision')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -161,6 +162,28 @@ def run():
                     changed=z.read(f'copies/{i:02}.dxf')
                     assert [(x,y) for x,y in zip(original.read_bytes().splitlines(),changed.splitlines()) if x!=y]==[(b'Bodega',b'Archivo')]
                 assert json.loads(z.read('review.json'))['source_delta']['kind']=='ifc_space_name_longname'
+            reissue_zip=Path(temp)/'review.zip';reissue_zip.write_bytes(Path(download.value.path()).read_bytes())
+            from test_reissue import pdf as reissue_pdf
+            ep=Path(temp)/'ele.pdf';ep.write_bytes(reissue_pdf('R-01 Archivo'))
+            sp=Path(temp)/'san.pdf';sp.write_bytes(reissue_pdf('SAN-01 Bodega'))
+            page.get_by_role('link',name='Reemisión').click()
+            page.get_by_label('ZIP de revisión CAD').set_input_files(str(reissue_zip))
+            page.get_by_role('button',name='Releer copia CAD y selección').click()
+            page.get_by_label('Impresiones PDF').set_input_files([str(ep),str(sp)],timeout=15000)
+            for file,pdfname in [('ele.dxf','ele.pdf'),('san-prefix.dxf','san.pdf')]:
+                page.get_by_role('combobox',name='PDF de '+file).click()
+                page.get_by_role('option',name=pdfname).click()
+            page.get_by_role('button',name='Contrastar impresiones y preparar paquete').click()
+            page.get_by_text('Par nuevo localizado (texto nativo): 1',exact=True).wait_for(timeout=15000)
+            page.get_by_text('Par anterior localizado: 1',exact=True).wait_for()
+            with page.expect_download() as reissue_download:
+                page.get_by_role('button',name='Descargar paquete para revisión humana').click()
+            with zipfile.ZipFile(reissue_download.value.path()) as z:
+                assert z.read('cad/revision.zip')==reissue_zip.read_bytes()
+                review=json.loads(z.read('reissue-review.json'))
+                assert review['summary']=={'new_pair_found':1,'old_pair_found':1}
+                assert review['status']=='human_review_required'
+            print('PASS: verified CAD archive + independent PDF inputs → stale text pair flagged → human-review package')
             print('PASS: IFC STEP revisions → two specialties with distinct conventions → explicit identity confirmation → exact editable copies')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
