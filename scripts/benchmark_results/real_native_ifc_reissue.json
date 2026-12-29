@@ -1,0 +1,307 @@
+{
+  "source_sha256": {
+    "previous": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+    "current": "16890fd7fd4e2cbc23afebdd1b387e97d05bf189db574ceb2fb6f5c6c9d0abd3"
+  },
+  "source_bytes": {
+    "previous": 16368508,
+    "current": 16515675
+  },
+  "declared_common_source_frame_exact": {
+    "project_guid": "0fnU52hGXBsOesFaRWeBLD",
+    "unit": {
+      "status": "explicit",
+      "assignment_step_id": 99,
+      "unit_step_id": 45,
+      "ifc_class": "IfcConversionBasedUnit",
+      "name": "FOOT",
+      "prefix": null,
+      "metres_per_unit": 0.3048,
+      "conversion_chain": [
+        {
+          "unit_step_id": 45,
+          "ifc_class": "IfcConversionBasedUnit",
+          "unit_type": "LENGTHUNIT",
+          "name": "FOOT",
+          "dimensions_step_id": 43,
+          "dimension_exponents": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "conversion_factor_step_id": 44,
+          "factor_ifc_type": "IfcRatioMeasure",
+          "factor_raw_numeric_repr": "0.3048",
+          "component_unit_step_id": 42,
+          "metres_per_unit_decimal": "0.30480"
+        },
+        {
+          "unit_step_id": 42,
+          "ifc_class": "IfcSIUnit",
+          "unit_type": "LENGTHUNIT",
+          "name": "METRE",
+          "prefix": null,
+          "metres_per_unit_decimal": "1.0"
+        }
+      ],
+      "metres_per_unit_decimal": "0.30480"
+    },
+    "contexts": [
+      {
+        "type": "Model",
+        "dimension": 3,
+        "wcs": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "north": [
+          -0.0415268915247301,
+          0.999137386589198
+        ]
+      }
+    ],
+    "levels": [
+      {
+        "level": "BASEMENT",
+        "step_id": 139,
+        "guid": "0fnU52hGXBsOesFaOVJqr6",
+        "raw_matrix": [
+          [
+            0.9991373865891984,
+            0.041526891524730124,
+            0.0,
+            0.0
+          ],
+          [
+            -0.04152689152473012,
+            0.9991373865891985,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            -7.61458333332914
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "origin_z_m": -2.320924999998722
+      },
+      {
+        "level": "LR",
+        "step_id": 151,
+        "guid": "0fnU52hGXBsOesFaOVJbrh",
+        "raw_matrix": [
+          [
+            0.9991373865891984,
+            0.041526891524730124,
+            0.0,
+            0.0
+          ],
+          [
+            -0.04152689152473012,
+            0.9991373865891985,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            1.5520833333444
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "origin_z_m": 0.47307500000337316
+      },
+      {
+        "level": "2ND FLOOR",
+        "step_id": 163,
+        "guid": "0fnU52hGXBsOesFaOVNsnd",
+        "raw_matrix": [
+          [
+            0.9991373865891984,
+            0.041526891524730124,
+            0.0,
+            0.0
+          ],
+          [
+            -0.04152689152473012,
+            0.9991373865891985,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            12.1770833333463
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "origin_z_m": 3.7115750000039522
+      }
+    ],
+    "ifc_space_count": 0
+  },
+  "template": "synthetic explicit native office stationery",
+  "levels": [
+    {
+      "level": "BASEMENT",
+      "section_z": -1.1209249999987219,
+      "band_bottom": -2.320924999998722,
+      "band_top": 0.0790750000012781
+    },
+    {
+      "level": "LR",
+      "section_z": 1.6730750000033732,
+      "band_bottom": 0.47307500000337316,
+      "band_top": 2.873075000003373
+    },
+    {
+      "level": "2ND FLOOR",
+      "section_z": 4.911575000003952,
+      "band_bottom": 3.7115750000039522,
+      "band_top": 6.111575000003953
+    }
+  ],
+  "professional_approval": false,
+  "actual_source_revisions_not_modified": true,
+  "initial_seconds": 35.916892068999005,
+  "initial_oracle": [
+    {
+      "level": "BASEMENT",
+      "source_elements_verified": 121,
+      "dxf_line_occurrences": 3417,
+      "pdf_line_occurrences": 3414,
+      "matched_pdf_endpoints": 3411,
+      "unmatched_pdf_lines": 3,
+      "max_matched_error_pt": 0.019940045214127622,
+      "exact_endpoint_multiset_within_tolerance": false
+    },
+    {
+      "level": "LR",
+      "source_elements_verified": 133,
+      "dxf_line_occurrences": 4976,
+      "pdf_line_occurrences": 4971,
+      "matched_pdf_endpoints": 4970,
+      "unmatched_pdf_lines": 1,
+      "max_matched_error_pt": 0.01992814383925179,
+      "exact_endpoint_multiset_within_tolerance": false
+    },
+    {
+      "level": "2ND FLOOR",
+      "source_elements_verified": 94,
+      "dxf_line_occurrences": 2803,
+      "pdf_line_occurrences": 2802,
+      "matched_pdf_endpoints": 2799,
+      "unmatched_pdf_lines": 3,
+      "max_matched_error_pt": 0.019893685408419515,
+      "exact_endpoint_multiset_within_tolerance": false
+    }
+  ],
+  "preview_seconds": 60.5418134749998,
+  "actions": [
+    {
+      "level": "2ND FLOOR",
+      "action": "regenerated",
+      "before": "8c66a152e28f0ac5b804ea36caef12b80e48da916a924184505ef5db84064778",
+      "after": "6479108655d154c9f4567191f183b9b26ae0c262749de67a9f8a5b1ba7fbb6f9"
+    },
+    {
+      "level": "BASEMENT",
+      "action": "regenerated",
+      "before": "ca7c196d1db9abe42dd30cd25211a2c49273d013bfd11e11a9bc69e6502e48f0",
+      "after": "588814c864648ef3a875afe7ca2c66c40208db3f75161d4b794fbe416b05ee1e"
+    },
+    {
+      "level": "LR",
+      "action": "regenerated",
+      "before": "046cdb84c2e86d7f311ae7227548c2989bcdd61b71b8e2d37242eb644a6aa565",
+      "after": "5b47a257396b24f72a2a50f254c0b7f44ad3a4f43498f7a1fb2c3156b3758f28"
+    }
+  ],
+  "export_seconds": 62.667028356998344,
+  "reissued_oracle": [
+    {
+      "level": "BASEMENT",
+      "source_elements_verified": 119,
+      "dxf_line_occurrences": 3398,
+      "pdf_line_occurrences": 3395,
+      "matched_pdf_endpoints": 3392,
+      "unmatched_pdf_lines": 3,
+      "max_matched_error_pt": 0.019940045214127622,
+      "exact_endpoint_multiset_within_tolerance": false
+    },
+    {
+      "level": "LR",
+      "source_elements_verified": 133,
+      "dxf_line_occurrences": 4934,
+      "pdf_line_occurrences": 4930,
+      "matched_pdf_endpoints": 4929,
+      "unmatched_pdf_lines": 1,
+      "max_matched_error_pt": 0.01992814383925179,
+      "exact_endpoint_multiset_within_tolerance": false
+    },
+    {
+      "level": "2ND FLOOR",
+      "source_elements_verified": 94,
+      "dxf_line_occurrences": 2803,
+      "pdf_line_occurrences": 2802,
+      "matched_pdf_endpoints": 2799,
+      "unmatched_pdf_lines": 3,
+      "max_matched_error_pt": 0.019893685408419515,
+      "exact_endpoint_multiset_within_tolerance": false
+    }
+  ],
+  "copied_exact_artifact_count": 0,
+  "native_package_bytes": {
+    "before": 374361,
+    "after": 378064
+  },
+  "prior_and_current_source_bindings_exact": true,
+  "status": "actual_reissue_completed_pdf_endpoint_proof_failed",
+  "independent_native_pdf_endpoint_proof_passed": false
+}

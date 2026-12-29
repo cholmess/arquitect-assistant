@@ -317,11 +317,11 @@ async def _native_reissue_models(files):
 
 @router.post('/native-reissue/inspect')
 async def native_reissue_inspect(previous: UploadFile=File(...)):
-    from app.core.native_reissue import inspect_package
+    from app.core.native_reissue import inspect_package,pdf_emission_schema
     try:
         parsed=await run_in_threadpool(inspect_package,await _native_reissue_previous(previous))
         return {'status':'previous_manifest_inspected','package_sha256':parsed['package_sha256'],'source_bindings':parsed['source_bindings'],
-                'config':parsed['manifest']['config'],'sheets':[{'level':s['level'],'discipline':s['discipline'],'sheet_metadata':s['sheet_metadata']} for s in parsed['sheets'].values()],
+                'config':parsed['manifest']['config'],'sheets':[{'level':s['level'],'discipline':s['discipline'],'sheet_metadata':s['sheet_metadata'],'native_pdf_emission_schema_declared':pdf_emission_schema(s)} for s in parsed['sheets'].values()],
                 'limitations':['Solo inventario y hashes internos del ZIP; aún no se ha reproducido la emisión con fuentes exactas.']}
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc

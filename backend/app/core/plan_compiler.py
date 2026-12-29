@@ -124,7 +124,7 @@ def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),over
     assert any(math.isclose(v.dxf.view_height,vh*scale/1000) for v in check.layouts.get('LAMINA').query('VIEWPORT'))
     return data
 
-def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=(),overlay=None,operations=(),sheet_meta=None,native=None):
+def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=(),overlay=None,operations=(),sheet_meta=None,native=None,*,exact_native_vectors=False):
     pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
     rect=native['content_signature_component']['viewport_rect_mm'] if native else [15,30,pw-15,ph-42]
     vw,vh=rect[2]-rect[0],rect[3]-rect[1]
@@ -152,13 +152,17 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
                 page.insert_text((left,16*PT),f'{disc.upper()}  |  {level}  |  1:{scale}',fontsize=15)
                 page.insert_text((left,24*PT),f'BORRADOR DOCUMENTAL - corte arquitectura {z:g} m / banda {bottom:g} a {top:g} m',fontsize=9)
                 page.insert_text((left,31*PT),'Geometria IFC existente. Sin diseno, verificacion de interferencias ni aprobacion profesional.',fontsize=9)
-        for discipline in sorted({e['discipline'] for e in elements}):
+        for discipline in sorted({e['discipline'] for e in elements} if not exact_native_vectors else set()):
             shape=page.new_shape()
             for e in elements:
                 if e['discipline']!=discipline:continue
                 for a,b in e['segments']:shape.draw_line(point(a),point(b))
             shape.finish(color=PDF_COLORS[discipline],width=.7 if discipline=='arquitectura' else .85)
             shape.commit()
+        if exact_native_vectors:
+            if not native or overlay is not None or operations:raise ValueError('Vectores exactos solo para emisión IFC nativa directa.')
+            from app.core.native_pdf_vectors import append_explicit_lines
+            append_explicit_lines(doc,page,elements,point,PDF_COLORS)
         for room in labels:
             x,y=point(room['anchor_m']);font=room['font_pt']
             for text,dy in [(room['name'],-.25*font),(room['label'],1.05*font)]:
@@ -288,16 +292,21 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
             if native and overlay is None:
                 from app.core.native_model_evidence import expected_model_sha256
                 native_model_sha256=expected_model_sha256(elements,placed)
-            paths={};native_audit=None
+            paths={};native_audit=None;pdf_emission=None
             if not preview_only and (only_sheets is None or (level['level'],disc) in only_sheets):
                 dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],paper,placed,overlay,ops,sheet_meta,native)
                 if native:
                     from app.core.office_sheet_composition import compose_generated_dxf
                     dxf,native_audit=compose_generated_dxf(dxf,native)
-                pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],paper,placed,overlay,ops,sheet_meta,native)
+                exact_native=bool(native and overlay is None)
+                pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],paper,placed,overlay,ops,sheet_meta,native,exact_native_vectors=exact_native)
+                if exact_native:
+                    from app.core.native_pdf_vectors import verify
+                    from app.core.cad_base import read_document
+                    pdf_emission=verify(pdf,read_document(dxf),native['content_signature_component'],PAPERS[paper])
                 paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
                 files_out.extend(paths.items())
-            sheets.append({'level':level['level'],'discipline':disc,'content_sha256':signature,'file_prefix':prefix,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops],**({'sheet_metadata':sheet_meta} if sheet_meta else {}),**({'native_titleblock':native_audit or {'content_signature_component':native['content_signature_component']}} if native else {}),**({'native_model_sha256':native_model_sha256} if native_model_sha256 else {})})
+            sheets.append({'level':level['level'],'discipline':disc,'content_sha256':signature,'file_prefix':prefix,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops],**({'sheet_metadata':sheet_meta} if sheet_meta else {}),**({'native_titleblock':native_audit or {'content_signature_component':native['content_signature_component']}} if native else {}),**({'native_model_sha256':native_model_sha256} if native_model_sha256 else {}),**({'native_pdf_emission':pdf_emission} if pdf_emission else {})})
         all_sheets.extend(sheets)
         level_reports.append({'level':level,'source_models':reports,'sheets':sheets,'extent_m':extent,'warnings':warnings})
     if not all_sheets:raise ValueError('No se generaron secciones de arquitectura en los niveles declarados.')
@@ -309,6 +318,10 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
             'PDF A3/A2/A1 a escala nominal al imprimir 100%; DXF editable en modelspace y layout de papel nominal; no DWG nativo ni impresión CAD verificada. Revisión profesional obligatoria antes de usar o emitir.']}
     if native_validated:
         record['limitations'].append('Viñeta nativa: reconstrucción de subset autorizado, PDF vector con sustitución Helvetica y arcos aproximados; no equivalencia visual/CTB CAD ni reemisión sin fuente confirmada. La plantilla original no se guarda en el paquete.')
+    if native_validated and overlay is None and not preview_only:
+        from app.core.native_pdf_vectors import V2
+        record['native_pdf_emission_policy']=V2
+        record['limitations'].append('PDF IFC nativo directo v2: extremos y multiplicidad de trazos de modelo DXF re-leídos a tolerancia de papel; no equivalencia de píxeles, CTB ni aprobación. Las copias históricas pueden conservar PDF legado expresamente no verificado.')
     if profile is not None:
         used={(s['level'],s['discipline']) for s in all_sheets}
         record['sheet_profile_sha256']=proposal_id(profile)
