@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {readFile} from './dossierModel';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {Link} from 'react-router-dom';
+import GateSourceReverification from './GateSourceReverification';
 import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 function download(data,name,mime='text/csv'){
@@ -93,6 +94,7 @@ export default function IssueGate(){
     <ReleaseSessionBanner/>
     <Alert severity="warning">Política estricta de identidad PDF v2: texto nativo literal, fuente y glifos verificables, sin incertidumbre detectada de visibilidad. Un PDF complejo o escaneado puede requerir revisión. Especialidad/rol se declara en el registro, no se comprueba en la viñeta. No demuestra visibilidad renderizada, equivalencia PDF/CAD, normativa, diseño ni aprobación profesional.</Alert>
     <Button component={Link} to="/cierre-cambios">Propagar un cambio aprobado entre registros tabulares</Button>
+    <GateSourceReverification/>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Registro autorizado y archivos de emisión</Typography>
       {release?.state.demoInputs&&<Button variant="contained" disabled={!!busy} onClick={loadSessionDemo}>Cargar planos, registro y viñeta del ejemplo de esta sesión</Button>}

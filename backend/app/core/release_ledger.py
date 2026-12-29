@@ -15,6 +15,7 @@ import re
 import struct
 import unicodedata
 import zipfile
+import zlib
 from collections import Counter
 from pathlib import PurePosixPath
 
@@ -65,6 +66,30 @@ def decode(raw):
                       parse_constant=lambda value: fail("Constante JSON no admitida."))
 
 
+def _exact_closure_member(blob,info,cursor,directory_offset):
+    # The verified closure writer emits seekable ordinary local records with
+    # ASCII fixed names, no extra fields/data descriptors/comments. Merely
+    # trusting the central directory allows concealed orphan local members or
+    # trailing DEFLATE payload to be preserved in a later review package.
+    if info.header_offset!=cursor or cursor+30>directory_offset or blob[cursor:cursor+4]!=b"PK\x03\x04":
+        fail("Registro local ZIP de cierre oculto o incoherente.")
+    _,flags,method,_,_,crc,compressed,size,name_len,extra_len=struct.unpack_from("<5H3L2H",blob,cursor+4)
+    name_start=cursor+30;data_start=name_start+name_len+extra_len;data_end=data_start+compressed
+    if (flags!=0 or method!=info.compress_type or crc!=info.CRC or compressed!=info.compress_size or size!=info.file_size
+            or extra_len or data_end>directory_offset or blob[name_start:name_start+name_len]!=info.filename.encode("ascii")):
+        fail("Metadatos locales ZIP de cierre contradictorios.")
+    encoded=memoryview(blob)[data_start:data_end]
+    if method==zipfile.ZIP_STORED:
+        if compressed!=size:fail("Tamaño ZIP almacenado incoherente.")
+        value=bytes(encoded)
+    else:
+        decoder=zlib.decompressobj(-15);value=decoder.decompress(encoded,size+1)
+        if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+            fail("Datos DEFLATE de cierre inválidos u ocultos.")
+    if len(value)!=size or zlib.crc32(value)!=crc:fail("Tamaño o CRC ZIP de cierre incoherente.")
+    return value,data_end
+
+
 def closure_contents(blob):
     if not blob or len(blob) > MAX_ZIP:
         fail("ZIP de cierre vacío o supera 16 MB.")
@@ -76,7 +101,7 @@ def closure_contents(blob):
     disk, first, on_disk, total, size, offset, comment_size = struct.unpack_from("<4H2LH", blob, end+4)
     if (disk or first or on_disk != total or not 2 <= total <= closure.MAX_FILES + 2
             or size > MAX_CENTRAL_DIRECTORY or offset + size != end
-            or end + 22 + comment_size != len(blob) or not blob.startswith(b"PK\x03\x04")):
+            or comment_size!=0 or end + 22 + comment_size != len(blob) or not blob.startswith(b"PK\x03\x04")):
         fail("Directorio de ZIP de cierre fuera de límites o no admitido.")
     try:
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
@@ -88,9 +113,12 @@ def closure_contents(blob):
                     or sum(i.file_size for i in infos) > MAX_JSON + (closure.MAX_FILES+1) * closure.MAX_BYTES):
                 fail("Inventario de ZIP de cierre inválido.")
             outputs,original_dxf = {},{}
+            # Validate sizes/names first; only then decompress each member
+            # with the declared output bound and no ignored compressed tail.
             for info in infos:
                 n = info.filename
-                if (info.orig_filename != n or info.is_dir() or info.flag_bits & 1 or (info.external_attr >> 16) & 0o170000 not in (0,0o100000)
+                if (info.orig_filename != n or info.is_dir() or info.flag_bits!=0 or info.extra or info.comment
+                        or not info.file_size or (info.external_attr >> 16) & 0o170000 not in (0,0o100000)
                         or info.compress_type not in (zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED)):
                     fail("Entrada ZIP no admitida.")
                 if n == "closure-evidence.json":
@@ -100,13 +128,19 @@ def closure_contents(blob):
                 if len(PurePosixPath(n).parts)!=2 or info.file_size>closure.MAX_BYTES:
                     fail("Entrada inesperada en ZIP de cierre.")
                 filename=n.split("/",1)[1]
-                if n.startswith("copies/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx|dxf)",filename,re.I):
-                    outputs[filename]=z.read(info)
-                elif n.startswith("sources/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.dxf",filename,re.I):
-                    original_dxf[filename]=z.read(info)
+                if n.startswith("copies/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx|dxf)",filename,re.I):pass
+                elif n.startswith("sources/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.dxf",filename,re.I):pass
                 else:fail("Entrada inesperada en ZIP de cierre.")
-            receipt = decode(z.read("closure-evidence.json"))
-    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError) as exc:
+            exact={};cursor=0
+            for info in sorted(infos,key=lambda i:i.header_offset):
+                value,cursor=_exact_closure_member(blob,info,cursor,offset)
+                exact[info.filename]=value
+            if cursor!=offset:fail("Datos locales ZIP de cierre ocultos.")
+            for n in names:
+                if n.startswith("copies/"):outputs[n.split("/",1)[1]]=exact[n]
+                elif n.startswith("sources/"):original_dxf[n.split("/",1)[1]]=exact[n]
+            receipt = decode(exact["closure-evidence.json"])
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, zlib.error, struct.error) as exc:
         raise ValueError("ZIP de cierre no verificable.") from exc
     checked_hash(receipt, "receipt_sha256")
     native_names={n for n in outputs if n.lower().endswith(".dxf")}

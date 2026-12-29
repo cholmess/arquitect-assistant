@@ -178,6 +178,8 @@ jobs:
           python scripts/smoke_original_source_analysis.py
           unset CHROMIUM_PATH
           python scripts/smoke_receipt_inspector.py
+          python scripts/smoke_gate_source_reverification.py
+          python scripts/smoke_literal_receipt_inspector.py
       - name: Project review, dossier workspace, sample onboarding and contractual milestones
         if: matrix.group == 'workspace'
         run: |
@@ -207,6 +209,7 @@ jobs:
           python scripts/smoke_office_profile_closure.py
           python scripts/smoke_office_format_triage.py
           python scripts/smoke_office_literal_register.py
+          python scripts/smoke_office_literal_reverify.py
           python scripts/smoke_pdf_change_fields.py
 
   verify-server-workspace:

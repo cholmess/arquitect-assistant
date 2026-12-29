@@ -304,3 +304,9 @@ def test_cross_guid_source_reread_is_bounded_and_exclusive():
     for route in ('candidates','declare'):
         path='/api/v1/ifc-cross-guid/'+route
         assert _route_limit(scope(path=path),ROUTE_LIMITS)==40*MIB and _heavy_route(scope(path=path))
+
+
+def test_literal_origin_reverification_uses_separate_bounded_admission():
+    assert _route_limit(scope(path="/api/v1/office-format-triage/reverify"),ROUTE_LIMITS)==5*MIB
+    for action in ("inspect","derive"):
+        assert _route_limit(scope(path="/api/v1/office-format-triage/"+action),ROUTE_LIMITS)==2*MIB

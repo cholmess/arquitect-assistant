@@ -21,6 +21,9 @@ def run():
             raise ValueError('Archivos de expediente documental fuera del límite.')
     elif action in PROFILE_ACTIONS:
         if not profile_sizes(action,header["options"],sizes):raise ValueError("Archivos de perfil de oficina fuera de límites.")
+    elif action=='issue_gate_reverify':
+        from app.core.gate_source_reverification import valid_sizes
+        if not valid_sizes(sizes):raise ValueError('Originales del control fuera de límites.')
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import valid_sizes
         if not valid_sizes(sizes,action=='pdf_change_field_inspect'):raise ValueError('Archivos PDF de cierre fuera de límites.')
@@ -44,6 +47,9 @@ def run():
         from app.core.office_literal_register import derive
         data,evidence=derive(o['name'],b,o['selection'])
         result={"csv_utf8":data.decode("utf-8"),"evidence":evidence}
+    elif action=='office_literal_reverify':
+        from app.core.office_literal_reverify import verify
+        result=verify(o['source_name'],o['derivative_name'],*blobs)
     elif action in PROFILE_ACTIONS:
         from app.core import office_mapping_profile
         result=office_mapping_profile.candidate(b) if action=='office_profile_candidate' else office_mapping_profile.apply(b,list(zip(o['names'],blobs[1:])),o['selection'])
@@ -64,6 +70,11 @@ def run():
     elif action=='native_prior_issue_verify':
         from app.core.native_reissue import verify_prior_artifacts
         result=verify_prior_artifacts(b,blobs[1],o['components'])
+    elif action=='issue_gate_reverify':
+        from app.core import gate_source_reverification
+        if not isinstance(o,dict) or set(o)!={'names'} or not isinstance(o['names'],list) or len(o['names'])!=len(blobs)-2:
+            raise ValueError('Nombres de originales no coinciden.')
+        result=gate_source_reverification.reverify(b,blobs[1],list(zip(o['names'],blobs[2:])))
     elif action=='issue_gate':
         if len(o['names'])!=len(blobs)-2:raise ValueError('Nombres de archivo no coinciden.')
         result=issue_gate.verify(b,blobs[1],list(zip(o['names'],blobs[2:])),o['config'])
@@ -116,7 +127,9 @@ def run():
         if len(result)>MAX_OUTPUT:raise ValueError('Salida CAD supera el máximo; divide el alcance.')
         return b'B'+result
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()
-    if action in PDF_CHANGE_ACTIONS:
+    if action=='issue_gate_reverify':
+        from app.core.gate_source_reverification import MAX_OUTPUT as output_limit
+    elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
     else:output_limit=MAX_PROFILE_OUTPUT if action in PROFILE_ACTIONS else MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT
     if len(payload)>output_limit:raise ValueError('Salida documental supera el máximo; divide el alcance.')

@@ -37,3 +37,21 @@ async def derive(source:UploadFile=File(...),selection:str=Form(...)):
     except (ValueError,TypeError,UnicodeError,RecursionError) as exc:raise HTTPException(422,str(exc) or "Selección literal no admitida.") from exc
     except Exception as exc:raise HTTPException(422,"No se pudo derivar el alcance literal.") from exc
     finally:await source.close()
+
+@router.post("/reverify")
+async def reverify(source:UploadFile=File(...),derivative:UploadFile=File(...),proof:UploadFile=File(...)):
+    from app.core.office_literal_reverify import MAX_PROOF
+    from app.core.office_literal_register import MAX_CSV
+    try:
+        blobs=[]
+        for upload,cap in ((source,MAX_BYTES),(derivative,MAX_CSV),(proof,MAX_PROOF)):
+            blob=await upload.read(cap+1)
+            if not 0<len(blob)<=cap:raise HTTPException(413,"Archivo supera límite de reverificación.")
+            blobs.append(blob)
+        result=await run_in_threadpool(execute,"office_literal_reverify",{"source_name":source.filename,"derivative_name":derivative.filename},blobs)
+        return JSONResponse(result,headers={"Cache-Control":"no-store"})
+    except HTTPException:raise
+    except (ValueError,TypeError,UnicodeError,RecursionError) as exc:raise HTTPException(422,str(exc) or "Reverificación no admitida.") from exc
+    except Exception as exc:raise HTTPException(422,"No se pudo reverificar la procedencia literal.") from exc
+    finally:
+        for upload in (source,derivative,proof):await upload.close()
