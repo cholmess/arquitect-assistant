@@ -119,7 +119,7 @@ def make_overlay(catalogue,request):
                 except ValueError:
                     blockers.append({**evidence,'reason':'unsupported_label_text'});continue
                 extra={'text':value}
-            source_with_anchor=f"{source} | IFC {a['guid']}"
+            source_with_anchor=f"{source} | {a.get('source_kind','IFC')} {a['guid']}"
             text(source_with_anchor,120)
             ops.append({'id':oid,'level':a['level'],'discipline':disc,'kind':kind,'source_ref':source_with_anchor,'at':list(p),**extra})
             proof.append({**evidence,'operation_id':oid})
@@ -131,7 +131,7 @@ def make_overlay(catalogue,request):
             'blocked':blockers,'provenance':proof,'overlay_contract':spec,'overlay_spec_sha256':check['spec_sha256'],
             'limitations':['Ubicaciones propuestas desde regla explícita y polígono de recinto. No implica ubicación de diseño deseable, clearance, circuitos, cálculo ni seguridad.',
                            'Símbolo geométrico debe quedar dentro del recinto; no se revisa solapamiento con otras instalaciones ni artefactos. Etiquetas quedan en punto interior; su texto no se comprueba dentro del recinto.',
-                           'Contrato vinculado por SHA-256 al IFC fuente; usuario confirma y revisa la documentación antes de emitir.']}
+                           'Contrato vinculado por SHA-256 a la fuente CAD/BIM; usuario confirma y revisa la documentación antes de emitir.']}
     result['confirmation_sha256']=proposal_id(result)
     return result
 

@@ -30,6 +30,7 @@ app.mount('/examples',StaticFiles(directory=BUILD/'examples'),name='smoke-exampl
 @app.get('/produccion')
 @app.get('/contrato')
 @app.get('/anclajes')
+@app.get('/cad-base')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -105,7 +106,7 @@ def run():
             import zipfile
             dxf=Path(temp)/'rooms.dxf'
             dxf.write_bytes(drawing([('R-01','Bodega'),('R-02','Bodega')]))
-            page.get_by_role('link',name='CAD').click()
+            page.get_by_role('link',name='CAD',exact=True).click()
             page.get_by_label('Archivos DXF').set_input_files(str(dxf))
             page.get_by_label('ID 1',exact=True).fill('R-01')
             page.get_by_label('Valor anterior 1').fill('Bodega')
@@ -299,6 +300,30 @@ def run():
                 assert z.read('source-schedule.csv')==schedule_csv.read_bytes() and json.loads(z.read('schedule-review.json'))['proposed']==4
             print('PASS: room equipment schedule + placement templates → grouped rules → native editable hybrid package')
 
+            from test_cad_base import base_drawing
+            cad_source=Path(temp)/'cad-source.dxf';cad_source.write_bytes(base_drawing())
+            page.get_by_role('link',name='Producción CAD').click()
+            page.get_by_label('DXF arquitectónico base').set_input_files(str(cad_source))
+            page.get_by_role('button',name='Inspeccionar capas y unidades').click()
+            page.get_by_role('checkbox',name='Confirmo unidades y que las capas seleccionadas representan recintos.').check(timeout=15000)
+            page.get_by_role('combobox',name='Capa de límites de recintos').click()
+            page.get_by_role('option',name='ROOMS (2 cerradas)').click()
+            page.get_by_role('combobox',name='Capa de identidad').click()
+            page.get_by_role('option',name='LABELS (0 cerradas)').click()
+            page.get_by_role('button',name='Extraer recintos CAD').click()
+            page.get_by_text('2 recintos elegibles · 0 omisiones',exact=True).wait_for(timeout=15000)
+            page.get_by_role('button',name='Seleccionar todos los recintos elegibles').click()
+            page.get_by_role('button',name='Símbolo ilustrativo',exact=True).click()
+            page.get_by_label('Fuente de decisión CAD').fill('Explicit fixture list')
+            page.get_by_role('button',name='Proponer colocaciones sobre CAD').click()
+            page.get_by_text('2/2 colocaciones propuestas',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo las colocaciones documentales, no aprobación técnica.').check()
+            with page.expect_download(timeout=30000) as cad_download:
+                page.get_by_role('button',name='Exportar copias CAD verificadas').click()
+            with zipfile.ZipFile(cad_download.value.path()) as z:
+                assert z.read('original/base.dxf')==cad_source.read_bytes()
+                assert json.loads(z.read('review.json'))['outputs'][0]['added_modelspace_entities']==2
+            print('PASS: existing millimetre DXF rooms → selected native symbols → copy verified without altering original')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
