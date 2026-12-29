@@ -90,7 +90,7 @@ test('session receipt inspection is explicit, exact bytes, and optional original
  const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;
  URL.createObjectURL=jest.fn(()=> 'blob:receipt');URL.revokeObjectURL=jest.fn();
  const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
- try{fireEvent.click(screen.getByRole('button',{name:'Descargar original exacto (opcional)'}));expect(URL.createObjectURL).toHaveBeenCalledWith(file);}
+ try{fireEvent.click(screen.getByRole('button',{name:'Descargar original exacto (opcional)'}));expect(URL.createObjectURL).toHaveBeenCalledWith(file); await waitFor(()=>expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt'),{timeout:2000});}
  finally{click.mockRestore();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
 });
 
@@ -132,4 +132,31 @@ test('session receipt waits for durable CAS and rejection never reports attached
  expect(screen.queryByText(/Recibo adjuntado como recibido/)).toBeNull();
  resolve({committed:true});
  await screen.findByText(/Recibo adjuntado como recibido/);
+});
+
+test.each([
+ ['office_literal_register','Procedencia de CSV literal','literal_derivative_not_approved','Procedencia literal declarada; CSV no adoptado ni aprobado'],
+ ['office_literal_reverification','Reverificación de CSV literal','literal_derivative_reverified','Reproducción de CSV y procedencia declarada en el recibo'],
+ ['office_literal_reverification','Reverificación bloqueada','literal_derivative_reverification_blocked','Reverificación literal bloqueada en el recibo'],
+ ['gate_source_reverification','Replay de control','strict_gate_replay_metadata_match_declared','Replay de metadatos coincidentes declarado en el recibo'],
+ ['gate_source_reverification','Replay de pendientes','strict_gate_replay_with_pending_declared','Replay de control con pendientes declarados (no conforme)']
+])('new receipt %s: explicit received-only metadata',async(kind,label,status,message)=>{
+ const attach=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...body(),kind,label,declared_status:status})}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(label);
+ expect(screen.getByText(message+' · no autenticado, no aprobado')).toBeTruthy();
+ expect(attach).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(attach.mock.calls[0][0]).toEqual(expect.objectContaining({name:'receipt.json',sha256:SHA('abc'),revision:'A',bytes:3}));
+ expect(attach.mock.calls[0][0]).not.toHaveProperty('declared_status');
+});
+test('new receipt kind cannot claim unrelated status',async()=>{
+ const attach=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...body(),kind:'office_literal_register',declared_status:'strict_gate_replay_metadata_match_declared'})}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(/La respuesta no coincide con los bytes/);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });

@@ -70,3 +70,7 @@ async def pdf_preview(file:UploadFile=File(...),page:int=Form(...)):
 # not infer changed drawing content or alter its receipt semantics.
 from app.api.pdf_change_proof import router as pdf_change_fields_router
 router.include_router(pdf_change_fields_router,prefix="/change-fields")
+
+# Explicit independent replay on exact original sources; no ledger promotion.
+from app.api.gate_source_reverification import router as gate_reverification_router
+router.include_router(gate_reverification_router)

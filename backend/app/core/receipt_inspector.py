@@ -491,12 +491,148 @@ def ifc_reverification(r):
     return result("ifc_closure_reverification","Paquete de reverificación IFC y cierre",r,"evidence_packet_sha256",status,metrics,refs,scope)
 
 
+LITERAL_LIMITATIONS=[
+    "Sólo celdas almacenadas del alcance explícito, no todo el documento, sin fórmula ni geometría.",
+    "Identificadores y etiquetas de salida no autentican equivalencia profesional. El CSV separado requiere revisión/adopción expresa antes de usarse como registro de trabajo.",
+    "No se copian fórmulas, estilos, encabezados combinados, contenidos fuera del rango ni valores visualmente formateados."
+]
+LITERAL_REVERIFY_LIMITATIONS=[
+    "Se reproduce únicamente la selección declarada con los bytes de origen y CSV aportados, bajo los límites vigentes.",
+    "El JSON se compara semánticamente de forma canónica; su archivo aportado se identifica también por SHA de bytes.",
+    "No prueba autoría, autoridad del origen, completitud, equivalencia profesional, diseño ni aprobación; no adopta el derivado ni modifica archivos."
+]
+GATE_REVERIFY_LIMITATIONS=[
+    "Reproduce exactamente el recibo estricto con los bytes suministrados, no autentica quién o cuándo lo generó.",
+    "Coincidencia puede reproducir pendientes o archivos no verificables; no convierte un control con pendientes en estado conforme.",
+    "El registro y vínculos/configuración siguen siendo declaraciones; no demuestra autoridad, alcance completo, visibilidad renderizada, equivalencia geométrica, diseño ni aprobación de emisión."
+]
+
+
+def literal_register_receipt(r):
+    """Recognize producer proof shape; never replay original or inspect CSV."""
+    from app.core import office_literal_reverify as lr
+    counts=lr.validate_proof(r)
+    hashcheck(r,"report_sha256")
+    require(closure.digest(r["selection"])==r["selection_sha256"] and r["limitations"]==LITERAL_LIMITATIONS,
+            "Alcance o hash de selección literal declarado contradictorio.")
+    return result("office_literal_register","Procedencia declarada de CSV literal derivado",r,"report_sha256",
+                  "literal_derivative_not_approved",
+                  [metric("Filas seleccionadas declaradas",counts["selected_rows"]),metric("Columnas declaradas",counts["selected_columns"]),
+                   metric("Celdas literales declaradas",counts["selected_cells"])],
+                  [ref("Fuente original declarada",r["source_sha256"]),ref("Selección declarada",r["selection_sha256"]),
+                   ref("CSV derivado declarado",r["derived_csv_sha256"])],
+                  "Sólo se inspeccionó el JSON de procedencia. No se recibieron ni releyeron el original o CSV, ni se comprobaron sus valores. Etiquetas/alcance son declaraciones; un derivado parcial no es fuente autorizada ni aprobación y no se adopta al adjuntar.")
+
+
+def literal_reverification_receipt(r):
+    from app.core import office_literal_reverify as lr,office_literal_register as literal
+    fields={"schema","status","uploaded_source_name","uploaded_derivative_name","uploaded_source_sha256","uploaded_source_bytes",
+            "uploaded_derivative_sha256","uploaded_derivative_bytes","uploaded_proof_bytes_sha256","uploaded_proof_bytes",
+            "reverified","failure","checks","declared_proof","reproduced_proof","verified_counts","source_modified",
+            "source_authority_authenticated","professional_approval_inferred","derived_register_adopted","native_writeback_performed",
+            "limitations","reverification_sha256"}
+    require(exact(r,fields) and r["schema"]=="office-literal-reverification/v1","Formato de reverificación literal no reconocido.")
+    hashcheck(r,"reverification_sha256")
+    require(lr.valid_transport({"source_name":r["uploaded_source_name"],"derivative_name":r["uploaded_derivative_name"]},
+                               [r["uploaded_source_bytes"],r["uploaded_derivative_bytes"],r["uploaded_proof_bytes"]])
+            and all(good(r[k]) for k in ("uploaded_source_sha256","uploaded_derivative_sha256","uploaded_proof_bytes_sha256"))
+            and all(r[k] is False for k in ("source_modified","source_authority_authenticated","professional_approval_inferred","derived_register_adopted","native_writeback_performed"))
+            and r["limitations"]==LITERAL_REVERIFY_LIMITATIONS,
+            "Límites, hashes o alcance declarado de reverificación literal incoherentes.")
+    checks=r["checks"];declared=r["declared_proof"];reproduced=r["reproduced_proof"]
+    require(exact(checks,lr.CHECKS) and all(type(v) is bool for v in checks.values()),"Controles de reverificación literal inválidos.")
+    early=("proof_integrity","source_name_exact","source_bytes_match","derivative_declared_sha_match")
+    late=("scope_reproduced","derivative_bytes_reproduced","semantic_provenance_reproduced")
+    if declared is None:
+        require(not any(checks.values()) and reproduced is None,"Procedencia ausente contradice controles declarados.")
+        failure="proof_invalid_or_unsupported"
+    else:
+        require(exact(declared,("proof_report_sha256","selection_sha256")) and all(good(h) for h in declared.values()),"Huellas declaradas de procedencia inválidas.")
+        failure=next((reason for key,reason in zip(early,("proof_integrity_mismatch","source_name_mismatch","source_bytes_mismatch","derivative_sha_mismatch")) if not checks[key]),None)
+        if failure is not None:
+            require(not any(checks[k] for k in late) and reproduced is None,"Verificación previa fallida contradice relectura declarada.")
+        elif not checks["scope_reproduced"]:
+            require(not checks["derivative_bytes_reproduced"] and not checks["semantic_provenance_reproduced"] and reproduced is None,
+                    "Alcance bloqueado contradice reproducción declarada.")
+            failure="source_scope_no_longer_admitted"
+        else:
+            require(exact(reproduced,("proof_report_sha256","derived_csv_sha256")) and all(good(h) for h in reproduced.values()),"Huellas de procedencia reproducida inválidas.")
+            require(checks["derivative_bytes_reproduced"] is (reproduced["derived_csv_sha256"]==r["uploaded_derivative_sha256"])
+                    and checks["semantic_provenance_reproduced"] is (reproduced["proof_report_sha256"]==declared["proof_report_sha256"])
+                    and (not checks["semantic_provenance_reproduced"] or checks["derivative_bytes_reproduced"]),
+                    "Hashes declarados de reproducción contradicen controles.")
+            failure="rederived_csv_bytes_mismatch" if not checks["derivative_bytes_reproduced"] else "semantic_provenance_mismatch" if not checks["semantic_provenance_reproduced"] else None
+    verified=failure is None
+    require(r["reverified"] is verified and r["status"]==("literal_derivative_reverified" if verified else "literal_derivative_reverification_blocked")
+            and r["failure"]==failure and verified==all(checks.values()),"Estado de reverificación literal contradictorio.")
+    c=r["verified_counts"]
+    metrics=[metric("Controles que el recibo declara coincidentes",sum(checks.values())),metric("Controles sin verificar declarados",len(checks)-sum(checks.values()))]
+    if verified:
+        require(exact(c,("selected_rows","selected_columns","selected_cells")) and all(count(v) for v in c.values())
+                and 1<=c["selected_rows"]<=closure.MAX_ROWS+1 and 2<=c["selected_columns"]<=literal.MAX_FIELDS
+                and c["selected_cells"]==c["selected_rows"]*c["selected_columns"]<=literal.MAX_SELECTED_CELLS,
+                "Conteos declarados de celdas reproducidas contradictorios.")
+        metrics.extend([metric("Filas que el recibo declara reproducidas",c["selected_rows"]),metric("Celdas que el recibo declara reproducidas",c["selected_cells"])])
+    else:require(c is None,"Resultado bloqueado no declara conteos verificados.")
+    refs=[ref("Fuente original aportada declarada",r["uploaded_source_sha256"]),
+          ref("CSV derivado aportado declarado",r["uploaded_derivative_sha256"]),ref("Bytes de procedencia JSON declarados",r["uploaded_proof_bytes_sha256"])]
+    if declared is not None:refs.append(ref("Procedencia interna declarada",declared["proof_report_sha256"]))
+    if reproduced is not None:refs.append(ref("Procedencia reproducida declarada",reproduced["proof_report_sha256"]))
+    return result("office_literal_reverification","Recibo de reverificación de CSV literal",r,"reverification_sha256",r["status"],metrics,refs,
+                  "El recibo declara el resultado de una reproducción de alcance literal y CSV. Aquí sólo se comprobó el JSON y su coherencia; no se reabrió el original, CSV ni procedencia aportada, ni se autenticó autoridad o aprobación. Un resultado bloqueado sigue bloqueado. Adjuntar no adopta el derivado.")
+
+
+def gate_source_reverification_receipt(r):
+    from app.core import gate_source_reverification as replay
+    fields={"schema","status","gate_status","pdf_identity_policy","source_artifact_bytes_reread","report_semantically_reproduced",
+            "register_authority_authenticated","current_project_revision_verified","authorship_authenticated","professional_approval",
+            "whole_drawing_content_verified","source_bindings","input_files","counts","limitations","proof_sha256"}
+    require(exact(r,fields) and r["schema"]=="gate-source-reverification/v1" and r["status"]=="strict_gate_report_reproduced"
+            and r["pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY and r["source_artifact_bytes_reread"] is True and r["report_semantically_reproduced"] is True
+            and all(r[k] is False for k in ("register_authority_authenticated","current_project_revision_verified","authorship_authenticated","professional_approval","whole_drawing_content_verified"))
+            and r["limitations"]==GATE_REVERIFY_LIMITATIONS,"Alcance declarado de replay de control no admitido.")
+    hashcheck(r,"proof_sha256")
+    b=r["source_bindings"]
+    require(exact(b,("receipt_file_sha256","gate_report_sha256","replayed_report_sha256","register_sha256","bindings_sha256","config_sha256"))
+            and all(good(h) for h in b.values()) and b["gate_report_sha256"]==b["replayed_report_sha256"],
+            "Huellas declaradas de replay de control contradictorias.")
+    files=r["input_files"]
+    require(isinstance(files,list) and 1<=len(files)<=12,"Inventario original declarado fuera de límites.")
+    names=set();total=0
+    for f in files:
+        require(exact(f,("filename","sha256","bytes")) and (gate.safe_name(f["filename"],".pdf") or gate.safe_name(f["filename"],".dxf"))
+                and f["filename"].casefold() not in names and good(f["sha256"]) and type(f["bytes"]) is int and 0<f["bytes"]<=gate.MAX_FILE,
+                "Inventario original declarado inválido.")
+        names.add(f["filename"].casefold());total+=f["bytes"]
+    require(total<replay.MAX_TOTAL,"Tamaño de originales declarados fuera de límites.")
+    c=r["counts"]
+    require(exact(c,("expected","metadata_verified","review_required","unmapped_pages_layouts","unsupported_files")) and all(count(v) for v in c.values())
+            and 1<=c["expected"]<=gate.MAX_ROWS and c["expected"]==c["metadata_verified"]+c["review_required"] and c["unsupported_files"]<=len(files),
+            "Conteos de replay de control incoherentes.")
+    status="document_metadata_review_required" if c["review_required"] or c["unmapped_pages_layouts"] or c["unsupported_files"] else "document_metadata_verified"
+    require(r["gate_status"]==status,"Estado de control reproducido contradictorio.")
+    declared_status="strict_gate_replay_with_pending_declared" if status=="document_metadata_review_required" else "strict_gate_replay_metadata_match_declared"
+    refs=[ref("Recibo de control declarado",b["receipt_file_sha256"]),ref("Informe reproducido declarado",b["replayed_report_sha256"]),
+          ref("Registro declarado",b["register_sha256"]),ref("Vínculos declarados",b["bindings_sha256"]),ref("Configuración declarada",b["config_sha256"])]
+    refs.extend(ref("Original declarado "+f["filename"],f["sha256"]) for f in files)
+    return result("gate_source_reverification","Recibo de replay de fuentes originales PDF/DXF",r,"proof_sha256",declared_status,
+                  [metric("Originales que el recibo declara releídos",len(files)),metric("Láminas declaradas",c["expected"]),
+                   metric("Coincidencias de metadatos declaradas",c["metadata_verified"]),metric("Pendientes declarados",c["review_required"]),
+                   metric("Páginas/layouts sin vínculo declarados",c["unmapped_pages_layouts"]),metric("Archivos no verificables declarados",c["unsupported_files"])],refs,
+                  "El recibo declara replay exacto de un control estricto, que puede reproducir coincidencias o pendientes. Aquí sólo se leyó el JSON: no se recibieron PDF/DXF, registro, vínculos o recibo original; no se verificó su autoridad, vigencia, contenido del plano o aprobación. Un replay de pendientes no convierte los originales en conformes.")
+
+
 def inspect(blob):
     try:
         r=ledger.decode(blob)
         require(isinstance(r,dict),"Se esperaba un objeto JSON de recibo.")
         schema=r.get("schema");status=r.get("status")
-        if schema=="release-case-ledger/v1":out=ledger_receipt(r)
+        if schema in ("office-literal-register/v1","office-literal-reverification/v1"):
+            from app.core.office_literal_reverify import strict_decode
+            r=strict_decode(blob)
+            out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
+        elif schema=="gate-source-reverification/v1":out=gate_source_reverification_receipt(r)
+        elif schema=="release-case-ledger/v1":out=ledger_receipt(r)
         elif schema=="ifc-product-closure-draft/v1":out=ifc_draft(r)
         elif schema=="ifc-closure-reverification/v1":out=ifc_reverification(r)
         elif schema=="internal-documentary-review/v1" and "handoff_sha256" in r:out=review_handoff(r)

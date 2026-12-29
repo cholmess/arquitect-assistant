@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import OfficeLiteralRegisterExport from './OfficeLiteralRegisterExport';
+import OfficeLiteralRegisterReverify from './OfficeLiteralRegisterReverify';
 import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 const format=f=>f?.name.split('.').pop().toLowerCase();
@@ -72,6 +73,7 @@ export default function OfficeFormatTriage({disabled=false}){
     <Button variant="outlined" disabled={locked||!available||!mapping.trim()} onClick={checkMapping}>Comprobar únicamente este mapeo</Button>
   </Stack>}
   <OfficeLiteralRegisterExport key={sourceKey} file={file} shape={shape} disabled={locked}/>
+  <OfficeLiteralRegisterReverify disabled={locked}/>
   {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
   {report&&<Stack spacing={1}>
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA fuente: {report.source_sha256} · {report.source_bytes} B</Typography>

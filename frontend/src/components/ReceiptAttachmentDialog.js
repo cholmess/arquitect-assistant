@@ -5,7 +5,7 @@ import {evidenceMetadata} from './dossierModel';
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff'];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification'];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -20,12 +20,23 @@ const STATUS_LABELS={
  matched_with_unlinked_changes:'Correspondencias declaradas, con cambios sin vínculo IFC',
  mapping_mismatch:'Mapeos IFC cambiados o ausentes en contrato',
  pending_documentary_actions:'Acciones documentales internas pendientes',
- documentary_notes_recorded:'Notas documentales registradas (no aprobación)'
+ documentary_notes_recorded:'Notas documentales registradas (no aprobación)',
+ literal_derivative_not_approved:'Procedencia literal declarada; CSV no adoptado ni aprobado',
+ literal_derivative_reverified:'Reproducción de CSV y procedencia declarada en el recibo',
+ literal_derivative_reverification_blocked:'Reverificación literal bloqueada en el recibo',
+ strict_gate_replay_metadata_match_declared:'Replay de metadatos coincidentes declarado en el recibo',
+ strict_gate_replay_with_pending_declared:'Replay de control con pendientes declarados (no conforme)'
+};
+const NEW_KIND_STATUSES={
+ office_literal_register:['literal_derivative_not_approved'],
+ office_literal_reverification:['literal_derivative_reverified','literal_derivative_reverification_blocked'],
+ gate_source_reverification:['strict_gate_replay_metadata_match_declared','strict_gate_replay_with_pending_declared']
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
    r.file_sha256!==e.sha256||r.bytes!==e.bytes||!r.embedded_digest||!HASH.test(r.embedded_digest.sha256)||
-   !Object.hasOwn(STATUS_LABELS,r.declared_status)||r.source_artifact_bytes_reread!==false||r.current_project_revision_verified!==false||
+   !Object.hasOwn(STATUS_LABELS,r.declared_status)||(NEW_KIND_STATUSES[r.kind]&&!NEW_KIND_STATUSES[r.kind].includes(r.declared_status))||
+   (Object.values(NEW_KIND_STATUSES).some(statuses=>statuses.includes(r.declared_status))&&!NEW_KIND_STATUSES[r.kind])||r.source_artifact_bytes_reread!==false||r.current_project_revision_verified!==false||
    r.authorship_authenticated!==false||r.professional_approval!==false||!Array.isArray(r.metrics)||!Array.isArray(r.references))
   throw new Error('La respuesta no coincide con los bytes seleccionados o el alcance de inspección esperado. No se adjuntó.');
 }
@@ -93,7 +104,7 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
   <DialogTitle>Inspeccionar y adjuntar recibo</DialogTitle>
   <DialogContent><Stack spacing={1.5} sx={{pt:1}}>
    <Typography fontWeight={700}>{item.title} · REV {item.revision}</Typography>
-   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
+   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, procedencia/reverificación de CSV literal, replay de control original o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
    {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
    {!attachedOriginal&&<><Button component="label" variant="outlined" disabled={attaching}>Seleccionar recibo JSON<input hidden disabled={attaching} type="file" accept=".json,application/json" aria-label="Recibo JSON para inspección" onChange={e=>choose(e.target.files[0]||null)}/></Button>

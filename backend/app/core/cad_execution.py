@@ -11,7 +11,7 @@ MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
 LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
-PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register'}
+PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register','office_literal_reverify'}
 MAX_PROFILE_OUTPUT=2*1024*1024
 MAX_LEDGER_OUTPUT=16*1024*1024
 # Each decoder can use substantial RAM even on a small upload. This is a
@@ -40,6 +40,9 @@ def profile_sizes(action,options,sizes):
     if action=="office_literal_register":
         from app.core.office_literal_register import valid_transport
         return valid_transport(options,sizes)
+    if action=="office_literal_reverify":
+        from app.core.office_literal_reverify import valid_transport
+        return valid_transport(options,sizes)
     from app.core.office_mapping_profile import MAX_PROFILE,MAX_SELECTION,MAX_ROLES
     from app.core.release_ledger import MAX_ZIP
     from app.core.release_closure import MAX_BYTES
@@ -57,6 +60,13 @@ def run(action,options,blobs):
     profile=action in PROFILE_ACTIONS
     if profile and (not all(isinstance(b,bytes) for b in blobs) or not profile_sizes(action,options,[len(b) for b in blobs])):
         raise ValueError("Archivos de perfil de oficina fuera de límites.")
+    gate_reverify=action=='issue_gate_reverify'
+    if gate_reverify:
+        from app.core.gate_source_reverification import valid_sizes
+        if (not isinstance(options,dict) or set(options)!={'names'} or not isinstance(options['names'],list)
+                or len(options['names'])!=len(blobs)-2 or not all(isinstance(n,str) and 1<=len(n)<=150 for n in options['names'])
+                or not all(isinstance(b,bytes) for b in blobs) or not valid_sizes([len(b) for b in blobs])):
+            raise ValueError('Originales del control fuera de límites.')
     if pdf_change:
         from app.core.pdf_change_proof import valid_sizes
         if not all(isinstance(b,bytes) for b in blobs) or not valid_sizes([len(b) for b in blobs],action=='pdf_change_field_inspect'):
@@ -77,14 +87,16 @@ def run(action,options,blobs):
     if len(header)>MAX_HEADER:raise ValueError('Solicitud CAD demasiado extensa.')
     if not _WORKER_SLOTS.acquire(blocking=False):
         raise ValueError('Motor CAD ocupado; vuelve a intentar cuando termine otra operación.')
-    if profile:limit=MAX_PROFILE_OUTPUT
+    if gate_reverify:
+        from app.core.gate_source_reverification import MAX_OUTPUT as limit
+    elif profile:limit=MAX_PROFILE_OUTPUT
     elif pdf_change:
         from app.core.pdf_change_proof import MAX_OUTPUT as limit
     else:limit=MAX_LEDGER_OUTPUT if ledger else MAX_OUTPUT
     try:
         command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
         request=struct.pack('>I',len(header))+header+b''.join(blobs)
-        if release or ledger or pdf_change or profile:
+        if release or ledger or pdf_change or profile or gate_reverify:
             # Use the bounded streaming pipe transport already used by IFC:
             # actual stdout bytes are capped before allocation/JSON decoding in
             # the web process, with a fixed environment and process-group cleanup.
@@ -104,7 +116,7 @@ def run(action,options,blobs):
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
     kind,data=raw[:1],raw[1:]
     if kind==b'B':
-        if ledger or pdf_change or profile:raise ValueError('Respuesta del motor documental inválida.')
+        if ledger or pdf_change or profile or gate_reverify:raise ValueError('Respuesta del motor documental inválida.')
         return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc

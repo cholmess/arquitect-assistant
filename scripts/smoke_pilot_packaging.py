@@ -20,6 +20,7 @@ ROOT=Path(__file__).resolve().parents[1]
 MIB=1024*1024
 PUBLIC=ROOT/'frontend/public'
 DEMO='/examples/release-office-demo/'
+RETAIL='/examples/retail-mep-pilot/'
 LOOPBACK='http://127.0.0.1:8080'
 
 
@@ -35,14 +36,125 @@ def built_spa():
     return {'external_scripts':len(scripts),'inline_scripts':0,'source_maps':0,'synthetic_demo_assets_byte_exact':5}
 
 
-def proxy_declared_oversize():
-    # Send only headers, expect nginx's early 413; don't transmit 192 MiB or
-    # rely on an HTTP client that insists on the declared body being present.
+# Test each mounted family (including the more specific override for replay)
+# at one byte over its documented aggregate ingress ceiling, headers only.
+LIMIT_PROBES={
+    '/api/v1/plan-compiler/native-reissue/preview':192,
+    '/api/v1/office-mapping-profile/candidate':20,
+    '/api/v1/office-mapping-profile/apply':20,
+    '/api/v1/office-format-triage/inspect':2,
+    '/api/v1/office-format-triage/derive':2,
+    '/api/v1/office-format-triage/reverify':5,
+    '/api/v1/issue-gate/verify':56,
+    '/api/v1/issue-gate/reverify':56,
+}
+
+
+def proxy_declared_oversize(path,mib):
+    # Send only headers, expect nginx's early 413; don't transmit up to 192 MiB.
+    assert path in LIMIT_PROBES and LIMIT_PROBES[path]==mib
     with socket.create_connection(('127.0.0.1',8080),timeout=5) as sock:
-        sock.sendall(b'POST /api/v1/plan-compiler/native-reissue/preview HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\nContent-Type: multipart/form-data; boundary=pilot\r\nContent-Length: 201326593\r\n\r\n')
-        first=sock.recv(4096).split(b'\r\n',1)[0]
-        assert b' 413 ' in first,first
+        headers=(f'POST {path} HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\n'
+                 f'Content-Type: multipart/form-data; boundary=pilot\r\nContent-Length: {mib*MIB+1}\r\n\r\n')
+        sock.sendall(headers.encode('ascii'))
+        first=bytearray()
+        while b'\r\n\r\n' not in first and len(first)<=8192:
+            chunk=sock.recv(4096)
+            if not chunk:break
+            first.extend(chunk)
+        header_bytes=bytes(first).split(b'\r\n\r\n',1)[0]
+        assert b'\r\n\r\n' in first,(path,'incomplete response headers')
+        line=header_bytes.split(b'\r\n',1)[0]
+        assert b' 413 ' in line,(path,line)
+        assert b'\r\ncache-control: no-store' in header_bytes.lower(),path
+        assert b'\r\nlocation:' not in header_bytes.lower(),path
     return 413
+
+
+def sha(raw):return hashlib.sha256(raw).hexdigest()
+
+
+def assert_private_response(response,use_proxy):
+    assert response.status_code==200,response.text
+    if use_proxy:
+        assert response.headers.get('cache-control')=='no-store'
+        assert response.headers.get('x-content-type-options')=='nosniff'
+        assert 'access-control-allow-origin' not in response.headers
+        assert 'set-cookie' not in response.headers and 'location' not in response.headers
+    return response
+
+
+async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip):
+    # Exact profile candidate from the actual previously exported ZIP; apply
+    # its structure against the bundled original roles, not inherited approval.
+    def ok(response):return assert_private_response(response,use_proxy)
+    candidate=ok(await client.post('/api/v1/office-mapping-profile/candidate',
+                         files={'closure':('smoke-closure.zip',closure_zip,'application/zip')})).json()
+    assert candidate['status']=='profile_candidate_available'
+    profile=candidate['profile'];profile_raw=json.dumps(profile,ensure_ascii=False).encode()
+    assert b'approved_by' not in profile_raw and b'approval_ref' not in profile_raw
+    selection={m['role']:{'file':name,'aliases':m['aliases']} for name,m in cfg['mappings'].items()}
+    applied=ok(await client.post('/api/v1/office-mapping-profile/apply',
+                 files=[('profile',('profile.json',profile_raw,'application/json')),*docs],
+                 data={'selection':json.dumps(selection)})).json()
+    assert applied['status']=='mapping_proposal_requires_new_approved_contract'
+    assert applied['mappings']==cfg['mappings'] and applied['new_contract_required'] is True
+    assert applied['approval_inherited'] is False and applied['proposal_only'] is True
+
+    source_name='demo-presupuesto.csv';source=await asset(source_name)
+    src=('source',(source_name,source,'text/csv'))
+    triage=ok(await client.post('/api/v1/office-format-triage/inspect',files=[src],
+                              data={'selection':json.dumps({'locator':{'delimiter':';'}})})).json()
+    assert triage['schema']=='office-format-triage/v1' and triage['source_sha256']==sha(source)
+    assert triage['read_only'] is True and triage['source_modified'] is False and triage['approval_inferred'] is False
+    selection={'delimiter':';','row_ranges':[[2,3]],'columns':[
+        {'column':'A','label':'ID','kind':'id'},{'column':'B','label':'Modelo','kind':'literal'},
+        {'column':'C','label':'Unidad','kind':'unit'}]}
+    derivative=ok(await client.post('/api/v1/office-format-triage/derive',files=[src],
+                                  data={'selection':json.dumps(selection)})).json()
+    derived_csv=derivative['csv_utf8'].encode('utf-8');proof=derivative['evidence']
+    assert derived_csv==b'ID,Modelo,Unidad\nFX-01,MX-A,texto\nFX-02,MX-A,texto\n'
+    assert proof['source_sha256']==sha(source) and proof['derived_csv_sha256']==sha(derived_csv) and proof['selected_cells']==6
+    assert proof['source_modified'] is False and proof['derived_register_approved'] is False
+    proof_raw=json.dumps(proof,ensure_ascii=False).encode()
+    # Valid JSON whitespace up to the proof's 2 MiB individual cap makes
+    # aggregate multipart >2 MiB: proves the 5 MiB more-specific replay
+    # ingress actually admits a legitimate request, not the triage 2 MiB cap.
+    assert len(proof_raw)<2*MIB
+    padded_proof=proof_raw+b' '*(2*MIB-len(proof_raw))
+    replay=ok(await client.post('/api/v1/office-format-triage/reverify',
+                               files=[src,('derivative',('derived.csv',derived_csv,'text/csv')),
+                                      ('proof',('proof.json',padded_proof,'application/json'))])).json()
+    assert replay['reverified'] is True and replay['uploaded_proof_bytes_sha256']==sha(padded_proof)
+    assert replay['verified_counts']=={'selected_rows':2,'selected_columns':3,'selected_cells':6}
+    assert replay['professional_approval_inferred'] is False and replay['native_writeback_performed'] is False
+
+    # Verify the strict gate then replay the exact returned receipt bytes with
+    # original bundled PDF/DXF and register. No generated or substituted source.
+    gate_config=json.loads(await asset('gate-config.json',RETAIL))
+    register=await asset('sheet-register.csv',RETAIL)
+    bindings=await asset('sheet-bindings.csv',RETAIL)
+    gate_files=[('files',(name,await asset(name,RETAIL),'application/octet-stream'))
+                for name in ('local-017-planos.pdf','local-017-planos.dxf')]
+    reg=('register',('sheet-register.csv',register,'text/csv'))
+    gate=ok(await client.post('/api/v1/issue-gate/verify',
+                 files=[reg,('bindings',('sheet-bindings.csv',bindings,'text/csv')),*gate_files],
+                 data={'config':json.dumps(gate_config)}))
+    gate_raw=gate.content;gate_report=gate.json()
+    assert gate_report['status']=='document_metadata_verified' and gate_report['pdf_identity_policy']=='strict-native-literal/v2'
+    gate_replay=ok(await client.post('/api/v1/issue-gate/reverify',
+                          files=[('receipt',('gate.json',gate_raw,'application/json')),reg,*gate_files])).json()
+    assert gate_replay['status']=='strict_gate_report_reproduced' and gate_replay['report_semantically_reproduced'] is True
+    assert gate_replay['pdf_identity_policy']=='strict-native-literal/v2' and gate_replay['professional_approval'] is False
+    bound=gate_replay['source_bindings']
+    assert bound['receipt_file_sha256']==sha(gate_raw)
+    assert bound['gate_report_sha256']==bound['replayed_report_sha256']==gate_report['report_sha256']
+    assert bound['register_sha256']==sha(register) and bound['bindings_sha256']==sha(bindings)
+    assert {x['filename']:x['sha256'] for x in gate_replay['input_files']}=={f[1][0]:sha(f[1][1]) for f in gate_files}
+    return {'profile_roles_reused':len(applied['mappings']),
+            'literal_derivative_cells_replayed':replay['verified_counts']['selected_cells'],
+            'literal_replay_proof_bytes':len(padded_proof),'gate_originals_replayed':len(gate_replay['input_files']),
+            'strict_gate_and_approval_boundary':True}
 
 
 async def await_loopback_ready(client, seconds=20):
@@ -73,7 +185,13 @@ async def smoke(use_proxy=False):
     async with client:
         health=await await_loopback_ready(client) if use_proxy else await client.get('/health')
         assert health.status_code==200 and health.json()['status']=='healthy'
-        remote=await client.get('/api/v1/server-workspaces/pilot');assert remote.status_code==404
+        private_paths=['/api/v1/server-workspaces','/api/v1/server-workspaces/pilot',
+                       '/api/v2/server-workspaces','/api/v2/server-workspaces/pilot',
+                       '/api/v1/large-ifc','/api/v1/large-ifc/jobs/placeholder']
+        for path in private_paths:
+            remote=await client.get(path,headers={'Authorization':'Bearer SYNTHETIC_TEST_ONLY','Cookie':'pilot_test=synthetic'})
+            assert remote.status_code==404,(path,remote.status_code)
+            if use_proxy:assert remote.headers.get('cache-control')=='no-store' and 'location' not in remote.headers
         if use_proxy:
             home=await client.get('/');deep=await client.get('/proyectos')
             assert home.status_code==deep.status_code==200 and home.content==deep.content
@@ -82,14 +200,24 @@ async def smoke(use_proxy=False):
             assert (await client.get('/health',headers={'Origin':'https://not-local.invalid'})).status_code==403
             assert (await client.get('/health',headers={'Sec-Fetch-Site':'cross-site'})).status_code==403
             assert 'access-control-allow-origin' not in (await client.get('/health',headers={'Origin':LOOPBACK})).headers
-            oversize=proxy_declared_oversize()
-        else:
-            r=await client.post('/api/v1/plan-compiler/native-reissue/preview',headers={'Content-Length':str(192*MIB+1),'Content-Type':'multipart/form-data; boundary=pilot'},content=b'')
-            assert r.status_code==413,r.text;oversize=r.status_code
-        async def asset(name):
+            forwarded=await client.get('/health',headers={'Forwarded':'host=invalid.example;proto=https',
+                    'X-Forwarded-For':'192.0.2.1','X-Forwarded-Host':'invalid.example','X-Forwarded-Proto':'https'})
+            assert_private_response(forwarded,use_proxy)
+        oversizes={}
+        for path,mib in LIMIT_PROBES.items():
             if use_proxy:
-                r=await client.get(DEMO+name);assert r.status_code==200;return r.content
-            return (PUBLIC/DEMO.strip('/')/name).read_bytes()
+                oversizes[path]=proxy_declared_oversize(path,mib)
+            else:
+                r=await client.post(path,headers={'Content-Length':str(mib*MIB+1),'Content-Type':'multipart/form-data; boundary=pilot'},content=b'')
+                assert r.status_code==413,(path,r.text)
+                oversizes[path]=r.status_code
+        async def asset(name,folder=DEMO):
+            expected=(PUBLIC/folder.strip('/')/name).read_bytes()
+            if use_proxy:
+                r=await client.get(folder+name);assert_private_response(r,use_proxy)
+                assert r.content==expected,(folder,name)
+                return r.content
+            return expected
         cfg=json.loads(await asset('configuration.json'))
         for change in cfg['contract']['changes']:change['required_roles'].append('native_dxf')
         cfg['mappings']['demo-equipos.dxf']={'role':'native_dxf','layout':'Model','block':'DEMO_EQUIPMENT','id_tag':'ID','aliases':{},
@@ -106,9 +234,12 @@ async def smoke(use_proxy=False):
             evidence=json.loads(z.read('closure-evidence.json'))
             for name,entry in evidence['outputs'].items():assert hashlib.sha256(z.read('copies/'+name)).hexdigest()==entry['sha256']
             assert not evidence['verification']['blockers'] and not evidence['verification']['proposals']
+        newer=await newer_workflow(client,use_proxy,asset,cfg,docs,exported.content)
         assert (await client.get('/health')).status_code==200
         return {'mode':'actual loopback proxy' if use_proxy else 'in-process ASGI; no Docker/proxy',
-                'health':health.status_code,'workspace_disabled':remote.status_code,'native_declared_oversize':oversize,
+                'health':health.status_code,'workspace_disabled':404,'private_routes_blocked':len(private_paths),
+                'native_declared_oversize':oversizes['/api/v1/plan-compiler/native-reissue/preview'],
+                'declared_oversize_checks':len(oversizes),'newer_workflow':newer,
                 'synthetic_csv_xlsx_docx_dxf_verified_outputs':len(evidence['outputs']),'exact_verified_proposals':len(result['proposals'])}
 
 

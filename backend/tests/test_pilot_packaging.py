@@ -67,3 +67,35 @@ async def test_bounded_loopback_readiness_recovers_then_fails_closed():
     async with httpx.AsyncClient(transport=httpx.MockTransport(bad),base_url=smoke.LOOPBACK,trust_env=False) as client:
         with pytest.raises(RuntimeError,match='Host loopback health not ready'):
             await smoke.await_loopback_ready(client,seconds=.05)
+
+
+def test_expanded_declared_cap_probes_match_longest_api_prefix():
+    check=load('scripts/check_pilot_packaging.py','check_pilot_packaging')
+    smoke=load('scripts/smoke_pilot_packaging.py','pilot_smoke')
+    limits,_=check.declared_limits(ROOT)
+    for path,mib in smoke.LIMIT_PROBES.items():
+        prefix=max((p for p in limits if path==p or path.startswith(p+'/')),key=len)
+        assert limits[prefix]==mib*smoke.MIB
+    assert smoke.LIMIT_PROBES['/api/v1/office-format-triage/reverify']==5
+    assert smoke.LIMIT_PROBES['/api/v1/office-format-triage/derive']==2
+
+
+def test_proxy_oversize_probe_sends_headers_only_and_checks_fragmented_response(monkeypatch):
+    smoke=load('scripts/smoke_pilot_packaging.py','pilot_smoke')
+    sent=[]
+    def connection(addr,timeout):
+        assert addr==('127.0.0.1',8080) and timeout==5
+        class Socket:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def sendall(self,data):sent.append(data)
+            def recv(self,n):return next(parts)
+        return Socket()
+    parts=iter([b'HTTP/1.1 413 Request Entity Too Large\r\nCache-Con',
+                b'trol: no-store\r\nConnection: close\r\n\r\n'])
+    monkeypatch.setattr(smoke.socket,'create_connection',connection)
+    path='/api/v1/office-format-triage/reverify'
+    assert smoke.proxy_declared_oversize(path,5)==413
+    assert len(sent)==1 and sent[0].endswith(b'\r\n\r\n')
+    assert b'Content-Length: 5242881\r\n' in sent[0]
+    assert sent[0].count(b'\r\n\r\n')==1

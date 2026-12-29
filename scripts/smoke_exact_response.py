@@ -5,7 +5,6 @@ different browser builds. The emitted ASGI body is the byte-identity oracle.
 Nothing is added to the production API or persisted; only explicitly selected
 synthetic fixture responses are captured.
 """
-import hashlib
 import threading
 
 
@@ -15,7 +14,7 @@ class ExactResponseCapture:
         self.paths = frozenset(paths)
         self.max_bytes = max_bytes
         self._responses = {}
-        self._lock = threading.Lock()
+        self._condition = threading.Condition()
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path")
@@ -35,21 +34,22 @@ class ExactResponseCapture:
                 if not message.get("more_body", False):
                     # Store before forwarding final frame, so the completed
                     # browser response implies capture already exists.
-                    with self._lock:
+                    with self._condition:
                         self._responses[path] = (status, bytes(body))
+                        self._condition.notify_all()
             await send(message)
 
         await self.app(scope, receive, capture)
 
     def take(self, path, response):
         assert response.status == 200
-        # expect_response fires on headers, not necessarily final body frame.
-        devtools = response.body()  # Waits for final frame as well as returning diagnostic bytes.
-        with self._lock:
+        # expect_response fires on headers. Wait for the independent server
+        # capture without calling the unreliable DevTools response.body().
+        # The smoke must still prove actual browser download/retention equals
+        # these emitted bytes; an empty or absent capture is a hard failure.
+        with self._condition:
+            assert self._condition.wait_for(lambda: path in self._responses, timeout=30), (
+                f"Timed out waiting for emitted ASGI response at {path}")
             status, exact = self._responses.pop(path)
         assert status == 200 and exact
-        if devtools != exact:
-            fingerprint = lambda b: (len(b), hashlib.sha256(b).hexdigest())
-            print(f"NOTE: DevTools decoded body differs from emitted ASGI bytes at {path}: "
-                  f"devtools={fingerprint(devtools)}, emitted={fingerprint(exact)}")
         return exact

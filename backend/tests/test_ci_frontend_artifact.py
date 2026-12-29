@@ -78,8 +78,8 @@ def test_malformed_archive_fails_closed_even_with_its_new_digest(checkout,mutati
 def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
     required=['coordination','release_ledger','release_session','release_session_adversarial','ledger_dossier','ifc_products','ifc_product_delta',
-              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','office_format_triage','office_literal_register','pdf_change_fields',
-              'ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies',
+              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','office_format_triage','office_literal_register','office_literal_reverify','pdf_change_fields',
+              'ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','gate_source_reverification','literal_receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies',
               'cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https','workspace_v2_local','workspace_v2_restore','workspace_v2_release_scope',
               'workspace_v2_adversarial','workspace_v2_master_readiness','portfolio_first_use']
     for name in required:assert text.count(f'python scripts/smoke_{name}.py')==(2 if name in {'cde_repeat_register', 'workspace_v2_adversarial', 'ledger_dossier'} else 1),name
