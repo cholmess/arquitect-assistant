@@ -43,6 +43,19 @@ def run():
             click("Usar control y registro exactos en expediente")
             click("Siguiente: expediente de cambio","link")
             assert page.get_by_role("button",name="Descargar paquete de revisión de esta sesión").count()==0
+            optional=page.locator("details").filter(has=page.get_by_text("Trabajar con un paquete de revisión archivado (opcional)",exact=True))
+            summary=optional.locator("summary")
+            primary=page.get_by_role("button",name="Usar archivos de esta sesión (reemplaza selección)",exact=True)
+            assert not optional.evaluate("(el)=>el.open")
+            assert not page.get_by_role("button",name="Reproducir paquete archivado").is_visible()
+            assert primary.bounding_box()["y"] < summary.bounding_box()["y"]
+            page.set_viewport_size({"width":390,"height":844})
+            page.evaluate("window.scrollTo(0,0)")
+            page.wait_for_function("window.scrollY===0")
+            first=primary.bounding_box()
+            assert first["y"]>=0 and first["y"]+first["height"]<=824, first
+            assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+            page.set_viewport_size({"width":1440,"height":1000})
             click("Usar archivos de esta sesión (reemplaza selección)");click("Usar y conservar mapeo sintético de esta sesión")
             page.get_by_text("Mapeo exacto conservado en esta sesión;",exact=False).wait_for(timeout=10000)
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/build")) as e:click("Preparar y conservar expediente exacto en sesión")
@@ -75,6 +88,9 @@ def run():
             assert page.evaluate("Object.keys(localStorage).length===0 && Object.keys(sessionStorage).length===0")
             page.set_viewport_size({"width":390,"height":844})
             assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+            assert not optional.evaluate("(el)=>el.open")
+            assert page.get_by_role("button",name="Descargar paquete de revisión de esta sesión").bounding_box()["y"] < summary.bounding_box()["y"]
+            assert primary.bounding_box()["y"] < summary.bounding_box()["y"]
             # A transport checksum echoed by the server is not a member
             # proof. Intercept an actual package response and construct two
             # internally rehashed synthetic alternatives with the exact

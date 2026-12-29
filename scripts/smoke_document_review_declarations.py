@@ -20,6 +20,7 @@ def run():
             if os.getenv('CHROMIUM_PATH'):opts['executable_path']=os.environ['CHROMIUM_PATH']
             browser=p.chromium.launch(**opts);page=browser.new_page(accept_downloads=True);page.set_default_timeout(20000)
             page.goto(f'http://127.0.0.1:{port}/expediente-cambio')
+            page.get_by_text("Trabajar con un paquete de revisión archivado (opcional)",exact=True).click()
             def choose(data):page.get_by_label('ZIP para declaraciones humanas').set_input_files({'name':'same.zip','mimeType':'application/zip','buffer':data})
             def prepare():page.get_by_role('button',name='Preparar declaraciones por lámina').click()
             def fill():
