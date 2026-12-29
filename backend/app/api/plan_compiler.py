@@ -200,7 +200,7 @@ def anchor_export(name,blob,config,rules,confirmation_sha256,build):
     spec=proposal['overlay_contract']
     if not build:return json.dumps(spec,ensure_ascii=False,indent=2).encode()
     # The catalog and overlay are recomputed against these very source bytes.
-    manifest={'levels':config['levels'],'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
+    manifest={**config,'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
     package=compile_plans([(name,blob)],manifest,spec,proposal['overlay_spec_sha256'])
     import io,zipfile
     buffer=io.BytesIO()
@@ -256,7 +256,7 @@ def schedule_export(name,blob,config,rows,templates,confirmation_sha256):
     proposal=schedule_proposal(name,blob,config,rows,templates)
     if proposal['confirmation_sha256']!=confirmation_sha256:raise ValueError('Cuadro o plantillas cambiaron; recalcula propuesta.')
     p=proposal['placement_proposal'];spec=p['overlay_contract']
-    manifest={'levels':config['levels'],'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
+    manifest={**config,'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
     package=compile_plans([(name,blob)],manifest,spec,p['overlay_spec_sha256'])
     import io,zipfile
     buffer=io.BytesIO()

@@ -304,3 +304,5 @@ CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), p
 - **Overlay por anotaciones** (`/cad-anotaciones`): selecciona puntos de texto CAD como referencias explícitas y emite DXF separado sin reserializar fuente, en unidades y coordenadas confirmadas. No implica recinto, ubicación válida de ingeniería ni calibración de escala real.
 
 - Overlay por anotaciones permite **calibración explícita de escala** con dos líneas y longitudes reales aportadas; rechaza referencias discordantes, informa diferencia con INSUNITS y preserva la cabecera y coordenadas crudas de la fuente. No verifica medidas reales por sí mismo.
+
+- **Perfil de lámina de oficina**: opcional en producción IFC/anclajes. Registra código, título, revisión individual, fecha y preparación explícitos; genera viñeta genérica de borrador y CSV verificable. Reemisión bloquea cambios de contenido sin revisión individual actualizada. No reproduce formato oficial ni firmas.

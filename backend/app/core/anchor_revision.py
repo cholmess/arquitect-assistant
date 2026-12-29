@@ -28,6 +28,8 @@ def reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,*,g
     if sha(old_blob)!=recipe['source_sha256'] or old_name!=recipe['source_file']:
         raise ValueError('Fuente base no coincide con la receta confirmada.')
     if revision==recipe['rules']['revision']:raise ValueError('Declara una revisión distinta de la base.')
+    if kind=='IFC' and recipe['config'].get('sheet_profile') is not None and (not isinstance(new_config,dict) or new_config.get('sheet_profile') is None):
+        raise ValueError('No se puede retirar el registro de láminas de la emisión anterior.')
     before=extract(kind,old_name,old_blob,recipe['config'])
     baseline=make_overlay(before,recipe['rules'])
     if baseline['confirmation_sha256']!=recipe['baseline_confirmation_sha256']:
@@ -73,6 +75,10 @@ def reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,*,g
     result['can_export']=bool(proposal and proposal['proposed'] and not unresolved and not proposal['blocked'])
     if kind=='IFC':
         result['sheet_delta']=ifc_delta(old_name,old_blob,new_name,new_blob,recipe['config'],new_config,baseline,proposal,geometry_cache=geometry_cache)
+        result['sheet_revision_conflicts']=[{'level':s['level'],'discipline':s['discipline'],'sheet_id':s['after_sheet_metadata']['sheet_id'],'revision':s['after_sheet_metadata']['revision']}
+            for s in result['sheet_delta'] if s['status']=='regenerate' and s.get('before_sheet_metadata') and s.get('after_sheet_metadata') and
+            s['before_sheet_metadata']['revision']==s['after_sheet_metadata']['revision']]
+        if result['sheet_revision_conflicts']:result['can_export']=False
     else:
         # Every specialty CAD copy contains the whole source; changed bytes cannot
         # be considered equivalent based only on room geometry.
@@ -97,7 +103,7 @@ def ifc_delta(old_name,old_blob,new_name,new_blob,old_config,new_config,baseline
     for k in sorted(old.keys()|new.keys()):
         a,b=old.get(k),new.get(k)
         status='new' if not a else 'not_reissued' if not b else 'keep_prior' if a['content_sha256']==b['content_sha256'] else 'regenerate'
-        delta.append({'level':k[0],'discipline':k[1],'status':status,'before_content_sha256':a['content_sha256'] if a else None,'after_content_sha256':b['content_sha256'] if b else None})
+        delta.append({'level':k[0],'discipline':k[1],'status':status,'before_content_sha256':a['content_sha256'] if a else None,'after_content_sha256':b['content_sha256'] if b else None,**({'before_sheet_metadata':a['sheet_metadata']} if a and a.get('sheet_metadata') else {}),**({'after_sheet_metadata':b['sheet_metadata']} if b and b.get('sheet_metadata') else {})})
     return delta
 
 def reissue(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,confirmed):
@@ -109,7 +115,7 @@ def reissue(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,confi
 def export_reconciled(result,new_name,new_blob,geometry_cache=None):
     # Internal call only after authoritative recomputation and explicit confirmation.
     import io,json,zipfile
-    if not result['can_export']:raise ValueError('Hay selecciones o colocaciones no resueltas; corrige reglas antes de emitir.')
+    if not result['can_export']:raise ValueError('Hay selecciones, colocaciones o revisiones de lámina no resueltas; corrige antes de emitir.')
     if result['current_sha256']!=sha(new_blob) or result['current_file']!=new_name:raise ValueError('Fuente actual no coincide con propuesta.')
     p=result['current_proposal'];kind=result['baseline_recipe']['source_kind'];new_config=result['new_config']
     new_recipe={'schema':'anchor-reissue-recipe/v1','source_kind':kind,'source_file':new_name,'source_sha256':result['current_sha256'],

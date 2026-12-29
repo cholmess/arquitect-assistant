@@ -272,6 +272,11 @@ def run():
             anchor_model=Path(temp)/'anchor.ifc';anchor_model.write_bytes(room_source())
             page.get_by_role('link',name='Anclajes').click()
             page.get_by_label('IFC para anclajes').set_input_files(str(anchor_model))
+            from test_sheet_profile import profile as sheet_profile
+            profile_file=Path(temp)/'office-profile.json';profile_file.write_text(json.dumps(sheet_profile()))
+            page.get_by_label('Perfil de láminas de oficina').set_input_files(str(profile_file))
+            page.get_by_role('button',name='Aplicar registro de oficina').click()
+            page.get_by_text('2 registros aplicados. Si modificas el texto, aplica de nuevo antes de generar.',exact=True).wait_for()
             page.get_by_role('button',name='Extraer catálogo de recintos').click()
             page.get_by_text('2 anclajes · 0 registros omitidos',exact=True).wait_for(timeout=15000)
             page.get_by_role('button',name='Seleccionar visibles').click()
@@ -284,6 +289,8 @@ def run():
                 page.get_by_role('button',name='Producir paquete IFC + símbolos').click()
             with zipfile.ZipFile(anchored_download.value.path()) as z:
                 assert 'planos/electricidad.dxf' in z.namelist() and json.loads(z.read('anchor-review.json'))['proposed']==2
+                assert 'E101' in z.read('sheet-register.csv').decode('utf-8-sig') and json.loads(z.read('manifest.json'))['sheet_profile_sha256']
+            print('PASS: explicitly applied office sheet profile → native DXF title data and CSV register (no official approval)')
             print('PASS: IFC rooms → selected anchors → one explicit symbol rule → verified hybrid CAD/PDF')
             recipe_file=Path(temp)/'recipe.json'
             with zipfile.ZipFile(anchored_download.value.path()) as z:recipe_file.write_bytes(z.read('reissue-recipe.json'))

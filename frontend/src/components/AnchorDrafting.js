@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import SheetProfileInput from './SheetProfileInput';
 import RoomSchedule from './RoomSchedule';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 const disciplines=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
@@ -9,10 +10,11 @@ export default function AnchorDrafting(){
         [disc,setDisc]=useState('electricidad'),[kind,setKind]=useState('symbol'),[label,setLabel]=useState('{name} {label}'),[dx,setDx]=useState('0'),[dy,setDy]=useState('0'),[rotation,setRotation]=useState('0'),
         [project,setProject]=useState('Proyecto documental'),[revision,setRevision]=useState('A'),[source,setSource]=useState(''),[scale,setScale]=useState(100),[paper,setPaper]=useState('A3'),
         [proposal,setProposal]=useState(null),[savedRules,setSavedRules]=useState(null),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [profile,setProfile]=useState(null),[profileDirty,setProfileDirty]=useState(false);
   const resetProposal=()=>{setProposal(null);setSavedRules(null);setConfirmed(false);setError('');};
   const resetCatalog=()=>{setCatalog(null);setSelected([]);resetProposal();};
   const change=(setter,value)=>{setter(value);resetProposal();};
-  const config=()=>({levels:levels.map(l=>({...l,section_z:Number(l.section_z),band_bottom:Number(l.band_bottom),band_top:Number(l.band_top)}))});
+  const config=()=>({levels:levels.map(l=>({...l,section_z:Number(l.section_z),band_bottom:Number(l.band_bottom),band_top:Number(l.band_top)})),...(profile?{sheet_profile:profile}:{})});
   async function run(action,build){
     setBusy(true);setError('');
     try{
@@ -33,7 +35,7 @@ export default function AnchorDrafting(){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   const filtered=catalog?.anchors.filter(a=>[a.name,a.label,a.level,a.guid].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase())))||[];
-  const valid=model&&levels.every(l=>l.level.trim()&&[l.section_z,l.band_bottom,l.band_top].every(v=>v.trim()&&Number.isFinite(Number(v)))&&Number(l.band_bottom)<Number(l.section_z)&&Number(l.section_z)<Number(l.band_top));
+  const valid=!profileDirty&&model&&levels.every(l=>l.level.trim()&&[l.section_z,l.band_bottom,l.band_top].every(v=>v.trim()&&Number.isFinite(Number(v)))&&Number(l.band_bottom)<Number(l.section_z)&&Number(l.section_z)<Number(l.band_top));
   const ready=catalog&&selected.length&&source.trim()&&project.trim()&&revision.trim()&&[dx,dy,rotation].every(v=>v.trim()&&Number.isFinite(Number(v)))&&(kind==='label'?label.trim():symbol);
   return <Stack spacing={3}>
     <Box><Typography variant="h4">Producción por anclajes de recintos IFC</Typography><Typography color="text.secondary">Selecciona recintos de geometría existente y aplica repetidamente una regla documental explícita, sin teclear todas las coordenadas.</Typography></Box>
@@ -46,6 +48,7 @@ export default function AnchorDrafting(){
         <Button disabled={busy||levels.length===1} onClick={()=>{setLevels(prev=>prev.filter((_,n)=>n!==i));resetCatalog();}}>Quitar nivel</Button>
       </Stack>)}
       <Button disabled={busy||levels.length>=8} onClick={()=>{setLevels(prev=>[...prev,{level:'N'+(prev.length+1),section_z:'',band_bottom:'',band_top:''}]);resetCatalog();}}>Agregar nivel</Button>
+      <SheetProfileInput levels={levels} disciplines={['arquitectura',disc]} disabled={busy} onDirty={v=>{setProfileDirty(v);if(v)resetCatalog();}} onApply={p=>{setProfile(p);resetCatalog();}}/>
       <Button variant="contained" disabled={!valid||busy} onClick={()=>run('catalog')}>Extraer catálogo de recintos</Button>
     </Stack></Paper>
     {catalog&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>

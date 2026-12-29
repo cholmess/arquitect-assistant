@@ -13,7 +13,7 @@ SCHEMA='anchor-rules/v1'
 
 def catalog(name,blob,config):
     if not valid_name(name):raise ValueError('Nombre IFC inválido.')
-    if not isinstance(config,dict) or set(config)!={'levels'}:raise ValueError('Declara niveles y cortes explícitos.')
+    if not isinstance(config,dict) or set(config) not in ({'levels'},{'levels','sheet_profile'}):raise ValueError('Declara niveles y cortes explícitos.')
     levels=levels_from_config(config)
     for l in levels:key(l['level'])
     views=[{'mode':'section','z':l['section_z'],'bottom':l['band_bottom'],'top':l['band_top']} for l in levels]
@@ -44,6 +44,10 @@ def catalog(name,blob,config):
     result={'status':'anchor_catalog_review_required','source_file':name,'source_sha256':digest,'levels':levels,'anchors':anchors,'omitted':omitted,
             'limitations':['Punto representativo dentro de polígono de corte IfcSpace cerrado, no centro técnico ni ubicación de diseño.',
                            'Solo recintos con geometría representable; IDs de fuente y niveles explícitos. No garantiza área normativa ni registro con otros modelos.']}
+    if 'sheet_profile' in config:
+        from app.core.sheet_profile import validate_profile
+        validate_profile(config['sheet_profile'],{l['level'] for l in levels},DISCIPLINES)
+        result['sheet_profile_sha256']=proposal_id(config['sheet_profile'])
     result['catalog_sha256']=proposal_id(result)
     return result
 
