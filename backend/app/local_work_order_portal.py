@@ -1,0 +1,168 @@
+"""Explicit loopback-only documentary operator portal; not mounted by main.py."""
+import asyncio,hashlib,hmac,re,struct,threading,time
+from pathlib import Path
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request,ClientDisconnect
+from starlette.responses import Response,JSONResponse
+from starlette.routing import Route
+from app.core import documentary_work_order as op,release_review_package as package
+
+MAX_SOURCES=32*1024*1024
+MAX_BODY=op.MAX_ORDER+MAX_SOURCES+op.MAX_PLAN
+MAX_RECEIPT=64*1024
+UPLOAD_WALL=60
+RESPONSE_WALL=30
+TOKEN=re.compile(r'[A-Za-z0-9_-]{43}\Z',re.ASCII)
+HASH=re.compile(r'[0-9a-f]{64}\Z',re.ASCII)
+ASSETS=Path(__file__).with_name('local_work_order_portal_assets')
+HEADERS={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
+         'Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin',
+         'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}
+
+class InputError(Exception):
+    def __init__(self,status,message):self.status=status;self.message=message
+
+def fail(code,message):return JSONResponse({'detail':message},status_code=code,headers=HEADERS)
+def values(request,name):return [v for k,v in request.scope.get('headers',[]) if k.lower()==name.encode('ascii')]
+def header(request,name):
+    data=values(request,name)
+    if len(data)!=1:raise InputError(400,'Cabecera ausente o duplicada.')
+    try:return data[0].decode('ascii')
+    except UnicodeError:raise InputError(400,'Cabecera no admitida.') from None
+
+def length(request,name,cap,*,allow_zero=False):
+    v=header(request,name)
+    if not re.fullmatch(r'0|[1-9][0-9]{0,9}',v,re.ASCII):raise InputError(400,'Longitud no admitida.')
+    n=int(v)
+    if n>cap:raise InputError(413,'Carga excede límite local del operador.')
+    if n==0 and not allow_zero:raise InputError(400,'Carga vacía.')
+    return n
+
+class FramedBody:
+    """Read exact segments under one deadline; no multipart/disk spooling."""
+    def __init__(self,request,total):
+        self.iterator=request.stream().__aiter__();self.pending=memoryview(b'');self.total=total;self.received=0;self.deadline=time.monotonic()+UPLOAD_WALL
+    async def next(self):
+        remaining=self.deadline-time.monotonic()
+        if remaining<=0:raise InputError(408,'Tiempo de carga local excedido.')
+        try:part=await asyncio.wait_for(self.iterator.__anext__(),remaining)
+        except asyncio.TimeoutError:raise InputError(408,'Tiempo de carga local excedido.') from None
+        except StopAsyncIteration:return None
+        self.received+=len(part)
+        if self.received>self.total:raise InputError(400,'Datos adicionales no declarados.')
+        return part
+    async def take(self,n):
+        out=bytearray()
+        while len(out)<n:
+            if not self.pending:
+                part=await self.next()
+                if part is None:raise InputError(400,'Carga incompleta.')
+                self.pending=memoryview(part)
+                if not self.pending:continue
+            size=min(n-len(out),len(self.pending));out.extend(self.pending[:size]);self.pending=self.pending[size:] if size<len(self.pending) else memoryview(b'')
+        return bytes(out)
+    async def finish(self):
+        if self.pending:raise InputError(400,'Datos adicionales no declarados.')
+        while True:
+            part=await self.next()
+            if part is None:break
+            if part:raise InputError(400,'Datos adicionales no declarados.')
+        if self.received!=self.total:raise InputError(400,'Carga incompleta.')
+
+async def bounded_thread(fn,*args):
+    """Do not release the sole admission while a cancelled task's worker runs."""
+    task=asyncio.create_task(run_in_threadpool(fn,*args))
+    try:return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        while not task.done():
+            try:await asyncio.shield(task)
+            except asyncio.CancelledError:continue
+            except Exception:break
+        if not task.cancelled():task.exception()
+        raise
+
+class AdmittedResponse(Response):
+    def __init__(self,data,gate,media_type):super().__init__(data,media_type=media_type,headers=HEADERS);self.gate=gate
+    async def __call__(self,scope,receive,send):
+        try:await asyncio.wait_for(super().__call__(scope,receive,send),RESPONSE_WALL)
+        finally:self.gate.release()
+
+
+def _run(raw,files,plan,confirm):
+    if plan is None:
+        result=op.plan(raw,files)
+        if not isinstance(result,bytes) or not 0<len(result)<=op.MAX_PLAN:raise ValueError('Plan fuera de límites.')
+        return result,'application/json'
+    artifact,report=op.execute(raw,files,plan,confirm)
+    receipt=op.canonical(report)
+    if not isinstance(artifact,bytes) or not 0<len(artifact)<=package.MAX_PACKAGE or not 0<len(receipt)<=MAX_RECEIPT or report['package']!=op.ident(artifact):raise ValueError('Salida de revisión fuera de límites o contradictoria.')
+    return struct.pack('>I',len(receipt))+receipt+artifact,'application/octet-stream'
+
+
+def create_app(token_digest=None,*,port=8765):
+    """No valid digest means disabled, even if accidentally served."""
+    if type(port) is not int or not 1<=port<=65535:raise ValueError('Puerto local inválido.')
+    host=f'127.0.0.1:{port}';origin='http://'+host;gate=threading.BoundedSemaphore(1)
+    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
+    def guard(request,post=False):
+        if not isinstance(token_digest,str) or not HASH.fullmatch(token_digest):return fail(404,'Portal local deshabilitado.')
+        scope=request.scope;hs=scope.get('headers',[])
+        if len(hs)>64 or sum(len(k)+len(v) for k,v in hs)>16*1024:return fail(431,'Cabeceras exceden límites.')
+        try:
+            if scope.get('scheme')!='http' or scope.get('query_string') or scope.get('client',(None,))[0]!='127.0.0.1' or tuple(scope.get('server') or ())!=('127.0.0.1',port) or header(request,'host')!=host:
+                return fail(403,'Acceso exclusivamente local no autorizado.')
+            if any(k.lower() in (b'forwarded',b'x-real-ip',b'via') or k.lower().startswith(b'x-forwarded-') for k,v in hs):return fail(403,'No se admite proxy.')
+            origins=values(request,'origin')
+            if origins and origins!=[origin.encode('ascii')]:return fail(403,'Origen no autorizado.')
+            if post:
+                if origins!=[origin.encode('ascii')]:return fail(403,'Origen local explícito requerido.')
+                auth=header(request,'authorization')
+                if not auth.startswith('Bearer ') or not TOKEN.fullmatch(auth[7:]) or not hmac.compare_digest(hashlib.sha256(auth[7:].encode('ascii')).hexdigest(),token_digest):return fail(403,'Acceso local no autorizado.')
+            elif values(request,'content-length') not in ([],[b'0']) or any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in hs):return fail(400,'Recurso estático no admite cuerpo.')
+        except (InputError,TypeError,IndexError,ValueError):return fail(403,'Acceso local no autorizado.')
+        return None
+    async def static(request):
+        denied=guard(request)
+        if denied is not None:return denied
+        data,typ=assets[request.url.path];return Response(data,media_type=typ,headers=HEADERS)
+    async def operate(request:Request):
+        denied=guard(request,True)
+        if denied is not None:return denied
+        execute=request.url.path=='/execute'
+        try:
+            if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
+            if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
+            total=length(request,'content-length',MAX_BODY if execute else op.MAX_ORDER+MAX_SOURCES)
+            olen=length(request,'x-order-length',op.MAX_ORDER)
+            plen=length(request,'x-plan-length',op.MAX_PLAN) if execute else 0
+            if execute:
+                confirmation=header(request,'x-confirmation-sha256')
+                if not HASH.fullmatch(confirmation):raise InputError(400,'Confirmación exacta requerida.')
+            elif values(request,'x-plan-length') or values(request,'x-confirmation-sha256'):raise InputError(400,'Plan inicial no admite confirmación ni plan previo.')
+            else:confirmation=None
+            if not olen+plen<total:raise InputError(400,'Longitudes de carga contradictorias.')
+        except InputError as e:return fail(e.status,e.message)
+        if not gate.acquire(False):return fail(429,'Operador local ocupado. Espera a que termine la operación anterior.')
+        transferred=False
+        try:
+            body=FramedBody(request,total);raw=await body.take(olen)
+            _,entries=await bounded_thread(op.order_inputs,raw);source_total=sum(e['bytes'] for e in entries)
+            if source_total>MAX_SOURCES:raise InputError(413,'Fuentes superan 32 MiB del portal local; usa CLI con sus límites.')
+            if olen+source_total+plen!=total:raise InputError(400,'Longitudes no coinciden con orden exacta.')
+            files={}
+            for e in entries:
+                b=await body.take(e['bytes'])
+                if not hmac.compare_digest(await bounded_thread(op.raw_sha,b),e['sha256']):raise InputError(422,'Fuente exacta no coincide con SHA declarado.')
+                files[e['name']]=b
+            plan=await body.take(plen) if execute else None
+            await body.finish()
+            data,typ=await bounded_thread(_run,raw,files,plan,confirmation)
+            response=AdmittedResponse(data,gate,typ);transferred=True;return response
+        except InputError as e:return fail(e.status,e.message)
+        except ClientDisconnect:return fail(400,'Carga interrumpida.')
+        except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError,OverflowError) as e:return fail(422,str(e)[:240] or 'Orden no verificable.')
+        except Exception:return fail(422,'No se pudo comprobar la orden documental local.')
+        finally:
+            if not transferred:gate.release()
+    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST'])])

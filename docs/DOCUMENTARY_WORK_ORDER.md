@@ -188,3 +188,11 @@ salida y plazo del proceso, liberación de permiso tras fallo, publicación
 atómica exclusiva y limpieza de staging en fallos manejados. No se
 publican fuentes adicionales ni se infiere autorización de la coincidencia
 literal de metadatos.
+
+### Interfaz local opcional
+
+Si prefieres una pantalla de operador en vez del CLI de plan/ejecución,
+consulta [`LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md`](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md).
+Es un lanzamiento explícito separado en loopback, no una ruta del servidor
+normal; conserva la orden JSON exacta, confirma el plan por separado y limita
+las fuentes agregadas a 32 MiB. No crea ni infiere mapeos.
