@@ -2,7 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Checkbox,Chip,Divider,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import {itemState,localCivilDate,civilDay,DEADLINE_LABELS} from './dossierReportModel';
 import {readFile} from './dossierModel';
-import {createMilestoneRegister,addMilestone,deriveMilestonesWithSessionAnchors,milestoneSessionAnchor,appendMilestoneEvent,exportMilestoneRegister,importMilestoneRegister,declaredReceipt,receiptFromFile,
+import {resolveMilestoneWitnesses} from './workspaceV2Storage';
+import {createMilestoneRegister,addMilestone,deriveMilestones,applyMilestoneCursorFreshness,deriveMilestonesWithSessionAnchors,milestoneSessionAnchor,appendMilestoneEvent,exportMilestoneRegister,importMilestoneRegister,declaredReceipt,receiptFromFile,
   MAX_MILESTONES,MAX_SELECTED,MAX_RECEIPT_BYTES,MAX_REGISTER_BYTES,milestoneReportHTML} from './contractMilestoneModel';
 
 const STATUS={accepted_declared:'Aceptación externa declarada vigente',external_decision_not_accepted:'Decisión externa sin aceptación plena',submission_declared:'Presentación del hito declarada',review_ready:'Preparado documentalmente',not_ready:'No preparado'};
@@ -46,11 +47,11 @@ function RegisterHistory({row}){
     <Hash label="SHA instantánea histórica" value={e.snapshotSha256}/><Hash label="SHA evento" value={e.eventSha256}/>
   </Paper>)}</Stack>;
 }
-export default function ContractMilestones({dossier,asOf,initialRegister=null,initialAnchors={},onRegisterChange=null}){
+export default function ContractMilestones({dossier,asOf,initialRegister=null,initialAnchors={},onRegisterChange=null,durable=false,externalBusy=false,cursorFreshness=[],focusMilestoneId=null}){
   const cutoff=asOf||localCivilDate();
   const [register,setRegister]=useState(()=>initialRegister?.project?.id===dossier.project.id&&initialRegister?.project?.createdAt===dossier.project.createdAt?initialRegister:createMilestoneRegister(dossier)),[derived,setDerived]=useState([]),[selected,setSelected]=useState(null),
     [form,setForm]=useState(emptyDef),[entry,setEntry]=useState(emptyEvent),[search,setSearch]=useState(''),[busy,setBusy]=useState(false),
-    [anchors,setAnchors]=useState(initialAnchors),[calculating,setCalculating]=useState(false),[hashing,setHashing]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+    [anchors,setAnchors]=useState(initialAnchors),[calculating,setCalculating]=useState(false),[hashing,setHashing]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[migrationActor,setMigrationActor]=useState(''),[migrationNote,setMigrationNote]=useState('');
   const source=useRef(dossier),registerRef=useRef(register),anchorsRef=useRef(anchors),receiptGeneration=useRef(0),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;receiptGeneration.current++;};},[]);
   source.current=dossier;registerRef.current=register;anchorsRef.current=anchors;
@@ -61,10 +62,14 @@ export default function ContractMilestones({dossier,asOf,initialRegister=null,in
   useEffect(()=>{
     let active=true;setDerived([]);setCalculating(true);
     if(!belongs||civilDay(cutoff)===null){setCalculating(false);return()=>{active=false;};}
-    deriveMilestonesWithSessionAnchors(register,dossier,cutoff,anchors).then(rows=>{if(active){setDerived(rows);setCalculating(false);}}).catch(e=>{if(active){setError(e.message);setCalculating(false);}});
+    (durable?deriveMilestones(register,dossier,cutoff):deriveMilestonesWithSessionAnchors(register,dossier,cutoff,anchors)).then(rows=>{if(active){setDerived(rows);setCalculating(false);}}).catch(e=>{if(active){setError(e.message);setCalculating(false);}});
     return()=>{active=false;};
-  },[register,dossier,cutoff,belongs,anchors]);
-  const row=derived.find(r=>r.id===selected);
+  },[register,dossier,cutoff,belongs,anchors,durable]);
+  const visibleDerived=durable?derived.map(r=>applyMilestoneCursorFreshness(r,cursorFreshness.find(f=>f.id===r.id))):derived;
+  const row=visibleDerived.find(r=>r.id===selected);
+  const focusHandled=useRef(null);
+  useEffect(()=>{if(focusMilestoneId&&focusHandled.current!==focusMilestoneId&&visibleDerived.some(r=>r.id===focusMilestoneId)){focusHandled.current=focusMilestoneId;setSelected(focusMilestoneId);setEntry(emptyEvent());}},[focusMilestoneId,visibleDerived]);
+  useEffect(()=>{if(selected&&selected===focusMilestoneId){const target=document.getElementById('milestone-detail-'+selected);target?.focus();target?.scrollIntoView?.({block:'nearest'});}},[selected,focusMilestoneId]);
   const candidates=dossier.items.filter(i=>itemState(i,civilDay(cutoff)===null?'2000-01-01':cutoff).counted);
   const filtered=candidates.filter(i=>[i.title,i.id,i.discipline,i.owner].join(' ').toLocaleLowerCase().includes(search.toLocaleLowerCase()));
   const projectArchived=Boolean(dossier.project.archivedAt);
@@ -72,20 +77,23 @@ export default function ContractMilestones({dossier,asOf,initialRegister=null,in
   function changeForm(patch){setForm(v=>({...v,...patch}));resetError();}
   function changeEntry(patch){setEntry(v=>({...v,...patch,confirm:patch.confirm===true}));resetError();}
   function select(id){setSelected(id);setEntry(emptyEvent());receiptGeneration.current++;setHashing(false);resetError();}
-  async function operation(fn,message,newEventId=null){
-    resetError();setBusy(true);
+  async function operation(fn,message,journal=null,newEventId=null,newInitialId=null){
+    if(externalBusy)return null;resetError();setBusy(true);
     const currentDossier=source.current,currentRegister=registerRef.current,currentAnchors=anchorsRef.current;
     try{
       const next=await fn(currentRegister,currentDossier);
       let nextAnchors=currentAnchors;
-      if(newEventId){const m=next.milestones.find(x=>x.id===newEventId),a=await milestoneSessionAnchor(currentDossier,newEventId,m.events.at(-1));nextAnchors={...currentAnchors,[a.key]:{seq:a.seq,historySha256:a.historySha256}};}
+      if(!durable&&newEventId){const m=next.milestones.find(x=>x.id===newEventId),a=await milestoneSessionAnchor(currentDossier,newEventId,m.events.at(-1));nextAnchors={...currentAnchors,[a.key]:{seq:a.seq,historySha256:a.historySha256}};}
+      if(!durable&&newInitialId){const m=next.milestones.find(x=>x.id===newInitialId),a=await milestoneSessionAnchor(currentDossier,newInitialId,{eventSha256:m.initialSnapshot.snapshotSha256,snapshot:m.initialSnapshot});nextAnchors={...currentAnchors,[newInitialId+'|initial']:{seq:a.seq,historySha256:a.historySha256}};}
       if(!mounted.current||source.current!==currentDossier||registerRef.current!==currentRegister||anchorsRef.current!==currentAnchors)throw new Error('El expediente o registro cambió durante la operación. Vuelve a revisar el hito.');
-      onRegisterChange?.(next,nextAnchors);setRegister(next);setAnchors(nextAnchors);setNotice(message);return next;
+      const result=onRegisterChange?.(next,journal?await journal(next,currentDossier):null,nextAnchors),committed=result&&typeof result.then==='function'?await result:result;
+      const saved=durable?committed:next;if(!saved)throw new Error('No se guardó el registro.');if(!mounted.current)return null;setRegister(saved);setAnchors(nextAnchors);setNotice(message);return saved;
     }catch(e){setError(e.message);return null;}finally{setBusy(false);}
   }
   async function create(){
     const id=newId(),definition={...form,id,recordedAt:stamp()};
-    const next=await operation((r,d)=>addMilestone(r,d,definition),'Hito creado con instantánea inicial. Exporta el registro para conservarlo.');
+    const {actor,recordedAt,note,...payload}=definition;
+    const next=await operation((r,d)=>addMilestone(r,d,definition),durable?'Hito guardado en cartera v2.':'Hito creado con instantánea inicial. Exporta el registro para conservarlo.',()=>({kind:'milestone_add',actor,at:recordedAt,note,payload}),null,id);
     if(next){setForm(emptyDef());setSelected(id);setEntry(emptyEvent());}
   }
   async function fileReceipt(file){
@@ -102,7 +110,8 @@ export default function ContractMilestones({dossier,asOf,initialRegister=null,in
     const stage=entry.kind==='readiness';
     const input={kind:entry.kind,recordedAt:stamp(),actor:entry.actor,note:entry.note,declaredDate:stage?null:entry.declaredDate,
       externalParty:stage?null:entry.externalParty,reference:stage?null:entry.reference,receipt:stage?null:receipt,decision:entry.kind==='decision'?entry.decision:null};
-    const next=await operation((r,d)=>appendMilestoneEvent(r,d,selected,input),'Declaración agregada sin reescribir el historial. Exporta el registro.',selected);
+    const {actor,recordedAt,note,...payload}=input;
+    const next=await operation((r,d)=>appendMilestoneEvent(r,d,selected,input),durable?'Declaración guardada en el historial v2.':'Declaración agregada sin reescribir el historial. Exporta el registro.',()=>({kind:'milestone_append',actor,at:recordedAt,note,payload:{id:selected,...payload}}),selected);
     if(next)setEntry({...emptyEvent(),actor:entry.actor});
   }
   async function exportFile(){
@@ -110,44 +119,46 @@ export default function ContractMilestones({dossier,asOf,initialRegister=null,in
   }
   function exportReport(){
     try{
-      const html=milestoneReportHTML(register,derived,cutoff,dossier.project.name);
+      const html=milestoneReportHTML(register,visibleDerived,cutoff,dossier.project.name);
       const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');a.href=url;a.download='informe-hitos-contractuales.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }catch(e){setError(e.message);}
   }
   async function importFile(file){
     if(!file)return;
+    if(durable&&(!migrationActor.trim()||!migrationNote.trim()||register.milestones.length)){setError('Para migrar un registro a v2, parte de un registro vacío e identifica responsable/justificación.');return;}
     if(file.size>MAX_REGISTER_BYTES){setError('Registro supera 4 MB.');return;}
-    const next=await operation(async(r,d)=>importMilestoneRegister(await readFile(file,true),d,r),'Registro de hitos importado. Las declaraciones sin testigo histórico de esta sesión se conservan como antecedentes; vuelve a declararlas para vigencia.');
+    const next=await operation(async(r,d)=>importMilestoneRegister(await readFile(file,true),d,r),durable?'Registro migrado con testigos históricos exactos.':'Registro de hitos importado. Declaraciones sin testigo de esta sesión permanecen históricas.',durable?async(r,d)=>({kind:'milestones_migrate',actor:migrationActor.trim(),note:migrationNote.trim(),at:stamp(),payload:{legacyRegister:r,witnesses:await resolveMilestoneWitnesses(r,d)}}):null);
     if(next){setSelected(next.milestones[0]?.id||null);setEntry(emptyEvent());}
   }
   const invalidSelected=form.itemIds.filter(id=>!candidates.some(i=>i.id===id));
-  const canCreate=invalidSelected.length===0&&belongs&&!projectArchived&&!busy&&form.name.trim()&&civilDay(form.dueDate)!==null&&form.contractRef.trim()&&form.actor.trim()&&form.note.trim()&&form.itemIds.length>0&&register.milestones.length<MAX_MILESTONES;
+  const canCreate=invalidSelected.length===0&&belongs&&!projectArchived&&!busy&&!externalBusy&&form.name.trim()&&civilDay(form.dueDate)!==null&&form.contractRef.trim()&&form.actor.trim()&&form.note.trim()&&form.itemIds.length>0&&register.milestones.length<MAX_MILESTONES;
   const allowed=entry.kind==='readiness'?row?.readyNow:entry.kind==='submission'?row?.itemsSubmittedNow&&row?.readinessRecordedCurrent:row?.submissionDeclaredCurrent;
   const receiptOK=Boolean(entry.receipt)||/^[a-f0-9]{64}$/.test(entry.receiptHash.trim());
-  const canRecord=belongs&&!projectArchived&&!busy&&!calculating&&!hashing&&allowed&&entry.actor.trim()&&entry.note.trim()&&entry.confirm&&
+  const canRecord=belongs&&!projectArchived&&!busy&&!externalBusy&&!calculating&&!hashing&&allowed&&entry.actor.trim()&&entry.note.trim()&&entry.confirm&&
     (entry.kind==='readiness'||(civilDay(entry.declaredDate)!==null&&entry.externalParty.trim()&&entry.reference.trim()))&&
     (!entry.receiptHash.trim()||receiptOK)&&(entry.kind!=='decision'||(entry.decision&&receiptOK));
   if(!belongs)return <Alert severity="info">Abriendo registro del expediente actual.</Alert>;
   return <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
     <Typography variant="h6">Hitos contractuales por entregable</Typography>
     <Typography color="text.secondary" variant="body2">Define los paquetes exigidos por tu contrato, con fecha y requisitos explícitos. Distingue evidencia recibida, preparación documental, presentación y respuesta externa declarada.</Typography>
-    <Alert severity="warning">No calcula avance físico, valor ganado, pago, factura ni aceptación autenticada. Sólo conserva declaraciones y hashes. Las declaraciones importadas sin testigo histórico de esta sesión son antecedentes, no vigencia actual. Registro portable separado del expediente: sólo memoria de esta sesión. Exporta antes de recargar, cerrar o navegar fuera del workspace.</Alert>
+    <Alert severity="warning">No calcula avance físico, valor ganado, pago, factura ni aceptación autenticada. Sólo conserva declaraciones y hashes. {durable?'Registro guardado en la cartera local v2. La vigencia requiere tanto coincidencia de instantánea como historial documental vigente. Exporta la cartera completa para respaldo.':'Declaraciones importadas sin testigo histórico son antecedentes, no vigencia actual. Registro portable separado del expediente: sólo memoria de esta sesión. Exporta antes de recargar, cerrar o navegar fuera del workspace.'}</Alert>
     {projectArchived&&<Alert severity="info">Expediente archivado: consulta/exporta sin crear nuevas declaraciones.</Alert>}
     <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
       <Button disabled={busy||!register.milestones.length} variant="outlined" onClick={exportFile}>Exportar registro de hitos JSON</Button>
-      <Button disabled={busy||calculating||!derived.length} variant="outlined" onClick={exportReport}>Descargar informe de hitos HTML imprimible</Button>
-      <Button disabled={busy} component="label" variant="outlined">Importar registro de hitos<input hidden type="file" accept=".json" aria-label="Importar registro de hitos" onChange={e=>{const f=e.target.files[0];e.target.value='';importFile(f);}}/></Button>
+      <Button disabled={busy||calculating||!visibleDerived.length} variant="outlined" onClick={exportReport}>Descargar informe de hitos HTML imprimible</Button>
+      <Button disabled={busy||externalBusy||projectArchived||durable&&(!migrationActor.trim()||!migrationNote.trim()||register.milestones.length>0)} component="label" variant="outlined">Importar registro de hitos<input hidden disabled={busy||externalBusy||projectArchived||durable&&(!migrationActor.trim()||!migrationNote.trim()||register.milestones.length>0)} type="file" accept=".json" aria-label="Importar registro de hitos" onChange={e=>{const f=e.target.files[0];e.target.value='';importFile(f);}}/></Button>
     </Stack>
+    {durable&&!register.milestones.length&&<Stack spacing={1}><TextField label="Responsable de migración de hitos" value={migrationActor} onChange={e=>setMigrationActor(e.target.value)} disabled={externalBusy||busy||projectArchived}/><TextField label="Justificación de migración de hitos" value={migrationNote} onChange={e=>setMigrationNote(e.target.value)} disabled={externalBusy||busy||projectArchived}/><Typography variant="caption">Si el registro no tiene testigos históricos únicos, no se migra; conserva su JSON original por separado.</Typography></Stack>}
     {error&&<Alert severity="error">{error}</Alert>}{notice&&<Alert severity="info">{notice}</Alert>}{(busy||calculating)&&<LinearProgress/>}
     <Typography variant="subtitle2">Hitos definidos ({register.milestones.length}/{MAX_MILESTONES}) · corte {cutoff}</Typography>
     {!register.milestones.length&&<Typography variant="body2" color="text.secondary">No hay hitos declarados. No se presume calendario ni esquema de pagos universal.</Typography>}
     <Stack spacing={1}>
-      {derived.map(r=><Paper key={r.id} variant="outlined" sx={{p:1.5}}>
+      {visibleDerived.map(r=><Paper key={r.id} variant="outlined" sx={{p:1.5}}>
         <Stack spacing={1}><Stack direction="row" alignItems="center" justifyContent="space-between"><Typography fontWeight={700}>{r.name}</Typography><Button size="small" aria-pressed={selected===r.id} onClick={()=>select(r.id)}>Ver hito</Button></Stack><MilestoneSummary row={r}/></Stack>
       </Paper>)}
     </Stack>
-    {row&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
+    {row&&<Paper variant="outlined" id={'milestone-detail-'+row.id} tabIndex={-1} sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">{row.name} · detalle</Typography><Hash label="SHA instantánea vigente" value={row.currentSnapshotSha256}/>
       <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow>{['Documento','Vigente','Revisión','Presentación','Pendiente'].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
         <TableBody>{row.counts.rows.map(i=><TableRow key={i.id}><TableCell>{i.title}</TableCell><TableCell>{i.present?'Sí':'No'}</TableCell><TableCell>{i.ready?'Sí':'No'}</TableCell><TableCell>{i.submitted?'Sí':'No'}</TableCell><TableCell>{i.reason||'—'}</TableCell></TableRow>)}</TableBody>

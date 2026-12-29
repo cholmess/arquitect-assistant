@@ -43,7 +43,7 @@ def run():
                 page.get_by_text('1. Declara el cambio aprobado').wait_for()
                 page.close()
             page=browser.new_page(viewport={'width':390,'height':844})
-            page.goto(base+'/');page.get_by_role('button',name='Nuevo proyecto').click()
+            page.goto(base+'/');page.get_by_role('button',name='Crear primer proyecto').click()
             dialog=page.get_by_role('dialog')
             dialog.get_by_label('Nombre del proyecto').fill('Proyecto nuevo')
             dialog.get_by_role('button',name='Crear proyecto',exact=True).click()

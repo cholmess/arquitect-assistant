@@ -1,0 +1,60 @@
+import {createHash} from 'crypto';
+import {TextEncoder as NodeTextEncoder} from 'util';
+import {LOCAL_KEY,createDossier,emptyWorkspace,saveProject,writeLocalWorkspace,editProject,exportWorkspace} from './dossierModel';
+import {V2_LOCAL_KEY,optInWorkspaceV2,exportWorkspaceV2} from './workspaceExtensionsModel';
+import {CORRUPT_RESTORE_TEXT,inspectV2Backup,rawRecoveryBackup,restoreLocalV2Backup,readLocalV2} from './workspaceV2Storage';
+beforeAll(()=>{
+ Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:NodeTextEncoder});
+ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,bytes)=>Uint8Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()).buffer}}});
+});
+const fake=()=>{const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)},locks={request:jest.fn((name,opt,fn)=>fn())};return {storage,locks,map};};
+const old=()=>createDossier({id:'restore',name:'Base'});
+const edit=(d,name)=>editProject(d,{name,code:'',owner:'',dueDate:''},'Ana','Cambio');
+const envelope=async d=>exportWorkspaceV2(optInWorkspaceV2(saveProject(emptyWorkspace(),d),{acknowledged:true}));
+const options=(x,oldV1=null,oldV2=null)=>({storage:x.storage,locks:x.locks,expectedV1Raw:oldV1,expectedV2Raw:oldV2,confirmed:true,backupAcknowledged:true,typed:CORRUPT_RESTORE_TEXT});
+test('fresh restore chooses exact canonical backup, no v1 creation, no activation without explicit confirmation',async()=>{
+ const x=fake(),raw=await envelope(old());
+ expect((await inspectV2Backup(raw)).raw).toBe(raw);
+ await expect(restoreLocalV2Backup(raw,{...options(x),confirmed:false})).rejects.toThrow(/Confirma/);
+ await expect(restoreLocalV2Backup(raw,{...options(x),locks:{}})).rejects.toThrow(/Web Locks/);
+ expect(x.storage.getItem(V2_LOCAL_KEY)).toBeNull();
+ const saved=await restoreLocalV2Backup(raw,options(x));
+ expect(saved.raw).toBe(raw);expect(x.storage.getItem(V2_LOCAL_KEY)).toBe(raw);expect(x.storage.getItem(LOCAL_KEY)).toBeNull();
+ await expect(restoreLocalV2Backup(raw,options(x))).rejects.toThrow(/cambió/);
+});
+test('fresh backup must extend exact saved v1 histories and cannot hide divergent history',async()=>{
+ const x=fake(),d=old(),w=saveProject(emptyWorkspace(),d);writeLocalWorkspace(w,x.storage,null);
+ const legacy=x.storage.getItem(LOCAL_KEY),next=edit(d,'Posterior'),raw=await envelope(next);
+ await expect(restoreLocalV2Backup(raw,{...options(x,legacy),backupAcknowledged:false})).rejects.toThrow(/Conserva/);
+ await restoreLocalV2Backup(raw,options(x,legacy));expect(x.storage.getItem(LOCAL_KEY)).toBe(legacy);
+ const y=fake(),divergent=edit(d,'Divergente');writeLocalWorkspace(saveProject(emptyWorkspace(),divergent),y.storage,null);
+ const prior=y.storage.getItem(LOCAL_KEY);
+ await expect(restoreLocalV2Backup(raw,options(y,prior))).rejects.toThrow(/divergente/);
+ expect(y.storage.getItem(V2_LOCAL_KEY)).toBeNull();expect(y.storage.getItem(LOCAL_KEY)).toBe(prior);
+});
+test('corrupt replacement requires typed confirmation and original raw backup; valid v2 never replaced',async()=>{
+ const x=fake(),v1='old raw \ud800',damaged='{corrupt \ud801';x.storage.setItem(LOCAL_KEY,v1);x.storage.setItem(V2_LOCAL_KEY,damaged);
+ const raw=await envelope(old());
+ const backup=JSON.parse(JSON.stringify(rawRecoveryBackup(v1,damaged)));
+ expect(backup.keys[0].raw).toBe(v1);expect(backup.keys[1].raw).toBe(damaged);
+ await expect(restoreLocalV2Backup(raw,{...options(x,v1,damaged),typed:'yes'})).rejects.toThrow(/confirmación/);
+ await expect(restoreLocalV2Backup(raw,{...options(x,v1,damaged),backupAcknowledged:false})).rejects.toThrow(/Conserva/);
+ expect(x.storage.getItem(V2_LOCAL_KEY)).toBe(damaged);
+ await restoreLocalV2Backup(raw,options(x,v1,damaged));
+ expect(x.storage.getItem(LOCAL_KEY)).toBe(v1);expect((await readLocalV2(x.storage)).raw).toBe(raw);
+ const other=await envelope(edit(old(),'Otro'));
+ await expect(restoreLocalV2Backup(other,options(x,v1,raw))).rejects.toThrow(/actual es válida/);
+ expect(x.storage.getItem(V2_LOCAL_KEY)).toBe(raw);
+});
+test('both observed local keys and selected backup integrity checked immediately before replacement; quota preserves damaged raw',async()=>{
+ const x=fake(),raw=await envelope(old()),damaged='bad';x.storage.setItem(V2_LOCAL_KEY,damaged);
+ let checks=0;
+ await expect(restoreLocalV2Backup(raw,{...options(x,null,damaged),beforeWrite:()=>{if(++checks===2)x.storage.setItem(LOCAL_KEY,'changed');}})).rejects.toThrow(/cambió/);
+ expect(x.storage.getItem(V2_LOCAL_KEY)).toBe(damaged);
+ x.storage.setItem(LOCAL_KEY,'old');
+ const brokenStorage={...x.storage,setItem:()=>{throw new Error('quota');}};
+ await expect(restoreLocalV2Backup(raw,{...options(x,'old',damaged),storage:brokenStorage})).rejects.toThrow(/quota/);
+ expect(x.storage.getItem(V2_LOCAL_KEY)).toBe(damaged);
+ const mutated=raw.replace('"sha256":"','"sha256":"a');await expect(inspectV2Backup(mutated)).rejects.toThrow();
+ const v1=JSON.stringify(await exportWorkspace(saveProject(emptyWorkspace(),old())));await expect(inspectV2Backup(v1)).rejects.toThrow(/respaldo completo/);
+});

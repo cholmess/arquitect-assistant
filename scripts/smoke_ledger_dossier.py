@@ -21,6 +21,8 @@ from app.core.release_ledger import checked_hash
 BUILD=ROOT/"frontend"/"build"
 DEMO=BUILD/"examples"/"retail-mep-pilot"
 KEY="arquitect-assistant:project-workspace:v1"
+V2="arquitect-assistant:project-workspace:v2"
+LOCK="arquitect-assistant:workspace-v2:exclusive"
 app.mount("/static",StaticFiles(directory=BUILD/"static"),name="ledger-dossier-static")
 app.mount("/examples",StaticFiles(directory=BUILD/"examples"),name="ledger-dossier-examples")
 
@@ -46,7 +48,7 @@ def run():
         with sync_playwright() as p:
             opts={"headless":True}
             if os.environ.get("CHROMIUM_PATH"):opts["executable_path"]=os.environ["CHROMIUM_PATH"]
-            browser=p.chromium.launch(**opts);page=browser.new_page(viewport={"width":1440,"height":1000},accept_downloads=True)
+            browser=p.chromium.launch(**opts);context=browser.new_context(viewport={"width":1440,"height":1000},accept_downloads=True);page=context.new_page()
             downloads=[];pickers=[];posts=[];tail=[]
             page.on("download",lambda d:downloads.append(d));page.on("filechooser",lambda f:pickers.append(f))
             page.on("response",lambda r:posts.append((r.url,r.status)) if "/api/v1/" in r.url and r.request.method=="POST" else None)
@@ -63,6 +65,37 @@ def run():
             dlg=page.get_by_role("dialog");dlg.get_by_label("Responsable del requisito").fill("Ana DEMO")
             dlg.get_by_label("Revisión esperada").fill("B");dlg.get_by_label("Motivo de edición").fill("Revisión explícita de prueba")
             dlg.get_by_role("button",name="Guardar requisito").click()
+            v2=os.environ.get("LEDGER_DOSSIER_V2")=="1"
+            second="Alcance y requisitos de encargo"
+            if v2:
+                # A second eligible requirement tests stale CAS after first successful receipt.
+                second_item=page.get_by_role("region",name=second)
+                second_item.get_by_role("button",name="Editar requisito").click()
+                dlg=page.get_by_role("dialog");dlg.get_by_label("Responsable del requisito").fill("Ana DEMO")
+                dlg.get_by_label("Revisión esperada").fill("B");dlg.get_by_label("Motivo de edición").fill("Prueba de CAS")
+                dlg.get_by_role("button",name="Guardar requisito").click()
+                legacy_raw=page.evaluate("(k)=>localStorage.getItem(k)",KEY)
+                assert page.evaluate("!!navigator.locks")
+                page.get_by_role("button",name="Activar cartera v2 local").click()
+                dlg=page.get_by_role("dialog");dlg.get_by_label("Nombre declarado para migración").fill("Ana DEMO")
+                dlg.get_by_role("button",name="Preparar migración y respaldo").click()
+                dlg.get_by_text("1 proyectos y 0 registros de extensión preparados.",exact=True).wait_for(timeout=20000)
+                with page.expect_download() as backup:
+                    dlg.get_by_role("button",name="Descargar respaldo completo v1 y sesión").click()
+                assert json.loads(Path(backup.value.path()).read_text())["base"]["workspace"]==json.loads(legacy_raw)
+                dlg.get_by_role("checkbox",name="Conservo el respaldo y elijo activar v2; entiendo que no se modifica la copia v1.").check()
+                dlg.get_by_role("button",name="Activar v2 sin modificar v1").click()
+                page.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for(timeout=20000)
+                assert page.evaluate("(k)=>localStorage.getItem(k)",KEY)==legacy_raw
+            store_key=V2 if v2 else KEY
+            def stored(target=page):
+                raw=json.loads(target.evaluate("(k)=>localStorage.getItem(k)",store_key))
+                return (raw["workspace"] if v2 else raw)["projects"][0]
+            def hold_lock():
+                page.evaluate("""(name)=>{window.qaLedgerLockHeld=false;navigator.locks.request(name,{mode:'exclusive'},()=>new Promise(resolve=>{window.qaLedgerRelease=resolve;window.qaLedgerLockHeld=true;}))}""",LOCK)
+                page.wait_for_function("window.qaLedgerLockHeld===true")
+            def pending_locks(count):
+                page.wait_for_function("([name,n])=>navigator.locks.query().then(x=>x.pending.filter(y=>y.name===name).length>=n)",arg=[LOCK,count],timeout=20000)
             page.get_by_role("button",name="Iniciar sesión de entrega de este proyecto").click()
             page.get_by_role("link",name="Flujo de entrega",exact=True).first.click()
             page.get_by_role("link",name="Abrir cierre de cambios",exact=True).click()
@@ -110,7 +143,7 @@ def run():
             assert bindings["mapping_csv_sha256"]==sha((DEMO/"change-sheet-mapping.csv").read_bytes())
             assert manifest["professional_approval"] is False
             assert manifest["gate_pdf_identity_policy"]=="strict-native-literal/v2"
-            before=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",KEY))["projects"][0]
+            before=stored()
             # Start measured post-ledger handoff. No receipt download or upload.
             downloads_before=len(downloads);pickers_before=len(pickers)
             def click(locator):
@@ -126,17 +159,28 @@ def run():
             assert event.value.status==200;inspection=event.value.json()
             assert inspection["file_sha256"]==receipt_sha and inspection["bytes"]==len(original)
             assert inspection["professional_approval"] is False and inspection["embedded_digest"]["sha256"]==manifest["manifest_sha256"]
-            unchanged=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",KEY))["projects"][0]
+            unchanged=stored()
             assert unchanged==before
+            if v2:
+                # The actual write is blocked behind a real Web Lock. No
+                # received event or success may appear while CAS is pending.
+                initial_raw=page.evaluate("(k)=>localStorage.getItem(k)",V2);hold_lock()
             click(page.get_by_role("button",name="Adjuntar como recibido"))
+            if v2:
+                pending_locks(1)
+                assert page.evaluate("(k)=>localStorage.getItem(k)",V2)==initial_raw
+                assert page.get_by_role("button",name="Adjuntar como recibido").is_disabled()
+                assert page.get_by_text("Recibo adjuntado como recibido.",exact=False).count()==0
+                page.evaluate("window.qaLedgerRelease()")
             page.get_by_text("Recibo adjuntado como recibido.",exact=False).wait_for(timeout=15000)
-            saved=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",KEY))["projects"][0]
+            saved=stored()
             target=next(i for i in saved["items"] if i["id"]=="register")
             assert target["status"]=="received" and target["review"] is None and target["submission"] is None
             assert len(target["evidence"])==1 and target["evidence"][0]["sha256"]==receipt_sha and target["evidence"][0]["revision"]=="B"
             assert len(saved["history"])==len(before["history"])+1 and saved["history"][-1]["type"]=="evidence_attached"
             assert set(target["evidence"][0])=={"name","sha256","bytes","mime","revision","at"}
-            assert "source_bindings" not in json.dumps(saved) and len(tail)==5 and len(downloads)==downloads_before==0 and len(pickers)==pickers_before
+            assert "source_bindings" not in json.dumps(saved) and len(tail)==5 and len(downloads)==downloads_before and len(pickers)==pickers_before
+            assert downloads_before==(1 if v2 else 0)
             # Optional final download is not an intermediate dependency; verify
             # it returns the same original only if the user explicitly asks.
             with page.expect_download() as event:page.get_by_role("button",name="Descargar original exacto (opcional)").click()
@@ -146,6 +190,37 @@ def run():
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_text("Metadatos de evidencia recibida registrados en 1 requisito",exact=False).wait_for()
             page.get_by_role("link",name="Revisar requisitos del proyecto").click()
+            if v2:
+                # Another real tab queues a valid revision change before the
+                # inspected receipt append; the latter must lose the CAS.
+                page.get_by_label("Tu nombre declarado").fill("Ana DEMO")
+                page.get_by_role("region",name=second).get_by_role("button",name="Inspeccionar recibo JSON").click()
+                with page.expect_response(lambda r:r.url.endswith("/api/v1/receipt-inspect/inspect")) as event:
+                    page.get_by_role("button",name="Inspeccionar expediente de esta sesión").click()
+                assert event.value.status==200 and event.value.json()["file_sha256"]==receipt_sha
+                page.get_by_text("Hash y estructura coherentes",exact=True).wait_for(timeout=15000)
+                competing=page.context.new_page();competing.goto(f"http://127.0.0.1:{port}/proyectos")
+                competing.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for(timeout=20000)
+                competing.get_by_label("Tu nombre declarado").fill("Ana competidora")
+                competing.get_by_role("region",name=second).get_by_role("button",name="Editar requisito").click()
+                dlg=competing.get_by_role("dialog");dlg.get_by_label("Revisión esperada").fill("C")
+                dlg.get_by_label("Motivo de edición").fill("Cambio concurrente explícito")
+                prior=stored();initial_raw=page.evaluate("(k)=>localStorage.getItem(k)",V2)
+                hold_lock()
+                dlg.get_by_role("button",name="Guardar requisito").click();pending_locks(1)
+                page.get_by_role("button",name="Adjuntar como recibido").click();pending_locks(2)
+                assert page.evaluate("(k)=>localStorage.getItem(k)",V2)==initial_raw
+                assert page.get_by_text("Recibo adjuntado como recibido.",exact=False).count()==0
+                page.evaluate("window.qaLedgerRelease()")
+                competing.wait_for_function("([k,r])=>localStorage.getItem(k)!==r",arg=[V2,initial_raw],timeout=20000)
+                page.get_by_text("Conflicto: sólo lectura",exact=True).wait_for(timeout=20000)
+                final=stored(competing);target2=next(i for i in final["items"] if i["id"]=="scope")
+                assert target2["revision"]=="C" and target2["evidence"]==[]
+                assert len(final["history"])==len(prior["history"])+1
+                assert next(i for i in final["items"] if i["id"]=="register")["evidence"]==target["evidence"]
+                assert page.get_by_text("Recibo adjuntado como recibido.",exact=False).count()==0
+                assert page.evaluate("(k)=>localStorage.getItem(k)",KEY)==legacy_raw
+                competing.close()
             page.reload()
             page.get_by_role("region",name="Registro de documentos y láminas").get_by_text("Recibido · sin revisar",exact=True).wait_for()
             assert page.get_by_text("Expediente exacto disponible en la sesión",exact=False).count()==0
@@ -153,7 +228,8 @@ def run():
             print(json.dumps({"post_ledger_controls":len(tail),"post_ledger_file_pickers":0,"intermediate_downloads":0,
                "optional_original_download_verified":True,"actual_http_posts":len(posts),"receipt_file_sha256":receipt_sha,
                "manifest_sha256":manifest["manifest_sha256"],"evidence_status":target["status"],"history_append_count":1,
-               "raw_receipt_persisted":False,"session_progress_revisit":True,"reload_metadata_only":True},indent=2))
+               "raw_receipt_persisted":False,"session_progress_revisit":True,"reload_metadata_only":True,
+               "workspace_version":2 if v2 else 1,"web_locks_held_success":v2,"stale_cross_tab_cas_rejected":v2,"historical_v1_unchanged":v2},indent=2))
     finally:
         server.should_exit=True;thread.join(timeout=5)
 

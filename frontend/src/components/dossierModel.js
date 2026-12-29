@@ -697,20 +697,36 @@ function validateItem(item){
  if(item.archived!==null)requireValue(item.custom&&keys(item.archived,['actor','at','reason'])&&validActor(item.archived.actor)&&timestamp(item.archived.at)&&TEXT(item.archived.reason,1000),'Archivo de ítem inválido.');
 }
 const eventTypes=['created','project_edited','project_archived','project_restored','item_added','item_edited','discipline_added','evidence_attached','status_changed','item_archived'];
-export function validateDossier(d){
+function validateDossierShape(d){
  requireValue(keys(d,['project','activeDisciplines','items','history'])&&keys(d.project,['id','name','code','owner','template','dueDate','createdAt','updatedAt','archivedAt'])&&ID(d.project.id)&&TEXT(d.project.name,120)&&TEXT(d.project.code,80,true)&&TEXT(d.project.owner,120,true)&&validDate(d.project.dueDate)&&own(TEMPLATES,d.project.template)&&timestamp(d.project.createdAt)&&timestamp(d.project.updatedAt)&&(d.project.archivedAt===null||timestamp(d.project.archivedAt)),'Proyecto o plantilla inválidos.');
  requireValue(Array.isArray(d.activeDisciplines)&&d.activeDisciplines.every(x=>own(DISCIPLINES,x))&&new Set(d.activeDisciplines).size===d.activeDisciplines.length,'Especialidades inválidas.');
  requireValue(Array.isArray(d.items)&&d.items.length>0&&d.items.length<=MAX_ITEMS,'Cantidad de ítems inválida.');
  d.items.forEach(validateItem);const ids=new Set(d.items.map(i=>i.id));requireValue(ids.size===d.items.length,'Identificadores de requisitos repetidos.');
  requireValue(Array.isArray(d.history)&&d.history.length>0&&d.history.length<=MAX_HISTORY,'Historial inválido.');
  d.history.forEach((e,i)=>requireValue(keys(e,['seq','at','actor','type','itemId','details'])&&e.seq===i+1&&timestamp(e.at)&&validActor(e.actor)&&eventTypes.includes(e.type)&&(e.itemId===null||ids.has(e.itemId))&&keys(e.details,['summary','data'])&&TEXT(e.details.summary,1000)&&e.details.data!==null&&typeof e.details.data==='object'&&!Array.isArray(e.details.data)&&canonical(e.details.data).length<=20000,'Evento de historial inválido.'));
+}
+export function validateDossier(d){
+ validateDossierShape(d);
  replayHistory(d);
  return d;
+}
+// Historical state is rebuilt by the same verified v1 replay as the current
+// dossier. The full source is validated, not merely the requested prefix.
+// Return a detached immutable object, preserving exact original event bytes.
+export function dossierAtHistory(d,seq){
+ validateDossierShape(d);
+ requireValue(Number.isSafeInteger(seq)&&seq>=1&&seq<=d.history.length,'Prefijo de historial documental inválido.');
+ return replayHistory(d,seq);
+}
+function frozenJSON(value){
+ const cloned=JSON.parse(JSON.stringify(value));
+ function freeze(v){if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v);}return v;}
+ return freeze(cloned);
 }
 // Rebuild from the template and exact event history. Self-hashes alone do
 // not establish authorship, but a hand-edited state must not bypass lifecycle
 // invariants or omit baseline requirements without matching explicit events.
-function replayHistory(d){
+function replayHistory(d,captureSeq=null){
  const invalid='Historial no reproduce el estado documental o su plantilla.';
  const first=d.history[0],initial=first.details.data;
  const needsRoute=requiresRouteConfirmation(initial?.template);
@@ -722,6 +738,7 @@ function replayHistory(d){
  const projectSeed=Object.fromEntries(creationFields.map(k=>[k,initial[k]]));
  let state={project:{...projectSeed,createdAt:first.at,updatedAt:first.at,archivedAt:null},
   activeDisciplines:[...new Set(items.map(i=>i.discipline))],items};
+ let captured=captureSeq===1?frozenJSON({...state,history:d.history.slice(0,1)}):null;
  const projectFields=p=>({name:p.name,code:p.code,owner:p.owner,dueDate:p.dueDate});
  const validProjectFields=p=>keys(p,['name','code','owner','dueDate'])&&TEXT(p.name,120)&&TEXT(p.code,80,true)&&TEXT(p.owner,120,true)&&validDate(p.dueDate);
  for(const e of d.history.slice(1)){
@@ -768,8 +785,10 @@ function replayHistory(d){
    state=replace(state,updated);
   }
   state.project={...state.project,updatedAt:at};
+  if(e.seq===captureSeq)captured=frozenJSON({...state,history:d.history.slice(0,captureSeq)});
  }
  requireValue(equal(state.project,d.project)&&equal(state.activeDisciplines,d.activeDisciplines)&&equal(state.items,d.items),invalid);
+ return captured;
 }
 function event(d,type,itemId,summary,data,actor,at=now()){
  requireValue(d.history.length<MAX_HISTORY,'Historial lleno; exporta y crea una nueva versión del expediente.');

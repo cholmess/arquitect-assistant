@@ -1,0 +1,806 @@
+{
+  "portableJson": "{\"extensions\":[{\"events\":[{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"95511fbc0bbf79b58f2cedc9c4b4b5ac8152c1ab19a9aff44d6e9347d2ce4073\",\"dossierSeq\":7,\"eventSha256\":\"cfa07e015479eeab8b05137c166644cd06fbc85a1befaa7dac9ff8101f86bf65\",\"kind\":\"graph_add\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"downstream\":\"register\",\"prerequisite\":\"scope\"},\"previousEventSha256\":null,\"seq\":1},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"95511fbc0bbf79b58f2cedc9c4b4b5ac8152c1ab19a9aff44d6e9347d2ce4073\",\"dossierSeq\":7,\"eventSha256\":\"fa579907c5a120d1c54c8dc23e69a5e5c943fbd61c71afb54062eeed324e4b74\",\"kind\":\"graph_confirm\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"itemId\":\"register\"},\"previousEventSha256\":\"cfa07e015479eeab8b05137c166644cd06fbc85a1befaa7dac9ff8101f86bf65\",\"seq\":2},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"95511fbc0bbf79b58f2cedc9c4b4b5ac8152c1ab19a9aff44d6e9347d2ce4073\",\"dossierSeq\":7,\"eventSha256\":\"53d320a7035e64625d8af7e20fd3abbbdf9f2f5a1a160d23f7cd9c6cc6fcf5e8\",\"kind\":\"milestone_add\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"contractRef\":\"Contrato DEMO ñ\",\"dueDate\":\"2027-01-15\",\"id\":\"m-old\",\"itemIds\":[\"register\"],\"name\":\"Hito emisión ñ\"},\"previousEventSha256\":\"fa579907c5a120d1c54c8dc23e69a5e5c943fbd61c71afb54062eeed324e4b74\",\"seq\":3},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"95511fbc0bbf79b58f2cedc9c4b4b5ac8152c1ab19a9aff44d6e9347d2ce4073\",\"dossierSeq\":7,\"eventSha256\":\"3f7603ddb648213fe873dfed890ed15ab1b4e48084eae74f768c79f9a6f19f40\",\"kind\":\"milestone_append\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"decision\":null,\"declaredDate\":null,\"externalParty\":null,\"id\":\"m-old\",\"kind\":\"readiness\",\"receipt\":null,\"reference\":null},\"previousEventSha256\":\"53d320a7035e64625d8af7e20fd3abbbdf9f2f5a1a160d23f7cd9c6cc6fcf5e8\",\"seq\":4},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"9c566b6d7162999ef0bb9dbbdc15b137cbbd4ef00737e88e9840e353ea7d188b\",\"dossierSeq\":8,\"eventSha256\":\"b49803e91172cc0a9393b7e4187da045f4e8fa0d4da4a489b7abb2eb2f98c5c6\",\"kind\":\"milestone_append\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"decision\":null,\"declaredDate\":\"2026-12-29\",\"externalParty\":\"Mandante Ñ\",\"id\":\"m-old\",\"kind\":\"submission\",\"receipt\":null,\"reference\":\"Ingreso Ñ\"},\"previousEventSha256\":\"3f7603ddb648213fe873dfed890ed15ab1b4e48084eae74f768c79f9a6f19f40\",\"seq\":5},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"9c566b6d7162999ef0bb9dbbdc15b137cbbd4ef00737e88e9840e353ea7d188b\",\"dossierSeq\":8,\"eventSha256\":\"94a77b157b91c4a398664f2549ba7c6b74259b720a7ab9846bd7c946fd801545\",\"kind\":\"milestone_append\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"decision\":\"accepted\",\"declaredDate\":\"2026-12-29\",\"externalParty\":\"Mandante Ñ\",\"id\":\"m-old\",\"kind\":\"decision\",\"receipt\":{\"bytes\":18,\"name\":\"acta-Ñ.txt\",\"sha256\":\"cd2b5123f3a4a41cbe854b390f34db34ec2755a6563487f17dda7a558af37516\",\"source\":\"file_hashed_in_browser\"},\"reference\":\"Acta Ñ\"},\"previousEventSha256\":\"b49803e91172cc0a9393b7e4187da045f4e8fa0d4da4a489b7abb2eb2f98c5c6\",\"seq\":6}],\"headSha256\":\"94a77b157b91c4a398664f2549ba7c6b74259b720a7ab9846bd7c946fd801545\",\"project\":{\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"id\":\"v2-legacy-project\"}},{\"events\":[{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"000be7a75447a9cf781e433b43398d8e320bac0b0990b4f76df09e37e2f973cd\",\"dossierSeq\":7,\"eventSha256\":\"a3ffa55483f0505e87fbc66854c3cfac241ae26844e77a27676ec38f74037e20\",\"kind\":\"graph_migrate\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"legacyGraph\":{\"confirmations\":[{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"fingerprint\":\"760cf4384e1bc219ce0f17bc294a2b54c474d13e224439531e357d7a74c2a3f5\",\"itemId\":\"ex_specs\",\"reason\":\"Cotejo\"}],\"edges\":[{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"downstream\":\"ex_specs\",\"prerequisite\":\"ex_plans\",\"reason\":\"Dependencia declarada\",\"sequence\":1}],\"projectCreatedAt\":\"2026-12-29T12:00:00.000Z\",\"projectId\":\"v2-retail-project\",\"schema\":\"dossier-dependencies/v1\",\"scopeMarks\":[{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"itemId\":\"ex_specs\",\"reason\":\"Dependencia declarada\",\"sequence\":1}],\"sequence\":2}},\"previousEventSha256\":null,\"seq\":1},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"dossierHistorySha256\":\"000be7a75447a9cf781e433b43398d8e320bac0b0990b4f76df09e37e2f973cd\",\"dossierSeq\":7,\"eventSha256\":\"7c936df37347bcfab7849149d9937718d239c7eaf3d2d7dbc3eec66ab19aa4f9\",\"kind\":\"milestones_migrate\",\"note\":\"Declaración ñ: cotejo documental\",\"payload\":{\"legacyRegister\":{\"milestones\":[{\"contractRef\":\"Contrato retail\",\"created\":{\"actor\":\"Arquitecta Núñez\",\"note\":\"Alcance\",\"recordedAt\":\"2026-12-29T12:00:00.000Z\"},\"dueDate\":\"2027-02-01\",\"events\":[{\"actor\":\"Arquitecta Núñez\",\"decision\":null,\"declaredDate\":null,\"eventSha256\":\"ce336f9152d17627aa54ac43495d62ae2170744cd000a8d09971e8e50fdcf627\",\"externalParty\":null,\"kind\":\"readiness\",\"note\":\"Cotejo\",\"previousEventSha256\":null,\"readinessEventSha256\":null,\"receipt\":null,\"recordedAt\":\"2026-12-29T12:00:00.000Z\",\"reference\":null,\"seq\":1,\"snapshot\":{\"counts\":{\"present\":1,\"reviewReady\":1,\"rows\":[{\"eligible\":true,\"id\":\"ex_specs\",\"present\":true,\"ready\":true,\"reason\":\"\",\"submitted\":false,\"title\":\"Especificaciones técnicas\"}],\"submitted\":0,\"total\":1,\"unavailable\":0},\"items\":[{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"EETT correspondientes a los planos finales, suscritas.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"evidence\":[{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"ex_specs-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"}],\"id\":\"ex_specs\",\"na\":null,\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"review\":{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"hashes\":[\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"],\"note\":\"Cotejado\",\"revision\":\"A\"},\"revision\":\"A\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"reviewed\",\"submission\":null,\"title\":\"Especificaciones técnicas\"}],\"project\":{\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"id\":\"v2-retail-project\"},\"snapshotSha256\":\"6820c92818d4cf2e54c0c9d2550517e9959adcca010be7ac8771ef509f2ba236\",\"submissionSha256\":\"6fc85f53c8a01b5d390ddfdb7e7175610c9b5ab543b2a3bf78c144b2aa482ba9\",\"versionSha256\":\"e7fc58e4eed861f01a5f1559200e547ecd874c93991b58310d66d4bbde858fae\"},\"submissionEventSha256\":null}],\"id\":\"m-retail\",\"initialSnapshot\":{\"counts\":{\"present\":1,\"reviewReady\":1,\"rows\":[{\"eligible\":true,\"id\":\"ex_specs\",\"present\":true,\"ready\":true,\"reason\":\"\",\"submitted\":false,\"title\":\"Especificaciones técnicas\"}],\"submitted\":0,\"total\":1,\"unavailable\":0},\"items\":[{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"EETT correspondientes a los planos finales, suscritas.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"evidence\":[{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"ex_specs-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"}],\"id\":\"ex_specs\",\"na\":null,\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"review\":{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"hashes\":[\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"],\"note\":\"Cotejado\",\"revision\":\"A\"},\"revision\":\"A\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"reviewed\",\"submission\":null,\"title\":\"Especificaciones técnicas\"}],\"project\":{\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"id\":\"v2-retail-project\"},\"snapshotSha256\":\"6820c92818d4cf2e54c0c9d2550517e9959adcca010be7ac8771ef509f2ba236\",\"submissionSha256\":\"6fc85f53c8a01b5d390ddfdb7e7175610c9b5ab543b2a3bf78c144b2aa482ba9\",\"versionSha256\":\"e7fc58e4eed861f01a5f1559200e547ecd874c93991b58310d66d4bbde858fae\"},\"itemIds\":[\"ex_specs\"],\"name\":\"Hito retail ñ\"}],\"project\":{\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"id\":\"v2-retail-project\"},\"schema\":\"contract-milestones/v1\"},\"witnesses\":[{\"eventSeqs\":[7],\"id\":\"m-retail\",\"initialSeq\":7}]},\"previousEventSha256\":\"a3ffa55483f0505e87fbc66854c3cfac241ae26844e77a27676ec38f74037e20\",\"seq\":2}],\"headSha256\":\"7c936df37347bcfab7849149d9937718d239c7eaf3d2d7dbc3eec66ab19aa4f9\",\"project\":{\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"id\":\"v2-retail-project\"}}],\"schema\":\"project-workspace/v2\",\"sha256\":\"684dba13ba8ff233f4ac7511454e1c6affe78cfc1608845fbb44a6d9835acec8\",\"workspace\":{\"projects\":[{\"activeDisciplines\":[\"coordination\",\"architecture\",\"costs\",\"authority\"],\"history\":[{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"code\":\"\",\"dueDate\":\"\",\"id\":\"v2-legacy-project\",\"name\":\"Proyecto Ñ antiguo\",\"owner\":\"\",\"template\":\"technical_delivery\"},\"summary\":\"Expediente creado desde plantilla\"},\"itemId\":null,\"seq\":1,\"type\":\"created\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"after\":{\"description\":\"Brief/TDR, responsables, disciplinas activas, etapas y entregables.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"owner\":\"Arquitecta Núñez\",\"phase\":\"scope\",\"required\":true,\"revision\":\"A\",\"role\":\"\",\"title\":\"Alcance y requisitos de encargo\"},\"before\":{\"description\":\"Brief/TDR, responsables, disciplinas activas, etapas y entregables.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"owner\":\"\",\"phase\":\"scope\",\"required\":true,\"revision\":\"\",\"role\":\"\",\"title\":\"Alcance y requisitos de encargo\"},\"priorStatus\":\"missing\"},\"summary\":\"Asignación\"},\"itemId\":\"scope\",\"seq\":2,\"type\":\"item_edited\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"evidence\":{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":26,\"mime\":\"application/pdf\",\"name\":\"scope-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"38fe72ad3f6c8793d7b4e113efca6567a1819d36c39306cc3aa6c53faae27617\"},\"priorStatus\":\"missing\"},\"summary\":\"Evidencia recibida (hash de bytes, sin revisión automática)\"},\"itemId\":\"scope\",\"seq\":3,\"type\":\"evidence_attached\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"action\":\"reviewed\",\"evidenceHashes\":[\"38fe72ad3f6c8793d7b4e113efca6567a1819d36c39306cc3aa6c53faae27617\"],\"from\":\"received\",\"revision\":\"A\",\"to\":\"reviewed\"},\"summary\":\"Cotejado\"},\"itemId\":\"scope\",\"seq\":4,\"type\":\"status_changed\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"after\":{\"description\":\"Lista numerada, archivo, código y revisión vigente por documento.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"revision\":\"A\",\"role\":\"\",\"title\":\"Registro de documentos y láminas\"},\"before\":{\"description\":\"Lista numerada, archivo, código y revisión vigente por documento.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"revision\":\"\",\"role\":\"\",\"title\":\"Registro de documentos y láminas\"},\"priorStatus\":\"missing\"},\"summary\":\"Asignación\"},\"itemId\":\"register\",\"seq\":5,\"type\":\"item_edited\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"evidence\":{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"register-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c\"},\"priorStatus\":\"missing\"},\"summary\":\"Evidencia recibida (hash de bytes, sin revisión automática)\"},\"itemId\":\"register\",\"seq\":6,\"type\":\"evidence_attached\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"action\":\"reviewed\",\"evidenceHashes\":[\"f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c\"],\"from\":\"received\",\"revision\":\"A\",\"to\":\"reviewed\"},\"summary\":\"Cotejado\"},\"itemId\":\"register\",\"seq\":7,\"type\":\"status_changed\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"action\":\"submitted\",\"evidenceHashes\":[\"f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c\"],\"from\":\"reviewed\",\"revision\":\"A\",\"to\":\"submitted\"},\"summary\":\"Ingreso Ñ\"},\"itemId\":\"register\",\"seq\":8,\"type\":\"status_changed\"}],\"items\":[{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Brief/TDR, responsables, disciplinas activas, etapas y entregables.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"evidence\":[{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":26,\"mime\":\"application/pdf\",\"name\":\"scope-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"38fe72ad3f6c8793d7b4e113efca6567a1819d36c39306cc3aa6c53faae27617\"}],\"id\":\"scope\",\"na\":null,\"owner\":\"Arquitecta Núñez\",\"phase\":\"scope\",\"required\":true,\"review\":{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"hashes\":[\"38fe72ad3f6c8793d7b4e113efca6567a1819d36c39306cc3aa6c53faae27617\"],\"note\":\"Cotejado\",\"revision\":\"A\"},\"revision\":\"A\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"reviewed\",\"submission\":null,\"title\":\"Alcance y requisitos de encargo\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Emplazamiento, plantas, cortes, elevaciones y cuadro de áreas según alcance.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"architecture\",\"na\":null,\"owner\":\"\",\"phase\":\"design\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"missing\",\"submission\":null,\"title\":\"Proyecto base de arquitectura\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Lista numerada, archivo, código y revisión vigente por documento.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"evidence\":[{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"register-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c\"}],\"id\":\"register\",\"na\":null,\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"review\":{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"hashes\":[\"f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c\"],\"note\":\"Cotejado\",\"revision\":\"A\"},\"revision\":\"A\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"submitted\",\"submission\":{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"hashes\":[\"f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c\"],\"reference\":\"Ingreso Ñ\",\"revision\":\"A\"},\"title\":\"Registro de documentos y láminas\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Cambios, decisiones, evidencias y pendientes de interfaces entre especialidades.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"interfaces\",\"na\":null,\"owner\":\"\",\"phase\":\"coordination\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"missing\",\"submission\":null,\"title\":\"Coordinación interdisciplinaria\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Copias PDF/nativas, registro vigente, evidencias, transmittal y declaración del responsable.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"handoff\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"missing\",\"submission\":null,\"title\":\"Paquete documental de emisión\"},{\"applicability\":\"conditional\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Presupuesto/BOQ y trazabilidad por ID y unidad si forma parte del contrato.\",\"discipline\":\"costs\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"costs\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":false,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"missing\",\"submission\":null,\"title\":\"Presupuesto y cantidades\"},{\"applicability\":\"conditional\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Formatos, BIM, estudios, criterios y aprobaciones específicas del TDR.\",\"discipline\":\"authority\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"owner\",\"na\":null,\"owner\":\"\",\"phase\":\"scope\",\"required\":false,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"\",\"status\":\"missing\",\"submission\":null,\"title\":\"Requisitos adicionales del mandante\"}],\"project\":{\"archivedAt\":null,\"code\":\"\",\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"dueDate\":\"\",\"id\":\"v2-legacy-project\",\"name\":\"Proyecto Ñ antiguo\",\"owner\":\"\",\"template\":\"technical_delivery\",\"updatedAt\":\"2026-12-29T12:00:00.000Z\"}},{\"activeDisciplines\":[\"architecture\",\"coordination\",\"administrative\",\"authority\"],\"history\":[{\"actor\":\"Registrador DEMO\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"code\":\"\",\"dueDate\":\"\",\"id\":\"v2-retail-project\",\"name\":\"Local Ñ nuevo\",\"owner\":\"\",\"routeConfirmation\":{\"confirmed\":true,\"professional\":\"Arquitecta Núñez\",\"reference\":\"Acta DEMO ñ\"},\"template\":\"cl_retail_exempt_5121\"},\"summary\":\"Expediente creado con alcance/ruta profesional declarada\"},\"itemId\":null,\"seq\":1,\"type\":\"created\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"after\":{\"description\":\"Proyecto final suscrito por propietario y arquitecto.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"revision\":\"A\",\"role\":\"\",\"title\":\"Planos del proyecto\"},\"before\":{\"description\":\"Proyecto final suscrito por propietario y arquitecto.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"revision\":\"\",\"role\":\"\",\"title\":\"Planos del proyecto\"},\"priorStatus\":\"missing\"},\"summary\":\"Asignación\"},\"itemId\":\"ex_plans\",\"seq\":2,\"type\":\"item_edited\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"evidence\":{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"ex_plans-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"df8a50d035c8e66a08fa8dd32c7fee55a9bbe6e56d8e817dbe26af39e8cbdc15\"},\"priorStatus\":\"missing\"},\"summary\":\"Evidencia recibida (hash de bytes, sin revisión automática)\"},\"itemId\":\"ex_plans\",\"seq\":3,\"type\":\"evidence_attached\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"action\":\"reviewed\",\"evidenceHashes\":[\"df8a50d035c8e66a08fa8dd32c7fee55a9bbe6e56d8e817dbe26af39e8cbdc15\"],\"from\":\"received\",\"revision\":\"A\",\"to\":\"reviewed\"},\"summary\":\"Cotejado\"},\"itemId\":\"ex_plans\",\"seq\":4,\"type\":\"status_changed\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"after\":{\"description\":\"EETT correspondientes a los planos finales, suscritas.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"revision\":\"A\",\"role\":\"\",\"title\":\"Especificaciones técnicas\"},\"before\":{\"description\":\"EETT correspondientes a los planos finales, suscritas.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"revision\":\"\",\"role\":\"\",\"title\":\"Especificaciones técnicas\"},\"priorStatus\":\"missing\"},\"summary\":\"Asignación\"},\"itemId\":\"ex_specs\",\"seq\":5,\"type\":\"item_edited\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"evidence\":{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"ex_specs-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"},\"priorStatus\":\"missing\"},\"summary\":\"Evidencia recibida (hash de bytes, sin revisión automática)\"},\"itemId\":\"ex_specs\",\"seq\":6,\"type\":\"evidence_attached\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"action\":\"reviewed\",\"evidenceHashes\":[\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"],\"from\":\"received\",\"revision\":\"A\",\"to\":\"reviewed\"},\"summary\":\"Cotejado\"},\"itemId\":\"ex_specs\",\"seq\":7,\"type\":\"status_changed\"},{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"details\":{\"data\":{\"after\":{\"description\":\"Proyecto final suscrito por propietario y arquitecto.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"revision\":\"B\",\"role\":\"\",\"title\":\"Planos del proyecto\"},\"before\":{\"description\":\"Proyecto final suscrito por propietario y arquitecto.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"revision\":\"A\",\"role\":\"\",\"title\":\"Planos del proyecto\"},\"priorStatus\":\"reviewed\"},\"summary\":\"Nueva versión\"},\"itemId\":\"ex_plans\",\"seq\":8,\"type\":\"item_edited\"}],\"items\":[{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Proyecto final suscrito por propietario y arquitecto.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"evidence\":[{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"ex_plans-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"df8a50d035c8e66a08fa8dd32c7fee55a9bbe6e56d8e817dbe26af39e8cbdc15\"}],\"id\":\"ex_plans\",\"na\":null,\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"B\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Planos del proyecto\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"EETT correspondientes a los planos finales, suscritas.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"evidence\":[{\"at\":\"2026-12-29T12:00:00.000Z\",\"bytes\":29,\"mime\":\"application/pdf\",\"name\":\"ex_specs-ñ.pdf\",\"revision\":\"A\",\"sha256\":\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"}],\"id\":\"ex_specs\",\"na\":null,\"owner\":\"Arquitecta Núñez\",\"phase\":\"issue\",\"required\":true,\"review\":{\"actor\":\"Arquitecta Núñez\",\"at\":\"2026-12-29T12:00:00.000Z\",\"hashes\":[\"3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f\"],\"note\":\"Cotejado\",\"revision\":\"A\"},\"revision\":\"A\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"reviewed\",\"submission\":null,\"title\":\"Especificaciones técnicas\"},{\"applicability\":\"conditional\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Planos de instalaciones incorporadas/modificadas y certificados de autoridad aplicables; vincular overlay sectorial. Aplicabilidad: Instalaciones incorporadas o modificadas; certificados cuando procedan.\",\"discipline\":\"coordination\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_install\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Planos y constancias de instalaciones\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Normas aplicables identificadas, declaración de no afectar estructura y conformidad de obras ejecutadas con proyecto; firma profesional.\",\"discipline\":\"architecture\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_arch_report\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Informe del arquitecto\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Comprobante de pago vigente, copia.\",\"discipline\":\"administrative\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_patent\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Patente profesional vigente del arquitecto\"},{\"applicability\":\"conditional\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Facultad para ejecutar obras y presentar expediente. Aplicabilidad: Arrendatario presenta expediente (DDU474 §8d).\",\"discipline\":\"administrative\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_mandate\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Mandato del propietario\"},{\"applicability\":\"conditional\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Resolución de organismo competente y su alcance. Aplicabilidad: Inmueble o zona protegida que exige autorización.\",\"discipline\":\"authority\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_heritage\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Autorizaciones patrimoniales\"},{\"applicability\":\"conditional\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Acuerdo de asamblea/documento aplicable al recinto/local con copropiedad, confirmado según Ley21.442. Aplicabilidad: Unidad de condominio según DDU474; confirmar alcance.\",\"discipline\":\"authority\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_condo\",\"na\":null,\"owner\":\"\",\"phase\":\"issue\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Acuerdo copropiedad\"},{\"applicability\":\"base\",\"applicabilityDecision\":null,\"archived\":null,\"custom\":false,\"description\":\"Expediente final firmado y constancia/timbre archivado si disponible; si rechazado, conservar motivo y nueva presentación. Archivo no es recepción definitiva ni certificación universal.\",\"discipline\":\"authority\",\"dueDate\":\"\",\"evidence\":[],\"id\":\"ex_archive\",\"na\":null,\"owner\":\"\",\"phase\":\"submission\",\"required\":true,\"review\":null,\"revision\":\"\",\"role\":\"\",\"sourceRef\":\"OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)\",\"status\":\"missing\",\"submission\":null,\"title\":\"Expediente final presentado y constancia de archivo\"}],\"project\":{\"archivedAt\":null,\"code\":\"\",\"createdAt\":\"2026-12-29T12:00:00.000Z\",\"dueDate\":\"\",\"id\":\"v2-retail-project\",\"name\":\"Local Ñ nuevo\",\"owner\":\"\",\"template\":\"cl_retail_exempt_5121\",\"updatedAt\":\"2026-12-29T12:00:00.000Z\"}}],\"schema\":\"project-workspace/v1\",\"selectedId\":\"v2-retail-project\",\"updatedAt\":\"2026-12-29T12:00:00.000Z\"}}",
+  "derived": [
+    {
+      "project": {
+        "createdAt": "2026-12-29T12:00:00.000Z",
+        "id": "v2-legacy-project"
+      },
+      "graph": {
+        "schema": "dossier-dependencies/v1",
+        "projectId": "v2-legacy-project",
+        "projectCreatedAt": "2026-12-29T12:00:00.000Z",
+        "sequence": 2,
+        "edges": [
+          {
+            "downstream": "register",
+            "prerequisite": "scope",
+            "sequence": 1,
+            "actor": "Arquitecta Núñez",
+            "reason": "Declaración ñ: cotejo documental",
+            "at": "2026-12-29T12:00:00.000Z"
+          }
+        ],
+        "scopeMarks": [
+          {
+            "itemId": "register",
+            "sequence": 1,
+            "actor": "Arquitecta Núñez",
+            "reason": "Declaración ñ: cotejo documental",
+            "at": "2026-12-29T12:00:00.000Z"
+          }
+        ],
+        "confirmations": [
+          {
+            "itemId": "register",
+            "fingerprint": "ccc4268b7836338d53a1444c2f2ba9d50cb0b8f0a9fcfbca0fbd454b55ba7868",
+            "actor": "Arquitecta Núñez",
+            "reason": "Declaración ñ: cotejo documental",
+            "at": "2026-12-29T12:00:00.000Z"
+          }
+        ]
+      },
+      "milestones": {
+        "schema": "contract-milestones/v1",
+        "project": {
+          "id": "v2-legacy-project",
+          "createdAt": "2026-12-29T12:00:00.000Z"
+        },
+        "milestones": [
+          {
+            "id": "m-old",
+            "name": "Hito emisión ñ",
+            "dueDate": "2027-01-15",
+            "contractRef": "Contrato DEMO ñ",
+            "itemIds": [
+              "register"
+            ],
+            "created": {
+              "actor": "Arquitecta Núñez",
+              "recordedAt": "2026-12-29T12:00:00.000Z",
+              "note": "Declaración ñ: cotejo documental"
+            },
+            "initialSnapshot": {
+              "project": {
+                "id": "v2-legacy-project",
+                "createdAt": "2026-12-29T12:00:00.000Z"
+              },
+              "items": [
+                {
+                  "id": "register",
+                  "title": "Registro de documentos y láminas",
+                  "description": "Lista numerada, archivo, código y revisión vigente por documento.",
+                  "phase": "issue",
+                  "discipline": "coordination",
+                  "required": true,
+                  "applicability": "base",
+                  "applicabilityDecision": null,
+                  "sourceRef": "",
+                  "custom": false,
+                  "owner": "Arquitecta Núñez",
+                  "role": "",
+                  "revision": "A",
+                  "dueDate": "",
+                  "status": "reviewed",
+                  "evidence": [
+                    {
+                      "at": "2026-12-29T12:00:00.000Z",
+                      "bytes": 29,
+                      "mime": "application/pdf",
+                      "name": "register-ñ.pdf",
+                      "revision": "A",
+                      "sha256": "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                    }
+                  ],
+                  "review": {
+                    "actor": "Arquitecta Núñez",
+                    "at": "2026-12-29T12:00:00.000Z",
+                    "note": "Cotejado",
+                    "revision": "A",
+                    "hashes": [
+                      "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                    ]
+                  },
+                  "submission": null,
+                  "na": null,
+                  "archived": null
+                }
+              ],
+              "versionSha256": "8013c4a2e89775b9817147234d3afd3697871e51e1ecd86174e3dd59086bec69",
+              "submissionSha256": "bad427c48d4854707f04543ced25c88064cfa12cde8a66fac35dbec18195bc58",
+              "snapshotSha256": "2573e28491e60ee33e6fc608566e043fac905805d4462cb068da45c6dd652807",
+              "counts": {
+                "rows": [
+                  {
+                    "id": "register",
+                    "title": "Registro de documentos y láminas",
+                    "eligible": true,
+                    "present": true,
+                    "ready": true,
+                    "submitted": false,
+                    "reason": ""
+                  }
+                ],
+                "total": 1,
+                "present": 1,
+                "reviewReady": 1,
+                "submitted": 0,
+                "unavailable": 0
+              }
+            },
+            "events": [
+              {
+                "decision": null,
+                "declaredDate": null,
+                "externalParty": null,
+                "kind": "readiness",
+                "receipt": null,
+                "reference": null,
+                "actor": "Arquitecta Núñez",
+                "recordedAt": "2026-12-29T12:00:00.000Z",
+                "note": "Declaración ñ: cotejo documental",
+                "seq": 1,
+                "readinessEventSha256": null,
+                "submissionEventSha256": null,
+                "snapshot": {
+                  "project": {
+                    "id": "v2-legacy-project",
+                    "createdAt": "2026-12-29T12:00:00.000Z"
+                  },
+                  "items": [
+                    {
+                      "id": "register",
+                      "title": "Registro de documentos y láminas",
+                      "description": "Lista numerada, archivo, código y revisión vigente por documento.",
+                      "phase": "issue",
+                      "discipline": "coordination",
+                      "required": true,
+                      "applicability": "base",
+                      "applicabilityDecision": null,
+                      "sourceRef": "",
+                      "custom": false,
+                      "owner": "Arquitecta Núñez",
+                      "role": "",
+                      "revision": "A",
+                      "dueDate": "",
+                      "status": "reviewed",
+                      "evidence": [
+                        {
+                          "at": "2026-12-29T12:00:00.000Z",
+                          "bytes": 29,
+                          "mime": "application/pdf",
+                          "name": "register-ñ.pdf",
+                          "revision": "A",
+                          "sha256": "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        }
+                      ],
+                      "review": {
+                        "actor": "Arquitecta Núñez",
+                        "at": "2026-12-29T12:00:00.000Z",
+                        "note": "Cotejado",
+                        "revision": "A",
+                        "hashes": [
+                          "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        ]
+                      },
+                      "submission": null,
+                      "na": null,
+                      "archived": null
+                    }
+                  ],
+                  "versionSha256": "8013c4a2e89775b9817147234d3afd3697871e51e1ecd86174e3dd59086bec69",
+                  "submissionSha256": "bad427c48d4854707f04543ced25c88064cfa12cde8a66fac35dbec18195bc58",
+                  "snapshotSha256": "2573e28491e60ee33e6fc608566e043fac905805d4462cb068da45c6dd652807",
+                  "counts": {
+                    "rows": [
+                      {
+                        "id": "register",
+                        "title": "Registro de documentos y láminas",
+                        "eligible": true,
+                        "present": true,
+                        "ready": true,
+                        "submitted": false,
+                        "reason": ""
+                      }
+                    ],
+                    "total": 1,
+                    "present": 1,
+                    "reviewReady": 1,
+                    "submitted": 0,
+                    "unavailable": 0
+                  }
+                },
+                "previousEventSha256": null,
+                "eventSha256": "b1567c4eb70be5743319f2e025251808a84b562818fff2b501cb67ab2b951580"
+              },
+              {
+                "decision": null,
+                "declaredDate": "2026-12-29",
+                "externalParty": "Mandante Ñ",
+                "kind": "submission",
+                "receipt": null,
+                "reference": "Ingreso Ñ",
+                "actor": "Arquitecta Núñez",
+                "recordedAt": "2026-12-29T12:00:00.000Z",
+                "note": "Declaración ñ: cotejo documental",
+                "seq": 2,
+                "readinessEventSha256": "b1567c4eb70be5743319f2e025251808a84b562818fff2b501cb67ab2b951580",
+                "submissionEventSha256": null,
+                "snapshot": {
+                  "project": {
+                    "id": "v2-legacy-project",
+                    "createdAt": "2026-12-29T12:00:00.000Z"
+                  },
+                  "items": [
+                    {
+                      "applicability": "base",
+                      "applicabilityDecision": null,
+                      "archived": null,
+                      "custom": false,
+                      "description": "Lista numerada, archivo, código y revisión vigente por documento.",
+                      "discipline": "coordination",
+                      "dueDate": "",
+                      "evidence": [
+                        {
+                          "at": "2026-12-29T12:00:00.000Z",
+                          "bytes": 29,
+                          "mime": "application/pdf",
+                          "name": "register-ñ.pdf",
+                          "revision": "A",
+                          "sha256": "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        }
+                      ],
+                      "id": "register",
+                      "na": null,
+                      "owner": "Arquitecta Núñez",
+                      "phase": "issue",
+                      "required": true,
+                      "review": {
+                        "actor": "Arquitecta Núñez",
+                        "at": "2026-12-29T12:00:00.000Z",
+                        "hashes": [
+                          "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        ],
+                        "note": "Cotejado",
+                        "revision": "A"
+                      },
+                      "revision": "A",
+                      "role": "",
+                      "sourceRef": "",
+                      "status": "submitted",
+                      "submission": {
+                        "actor": "Arquitecta Núñez",
+                        "at": "2026-12-29T12:00:00.000Z",
+                        "hashes": [
+                          "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        ],
+                        "reference": "Ingreso Ñ",
+                        "revision": "A"
+                      },
+                      "title": "Registro de documentos y láminas"
+                    }
+                  ],
+                  "versionSha256": "8013c4a2e89775b9817147234d3afd3697871e51e1ecd86174e3dd59086bec69",
+                  "submissionSha256": "aab371e97d05af81d804448f9b5b1d769d79f5e15a29e292c9f011575e67e928",
+                  "snapshotSha256": "ad74a71409788183c143abae64ff86cf467e45b35ce39804248deb67d9dafc62",
+                  "counts": {
+                    "rows": [
+                      {
+                        "id": "register",
+                        "title": "Registro de documentos y láminas",
+                        "eligible": true,
+                        "present": true,
+                        "ready": true,
+                        "submitted": true,
+                        "reason": ""
+                      }
+                    ],
+                    "total": 1,
+                    "present": 1,
+                    "reviewReady": 1,
+                    "submitted": 1,
+                    "unavailable": 0
+                  }
+                },
+                "previousEventSha256": "b1567c4eb70be5743319f2e025251808a84b562818fff2b501cb67ab2b951580",
+                "eventSha256": "08125e6c2c1ed917226229b037f50138bed04f208dc95daaec33a57d7dedd626"
+              },
+              {
+                "decision": "accepted",
+                "declaredDate": "2026-12-29",
+                "externalParty": "Mandante Ñ",
+                "kind": "decision",
+                "receipt": {
+                  "bytes": 18,
+                  "name": "acta-Ñ.txt",
+                  "sha256": "cd2b5123f3a4a41cbe854b390f34db34ec2755a6563487f17dda7a558af37516",
+                  "source": "file_hashed_in_browser"
+                },
+                "reference": "Acta Ñ",
+                "actor": "Arquitecta Núñez",
+                "recordedAt": "2026-12-29T12:00:00.000Z",
+                "note": "Declaración ñ: cotejo documental",
+                "seq": 3,
+                "readinessEventSha256": "b1567c4eb70be5743319f2e025251808a84b562818fff2b501cb67ab2b951580",
+                "submissionEventSha256": "08125e6c2c1ed917226229b037f50138bed04f208dc95daaec33a57d7dedd626",
+                "snapshot": {
+                  "project": {
+                    "id": "v2-legacy-project",
+                    "createdAt": "2026-12-29T12:00:00.000Z"
+                  },
+                  "items": [
+                    {
+                      "applicability": "base",
+                      "applicabilityDecision": null,
+                      "archived": null,
+                      "custom": false,
+                      "description": "Lista numerada, archivo, código y revisión vigente por documento.",
+                      "discipline": "coordination",
+                      "dueDate": "",
+                      "evidence": [
+                        {
+                          "at": "2026-12-29T12:00:00.000Z",
+                          "bytes": 29,
+                          "mime": "application/pdf",
+                          "name": "register-ñ.pdf",
+                          "revision": "A",
+                          "sha256": "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        }
+                      ],
+                      "id": "register",
+                      "na": null,
+                      "owner": "Arquitecta Núñez",
+                      "phase": "issue",
+                      "required": true,
+                      "review": {
+                        "actor": "Arquitecta Núñez",
+                        "at": "2026-12-29T12:00:00.000Z",
+                        "hashes": [
+                          "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        ],
+                        "note": "Cotejado",
+                        "revision": "A"
+                      },
+                      "revision": "A",
+                      "role": "",
+                      "sourceRef": "",
+                      "status": "submitted",
+                      "submission": {
+                        "actor": "Arquitecta Núñez",
+                        "at": "2026-12-29T12:00:00.000Z",
+                        "hashes": [
+                          "f07e63416e8d8c4580a0e3ef6667d3eadafb1374e62660d5c0aa97a2f7f8696c"
+                        ],
+                        "reference": "Ingreso Ñ",
+                        "revision": "A"
+                      },
+                      "title": "Registro de documentos y láminas"
+                    }
+                  ],
+                  "versionSha256": "8013c4a2e89775b9817147234d3afd3697871e51e1ecd86174e3dd59086bec69",
+                  "submissionSha256": "aab371e97d05af81d804448f9b5b1d769d79f5e15a29e292c9f011575e67e928",
+                  "snapshotSha256": "ad74a71409788183c143abae64ff86cf467e45b35ce39804248deb67d9dafc62",
+                  "counts": {
+                    "rows": [
+                      {
+                        "id": "register",
+                        "title": "Registro de documentos y láminas",
+                        "eligible": true,
+                        "present": true,
+                        "ready": true,
+                        "submitted": true,
+                        "reason": ""
+                      }
+                    ],
+                    "total": 1,
+                    "present": 1,
+                    "reviewReady": 1,
+                    "submitted": 1,
+                    "unavailable": 0
+                  }
+                },
+                "previousEventSha256": "08125e6c2c1ed917226229b037f50138bed04f208dc95daaec33a57d7dedd626",
+                "eventSha256": "e0af4794a0635f30beab402fb3c425d0fad4444abef4f120ea82a9dc264b4f65"
+              }
+            ]
+          }
+        ]
+      },
+      "milestoneFreshness": [
+        {
+          "id": "m-old",
+          "readiness": {
+            "anchorSeq": 7,
+            "historyCurrent": true
+          },
+          "submission": {
+            "anchorSeq": 8,
+            "historyCurrent": true
+          },
+          "decision": {
+            "anchorSeq": 8,
+            "historyCurrent": true
+          }
+        }
+      ]
+    },
+    {
+      "project": {
+        "createdAt": "2026-12-29T12:00:00.000Z",
+        "id": "v2-retail-project"
+      },
+      "graph": {
+        "confirmations": [],
+        "edges": [
+          {
+            "actor": "Arquitecta Núñez",
+            "at": "2026-12-29T12:00:00.000Z",
+            "downstream": "ex_specs",
+            "prerequisite": "ex_plans",
+            "reason": "Dependencia declarada",
+            "sequence": 1
+          }
+        ],
+        "projectCreatedAt": "2026-12-29T12:00:00.000Z",
+        "projectId": "v2-retail-project",
+        "schema": "dossier-dependencies/v1",
+        "scopeMarks": [
+          {
+            "actor": "Arquitecta Núñez",
+            "at": "2026-12-29T12:00:00.000Z",
+            "itemId": "ex_specs",
+            "reason": "Dependencia declarada",
+            "sequence": 1
+          }
+        ],
+        "sequence": 2
+      },
+      "milestones": {
+        "milestones": [
+          {
+            "contractRef": "Contrato retail",
+            "created": {
+              "actor": "Arquitecta Núñez",
+              "note": "Alcance",
+              "recordedAt": "2026-12-29T12:00:00.000Z"
+            },
+            "dueDate": "2027-02-01",
+            "events": [
+              {
+                "actor": "Arquitecta Núñez",
+                "decision": null,
+                "declaredDate": null,
+                "eventSha256": "ce336f9152d17627aa54ac43495d62ae2170744cd000a8d09971e8e50fdcf627",
+                "externalParty": null,
+                "kind": "readiness",
+                "note": "Cotejo",
+                "previousEventSha256": null,
+                "readinessEventSha256": null,
+                "receipt": null,
+                "recordedAt": "2026-12-29T12:00:00.000Z",
+                "reference": null,
+                "seq": 1,
+                "snapshot": {
+                  "counts": {
+                    "present": 1,
+                    "reviewReady": 1,
+                    "rows": [
+                      {
+                        "eligible": true,
+                        "id": "ex_specs",
+                        "present": true,
+                        "ready": true,
+                        "reason": "",
+                        "submitted": false,
+                        "title": "Especificaciones técnicas"
+                      }
+                    ],
+                    "submitted": 0,
+                    "total": 1,
+                    "unavailable": 0
+                  },
+                  "items": [
+                    {
+                      "applicability": "base",
+                      "applicabilityDecision": null,
+                      "archived": null,
+                      "custom": false,
+                      "description": "EETT correspondientes a los planos finales, suscritas.",
+                      "discipline": "architecture",
+                      "dueDate": "",
+                      "evidence": [
+                        {
+                          "at": "2026-12-29T12:00:00.000Z",
+                          "bytes": 29,
+                          "mime": "application/pdf",
+                          "name": "ex_specs-ñ.pdf",
+                          "revision": "A",
+                          "sha256": "3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f"
+                        }
+                      ],
+                      "id": "ex_specs",
+                      "na": null,
+                      "owner": "Arquitecta Núñez",
+                      "phase": "issue",
+                      "required": true,
+                      "review": {
+                        "actor": "Arquitecta Núñez",
+                        "at": "2026-12-29T12:00:00.000Z",
+                        "hashes": [
+                          "3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f"
+                        ],
+                        "note": "Cotejado",
+                        "revision": "A"
+                      },
+                      "revision": "A",
+                      "role": "",
+                      "sourceRef": "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)",
+                      "status": "reviewed",
+                      "submission": null,
+                      "title": "Especificaciones técnicas"
+                    }
+                  ],
+                  "project": {
+                    "createdAt": "2026-12-29T12:00:00.000Z",
+                    "id": "v2-retail-project"
+                  },
+                  "snapshotSha256": "6820c92818d4cf2e54c0c9d2550517e9959adcca010be7ac8771ef509f2ba236",
+                  "submissionSha256": "6fc85f53c8a01b5d390ddfdb7e7175610c9b5ab543b2a3bf78c144b2aa482ba9",
+                  "versionSha256": "e7fc58e4eed861f01a5f1559200e547ecd874c93991b58310d66d4bbde858fae"
+                },
+                "submissionEventSha256": null
+              }
+            ],
+            "id": "m-retail",
+            "initialSnapshot": {
+              "counts": {
+                "present": 1,
+                "reviewReady": 1,
+                "rows": [
+                  {
+                    "eligible": true,
+                    "id": "ex_specs",
+                    "present": true,
+                    "ready": true,
+                    "reason": "",
+                    "submitted": false,
+                    "title": "Especificaciones técnicas"
+                  }
+                ],
+                "submitted": 0,
+                "total": 1,
+                "unavailable": 0
+              },
+              "items": [
+                {
+                  "applicability": "base",
+                  "applicabilityDecision": null,
+                  "archived": null,
+                  "custom": false,
+                  "description": "EETT correspondientes a los planos finales, suscritas.",
+                  "discipline": "architecture",
+                  "dueDate": "",
+                  "evidence": [
+                    {
+                      "at": "2026-12-29T12:00:00.000Z",
+                      "bytes": 29,
+                      "mime": "application/pdf",
+                      "name": "ex_specs-ñ.pdf",
+                      "revision": "A",
+                      "sha256": "3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f"
+                    }
+                  ],
+                  "id": "ex_specs",
+                  "na": null,
+                  "owner": "Arquitecta Núñez",
+                  "phase": "issue",
+                  "required": true,
+                  "review": {
+                    "actor": "Arquitecta Núñez",
+                    "at": "2026-12-29T12:00:00.000Z",
+                    "hashes": [
+                      "3e78f9cd078645061003f5915824f29ba62e3054fb52d7b63711913a02fe248f"
+                    ],
+                    "note": "Cotejado",
+                    "revision": "A"
+                  },
+                  "revision": "A",
+                  "role": "",
+                  "sourceRef": "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)",
+                  "status": "reviewed",
+                  "submission": null,
+                  "title": "Especificaciones técnicas"
+                }
+              ],
+              "project": {
+                "createdAt": "2026-12-29T12:00:00.000Z",
+                "id": "v2-retail-project"
+              },
+              "snapshotSha256": "6820c92818d4cf2e54c0c9d2550517e9959adcca010be7ac8771ef509f2ba236",
+              "submissionSha256": "6fc85f53c8a01b5d390ddfdb7e7175610c9b5ab543b2a3bf78c144b2aa482ba9",
+              "versionSha256": "e7fc58e4eed861f01a5f1559200e547ecd874c93991b58310d66d4bbde858fae"
+            },
+            "itemIds": [
+              "ex_specs"
+            ],
+            "name": "Hito retail ñ"
+          }
+        ],
+        "project": {
+          "createdAt": "2026-12-29T12:00:00.000Z",
+          "id": "v2-retail-project"
+        },
+        "schema": "contract-milestones/v1"
+      },
+      "milestoneFreshness": [
+        {
+          "id": "m-retail",
+          "readiness": {
+            "anchorSeq": 7,
+            "historyCurrent": true
+          },
+          "submission": null,
+          "decision": null
+        }
+      ]
+    }
+  ],
+  "historyChecks": [
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 1,
+      "sha256": "07a56a122b67f65c309c7d5f159af8d54a16ae50ff92a750358e49ab409e8c49"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 2,
+      "sha256": "9bf42d54cb0f60c18bb6d7802ad14a91029b7981e4d860fcfa7ed6330d76c064"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 3,
+      "sha256": "ffc9ec53300cc51f8b61ff979590b7d06a2a1f02c36c5311d23b820871e300c4"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 4,
+      "sha256": "9b58fbc2f6afc31e35a4a5877cf4d0cbc381979883cbc926259a757e22942e3c"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 5,
+      "sha256": "07b8addf9d394306ad9ec597745992989ae46b3b86352109274b9fcccd89fef5"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 6,
+      "sha256": "f6174fa9ebe300db811c2c32a426ef78bd9fb2e2f4ddae5d0f8fcc952cc3dcd3"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 7,
+      "sha256": "431a1f08c30f13de1e7c7f9d5b7511095eba9dba1c92629524460926906736b2"
+    },
+    {
+      "projectId": "v2-legacy-project",
+      "seq": 8,
+      "sha256": "9b0a483eaaffc24dec4cd9bde6c32cd3354667f93c93beb1611d7a306a4f8053"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 1,
+      "sha256": "fcf1ba8f0a261ef66e9eb7e595ca84554ec890b9d773e7606441f8d7b68acf7f"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 2,
+      "sha256": "f6141397e1a677f1ee89edb88b427ced5c41d54fcb35747ffae95ebff0502ac5"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 3,
+      "sha256": "6fbf828e912be0519fc724a611fbcd11e9757cf1ddfa17f1257f9446273feaa1"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 4,
+      "sha256": "b0014c1a588fd22b0b5c22cc05ccab033c3830bd7a901f1bea13d0b5fbb00a10"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 5,
+      "sha256": "4928c09deeb26f5b2793c09672852c56cedc8287ccf7c65131b055b835375653"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 6,
+      "sha256": "ef0d52c23c8f4610038d3130850b0703455b2c91f93103e86f061310ad6e8c77"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 7,
+      "sha256": "655d290dfee518852d3592cb08a8ca81fef28ebd6fbb94b57936553dd8972d5e"
+    },
+    {
+      "projectId": "v2-retail-project",
+      "seq": 8,
+      "sha256": "655330b9f2ae1a97e24f54953a597a23e2818dbb0b3c77a8958d8aa931473625"
+    }
+  ],
+  "readiness": [
+    {
+      "project": {
+        "createdAt": "2026-12-29T12:00:00.000Z",
+        "id": "v2-legacy-project"
+      },
+      "graphRows": [
+        {
+          "id": "scope",
+          "ready": true,
+          "fingerprint": "b7d54ae2577294b9abb36eade394d120ddd0523a07d56c3ea205f7950159a03c",
+          "rootBlockers": []
+        },
+        {
+          "id": "register",
+          "ready": false,
+          "fingerprint": "ffe8ebdce75d13f090ead1e0ce9fd2159da35b184f4e15d75307123c9629a465",
+          "rootBlockers": [
+            "register"
+          ]
+        }
+      ],
+      "milestoneFreshness": [
+        {
+          "id": "m-old",
+          "readiness": {
+            "anchorSeq": 7,
+            "historyCurrent": true
+          },
+          "submission": {
+            "anchorSeq": 8,
+            "historyCurrent": true
+          },
+          "decision": {
+            "anchorSeq": 8,
+            "historyCurrent": true
+          }
+        }
+      ]
+    },
+    {
+      "project": {
+        "createdAt": "2026-12-29T12:00:00.000Z",
+        "id": "v2-retail-project"
+      },
+      "graphRows": [
+        {
+          "id": "ex_plans",
+          "ready": false,
+          "fingerprint": "862054b9ea03027ea3782a3ab402ecda476546904d71f523b36d732764fcfd6f",
+          "rootBlockers": [
+            "ex_plans"
+          ]
+        },
+        {
+          "id": "ex_specs",
+          "ready": false,
+          "fingerprint": "35c33b402b1fe917021cc44dd04d0b05b782289b4ce8db8f4012076ee16f4127",
+          "rootBlockers": [
+            "ex_plans"
+          ]
+        }
+      ],
+      "milestoneFreshness": [
+        {
+          "id": "m-retail",
+          "readiness": {
+            "anchorSeq": 7,
+            "historyCurrent": true
+          },
+          "submission": null,
+          "decision": null
+        }
+      ]
+    }
+  ]
+}
