@@ -11,6 +11,7 @@ from pathlib import Path
 import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from smoke_exact_response import ExactResponseCapture
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -18,6 +19,7 @@ sys.path.insert(0,str(ROOT/'backend'))
 from main import app
 from app.core import issue_gate as gate
 from app.core.gate_source_reverification import reverify
+from app.core.release_ledger import checked_hash
 from tests.test_gate_source_reverification import inputs, repack, OLD
 
 BUILD=ROOT/'frontend/build'
@@ -29,7 +31,8 @@ def frontend():
 
 def run():
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    capture=ExactResponseCapture(app,'/api/v1/issue-gate/reverify')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(200):
         if server.started:break
@@ -70,8 +73,13 @@ def run():
             with page.expect_download() as download:
                 page.get_by_role('button',name='Descargar prueba exacta de relectura JSON').click()
             download.value.save_as(tmp/'proof.json')
-            assert (tmp/'proof.json').read_bytes()==good.body()
-            assert json.loads(good.body())==reverify(receipt,register,docs)
+            emitted=capture.take('/api/v1/issue-gate/reverify',good)
+            downloaded=(tmp/'proof.json').read_bytes()
+            assert downloaded==emitted
+            proof=json.loads(downloaded)
+            checked_hash(proof,'proof_sha256')
+            assert proof==reverify(receipt,register,docs)
+            assert proof['report_semantically_reproduced'] and not proof['professional_approval']
 
             receipt,register,docs=inputs(attack=True)
             pick(receipt,register,docs)
