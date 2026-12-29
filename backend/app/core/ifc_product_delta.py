@@ -156,8 +156,11 @@ def compare(before_name,before,current_name,current,confirm_common_coordinates=F
     return compare_registers(a,b,confirm_common_coordinates,scope_profile)
 
 
-def compare_registers(a,b,confirm_common_coordinates=False,scope_profile=DEFAULT_PROFILE):
-    """Build the exact legacy ledger from already verified register payloads."""
+def compare_registers(a,b,confirm_common_coordinates=False,scope_profile=DEFAULT_PROFILE,*,cancel_check=None):
+    """Build exact legacy ledger; optional cooperative cancellation between rows."""
+    def check():
+        if cancel_check is not None:cancel_check()
+    check()
     classes_for(scope_profile)
     metadata_only=scope_profile==AUTHORED_PROFILE
     if type(confirm_common_coordinates)!=bool:raise ValueError("Confirma coordenadas comunes de forma explícita.")
@@ -169,12 +172,14 @@ def compare_registers(a,b,confirm_common_coordinates=False,scope_profile=DEFAULT
     def index(report):
         all_guids=defaultdict(list);invalid=[]
         for p in report["products"]:
+            check()
             if p["guid"]:all_guids[p["guid"]].append(p)
             else:invalid.append(p)
         return all_guids,invalid
     old,invalid_a=index(a);new,invalid_b=index(b)
     results=[];n=0;block_count=0
     for guid in sorted(set(old)|set(new)):
+        check()
         x,y=old.get(guid,[]),new.get(guid,[])
         valid=lambda r:len(r)==1 and r[0]["identity_status"]=="unique"
         p,q=x[0] if valid(x) else None,y[0] if valid(y) else None
@@ -194,6 +199,7 @@ def compare_registers(a,b,confirm_common_coordinates=False,scope_profile=DEFAULT
         results.append(row)
     for side,invalid in (("before",invalid_a),("after",invalid_b)):
         for p in invalid:
+            check()
             results.append({"guid":None,"status":"identity_blocked","before":_summary(p) if side=="before" else None,
                             "after":_summary(p) if side=="after" else None,"changes":[],
                             "unresolved":[{"field":"identity","reason":"missing_guid"}]})
@@ -217,7 +223,9 @@ def compare_registers(a,b,confirm_common_coordinates=False,scope_profile=DEFAULT
         report["limitations"].append("Sólo compara metadatos, longitudes tipadas y relaciones IFC explícitas de clases autorizadas; excluye proxies genéricos, aperturas, ensamblajes y otras clases. No alimenta contratos ni propuestas de marcadores.")
     if metadata_only and len(json.dumps(report,ensure_ascii=False,separators=(",",":")).encode())>MAX_SCOPED_EXPORT:
         raise ValueError("Comparación de metadatos supera 32 MB; divide las fuentes.")
+    check()
     report["confirmation_sha256"]=proposal_id(report)
+    check()
     return report
 
 
