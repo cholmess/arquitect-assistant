@@ -1,0 +1,107 @@
+{
+  "synthetic_only": true,
+  "local_operator_no_network": true,
+  "stale_raw_contract_refused": true,
+  "unconfirmed_retirement_refused": true,
+  "previous_bytes_unchanged": true,
+  "results": [
+    {
+      "revision": "B",
+      "input_bytes": 159951,
+      "expanded_prior_bytes": 471516,
+      "expanded_delta_bytes": 70631,
+      "plan": {
+        "wall_s": 1.132,
+        "cpu_s": 0.974,
+        "rss_kib": 146292
+      },
+      "assemble": {
+        "wall_s": 1.473,
+        "cpu_s": 1.275,
+        "rss_kib": 146292
+      },
+      "verify": {
+        "wall_s": 1.957,
+        "cpu_s": 1.834,
+        "rss_kib": 146292
+      },
+      "archive_bytes": 138629,
+      "receipt_bytes": 2085,
+      "counts": {
+        "active_origin_contracts": 2,
+        "active_sheets": 20,
+        "delta_sheets_included": 2,
+        "prior_sheets_preserved": 18,
+        "retired_sheets": 0
+      },
+      "retired": []
+    },
+    {
+      "revision": "C",
+      "input_bytes": 215419,
+      "expanded_prior_bytes": 476172,
+      "expanded_delta_bytes": 246627,
+      "plan": {
+        "wall_s": 1.062,
+        "cpu_s": 0.947,
+        "rss_kib": 147572
+      },
+      "assemble": {
+        "wall_s": 1.919,
+        "cpu_s": 1.784,
+        "rss_kib": 147572
+      },
+      "verify": {
+        "wall_s": 3.052,
+        "cpu_s": 2.596,
+        "rss_kib": 147572
+      },
+      "archive_bytes": 139990,
+      "receipt_bytes": 2086,
+      "counts": {
+        "active_origin_contracts": 3,
+        "active_sheets": 20,
+        "delta_sheets_included": 10,
+        "prior_sheets_preserved": 10,
+        "retired_sheets": 0
+      },
+      "retired": []
+    },
+    {
+      "revision": "D",
+      "input_bytes": 149688,
+      "expanded_prior_bytes": 483031,
+      "expanded_delta_bytes": 24814,
+      "plan": {
+        "wall_s": 1.283,
+        "cpu_s": 1.164,
+        "rss_kib": 147956
+      },
+      "assemble": {
+        "wall_s": 1.624,
+        "cpu_s": 1.484,
+        "rss_kib": 147956
+      },
+      "verify": {
+        "wall_s": 2.185,
+        "cpu_s": 2.07,
+        "rss_kib": 147956
+      },
+      "archive_bytes": 133372,
+      "receipt_bytes": 2181,
+      "counts": {
+        "active_origin_contracts": 3,
+        "active_sheets": 19,
+        "delta_sheets_included": 0,
+        "prior_sheets_preserved": 19,
+        "retired_sheets": 1
+      },
+      "retired": [
+        [
+          "L2",
+          "otra"
+        ]
+      ]
+    }
+  ]
+}
