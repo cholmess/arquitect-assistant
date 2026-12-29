@@ -73,3 +73,27 @@ Un único resolvedor Decimal validado abastece medidas en metros, representació
 Máximo error de origen vs utilidad independiente de colocación: 5,69e-14 m en ambas fuentes. Escala explícita 0,3048 m por unidad. Comparación sin confirmar marco de coordenadas (no se presume): 192 GUID coincidentes sin cambio de metadato respaldado detectado, 5 sólo observados en cada versión, cero cambios explícitos detectados; pendientes 562 → 412, eliminando los 150 pendientes de unidades y manteniendo 192 de marco no confirmado, 192 espaciales, 18 de tipo y 10 de contraparte no observada. Tiempo comparación 4,524 → 5,293 s. El benchmark no prueba igualdad física, ausencia de cambios reales, corrección de ingeniería ni ahorro humano.
 
 Reproducción: python scripts/benchmark_ifc_aalseth_holdout.py /ruta/A.ifc /ruta/B.ifc (verifica SHA y conserva el marco sin confirmar). Las pruebas sintéticas cubren unidad ratio explícita, cadena anidada y traslado decimal al cierre, dimensionalidad incorrecta, componente incompatible, medida de área/no tipada, factor cero/negativo/extremo, offset, ciclo, profundidad y ambigüedad, incluido rechazo de fallback en medida con unidad propia inválida.
+
+## Perfil optativo de elementos clasificados (sólo metadatos)
+
+El perfil por defecto **products** conserva su alcance, orígenes y flujo de marcadores/contrato. El perfil opt-in **authored_elements** amplía el inventario a las familias IFC de lista cerrada: Wall (incluye WallStandardCase), CurtainWall, Slab, Roof, Beam, Member, Column, Plate, Footing, Covering, Railing, Stair, StairFlight, Ramp, RampFlight y Pile, además del alcance base. El alcance base ya contiene IfcDistributionElement (segmentos, accesorios/fittings y terminales MEP); no es una ampliación ficticia. Los proxies genéricos, aperturas/vacíos, ensamblajes y demás clases no listadas quedan excluidos. No se aceptan clases libres ni perfiles arbitrarios.
+
+El perfil adicional se elige explícitamente en la carga y en la comparación de dos versiones. Utiliza un punto de entrada de worker aislado fijo, con el mismo límite de archivo de 16 MiB, 3.000 ocurrencias, CPU/memoria/tiempo/salida y gate IFC. Es **sólo metadatos**, hechos de longitud tipada, GUID/clase/STEP, tipo/contención/relaciones explícitas. No solicita orígenes/giro ni comparación de coordenadas, no genera marcadores, no alimenta contratos de cierre, no agrega cantidades agrupadas ni calcula geometría/materiales/redes. El ZIP sólo aporta filas de elementos, dimensiones tipadas, relaciones y JSON de alcance con recuento de clases excluidas; CSV lleva columna scope_profile. La comparación y exportación adicional se acotan también a 32 MB. Una salida/hash de un perfil no confirma otro.
+
+### Holdout real Aalseth, clasificación y cambios respaldados
+
+Mismas dos fuentes CC BY-SA 4.0 fijadas arriba; el script scripts/benchmark_ifc_aalseth_scope.py lee locales, verifica SHA y compara ambos perfiles sin afirmar marco común. En bruto la fuente contiene 1.113 → 1.183 IfcElement; 43 → 113 son IfcBuildingElementProxy. La variación neta de 70 objetos procede íntegramente de proxies; no se convierten a clases inventadas.
+
+| Métrica | Productos (por defecto) | Elementos clasificados opt-in |
+|---|---:|---:|
+| Ocurrencias A / B | 197 / 197 | 996 / 995 |
+| Hechos longitud A / B (todos convertidos) | 160 / 160 | 496 / 496 |
+| GUID coincidentes sin cambios detectados en el alcance | 192 | 946 |
+| GUID coincidentes con cambios explícitos detectados | 0 | 2 |
+| Hechos explícitos con cambio detectado | 0 | 3 |
+| Sólo observados A / B | 5 / 5 | 48 / 47 |
+| Pendientes dentro del alcance | 412 | 1.623 |
+
+En el perfil ampliado, los 2 GUID coincidentes con cambios pertenecen a IfcMember: dos cambios del metadato Name y un cambio de longitud tipada Span del Pset_MemberCommon. Las ausencias de contraparte abarcan Wall, Roof, Slab, Member, Door, Window y un Beam/WallStandardCase observado sólo en B. No son prueba de creación/eliminación, ni de cambio geométrico completo. Excluidos: A 117 (43 proxies, 13 ensamblajes, 61 aperturas), B 188 (113, 13, 62). Más pendientes son consecuencia de más clases y relaciones/tipos a revisar; no es un porcentaje de calidad ni evidencia de ahorro humano. No se consulta colocación ni se computan pendientes por coordenadas en el perfil metadatos.
+
+Compatibilidad medida: los dos register_sha256 y el confirmation_sha256 del perfil habitual coinciden bit a bit con los obtenidos antes de introducir el perfil, usando exactamente los IFC fijados y sus nombres originales de prueba. No se redistribuyen archivos, elementos ni valores de la fuente. El archivo IFC4 office BIM4LCA (>82 MB) investigado separadamente excede este límite de carga; no se aumenta silenciosamente la admisión.

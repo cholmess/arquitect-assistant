@@ -6,6 +6,10 @@ Workspace de preparación y revisión de expedientes técnicos: registra entrega
 
 El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
 
+### Piloto local empaquetado
+
+Con Docker/Compose compatible y recursos indicados en [LOCAL_PILOT.md](LOCAL_PILOT.md), ejecutar localmente `docker compose -f compose.pilot.json up --build` y abrir `http://127.0.0.1:8080/proyectos`. Sólo loopback, API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.
+
 ## Módulo original: cálculo de cabidas OGUC
 
 Herramientas para procesar Certificados de Informaciones Previas chilenos y estimar cabidas bajo supuestos explícitos.

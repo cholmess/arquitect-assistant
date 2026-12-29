@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
 from app.core.ifc_products import MAX_BYTES,inspect,package,propose_overlay,export_overlay
+from app.core.ifc_product_scope import DEFAULT_PROFILE
 
 router=APIRouter()
 
@@ -21,12 +22,12 @@ async def _call(file,fn,*args):
     finally:await file.close()
 
 @router.post("/inspect")
-async def inspect_products(file:UploadFile=File(...)):
-    return await _call(file,inspect)
+async def inspect_products(file:UploadFile=File(...),scope_profile:str=Form(DEFAULT_PROFILE)):
+    return await _call(file,inspect,scope_profile)
 
 @router.post("/export")
-async def export_register(file:UploadFile=File(...),confirmation_sha256:str=Form(...)):
-    data=await _call(file,package,confirmation_sha256)
+async def export_register(file:UploadFile=File(...),confirmation_sha256:str=Form(...),scope_profile:str=Form(DEFAULT_PROFILE)):
+    data=await _call(file,package,confirmation_sha256,scope_profile)
     return Response(data,media_type="application/zip",headers={"Content-Disposition":'attachment; filename="ifc-product-register.zip"', "Cache-Control":"no-store"})
 
 def _request(raw):

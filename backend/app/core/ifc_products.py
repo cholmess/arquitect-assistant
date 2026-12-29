@@ -8,22 +8,31 @@ from collections import Counter
 
 from app.core.cad_revision import proposal_id,sha
 from app.core.ifc_runtime import IFCWorkerError,run_json_worker
+from app.core.ifc_product_scope import DEFAULT_PROFILE,AUTHORED_PROFILE,classes_for
 from app.core.plan_compiler import valid_name,DISCIPLINES,PAPERS
 from app.core.draft_contract import key,text,number,parse_symbol_library,preview_overlay
 
 MAX_BYTES=16*1024*1024
 MAX_SELECTED=2000
+MAX_SCOPED_EXPORT=32*1024*1024
 
-def inspect(name,blob):
+def inspect(name,blob,scope_profile=DEFAULT_PROFILE):
+    classes_for(scope_profile)
     if not valid_name(name) or not blob or len(blob)>MAX_BYTES:
         raise ValueError("Carga IFC STEP con nombre válido y hasta 16 MB.")
     try:
-        payload=run_json_worker("products",blob)
+        payload=run_json_worker("products_authored" if scope_profile==AUTHORED_PROFILE else "products",blob)
     except IFCWorkerError as exc:
         raise ValueError("No se pudo extraer registro dentro de límites IFC.") from exc
+    return report_from_worker(name,blob,payload,scope_profile)
+
+def report_from_worker(name,blob,payload,scope_profile=DEFAULT_PROFILE):
+    classes_for(scope_profile)
     if "error" in payload:raise ValueError(payload["error"])
     if not isinstance(payload.get("products"),list):
         raise ValueError("Extractor de productos IFC devolvió una respuesta inválida.")
+    if (scope_profile==AUTHORED_PROFILE and payload.get("scope_profile")!=scope_profile) or (scope_profile==DEFAULT_PROFILE and "scope_profile" in payload):
+        raise ValueError("Extractor IFC devolvió un alcance distinto del solicitado.")
     rows=payload["products"]
     stats={"products":len(rows),"unique_product_identities":sum(p["identity_status"]=="unique" for p in rows),
            "explicit_type_assignments":sum(p["type_status"]=="explicit" for p in rows),
@@ -55,6 +64,11 @@ def inspect(name,blob):
              "Origen y rotación derivan de cadenas explícitas IfcLocalPlacement y ejes por defecto del esquema; no representan centro geométrico, punto de conexión, georreferenciación ni comprobación de colisiones. Selección profesional obligatoria.",
              "Nombres, valores y textos pueden faltar, ser contradictorios o exceder límites; se preserva la evidencia válida, sin rellenar faltantes."
             ]}
+    if scope_profile==AUTHORED_PROFILE:
+        report["coverage"].pop("groupable_existing_instances",None)
+        report["limitations"][0]="Inventario de metadatos de elementos IFC explícitamente clasificados: productos de alcance base y familias arquitectónicas/estructurales de lista cerrada. Excluye proxies genéricos, aperturas, ensamblajes y otras clases fuera de alcance."
+        report["limitations"][4]="Perfil de metadatos: no extrae orígenes, giros ni geometría, no genera marcadores ni cantidades agrupadas. Vínculos espaciales explícitos sólo como evidencia documental."
+        report["limitations"].append("Los recuentos son ocurrencias IFC observadas, no cubicación, materiales, cantidades de diseño, avance físico ni cobertura completa de un proyecto.")
     report["register_sha256"]=proposal_id(report)
     return report
 
@@ -81,12 +95,14 @@ def _csv(columns,rows):
 
 def exports(report):
     products=[];dimensions=[];relationships=[];groups={}
+    metadata_only=report.get("scope_profile")==AUTHORED_PROFILE
+    scope_cols="scope_profile " if metadata_only else ""
     for p in report["products"]:
         sp=p["spatial"];placement=p["placement"]
         storey=sp.get("storey") or {};room=sp.get("room") or {}
         typ=p["type_assignments"][0]["target"] if p["type_status"]=="explicit" else {}
         coords=placement.get("origin_m",[None,None,None])
-        common={"source_file":report["source_file"],"source_sha256":report["source_sha256"],"product_guid":p["guid"],"product_step_id":p["step_id"]}
+        common={"source_file":report["source_file"],"source_sha256":report["source_sha256"],"product_guid":p["guid"],"product_step_id":p["step_id"],**({"scope_profile":AUTHORED_PROFILE} if metadata_only else {})}
         products.append({**common,**p,"type_guid":typ.get("guid"),"type_name":typ.get("name"),"type_step_id":typ.get("step_id"),"type_predefined":typ.get("predefined_type"),"type_element":typ.get("element_type"),"type_operation":typ.get("operation_type"),"type_identity_status":typ.get("identity_status","unresolved"),
                          "storey_identity_status":storey.get("identity_status","unresolved"),"room_identity_status":room.get("identity_status","unresolved"),
                          "source_length_unit_status":report["length_unit"]["status"],"upright_xy":placement.get("upright_xy"),
@@ -102,7 +118,7 @@ def exports(report):
         dimensions.extend({**common,**d} for d in p["dimensions"])
         # Count only positively identified instances. Missing type/storey and invalid identities
         # are visible in products.csv, never collapsed into a named equipment type.
-        if p["identity_status"]=="unique" and typ.get("identity_status")=="unique" and storey.get("identity_status")=="unique":
+        if not metadata_only and p["identity_status"]=="unique" and typ.get("identity_status")=="unique" and storey.get("identity_status")=="unique":
             roomkey=room["guid"] if room.get("identity_status")=="unique" else ""
             group=(p["ifc_class"],typ["guid"],storey["guid"],roomkey)
             if group not in groups:
@@ -118,15 +134,16 @@ def exports(report):
             relationships.append({**common,"mechanism":"spatial_ancestry","relation_step_id":item["relation_step_id"],
                                   "from_step_id":item["from_step_id"],"target_step_id":item["to_step_id"]})
     files={
-      "products.csv": _csv("source_file source_sha256 product_guid product_step_id ifc_class identity_status name tag description object_type predefined_type type_status type_guid type_name type_step_id type_predefined type_element type_operation type_identity_status storey_guid storey_name storey_identity_status room_guid room_name room_identity_status spatial_status space_boundary_candidate_count spatial_reference_count source_length_unit_status placement_status placement_chain_count upright_xy origin_x_m origin_y_m origin_z_m rotation_deg dimension_fact_count named_dimension_fact_count other_typed_length_fact_count unresolved_length_fact_count non_positive_length_fact_count omitted_length_labels invalid_length_values".split(),products),
-      "dimensions.csv": _csv("source_file source_sha256 product_guid product_step_id scope owner_step_id name semantic_status raw_value raw_numeric_repr metres_per_unit_decimal value_m value_status value_ifc_type unit_status unit_step_id kind set_step_id set_name value_step_id property_relation_step_id type_relation_step_id".split(),dimensions),
+      "products.csv": _csv((scope_cols+"source_file source_sha256 product_guid product_step_id ifc_class identity_status name tag description object_type predefined_type type_status type_guid type_name type_step_id type_predefined type_element type_operation type_identity_status storey_guid storey_name storey_identity_status room_guid room_name room_identity_status spatial_status space_boundary_candidate_count spatial_reference_count source_length_unit_status placement_status placement_chain_count upright_xy origin_x_m origin_y_m origin_z_m rotation_deg dimension_fact_count named_dimension_fact_count other_typed_length_fact_count unresolved_length_fact_count non_positive_length_fact_count omitted_length_labels invalid_length_values").split(),products),
+      "dimensions.csv": _csv((scope_cols+"source_file source_sha256 product_guid product_step_id scope owner_step_id name semantic_status raw_value raw_numeric_repr metres_per_unit_decimal value_m value_status value_ifc_type unit_status unit_step_id kind set_step_id set_name value_step_id property_relation_step_id type_relation_step_id").split(),dimensions),
       "type-groups.csv": _csv("source_file source_sha256 ifc_class type_guid type_name storey_guid storey_name room_guid room_name room_status existing_instance_count".split(),[groups[k] for k in sorted(groups)]),
-      "relationships.csv": _csv("source_file source_sha256 product_guid product_step_id mechanism relation_step_id from_step_id target_guid target_step_id target_class target_name target_identity_status".split(),relationships)
+      "relationships.csv": _csv((scope_cols+"source_file source_sha256 product_guid product_step_id mechanism relation_step_id from_step_id target_guid target_step_id target_class target_name target_identity_status").split(),relationships)
     }
+    if metadata_only:files.pop("type-groups.csv")
     return files
 
-def package(name,blob,confirmed):
-    report=inspect(name,blob)
+def package(name,blob,confirmed,scope_profile=DEFAULT_PROFILE):
+    report=inspect(name,blob,scope_profile)
     if report["register_sha256"]!=confirmed:raise ValueError("Registro cambió; revisa fuente antes de exportar.")
     files=exports(report)
     readme=("Registro documental IFC. No constituye cantidades de diseño ni edición del IFC.\n"
@@ -137,7 +154,10 @@ def package(name,blob,confirmed):
             "Las cadenas potencialmente interpretables como fórmula llevan apóstrofo protector en CSV.\n"
             "No se selecciona una dimensión entre hechos discrepantes ni se infiere recinto, tipo o ubicación. "
             "Revisar las columnas de identidad, unidades, orientación, estado y vínculos antes de reutilizar.\n")
-    return _zip({**files,"README.txt":readme.encode("utf-8-sig"),"product-register.json":json.dumps(report,ensure_ascii=False,indent=2).encode()})
+    if scope_profile==AUTHORED_PROFILE:readme+="Perfil elementos clasificados, sólo metadatos. No hay archivo de cantidades agrupadas, orígenes, giros ni marcadores. JSON contiene alcance y clases excluidas.\n"
+    payload=_zip({**files,"README.txt":readme.encode("utf-8-sig"),"product-register.json":json.dumps(report,ensure_ascii=False,indent=2).encode()})
+    if scope_profile==AUTHORED_PROFILE and len(payload)>MAX_SCOPED_EXPORT:raise ValueError("Exportación de metadatos supera 32 MB; divide la fuente.")
+    return payload
 
 def _zip(files):
     out=io.BytesIO()

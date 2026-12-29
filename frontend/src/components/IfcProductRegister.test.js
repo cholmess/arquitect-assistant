@@ -39,3 +39,26 @@ test('source-linked product register and explicit selected-symbol assignment',as
   await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(4));
   expect(global.fetch.mock.calls[3][1].body.get('confirmation_sha256')).toBe('confirmed');
 });
+
+test('opt-in classified elements report exclusions and never exposes geometry/markers or grouped quantities',async()=>{
+  const row={step_id:9,guid:'0000000000000000000009',name:'Member X',tag:'M1',ifc_class:'IfcMember',identity_status:'unique',type_status:'missing_or_ambiguous',
+    type_assignments:[],dimensions:[],spatial:{storey:null,room:null,space_boundaries:[]},placement:{status:'not_requested_metadata_scope'}};
+  const report={source_sha256:'source',register_sha256:'scoped',ifc_schema:'IFC4',scope_profile:'authored_elements',products:[row],length_unit:{status:'explicit',metres_per_unit:1},
+    scope_coverage:{observed_ifc_elements:2,included_occurrences:1,excluded_occurrences:1,excluded_classes:{IfcBuildingElementProxy:1}},
+    coverage:{products:1,unique_product_identities:1,explicit_type_assignments:0,products_with_explicit_length_facts:0,direct_room_associations:0,
+      storey_associations:0,explicit_local_placements:0,upright_placements:0,classes:{IfcMember:1}},limitations:['Metadatos']};
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>report,blob:async()=>new Blob(['zip'])}));
+  render(<IfcProductRegister/>);
+  fireEvent.change(screen.getByLabelText('IFC de productos'),{target:{files:[new File(['ifc'],'a.ifc')]}});
+  fireEvent.mouseDown(screen.getByRole('combobox',{name:'Alcance IFC del inventario'}));
+  fireEvent.click(screen.getByRole('option',{name:/Elementos clasificados arquitectura/}));
+  fireEvent.click(screen.getByRole('button',{name:'Extraer registro de productos'}));
+  await screen.findByText(/Objetos IfcElement observados.*incluidos en perfil: 1; excluidos: 1/);
+  expect(global.fetch.mock.calls[0][1].body.get('scope_profile')).toBe('authored_elements');
+  expect(screen.queryByRole('button',{name:'Revisar propuesta de símbolos'})).toBeNull();
+  expect(screen.queryByRole('checkbox',{name:'Seleccionar producto 9'})).toBeNull();
+  expect(screen.getByRole('button',{name:/Descargar elementos, dimensiones y relaciones/})).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole('combobox',{name:'Alcance IFC del inventario'}));
+  fireEvent.click(screen.getByRole('option',{name:/Productos y equipos/}));
+  expect(screen.queryByRole('button',{name:/Descargar elementos, dimensiones y relaciones/})).toBeNull();
+});

@@ -88,6 +88,9 @@ def kernel_slot():
 _WORKERS = {
     'metadata': ('ifc_worker.py',15,32*1024**2),
     'products': ('ifc_products_worker.py',40,40*1024**2),
+    'products_authored': ('ifc_products_authored_worker.py',40,40*1024**2),
+    'identity_products': ('ifc_identity_products_worker.py',40,40*1024**2),
+    'identity_authored': ('ifc_identity_authored_worker.py',40,40*1024**2),
     'geometry': ('plan_ifc_worker.py',90,64*1024**2),
 }
 IFC_ENV = {
