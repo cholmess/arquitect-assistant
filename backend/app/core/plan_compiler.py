@@ -2,7 +2,7 @@
 import io,json,math,re,subprocess,sys,zipfile
 from pathlib import Path
 import ezdxf,fitz
-from app.core.cad_revision import sha
+from app.core.cad_revision import sha,proposal_id
 from app.core.plan_annotations import place_room_labels
 
 MAX_FILE=16*1024*1024
@@ -157,7 +157,7 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
         page.insert_text((PAGE_W-155*PT,y+10),'DXF: metros / coordenadas del proyecto',fontsize=8)
         return doc.tobytes()
 
-def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None):
+def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*,preview_only=False,only_sheets=None):
     mapping=validate(files,config)
     levels=levels_from_config(config)
     overlay=None
@@ -222,12 +222,21 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None):
             elements=base if disc=='arquitectura' else base+(own if has_model else [])
             total+=sum(len(e['segments']) for e in elements)
             if total>250_000:raise ValueError('Paquete supera 250000 segmentos de salida; divide los niveles.')
-            dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],config.get('paper','A3'),placed,overlay,ops)
-            pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],config.get('paper','A3'),placed,overlay,ops)
             prefix='planos' if len(levels)==1 else f'planos/nivel-{i:02}'
-            paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
-            files_out.extend(paths.items())
-            sheets.append({'level':level['level'],'discipline':disc,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops]})
+            paper=config.get('paper','A3');pw,ph=PAPERS[paper]
+            if (extent[2]-extent[0])*1000/config['scale']>pw-30 or (extent[3]-extent[1])*1000/config['scale']>ph-72:
+                raise ValueError('Geometría no cabe en el papel a la escala declarada.')
+            signature=proposal_id({'schema':'ifc-document-sheet/v1','level':level,'discipline':disc,'paper':paper,'scale':config['scale'],'extent':extent,'path_prefix':prefix,
+                'elements':[{k:e[k] for k in ('discipline','type','guid','segments')} for e in elements],
+                'labels':[{k:v for k,v in r.items() if k not in ('source_sha256','step_id')} for r in placed],
+                'operations':ops,'symbols':{p['name']:overlay['library'][p['name']] for r in ops for p in r['primitives'] if p['kind']=='symbol'}})
+            paths={}
+            if not preview_only and (only_sheets is None or (level['level'],disc) in only_sheets):
+                dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],paper,placed,overlay,ops)
+                pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],paper,placed,overlay,ops)
+                paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
+                files_out.extend(paths.items())
+            sheets.append({'level':level['level'],'discipline':disc,'content_sha256':signature,'file_prefix':prefix,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops]})
         all_sheets.extend(sheets)
         level_reports.append({'level':level,'source_models':reports,'sheets':sheets,'extent_m':extent,'warnings':warnings})
     if not all_sheets:raise ValueError('No se generaron secciones de arquitectura en los niveles declarados.')
@@ -243,6 +252,7 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None):
         record['limitations'].append('Operaciones del contrato son geometría documental separada, sin edición IFC ni comprobación automática de conexión, colisión o registro.')
     if len(levels)==1:
         record.update({k:level_reports[0][k] for k in ('source_models','extent_m','warnings')})
+    if preview_only:return record
     out=io.BytesIO()
     with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
         for path,data in files_out:z.writestr(path,data)

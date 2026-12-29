@@ -47,7 +47,11 @@ def catalog(name,blob,config):
     result['catalog_sha256']=proposal_id(result)
     return result
 
-def make_overlay(catalogue,request):
+def anchor_identity(anchor):
+    return (anchor["level"],anchor.get("source_kind","IFC"),anchor["name"] if anchor.get("source_kind")=="DXF" else anchor["guid"])
+
+
+def make_overlay(catalogue,request,allow_empty=False):
     required={'schema','catalog_sha256','project','revision','scale','paper','symbols','rules'}
     if not isinstance(request,dict) or set(request)!=required or request['schema']!=SCHEMA or request['catalog_sha256']!=catalogue['catalog_sha256']:
         raise ValueError('Catálogo de anclajes obsoleto o solicitud inválida.')
@@ -84,7 +88,7 @@ def make_overlay(catalogue,request):
         for aid in ids:
             a=by_id.get(aid)
             if not a:raise ValueError('Anclaje no localizado; recalcula catálogo.')
-            oid=prefix+'-'+aid[:16]
+            oid=prefix+'-'+proposal_id(anchor_identity(a))[:16]
             if oid in seen_operations:raise ValueError('Colisión de ID de operación.')
             seen_operations.add(oid)
             p=(round(a['position_m'][0]+offset[0],5),round(a['position_m'][1]+offset[1],5))
@@ -123,12 +127,12 @@ def make_overlay(catalogue,request):
             text(source_with_anchor,120)
             ops.append({'id':oid,'level':a['level'],'discipline':disc,'kind':kind,'source_ref':source_with_anchor,'at':list(p),**extra})
             proof.append({**evidence,'operation_id':oid})
-    if not ops:raise ValueError('Ninguna colocación elegible; revisa anclajes, offsets y geometría de símbolo.')
+    if not ops and not allow_empty:raise ValueError('Ninguna colocación elegible; revisa anclajes, offsets y geometría de símbolo.')
     spec={'schema':'draft-contract/v1','project':request['project'],'revision':request['revision'],'units':'m','paper':paper,'scale':scale,
           'levels':[l['level'] for l in catalogue['levels']],'symbols':request['symbols'],'operations':ops,'source_bindings':{catalogue['source_file']:catalogue['source_sha256']}}
-    check=preview_overlay(spec)
+    check=preview_overlay(spec) if ops else None
     result={'status':'anchored_overlay_review_required','catalog_sha256':catalogue['catalog_sha256'],'requested':total,'proposed':len(ops),
-            'blocked':blockers,'provenance':proof,'overlay_contract':spec,'overlay_spec_sha256':check['spec_sha256'],
+            'blocked':blockers,'provenance':proof,'overlay_contract':spec,'overlay_spec_sha256':check['spec_sha256'] if check else None,'rules_request':request,
             'limitations':['Ubicaciones propuestas desde regla explícita y polígono de recinto. No implica ubicación de diseño deseable, clearance, circuitos, cálculo ni seguridad.',
                            'Símbolo geométrico debe quedar dentro del recinto; no se revisa solapamiento con otras instalaciones ni artefactos. Etiquetas quedan en punto interior; su texto no se comprueba dentro del recinto.',
                            'Contrato vinculado por SHA-256 a la fuente CAD/BIM; usuario confirma y revisa la documentación antes de emitir.']}

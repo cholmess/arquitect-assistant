@@ -171,7 +171,7 @@ def run():
             from test_reissue import pdf as reissue_pdf
             ep=Path(temp)/'ele.pdf';ep.write_bytes(reissue_pdf('R-01 Archivo'))
             sp=Path(temp)/'san.pdf';sp.write_bytes(reissue_pdf('SAN-01 Bodega'))
-            page.get_by_role('link',name='Reemisión').click()
+            page.get_by_role('link',name='Reemisión',exact=True).click()
             page.get_by_label('ZIP de revisión CAD').set_input_files(str(reissue_zip))
             page.get_by_role('button',name='Releer copia CAD y selección').click()
             page.get_by_label('Impresiones PDF').set_input_files([str(ep),str(sp)],timeout=15000)
@@ -285,6 +285,26 @@ def run():
             with zipfile.ZipFile(anchored_download.value.path()) as z:
                 assert 'planos/electricidad.dxf' in z.namelist() and json.loads(z.read('anchor-review.json'))['proposed']==2
             print('PASS: IFC rooms → selected anchors → one explicit symbol rule → verified hybrid CAD/PDF')
+            recipe_file=Path(temp)/'recipe.json'
+            with zipfile.ZipFile(anchored_download.value.path()) as z:recipe_file.write_bytes(z.read('reissue-recipe.json'))
+            revised_model=Path(temp)/'anchor-rev.ifc';revised_model.write_bytes(anchor_model.read_bytes()+b'\n')
+            page.get_by_role('link',name='Reemisión anclada',exact=True).click()
+            page.get_by_label('Receta de reemisión anterior').set_input_files(str(recipe_file))
+            page.get_by_label('Fuente original de reemisión').set_input_files(str(anchor_model))
+            page.get_by_label('Fuente actualizada de reemisión').set_input_files(str(revised_model))
+            page.get_by_role('button',name='Comparar fuente y reproponer').click()
+            page.get_by_text('2 anteriores · 2 propuestas actuales',exact=True).wait_for(timeout=30000)
+            page.get_by_role('checkbox',name='Confirmo los cambios documentales propuestos y conservaré las láminas anteriores no afectadas.').check()
+            with page.expect_download(timeout=30000) as revision_download:
+                page.get_by_role('button',name='Exportar reemisión revisada').click()
+            with zipfile.ZipFile(revision_download.value.path()) as z:
+                assert not any(n.endswith('.dxf') for n in z.namelist())
+                assert len(json.loads(z.read('reissue-review.json'))['sheet_delta'])==2
+            print('PASS: previous IFC recipe + revised source → content-equivalent sheet preservation → verified reissue audit')
+            page.get_by_role('link',name='Anclajes').click()
+            page.get_by_label('IFC para anclajes').set_input_files(str(anchor_model))
+            page.get_by_role('button',name='Extraer catálogo de recintos').click()
+            page.get_by_text('2 anclajes · 0 registros omitidos',exact=True).wait_for(timeout=15000)
             schedule_csv=Path(temp)/'schedule.csv'
             schedule_csv.write_text('level,room,discipline,symbol,template,quantity,source_ref\nN1,R1,electricidad,DEV,TWO,2,Explicit fixture\nN1,R2,electricidad,DEV,TWO,2,Explicit fixture\n')
             templates_file=Path(temp)/'templates.json'
