@@ -37,6 +37,69 @@ def frontend():
 
 def sha(data):return hashlib.sha256(data).hexdigest()
 
+def input_guidance(browser,base,capture):
+    # Separate synthetic context, not part of the measured 15-control flow.
+    context=browser.new_context(viewport={"width":390,"height":844})
+    try:
+        page=context.new_page();requests=[]
+        page.on("request",lambda r:requests.append(r.url) if r.method=="POST" and "/api/v1/" in r.url else None)
+        page.goto(base+"/caso-entrega")
+        page.get_by_role("button",name="Iniciar ejemplo con archivos en memoria").click()
+        page.get_by_text("10 archivos sintéticos verificados por SHA-256.",exact=False).wait_for()
+        page.get_by_role("link",name="Abrir cierre de cambios").click()
+        page.get_by_role("button",name="Cargar fuentes del ejemplo de esta sesión").click()
+        field=page.get_by_label("Campo 1",exact=True)
+        field.fill("Referencia catálogo")
+        assert field.input_value()=="Referencia catálogo" and field.get_attribute("aria-invalid")=="true"
+        page.get_by_text("Campo canónico inválido.",exact=False).wait_for()
+        assert page.get_by_label("Archivo Cuadro de equipos / artefactos").count()==0
+        approval=page.get_by_role("checkbox",name="Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).")
+        approval.check()
+        preview=page.get_by_role("button",name="Verificar dependencias")
+        assert preview.is_disabled() and not requests
+        field.fill("modelo")
+        assert approval.is_checked() is False and field.get_attribute("aria-invalid")=="false"
+        assert page.get_by_text("un cambio sólo documental requiere autorización",exact=False).is_visible()
+        approval.check()
+        with page.expect_response(lambda r:r.url.endswith("/release-closure/preview")) as event:preview.click()
+        assert event.value.status==200
+        page.get_by_text("3 cambios propuestos",exact=True).wait_for()
+        page.get_by_role("link",name="Flujo de entrega",exact=True).click()
+        page.get_by_role("link",name="Abrir control de entrega").click()
+        page.get_by_role("button",name="Cargar planos, registro y viñeta del ejemplo de esta sesión").click()
+        page.get_by_role("button",name="Leer códigos esperados").click()
+        page.get_by_text("2 láminas esperadas.",exact=False).wait_for()
+        code=page.get_by_label("Caja de código PDF [x0,y0,x1,y1]")
+        revision=page.get_by_label("Caja de revisión PDF [x0,y0,x1,y1]")
+        scan=page.get_by_role("button",name="Buscar vínculos literales únicos")
+        verify=page.get_by_role("button",name="Verificar coherencia de código y revisión")
+        assert scan.is_enabled() and verify.is_enabled()
+        before=len(requests);old=code.input_value()
+        code.fill(old[1:-1])
+        assert code.input_value()==old[1:-1] and code.get_attribute("aria-invalid")=="true"
+        page.get_by_text("Caja inválida.",exact=False).wait_for()
+        assert scan.is_disabled() and verify.is_disabled() and len(requests)==before
+        code.fill(revision.input_value())
+        assert scan.is_disabled() and verify.is_disabled()
+        assert page.get_by_text("Las cajas de código y revisión no deben solaparse.",exact=True).count()==2
+        page.get_by_role("button",name="Vista de página").click()
+        picture=page.get_by_alt_text("Vista de viñeta PDF");picture.wait_for()
+        page.get_by_role("button",name="Marcar código").click()
+        dims=picture.bounding_box()
+        # Deliberate operator-picked corners; leave a gap before revision.
+        picture.click(position={"x":dims["width"]*.68,"y":dims["height"]*.79})
+        page.get_by_text("Selecciona la segunda esquina. El control está pendiente.",exact=True).wait_for()
+        assert scan.is_disabled() and verify.is_disabled()
+        picture.click(position={"x":dims["width"]*.99,"y":dims["height"]*.895})
+        assert code.get_attribute("aria-invalid")=="false" and scan.is_enabled() and verify.is_enabled()
+        with page.expect_response(lambda r:r.url.endswith("/issue-gate/verify")) as event:verify.click()
+        actual=json.loads(capture.take("/api/v1/issue-gate/verify",event.value))
+        assert actual["counts"]["metadata_verified"]==2 and actual["status"]=="document_metadata_verified"
+        page.get_by_text("Paquete: campos documentales coinciden",exact=True).wait_for()
+        assert page.evaluate("localStorage.length===0&&sessionStorage.length===0")
+        print("PASS: explicit canonical identifier correction, no automatic slug/approval, brackets and overlap messages, visual selection restores strict metadata verification",flush=True)
+    finally:context.close()
+
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
     capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export","/api/v1/release-ledger/build")
@@ -52,6 +115,7 @@ def run():
             if os.environ.get("CHROMIUM_PATH"):options["executable_path"]=os.environ["CHROMIUM_PATH"]
             browser=p.chromium.launch(**options)
             browser_download(browser,f"http://127.0.0.1:{port}")
+            input_guidance(browser,f"http://127.0.0.1:{port}",capture)
             page=browser.new_page(viewport={"width":1440,"height":1000},accept_downloads=True)
             pickers=[];downloads=[];posts=[];steps=[]
             page.on("filechooser",lambda event:pickers.append(event))
@@ -65,7 +129,7 @@ def run():
             click("Abrir cierre de cambios","link")
             click("Cargar fuentes del ejemplo de esta sesión")
             assert page.get_by_role("button",name="Verificar dependencias").is_disabled()
-            click("Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).","checkbox")
+            click("Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).","checkbox")
             assert not posts
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as event:
                 click("Verificar dependencias")

@@ -43,6 +43,22 @@ const STATUS = {
   dxf_unsupported_attribute: 'ATTRIB no verificable',
   dxf_read_only_instruction: 'Valor DXF no literal; no se modifica'
 };
+// Exact backend TOKEN grammar: never normalise, slugify or infer a field.
+export const validCanonicalToken = value => typeof value==='string'&&value.trim()===value&&/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(value);
+const tokenHint='1–128 caracteres: letras sin tildes, números y . _ : / -; empieza con letra o número.';
+// Match the backend safe_text contract, without normalizing transmitted data.
+// Python counts Unicode code points, not JS UTF-16 code units.
+export const validClosureLiteral=value=>{
+  if(typeof value!=='string'||!value||Array.from(value).length>256||value.trim()!==value||/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value))return false;
+  const first=value.normalize('NFKC').replace(/^[\p{White_Space}\p{Cc}\p{Cf}]+/u,'');
+  return !/^[=+@-]/.test(first)||/^-?\p{Nd}+(?:[.,]\p{Nd}+)?$/u.test(value);
+};
+const literalHint='Texto literal de 1–256 caracteres, sin espacios extremos, controles ni fórmula; los números negativos son válidos.';
+const exactFields=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+const contractKeys=['approved','approved_by','approval_ref','changes'];
+const changeKeys=['id','field','old','new','unit','required_roles'];
+const distinctChanges=changes=>new Set(changes.map(c=>JSON.stringify([c.id,c.field]))).size===changes.length;
+const validRoles=roles=>Array.isArray(roles)&&roles.length>0&&roles.every(r=>typeof r==='string'&&Object.hasOwn(ROLES,r))&&new Set(roles).size===roles.length;
 const emptyChange = () => ({ id: '', field: '', old: '', new: '', unit: '', required_roles: ['schedule', 'boq', 'spec_register'] });
 const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', worksheet: '', layout:'', block:'', id_tag:'', table_index: 1, header_row: 1, aliasesText: '{}', fields: {} });
 const blankBinding = role => role==='native_dxf'?({attribute_tag:'',fixed_unit:''}):({ value_column: '', fixed_unit: '' });
@@ -52,9 +68,9 @@ const emptyArtifacts = () => Object.fromEntries(Object.keys(ROLES).map(role => [
 // absent default binding is fixed-unit mode; existing column/tag or nonempty
 // fixed values are never eligible, including intentionally entered whitespace.
 export function commonUnitCandidates(changes, artifacts) {
-  return [...new Set(changes.map(ch=>ch.field).filter(f=>typeof f==='string'&&f.trim()))].flatMap(field=>{
+  return [...new Set(changes.map(ch=>ch.field).filter(validCanonicalToken))].flatMap(field=>{
     const rows=changes.filter(ch=>ch.field===field), units=[...new Set(rows.map(ch=>ch.unit))];
-    if(units.length!==1||typeof units[0]!=='string'||!units[0].trim())return [];
+    if(units.length!==1||!validClosureLiteral(units[0]))return [];
     const roles=Object.keys(ROLES).filter(role=>{
       if(!artifacts[role]?.file||!rows.some(ch=>ch.required_roles.includes(role)))return false;
       const b=artifacts[role].fields[field]??blankBinding(role);
@@ -94,9 +110,10 @@ function hashLabel(label, value) {
   return <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{label}: {value || '—'}</Typography>;
 }
 function validContract(c) {
-  return c.approved === true && c.approved_by.trim() && c.approval_ref.trim() &&
-    c.changes.length > 0 && c.changes.every(ch => ['id', 'field', 'old', 'new', 'unit'].every(k => ch[k].trim()) &&
-      ch.required_roles.length > 0 && ch.old !== ch.new);
+  return exactFields(c,contractKeys)&&c.approved===true&&validClosureLiteral(c.approved_by)&&validClosureLiteral(c.approval_ref)&&
+    Array.isArray(c.changes)&&c.changes.length>=1&&c.changes.length<=100&&c.changes.every(ch=>exactFields(ch,changeKeys)&&
+      validCanonicalToken(ch.id)&&validCanonicalToken(ch.field)&&['old','new','unit'].every(k=>validClosureLiteral(ch[k]))&&
+      validRoles(ch.required_roles)&&ch.old!==ch.new)&&distinctChanges(c.changes);
 }
 
 function fromImported(parsed, withDemoFiles) {
@@ -104,10 +121,10 @@ function fromImported(parsed, withDemoFiles) {
     throw new Error('El JSON debe contener contract y mappings.');
   }
   const c = parsed.contract;
-  if (typeof c.approved_by !== 'string' || typeof c.approval_ref !== 'string' ||
+  if (!exactFields(c,contractKeys) || typeof c.approved!=='boolean' || typeof c.approved_by !== 'string' || typeof c.approval_ref !== 'string' ||
       !c.changes.length || c.changes.length > 100 ||
-      c.changes.some(ch => !ch || ['id', 'field', 'old', 'new', 'unit'].some(k => typeof ch[k] !== 'string') ||
-        !Array.isArray(ch.required_roles) || !ch.required_roles.length || ch.required_roles.some(r => !Object.hasOwn(ROLES, r)))) {
+      c.changes.some(ch => !exactFields(ch,changeKeys) || ['id', 'field', 'old', 'new', 'unit'].some(k => typeof ch[k] !== 'string') ||
+        !validRoles(ch.required_roles))) {
     throw new Error('Contrato JSON inválido. Revisa campos y roles.');
   }
   const next = artifactsFromMappings(parsed.mappings,withDemoFiles);
@@ -164,7 +181,7 @@ export default function ReleaseClosure() {
 
   const required = useMemo(() => Object.fromEntries(
     Object.keys(ROLES).map(role => [role, [...new Set(contract.changes
-      .filter(ch => ch.required_roles.includes(role) && ch.field.trim()).map(ch => ch.field))]])
+      .filter(ch => ch.required_roles.includes(role) && validCanonicalToken(ch.field)).map(ch => ch.field))]])
   ), [contract.changes]);
   const roles = Object.keys(ROLES).filter(r => required[r].length > 0);
   const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null); setConfirmed(false); setError(''); setDownloaded(false); };
@@ -346,7 +363,7 @@ export default function ReleaseClosure() {
   }
   async function run(action,delivery='download') {
     const keep=delivery==='session'||delivery==='both',getCopy=delivery==='download'||delivery==='both';
-    if(keep&&!handoffAllowed)return;
+    if(busy||!ready||(action==='export'&&(blocked||!confirmed))||(keep&&!handoffAllowed))return;
     if(action==='preview')clear();
     const epoch=sourceEpoch.current,ticket=release?.capture();
     setBusy(action); setError(''); setDownloaded(false);setHandoff(false);
@@ -400,7 +417,7 @@ export default function ReleaseClosure() {
       <Typography variant="overline" sx={{ letterSpacing: 2 }}>Integridad de emisiones · Especialidades</Typography>
       <Typography variant="h4" gutterBottom>Cierra un cambio en todos sus registros</Typography>
       <Typography sx={{ color: '#c7d8e9', maxWidth: 760 }}>
-        Comprueba que un cambio técnico previamente aprobado coincide en documentos independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes.
+        Aplica un cambio literal previamente autorizado a registros independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes ni decidir equivalencias técnicas.
       </Typography>
     </Box>
     <ReleaseSessionBanner/>
@@ -421,11 +438,11 @@ export default function ReleaseClosure() {
     </Dialog>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">1. Declara el cambio aprobado</Typography>
-      <Typography color="text.secondary">Usa los identificadores y valores exactos de una decisión del profesional. Selecciona todos los registros que deben reflejarla.</Typography>
+      <Typography color="text.secondary">Declara los identificadores y valores exactos de la decisión autorizada y todos los registros que deben reflejarla. Si el cambio es técnico, requiere autorización del profesional competente; un cambio sólo documental requiere autorización del responsable de esa documentación. No reemplaza ninguna aprobación técnica exigible.</Typography>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
-        <TextField fullWidth label="Profesional responsable" value={contract.approved_by} disabled={!!busy}
+        <TextField fullWidth label="Responsable que autorizó el cambio" error={!!contract.approved_by&&!validClosureLiteral(contract.approved_by)} helperText={contract.approved_by&&!validClosureLiteral(contract.approved_by)?literalHint:"Identidad declarada, no autenticada; usa el responsable competente del alcance."} value={contract.approved_by} disabled={!!busy}
           onChange={e => changeContract({ approved_by: e.target.value })} />
-        <TextField fullWidth label="Referencia de aprobación" value={contract.approval_ref} disabled={!!busy}
+        <TextField fullWidth label="Referencia de aprobación" error={!!contract.approval_ref&&!validClosureLiteral(contract.approval_ref)} helperText={contract.approval_ref&&!validClosureLiteral(contract.approval_ref)?literalHint:"Decisión o instrucción autorizada que define los valores y roles exactos."} value={contract.approval_ref} disabled={!!busy}
           onChange={e => changeContract({ approval_ref: e.target.value })} />
       </Stack>
       {contract.changes.map((ch, i) => <Paper key={i} variant="outlined" sx={{ p: 2 }}><Stack spacing={1.5}>
@@ -435,13 +452,13 @@ export default function ReleaseClosure() {
             onClick={() => changeContract({ changes: contract.changes.filter((_, j) => j !== i) })}>Quitar cambio {i + 1}</Button>}
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField fullWidth label={'ID de equipo ' + (i + 1)} value={ch.id} disabled={!!busy} onChange={e => editChange(i, { id: e.target.value })} />
-          <TextField fullWidth label={'Campo ' + (i + 1)} value={ch.field} disabled={!!busy} onChange={e => editChange(i, { field: e.target.value })} />
+          <TextField fullWidth label={'ID de equipo ' + (i + 1)} error={!!ch.id&&!validCanonicalToken(ch.id)} helperText={ch.id&&!validCanonicalToken(ch.id)?'ID inválido. '+tokenHint:'Identificador canónico literal, por ejemplo EQ-04.'} value={ch.id} disabled={!!busy} onChange={e => editChange(i, { id: e.target.value })} />
+          <TextField fullWidth label={'Campo ' + (i + 1)} error={!!ch.field&&!validCanonicalToken(ch.field)} helperText={ch.field&&!validCanonicalToken(ch.field)?'Campo canónico inválido. '+tokenHint+' Escríbelo explícitamente; no se transforma.':'Identificador canónico, por ejemplo referencia_catalogo; el nombre real de columna se elige en el mapeo.'} value={ch.field} disabled={!!busy} onChange={e => editChange(i, { field: e.target.value })} />
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField fullWidth label={'Valor anterior ' + (i + 1)} value={ch.old} disabled={!!busy} onChange={e => editChange(i, { old: e.target.value })} />
-          <TextField fullWidth label={'Valor aprobado ' + (i + 1)} value={ch.new} disabled={!!busy} onChange={e => editChange(i, { new: e.target.value })} />
-          <TextField fullWidth label={'Unidad ' + (i + 1)} value={ch.unit} disabled={!!busy} onChange={e => editChange(i, { unit: e.target.value })} />
+          <TextField fullWidth label={'Valor anterior ' + (i + 1)} error={!!ch.old&&!validClosureLiteral(ch.old)} helperText={ch.old&&!validClosureLiteral(ch.old)?literalHint:undefined} value={ch.old} disabled={!!busy} onChange={e => editChange(i, { old: e.target.value })} />
+          <TextField fullWidth label={'Valor aprobado ' + (i + 1)} error={!!ch.new&&!validClosureLiteral(ch.new)} helperText={ch.new&&!validClosureLiteral(ch.new)?literalHint:undefined} value={ch.new} disabled={!!busy} onChange={e => editChange(i, { new: e.target.value })} />
+          <TextField fullWidth label={'Unidad ' + (i + 1)} error={!!ch.unit&&!validClosureLiteral(ch.unit)} helperText={ch.unit&&!validClosureLiteral(ch.unit)?literalHint:undefined} value={ch.unit} disabled={!!busy} onChange={e => editChange(i, { unit: e.target.value })} />
         </Stack>
         <Typography variant="subtitle2">Roles afectados</Typography>
         {Object.entries(ROLES).map(([role, label]) => <FormControlLabel key={role} label={label}
@@ -449,8 +466,9 @@ export default function ReleaseClosure() {
             required_roles: e.target.checked ? [...ch.required_roles, role] : ch.required_roles.filter(r => r !== role)
           })}/>} />)}
       </Stack></Paper>)}
+      {!distinctChanges(contract.changes)&&<Alert severity="warning">No repitas un mismo ID y campo canónico en más de un cambio.</Alert>}
       <Button disabled={!!busy || contract.changes.length >= 100} onClick={() => changeContract({ changes: [...contract.changes, emptyChange()] })}>Añadir cambio</Button>
-      <FormControlLabel label="Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada)."
+      <FormControlLabel label="Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada)."
         control={<Checkbox checked={contract.approved} disabled={!!busy}
           onChange={e => { setContract(c => ({ ...c, approved: e.target.checked })); clear(); }} />}/>
       <DecisionSourceBinding contract={contract} disabled={!!busy}/>
@@ -479,7 +497,7 @@ export default function ReleaseClosure() {
         <Typography variant="caption" display="block">{c.field}: unidad declarada «{c.unit}» · sólo campos de unidad fija vacíos en {c.roles.map(r=>ROLES[r]).join('; ')}. Confirma únicamente si corresponde a cada registro.</Typography>
         <Button variant="outlined" disabled={!!busy} onClick={()=>applyCommonUnit(c)}>Confirmar y aplicar unidad «{c.unit}» a {c.roles.length} {c.roles.length===1?'rol':'roles'} · {c.field}</Button>
       </Box>)}
-      {!roles.length && <Typography color="text.secondary">Completa un campo y selecciona sus roles en el paso anterior.</Typography>}
+      {!roles.length && <Typography color="text.secondary">Completa un campo canónico válido y selecciona sus roles en el paso anterior. Ningún identificador se transforma automáticamente.</Typography>}
       {roles.map(role => {
         const a = artifacts[role];
         const candidateLocator=role==='native_dxf'?null:isXlsx(a)?(a.worksheet.trim()?{worksheet:a.worksheet,header_row:Number(a.header_row)}:null):isDocx(a)?{table_index:Number(a.table_index),header_row:Number(a.header_row)}:{delimiter:a.delimiter};

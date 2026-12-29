@@ -6,7 +6,7 @@ const LIMIT=16*1024;
 const keys=['pdf_code_box','pdf_revision_box','pdf_code_prefix','pdf_revision_prefix','dxf_block','dxf_code_tag','dxf_revision_tag'];
 const req=(v,msg)=>{if(!v)throw new Error(msg);};
 const fields=(v,k)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===k.length&&k.every(x=>Object.prototype.hasOwnProperty.call(v,x));
-const print=(s,n,empty=false)=>typeof s==='string'&&(empty||s.length>0)&&s.length<=n&&s===s.trim()&&!/[\p{C}\p{Zl}\p{Zp}]/u.test(s)&&!/[\p{Z}]/u.test(s.replace(/ /g,''));
+const print=(s,n,empty=false)=>typeof s==='string'&&(empty||s.length>0)&&Array.from(s).length<=n&&s===s.trim()&&!/[\p{C}\p{Zl}\p{Zp}]/u.test(s)&&!/[\p{Z}]/u.test(s.replace(/ /g,''));
 const box=v=>Array.isArray(v)&&v.length===4&&v.every(x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1)&&v[0]<v[2]&&v[1]<v[3];
 function canonical(v){return Array.isArray(v)?'['+v.map(canonical).join(',')+']':v!==null&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}':JSON.stringify(v);}
 const digest=v=>sha256Bytes(new TextEncoder().encode(canonical(v)));

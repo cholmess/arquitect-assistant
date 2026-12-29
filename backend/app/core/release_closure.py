@@ -140,7 +140,7 @@ def validate(files, contract, mappings):
     if (not exact_keys(contract, ("approved", "approved_by", "approval_ref", "changes"))
             or contract["approved"] is not True or not safe_text(contract["approved_by"])
             or not safe_text(contract["approval_ref"])):
-        raise ValueError("Se requiere una aprobación técnica explícitamente declarada.")
+        raise ValueError("Se requiere autorización explícitamente declarada del cambio y su alcance.")
     changes = contract["changes"]
     if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_CHANGES:
         raise ValueError("Se requieren 1–100 cambios explícitos.")

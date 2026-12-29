@@ -13,7 +13,7 @@ from test_office_mapping_profile import release
 from smoke_office_mapping_profile import get_download,LABELS
 
 CLOSURE_LABELS={"schedule":"Cuadro de equipos / artefactos","boq":"Presupuesto / cubicación","spec_register":"Registro de especificaciones","native_dxf":"Atributos de equipo DXF"}
-APPROVE="Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada)."
+APPROVE="Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada)."
 CONFIRM="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
 
 def setup(root):
@@ -30,7 +30,7 @@ def setup(root):
 
 def populate_contract(page,c):
     ch=c["changes"][0]
-    for label,value in (("Profesional responsable",c["approved_by"]),("Referencia de aprobación",c["approval_ref"]),("ID de equipo 1",ch["id"]),("Campo 1",ch["field"]),("Valor anterior 1",ch["old"]),("Valor aprobado 1",ch["new"]),("Unidad 1",ch["unit"])):
+    for label,value in (("Responsable que autorizó el cambio",c["approved_by"]),("Referencia de aprobación",c["approval_ref"]),("ID de equipo 1",ch["id"]),("Campo 1",ch["field"]),("Valor anterior 1",ch["old"]),("Valor aprobado 1",ch["new"]),("Unidad 1",ch["unit"])):
         page.get_by_label(label,exact=True).fill(value)
     for role in ch["required_roles"]:page.get_by_role("checkbox",name=CLOSURE_LABELS[role],exact=True).check()
 
@@ -102,7 +102,7 @@ def run():
                     page.get_by_text("Mapeos entregados al cierre actual.",exact=False).wait_for(timeout=30000)
                     page.get_by_role("button",name="Cerrar y continuar con el contrato").click()
                     page.get_by_text("Mapeos y fuentes nuevos incorporados",exact=False).wait_for()
-                    assert page.get_by_label("Profesional responsable",exact=True).input_value()=="" and page.get_by_label("Referencia de aprobación",exact=True).input_value()==""
+                    assert page.get_by_label("Responsable que autorizó el cambio",exact=True).input_value()=="" and page.get_by_label("Referencia de aprobación",exact=True).input_value()==""
                     assert not page.get_by_role("checkbox",name=APPROVE).is_checked()
                     assert page.get_by_label("ID de equipo 1").input_value()=="" and page.get_by_label("Valor aprobado 1").input_value()==""
                     for role in CLOSURE_LABELS:assert not page.get_by_role("checkbox",name=CLOSURE_LABELS[role],exact=True).is_checked()

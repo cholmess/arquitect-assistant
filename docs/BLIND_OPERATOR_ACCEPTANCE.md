@@ -45,3 +45,15 @@ Otro operador técnico simulado recibió únicamente los ocho originales de la p
 - Fricción real: descargar por sí solo no guardó el ZIP en la sesión. Al volver a seleccionarlo manualmente, la preparación independiente funcionó, pero los botones de conservación en sesión quedaron deshabilitados sin una explicación accionable. Esto motiva una recuperación explícita, no guardar automáticamente ni considerar el contenido revisado.
 
 Se trata de dos recorridos sintéticos con operadores simulados técnicos. No validan tiempo humano, ahorro, facilidad para un usuario no técnico, capacidad de una oficina real, seguridad de ingeniería, ni demanda comercial.
+
+## Tercer ensayo: ORIÓN 34, abstención parcial (sintético)
+
+Otro operador técnico simulado partió de nueve antecedentes nuevos ficticios: decisión explícita, autorización separada de una exportación literal operacional, XLSX con una fórmula dependiente, dos CSV, PDF/DXF y registro de emisión. Sin configuración ni enlaces preparados; build local congelado. La obligación de reemitir el XLSX por su autor quedó como requisito separado. No se publicó la fuente de este ensayo.
+
+- El operador inspeccionó el XLSX original y detectó la fórmula; usó la guía de encabezados sin declarar autorización de modificar ese archivo. **No ejecutó la verificación negativa completa del XLSX**, de modo que no se cuenta como rechazo observado por el operador. El evaluador técnico independiente sí ejecutó el caso sintético de control: la fórmula bloqueó la exportación, pese a una dependencia literal válida.
+- En el alcance autorizado de dos registros CSV hubo dos valores objetivo modificados, sin otros cambios en las celdas/filas leídas. El evaluador comparó por separado ambos originales y copias, verificó los nueve hashes de entrada intactos, y cotejó cuatro miembros archivados contra las descargas exactas. No afirma equivalencia con la planilla nativa ni fidelidad integral de otros formatos.
+- Dos títulos PDF/DXF coinciden con la revisión declarada; se invirtió deliberadamente el orden de páginas/layouts. La lámina de contenido obsoleto y la de contenido nuevo continuaron ambas `not_reviewed` en el expediente, con campos de revisión humana vacíos.
+- Proyecto simulado: 7 requisitos activos, 5 con revisión **documental declarada por operador simulado**, 2 pendientes explícitos (corrección/revisión profesional del cuerpo del plano y reemisión nativa por autor), 0 presentados, 0 no aplicables. El expediente de dos dependencias no oculta el requisito nativo ausente.
+- Fricción observada: identificador de campo en lenguaje natural no válido con error genérico y recaptura de mapeo; sintaxis de rectángulo sin corchetes deja búsqueda deshabilitada; la distinción autorización documental vs validación profesional requiere texto más preciso; guía de encabezados no muestra al operador el estado de fórmula del objetivo; captura repetida de estado y revisión.
+
+Este ensayo comprueba que el alcance operativo parcial y los pendientes explícitos pueden coexistir; no prueba aceptación profesional, facilidad para una persona no técnica, horas/ROI, cobertura real de formatos ni disposición a pagar.

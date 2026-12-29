@@ -111,7 +111,7 @@ def run():
             page.get_by_label("Archivo Cuadro de equipos / artefactos").set_input_files(str(DEMO/"local017-equipos.xlsx"))
             page.get_by_label("Archivo Presupuesto / cubicación").set_input_files(str(DEMO/"local017-boq.csv"))
             page.get_by_label("Archivo Registro de especificaciones").set_input_files(str(DEMO/"local017-eett.docx"))
-            page.get_by_role("checkbox",name="Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).").click()
+            page.get_by_role("checkbox",name="Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).").click()
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as event:
                 page.get_by_role("button",name="Verificar dependencias").click()
             assert event.value.status==200

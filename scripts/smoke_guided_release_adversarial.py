@@ -181,7 +181,7 @@ def run():
             except Exception as exc:
                 raise AssertionError('Duplicate alias import missing rejection; exact textarea='+
                     str(textarea.input_value()==duplicate)+'; visible alerts='+str(page.get_by_role('alert').all_inner_texts())) from exc
-            assert not page.get_by_label('Profesional responsable',exact=True).input_value()
+            assert not page.get_by_label('Responsable que autorizó el cambio',exact=True).input_value()
             assert not page.get_by_label('Declaro que estos cambios',exact=False).is_checked()
             preview=page.get_by_role('button',name='Verificar dependencias')
             expect(preview).to_be_disabled()
@@ -204,7 +204,7 @@ def run():
             expect(approval).not_to_be_checked()
             expect(preview).to_be_disabled()
             expect(page.get_by_text('3. Revisa la cobertura y confirma',exact=True)).to_have_count(0)
-            expect(page.get_by_label('Profesional responsable',exact=True)).to_have_value('Profesional DEMO')
+            expect(page.get_by_label('Responsable que autorizó el cambio',exact=True)).to_have_value('Profesional DEMO')
             expect(page.get_by_label('ID de equipo 1',exact=True)).to_have_value('FX-01')
             assert len(posts)==prior_posts
             browser.close()

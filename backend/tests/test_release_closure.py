@@ -197,3 +197,15 @@ def test_distinct_sources_may_legitimately_converge_after_update():
     assert not report["blockers"]
     with zipfile.ZipFile(io.BytesIO(export(files, contract, mappings, confirm(report)))) as z:
         assert z.read("copies/spec.csv") == z.read("copies/schedule.csv")
+
+
+def test_literal_and_canonical_token_boundaries_used_by_operator_ui():
+    from app.core.release_closure import token,safe_text
+    for v in ("a","0","A._:/-9","a"*128):
+        assert token(v)
+    for v in (None,0,"","-1","+1","_a","é","Ａ","😀","a\n","a\x00","a\u00a0","a"*129):
+        assert not token(v)
+    for v in ("Ana Pérez","-12","-12,34","-١٢.٣","😀"*256,"a\u2028b"):
+        assert safe_text(v)
+    for v in (None,0,""," Ana","Ana ","=formula","＋12","－12","-abc","a\u202e","a\x00","😀"*257):
+        assert not safe_text(v)

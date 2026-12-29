@@ -31,7 +31,7 @@ def run():
             click("Iniciar ejemplo con archivos en memoria")
             page.get_by_text("10 archivos sintéticos verificados por SHA-256.",exact=False).wait_for(timeout=15000)
             click("Abrir cierre de cambios","link");click("Cargar fuentes del ejemplo de esta sesión")
-            click("Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).","checkbox")
+            click("Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).","checkbox")
             click("Verificar dependencias");page.get_by_text("3 cambios propuestos",exact=True).wait_for(timeout=20000)
             click("Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.","checkbox")
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/export")) as e:click("Usar ZIP verificado en expediente (sin descargar)")

@@ -26,7 +26,7 @@ test('import full configuration may not collapse duplicate escaped alias keys',(
  fireEvent.change(input,{target:{value:duplicate}});
  fireEvent.click(screen.getByRole('button',{name:'Importar configuración'}));
  expect(screen.getByText(/Clave JSON duplicada/)).toBeTruthy();
- expect(screen.getByLabelText('Profesional responsable').value).toBe('');
+ expect(screen.getByLabelText('Responsable que autorizó el cambio').value).toBe('');
  expect(global.fetch).not.toHaveBeenCalled();
 });
 
@@ -45,7 +45,7 @@ test('a rejected duplicate import revokes the prior contract approval without su
  fireEvent.click(screen.getByRole('button',{name:'Importar configuración'}));
  expect(screen.getByText(/Clave JSON duplicada/)).toBeTruthy();
  expect(confirm.checked).toBe(false);expect(preview.disabled).toBe(true);
- expect(screen.getByLabelText('Profesional responsable').value).toBe('Profesional DEMO');
+ expect(screen.getByLabelText('Responsable que autorizó el cambio').value).toBe('Profesional DEMO');
  expect(global.fetch).not.toHaveBeenCalled();
 });
 
