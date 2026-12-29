@@ -15,6 +15,7 @@ import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from smoke_exact_response import ExactResponseCapture
+from check_office_from_scratch import browser_download
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -50,6 +51,7 @@ def run():
             options={"headless":True}
             if os.environ.get("CHROMIUM_PATH"):options["executable_path"]=os.environ["CHROMIUM_PATH"]
             browser=p.chromium.launch(**options)
+            browser_download(browser,f"http://127.0.0.1:{port}")
             page=browser.new_page(viewport={"width":1440,"height":1000},accept_downloads=True)
             pickers=[];downloads=[];posts=[];steps=[]
             page.on("filechooser",lambda event:pickers.append(event))
