@@ -69,7 +69,9 @@ def profile_sizes(action,options,sizes):
             and sizes[0]<=MAX_PROFILE and all(n<=MAX_BYTES for n in sizes[1:])
             and len(json.dumps(options["selection"],ensure_ascii=False,separators=(",",":")).encode())<=MAX_SELECTION)
 
-def run(action,options,blobs):
+def run(action,options,blobs,*,gate_output_limit=None):
+    if gate_output_limit is not None and (action!="issue_gate" or type(gate_output_limit) is not int or not 0<gate_output_limit<=MAX_OUTPUT):
+        raise ValueError("Límite local de control documental inválido.")
     release=action in RELEASE_ACTIONS
     ledger=action in LEDGER_ACTIONS
     pdf_change=action in PDF_CHANGE_ACTIONS
@@ -120,6 +122,7 @@ def run(action,options,blobs):
         from app.core.office_mapping_candidates import MAX_OUTPUT as limit
     elif action in ("manual_literal_instruction","manual_literal_observation"):
         from app.core.manual_literal_operator import MAX_OUTPUT as limit
+    elif gate_output_limit is not None:limit=gate_output_limit
     elif profile:limit=MAX_PROFILE_OUTPUT
     elif action=="pdf_change_field_corroborate":
         from app.core.pdf_field_ocr import MAX_OUTPUT as limit
@@ -129,7 +132,7 @@ def run(action,options,blobs):
     try:
         command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
         request=struct.pack('>I',len(header))+header+b''.join(blobs)
-        if release or ledger or pdf_change or profile or gate_reverify or gate_candidates:
+        if release or ledger or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:
             # Use the bounded streaming pipe transport already used by IFC:
             # actual stdout bytes are capped before allocation/JSON decoding in
             # the web process, with a fixed environment and process-group cleanup.
@@ -149,7 +152,7 @@ def run(action,options,blobs):
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
     kind,data=raw[:1],raw[1:]
     if kind==b'B':
-        if (ledger and action!='release_ledger_review_package') or pdf_change or profile or gate_reverify or gate_candidates:raise ValueError('Respuesta del motor documental inválida.')
+        if (ledger and action!='release_ledger_review_package') or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:raise ValueError('Respuesta del motor documental inválida.')
         return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc
