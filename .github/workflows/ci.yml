@@ -264,6 +264,7 @@ jobs:
           python scripts/smoke_office_literal_register.py
           python scripts/smoke_office_literal_reverify.py
           python scripts/smoke_pdf_change_fields.py
+          python scripts/smoke_pdf_field_ocr.py
 
   verify-server-workspace:
     name: optional workspace HTTPS security smoke

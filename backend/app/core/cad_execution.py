@@ -10,7 +10,7 @@ MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
 LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','release_review_archive_replay','document_review_template','document_review_build','receipt_inspect'}
-PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
+PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect','pdf_change_field_corroborate'}
 PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register','office_literal_reverify'}
 MAX_PROFILE_OUTPUT=2*1024*1024
 MAX_LEDGER_OUTPUT=16*1024*1024
@@ -111,6 +111,8 @@ def run(action,options,blobs):
     elif action in ('document_review_template','document_review_build'):
         from app.core.document_review_declarations import MAX_DECLARATIONS as limit
     elif profile:limit=MAX_PROFILE_OUTPUT
+    elif action=="pdf_change_field_corroborate":
+        from app.core.pdf_field_ocr import MAX_OUTPUT as limit
     elif pdf_change:
         from app.core.pdf_change_proof import MAX_OUTPUT as limit
     else:limit=MAX_LEDGER_OUTPUT if ledger else MAX_OUTPUT

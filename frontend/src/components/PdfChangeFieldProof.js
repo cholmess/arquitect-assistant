@@ -1,4 +1,5 @@
 import React,{useRef,useState} from 'react';
+import PdfFieldOcrCorroboration from './PdfFieldOcrCorroboration';
 import {Alert,Box,Button,Checkbox,Chip,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 const API='/api/v1/issue-gate/';
@@ -30,9 +31,10 @@ export default function PdfChangeFieldProof(){
   const [selected,setSelected]=useState(''),[boxText,setBoxText]=useState(''),[start,setStart]=useState(null),[prefix,setPrefix]=useState(''),[unitVisible,setUnitVisible]=useState(false);
   const [bindings,setBindings]=useState([]),[report,setReport]=useState(null),[reportRaw,setReportRaw]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const epoch=useRef(0);
+  const [nativeSnapshot,setNativeSnapshot]=useState(null);
   const change=inspection?.changes.find(c=>keyOf(c)===selected);
   const box=readBox(boxText),suffix=unitVisible?(change?.unit||''):'';
-  const invalidate=()=>{epoch.current++;setReport(null);setReportRaw(null);setError('');};
+  const invalidate=()=>{epoch.current++;setReport(null);setReportRaw(null);setNativeSnapshot(null);setError('');};
   const clearBox=()=>{setBoxText('');setStart(null);};
   const openPdf=(name,p)=>{setPdfName(name);setPage(p);setImage(null);clearBox();invalidate();};
   const readyPreview=!!pdfName&&files.some(f=>f.name===pdfName)&&/^\d+$/.test(page)&&Number(page)>=1&&Number(page)<=100;
@@ -46,13 +48,16 @@ export default function PdfChangeFieldProof(){
     try{
       const form=new FormData();
       let url=CHANGE_API+action;
+      let snapshot=null;
       if(action==='inspect')form.append('closure',closure);
       else if(action==='pdf-preview'){
         url=API+'pdf-preview';form.append('file',files.find(f=>f.name===pdfName));form.append('page',page);
       }else{
-        setReport(null);setReportRaw(null);
-        form.append('closure',closure);usedFiles.forEach(f=>form.append('files',f));
-        form.append('bindings',JSON.stringify({schema:'pdf-change-fields/v1',closure_receipt_sha256:inspection.closure_receipt_sha256,bindings}));
+        setReport(null);setReportRaw(null);setNativeSnapshot(null);
+        const requestRaw=JSON.stringify({schema:'pdf-change-fields/v1',closure_receipt_sha256:inspection.closure_receipt_sha256,bindings});
+        snapshot={closure,files:[...usedFiles],requestRaw};
+        form.append('closure',snapshot.closure);snapshot.files.forEach(f=>form.append('files',f));
+        form.append('bindings',requestRaw);
       }
       const r=await fetch(url,{method:'POST',body:form});
       if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(typeof e.detail==='string'?e.detail:'No se pudo verificar el campo PDF.');}
@@ -67,7 +72,7 @@ export default function PdfChangeFieldProof(){
         setImage({...data,fileName:pdfName});clearBox();
       }else{
         if(!sha(data.proof_sha256)||data.source_bindings?.closure_receipt_sha256!==inspection.closure_receipt_sha256||!Array.isArray(data.fields)||!Array.isArray(data.unmapped_changes)||data.professional_approval!==false||data.whole_drawing_content_verified!==false)throw new Error('Respuesta de prueba PDF incompleta o no vinculada al cierre.');
-        setReport(data);setReportRaw(raw);
+        setReport(data);setReportRaw(raw);setNativeSnapshot(snapshot);
       }
     }catch(e){if(version===epoch.current)setError(e.message);}
     finally{setBusy('');}
@@ -98,7 +103,7 @@ export default function PdfChangeFieldProof(){
       <Typography variant="h4" gutterBottom>Comprueba el valor realmente impreso en el PDF</Typography>
       <Typography sx={{color:'#c7d8e9'}}>Contrasta cajas de texto nativo elegidas por ti con el contrato aprobado y las copias de cierre verificadas. Distingue el valor anterior, el nuevo o una discrepancia.</Typography>
     </Box>
-    <Alert severity="warning">Sólo campos de texto nativo explícitos y PDF de reimpresión exacto. No es revisión gráfica completa, equivalencia CAD, OCR, diseño técnico ni aprobación profesional.</Alert>
+    <Alert severity="warning">Sólo campos de texto nativo explícitos y PDF de reimpresión exacto. No es revisión gráfica completa, equivalencia CAD, diseño técnico ni aprobación profesional. El OCR opcional se registra por separado y no cambia esta prueba nativa.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Relee el cierre aprobado</Typography>
       <Button component="label" variant="outlined" disabled={!!busy}>Cargar ZIP de cierre documental<input hidden type="file" accept=".zip" disabled={!!busy} aria-label="ZIP de cierre para campos PDF" onChange={e=>{setClosure(e.target.files[0]||null);setInspection(null);setSelected('');setBindings([]);setPrefix('');setUnitVisible(false);clearBox();invalidate();}}/></Button>
@@ -180,5 +185,6 @@ export default function PdfChangeFieldProof(){
       <Alert severity="warning">{report.limitations?.join(' ')}</Alert>
       <Button variant="contained" disabled={!reportRaw||!!busy} onClick={()=>saveRaw(reportRaw,'prueba-campos-pdf.json')}>Descargar evidencia JSON exacta</Button>
     </Stack></Paper>}
+    {report&&nativeSnapshot&&<PdfFieldOcrCorroboration key={report.proof_sha256} nativeReport={report} snapshot={nativeSnapshot} busy={busy} setBusy={setBusy}/>}
   </Stack>;
 }

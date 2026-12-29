@@ -66,6 +66,7 @@ HEAVY_ROUTES = frozenset({
     '/api/v1/ifc-closure-verification/verify',
     '/api/v1/ifc-cross-guid/candidates',
     '/api/v1/ifc-cross-guid/declare',
+    '/api/v1/issue-gate/change-fields/ocr-corroborate',
     '/api/v1/project-reissue/preview',
     '/api/v1/project-reissue/export',
     '/api/v1/anchor-revision/preview',

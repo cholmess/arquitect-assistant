@@ -78,7 +78,10 @@ def run():
             result=pdf_change_proof.inspect_closure(b)
         else:
             if len(o['names'])!=len(blobs)-1:raise ValueError('Nombres PDF no coinciden.')
-            result=pdf_change_proof.verify(b,list(zip(o['names'],blobs[1:])),o['request'])
+            if action=='pdf_change_field_corroborate':
+                from app.core.pdf_field_ocr import verify as corroborate
+                result=corroborate(b,list(zip(o['names'],blobs[1:])),o['request'])
+            else:result=pdf_change_proof.verify(b,list(zip(o['names'],blobs[1:])),o['request'])
     elif action=='native_prior_issue_verify':
         from app.core.native_reissue import verify_prior_artifacts
         result=verify_prior_artifacts(b,blobs[1],o['components'])
@@ -151,6 +154,8 @@ def run():
         from app.core.gate_source_reverification import MAX_OUTPUT as output_limit
     elif action in ('document_review_template','document_review_build'):
         from app.core.document_review_declarations import MAX_DECLARATIONS as output_limit
+    elif action=="pdf_change_field_corroborate":
+        from app.core.pdf_field_ocr import MAX_OUTPUT as output_limit
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
     else:output_limit=MAX_PROFILE_OUTPUT if action in PROFILE_ACTIONS else MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT

@@ -3,13 +3,16 @@ import json,os,socket,threading,time
 import uvicorn
 from playwright.sync_api import sync_playwright
 from smoke_release_session import app,sha
+from smoke_exact_response import ControlledResponse
 from app.core import release_review_package as package,release_ledger as ledger,document_review_declarations as core
 from tests.test_release_review_package import inputs
 
 def run():
     blobs,_=inputs();raw=package.build(*blobs)
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    template_control=ControlledResponse(app,'/api/v1/release-ledger/document-review-template')
+    build_control=ControlledResponse(template_control,'/api/v1/release-ledger/document-review-build')
+    server=uvicorn.Server(uvicorn.Config(build_control,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(120):
             if server.started:break
@@ -82,28 +85,25 @@ def run():
             page.get_by_text("El registro actual no es el mismo que verificó el control de entrega. Repite el control.",exact=True).wait_for()
             # Editing a row during a real build invalidates that response and
             # does not expose either the old declaration or the old receipt.
-            choose(raw);prepare();fill();routes=[]
-            page.route("**/api/v1/release-ledger/document-review-build",lambda r:routes.append(r));build()
-            for _ in range(100):
-                if routes:break
-                page.wait_for_timeout(30)
-            assert routes;response=routes[0].fetch();assert response.status==200
-            page.get_by_label("Nota de revisión A101",exact=True).fill("New independent note")
-            try:routes[0].fulfill(response=response)
-            except Exception:pass
+            choose(raw);prepare();fill()
+            ticket=build_control.arm(hold=True)
+            try:
+                with page.expect_response(lambda r:r.url.endswith("/document-review-build")) as held:
+                    build()
+                assert held.value.status==200 and ticket.exact()==receipt_bytes
+                page.get_by_label("Nota de revisión A101",exact=True).fill("New independent note")
+            finally:ticket.release.set()
             page.wait_for_timeout(500);assert dl.count()==0
             assert page.get_by_role("button",name="Descargar declaraciones originales exactas").count()==0
-            page.unroute("**/api/v1/release-ledger/document-review-build")
             choose(raw+b'x');assert page.get_by_label('Responsable declarado A101',exact=True).count()==0;prepare();page.get_by_text('Directorio ZIP no admitido.',exact=True).wait_for();assert dl.count()==0
             # Delayed template for previous same-name file cannot attach.
-            routes=[];page.route('**/api/v1/release-ledger/document-review-template',lambda r:routes.append(r))
-            choose(raw);prepare()
-            for _ in range(100):
-                if routes:break
-                page.wait_for_timeout(30)
-            assert routes;response=routes[0].fetch();assert response.status==200;choose(raw+b'x')
-            try:routes[0].fulfill(response=response)
-            except Exception:pass
+            ticket=template_control.arm(hold=True)
+            try:
+                with page.expect_response(lambda r:r.url.endswith("/document-review-template")) as held:
+                    choose(raw);prepare()
+                assert held.value.status==200 and json.loads(ticket.exact())==core.archive_template(raw)
+                choose(raw+b'x')
+            finally:ticket.release.set()
             page.wait_for_timeout(500);assert page.get_by_label('Responsable declarado A101',exact=True).count()==0 and dl.count()==0
             assert page.evaluate('Object.keys(localStorage).length===0&&Object.keys(sessionStorage).length===0')
             browser.close()
