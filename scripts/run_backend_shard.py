@@ -17,10 +17,18 @@ import pytest
 # Historical hosted timing brackets: early IFC/CAD files have fewer test IDs
 # but much more native processing than the later Office/workspace modules.
 CUT_AFTER='tests/test_issue_archive_safety.py'
+# Hosted runs 52604427614 and 52605753087 showed substantial B imbalance.
+# Transfer two measured native-heavy modules together, keeping all other
+# assignments and the exact full-collection/aggregate proof unchanged.
+MOVED_TO_A=frozenset({
+    'tests/test_native_reissue.py',
+    'tests/test_specialty_candidate_bridge.py',
+})
 
 
 def shard_for(nodeid):
-    return 0 if nodeid.split('::',1)[0]<=CUT_AFTER else 1
+    module=nodeid.split('::',1)[0]
+    return 0 if module<=CUT_AFTER or module in MOVED_TO_A else 1
 
 
 def partition(nodeids):

@@ -132,6 +132,14 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'true'" in jobs['verify-server-workspace']
     assert 'npm run build' in jobs['frontend'] and 'npm run build' in jobs['verify-server-workspace']
     assert 'npm run build' not in jobs['frontend-tests']
+    # Preserve explicit dependency ceiling and required security checks
+    # while reserving post-install time for the opt-in V2 build/smoke.
+    v2=jobs['verify-server-workspace-v2']
+    assert re.search(r'^    timeout-minutes: 20$',v2,re.M)
+    assert re.search(r'^      - name: Install bounded backend and browser dependencies\n        timeout-minutes: 15\n        run: \|$',v2,re.M)
+    assert v2.count('python -m playwright install --with-deps chromium')==1
+    assert v2.count('python scripts/smoke_server_workspace_v2_https.py')==1
+    assert v2.count('python scripts/smoke_server_workspace_v2_principal_https.py')==1
     assert 'needs: frontend' in jobs['browser']
     assert 'max-parallel: 5' in jobs['browser']
     assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in jobs['browser']
