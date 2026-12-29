@@ -16,6 +16,7 @@ import AnchorRevision from './components/AnchorRevision';
 import IssueAssembly from './components/IssueAssembly';
 import ProjectReissue from './components/ProjectReissue';
 import IssueGate from './components/IssueGate';
+import OfficeNativeTitleblock from './components/OfficeNativeTitleblock';
 import ReleaseClosure from './components/ReleaseClosure';
 import ReleaseLedger from './components/ReleaseLedger';
 import ProjectReview from './components/ProjectReview';
@@ -106,6 +107,7 @@ function App() {
               <Route path="/anclajes" element={<AnchorDrafting />} />
               <Route path="/cad-base" element={<CadRoomDrafting />} />
               <Route path="/cad-normalizar" element={<CadNormalization />} />
+              <Route path="/vineta-cad" element={<OfficeNativeTitleblock />} />
               <Route path="/cad-anotaciones" element={<CadAnnotations />} />
               <Route path="/reemitir" element={<AnchorRevision />} />
               <Route path="/emision" element={<IssueAssembly />} />

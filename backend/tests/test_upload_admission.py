@@ -282,3 +282,12 @@ def test_heavy_classifier_and_automatic_slots_follow_effective_ifc_limit(monkeyp
     assert admission._default_slots()==1
     monkeypatch.setattr(admission,'MAX_KERNELS',2)
     assert admission._default_slots()==2
+
+
+def test_native_stationery_reissue_caps_and_exclusive_routes():
+    from app.core.upload_admission import _heavy_route
+    for name,cap in [('generate',84),('generate-hybrid',84),('native-reissue/inspect',52),('native-reissue/preview',192),('native-reissue/export',192)]:
+        path='/api/v1/plan-compiler/'+name
+        assert _route_limit(scope(path=path),ROUTE_LIMITS)==cap*MIB
+        assert _heavy_route(scope(path=path)) is (name!='native-reissue/inspect')
+    assert _route_limit(scope(path='/api/v1/plan-compiler/other'),ROUTE_LIMITS)==68*MIB

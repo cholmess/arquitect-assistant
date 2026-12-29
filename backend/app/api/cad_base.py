@@ -195,3 +195,44 @@ async def calibration_preview(file:UploadFile=File(...),request:str=Form(...)):
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     finally:await file.close()
+
+@router.post('/office-titleblock/catalog')
+async def office_titleblock_catalog(file:UploadFile=File(...)):
+    try:
+        _,data=await read_cad(file)
+        return await run_in_threadpool(execute,"office_titleblock_catalog",{},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+
+@router.post('/office-titleblock/preview')
+async def office_titleblock_preview(file:UploadFile=File(...),request:str=Form(...)):
+    try:
+        if len(request)>128*1024:raise HTTPException(413,'Selección de viñeta demasiado extensa.')
+        _,data=await read_cad(file)
+        return await run_in_threadpool(execute,"office_titleblock_preview",{"request":json.loads(request)},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+
+@router.post('/office-titleblock/export')
+async def office_titleblock_export(file:UploadFile=File(...),request:str=Form(...),confirmation_sha256:str=Form(...)):
+    try:
+        if len(request)>128*1024:raise HTTPException(413,'Selección de viñeta demasiado extensa.')
+        _,data=await read_cad(file)
+        result=await run_in_threadpool(execute,"office_titleblock_export",{"request":json.loads(request),"confirmed":confirmation_sha256},[data])
+        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="vineta-nativa-documental.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/office-titleblock/flat-catalog')
+async def office_titleblock_flat_catalog(file:UploadFile=File(...),layout:str=Form(...),layer:str=Form(...)):
+    try:
+        _,data=await read_cad(file)
+        return await run_in_threadpool(execute,"office_titleblock_flat_catalog",{"layout":layout,"layer":layer},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()

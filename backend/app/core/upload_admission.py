@@ -22,6 +22,14 @@ ROUTE_LIMITS = {
     '/api/v1/coordination': 54*MIB,
     '/api/v1/cad-revision': 72*MIB,
     '/api/v1/plan-compiler': 68*MIB,
+    # Native stationery adds up to 15 MiB; repeated native reissue takes
+    # previous 48 MiB ZIP + two independently bounded 60 MiB IFC versions +
+    # 15 MiB stationery + 2 MiB manifest and multipart overhead.
+    '/api/v1/plan-compiler/generate': 84*MIB,
+    '/api/v1/plan-compiler/generate-hybrid': 84*MIB,
+    '/api/v1/plan-compiler/native-reissue/inspect': 52*MIB,
+    '/api/v1/plan-compiler/native-reissue/preview': 192*MIB,
+    '/api/v1/plan-compiler/native-reissue/export': 192*MIB,
     '/api/v1/cad-base': 24*MIB,
     '/api/v1/anchor-revision': 40*MIB,
     '/api/v1/issue-assembly': 100*MIB,
@@ -43,6 +51,8 @@ HEAVY_ROUTES = frozenset({
     '/api/v1/plan-compiler/generate-hybrid',
     '/api/v1/plan-compiler/anchors/export',
     '/api/v1/plan-compiler/anchors/schedule/export',
+    '/api/v1/plan-compiler/native-reissue/preview',
+    '/api/v1/plan-compiler/native-reissue/export',
     '/api/v1/project-reissue/preview',
     '/api/v1/project-reissue/export',
     '/api/v1/anchor-revision/preview',
