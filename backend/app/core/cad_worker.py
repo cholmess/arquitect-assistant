@@ -10,7 +10,7 @@ def run():
         resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
     except ImportError:pass
     from app.core.cad_execution import MAX_HEADER,MAX_OUTPUT,MAX_INPUT,MAX_BLOB,MAX_BLOBS
-    from app.core import cad_base,anchor_revision,cad_normalization,cad_annotations,cad_scale,cad_revision,schedule_revision,reissue
+    from app.core import cad_base,anchor_revision,cad_normalization,cad_annotations,cad_scale,cad_revision,schedule_revision,reissue,issue_gate
     from app.core.anchor_drafting import make_overlay
     size=struct.unpack('>I',sys.stdin.buffer.read(4))[0]
     if not 0<size<=MAX_HEADER:raise ValueError('Manifiesto CAD inválido.')
@@ -19,7 +19,14 @@ def run():
     blobs=[sys.stdin.buffer.read(n) for n in sizes]
     if any(len(b)!=n for b,n in zip(blobs,sizes)) or sys.stdin.buffer.read(1):raise ValueError('Datos CAD incompletos.')
     action=header['action'];o=header['options'];b=blobs[0]
-    if action in ('legacy_preview','legacy_apply'):
+    if action=='issue_gate':
+        if len(o['names'])!=len(blobs)-2:raise ValueError('Nombres de archivo no coinciden.')
+        result=issue_gate.verify(b,blobs[1],list(zip(o['names'],blobs[2:])),o['config'])
+    elif action=='issue_cad_inspect':result=issue_gate.inspect_titleblocks(o['name'],b)
+    elif action=='issue_pdf_preview':
+        from app.core.coordination_alignment import render_preview
+        result=render_preview(b,o['page']).payload()
+    elif action in ('legacy_preview','legacy_apply'):
         if len(o['names'])!=len(blobs):raise ValueError('Nombres de archivo no coinciden.')
         docs=list(zip(o['names'],blobs));result=(cad_revision.preview if action=='legacy_preview' else cad_revision.apply)(docs,o['config'])
     elif action in ('legacy_schedule_discover','legacy_schedule_preview','legacy_schedule_apply'):

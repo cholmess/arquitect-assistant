@@ -1,0 +1,328 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox,
+  Chip, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField,
+  Typography
+} from '@mui/material';
+
+const ROLES = {
+  schedule: 'Cuadro de equipos / artefactos',
+  boq: 'Presupuesto / cubicación',
+  spec_register: 'Registro de especificaciones'
+};
+const STATUS = {
+  proposed: 'Actualizar', already_current: 'Ya coincide',
+  missing_artifact: 'Falta archivo requerido', invalid_artifact: 'Archivo inválido',
+  missing_field_mapping: 'Falta mapeo del campo', alias_collision: 'Alias en conflicto',
+  alias_and_original_present: 'ID y alias simultáneos', missing_id: 'ID ausente',
+  duplicate_id: 'ID duplicado', unit_mismatch: 'Unidad inconsistente',
+  conflicting_value: 'Valor distinto al autorizado', invalid_csv_or_schema: 'CSV o esquema inválido',
+  duplicate_target_cell: 'Celda de destino duplicada'
+};
+const emptyChange = () => ({ id: '', field: '', old: '', new: '', unit: '', required_roles: ['schedule', 'boq', 'spec_register'] });
+const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', aliasesText: '{}', fields: {} });
+const blankBinding = () => ({ value_column: '', fixed_unit: '' });
+const emptyArtifacts = () => Object.fromEntries(Object.keys(ROLES).map(role => [role, emptyArtifact()]));
+
+const example = {
+  contract: {
+    approved: true, approved_by: 'Profesional DEMO', approval_ref: 'DEMO-CO-42',
+    changes: [{ id: 'FX-01', field: 'modelo', old: 'MX-100', new: 'MX-200', unit: 'texto',
+      required_roles: ['schedule', 'boq', 'spec_register'] }]
+  },
+  mappings: {
+    'demo-cuadro.csv': { role: 'schedule', delimiter: ',', id_column: 'Codigo', aliases: {},
+      fields: { modelo: { value_column: 'Modelo', fixed_unit: 'texto' } } },
+    'demo-presupuesto.csv': { role: 'boq', delimiter: ';', id_column: 'Item', aliases: { 'FX-01': 'P-01' },
+      fields: { modelo: { value_column: 'Descripcion', unit_column: 'Unidad' } } },
+    'demo-especificaciones.csv': { role: 'spec_register', delimiter: ',', id_column: 'ID', aliases: {},
+      fields: { modelo: { value_column: 'Modelo', unit_column: 'Unidad' } } }
+  }
+};
+const demoCSV = {
+  'demo-cuadro.csv': 'Codigo,Modelo,Nota\r\nFX-01,MX-100,Conservar nota\r\nFX-02,MX-100,Sin cambio\r\n',
+  'demo-presupuesto.csv': 'Item;Descripcion;Unidad;Cantidad\nP-01;MX-100;texto;2\nP-02;MX-100;texto;1\n',
+  'demo-especificaciones.csv': 'ID,Modelo,Unidad\nFX-01,MX-200,texto\n'
+};
+const exampleJSON = JSON.stringify(example, null, 2);
+
+function hashLabel(label, value) {
+  return <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{label}: {value || '—'}</Typography>;
+}
+function validContract(c) {
+  return c.approved === true && c.approved_by.trim() && c.approval_ref.trim() &&
+    c.changes.length > 0 && c.changes.every(ch => ['id', 'field', 'old', 'new', 'unit'].every(k => ch[k].trim()) &&
+      ch.required_roles.length > 0 && ch.old !== ch.new);
+}
+
+function fromImported(parsed, withDemoFiles) {
+  if (!parsed || !parsed.contract || !parsed.mappings || !Array.isArray(parsed.contract.changes)) {
+    throw new Error('El JSON debe contener contract y mappings.');
+  }
+  const c = parsed.contract;
+  if (typeof c.approved_by !== 'string' || typeof c.approval_ref !== 'string' ||
+      !c.changes.length || c.changes.length > 100 ||
+      c.changes.some(ch => !ch || ['id', 'field', 'old', 'new', 'unit'].some(k => typeof ch[k] !== 'string') ||
+        !Array.isArray(ch.required_roles) || !ch.required_roles.length || ch.required_roles.some(r => !Object.hasOwn(ROLES, r)))) {
+    throw new Error('Contrato JSON inválido. Revisa campos y roles.');
+  }
+  const next = emptyArtifacts();
+  for (const [name, mapping] of Object.entries(parsed.mappings)) {
+    if (!mapping || !Object.hasOwn(ROLES, mapping.role) || next[mapping.role].expectedName ||
+        typeof mapping.id_column !== 'string' || ![',', ';'].includes(mapping.delimiter) ||
+        !mapping.fields || typeof mapping.fields !== 'object' || Array.isArray(mapping.fields) ||
+        !mapping.aliases || typeof mapping.aliases !== 'object' || Array.isArray(mapping.aliases) ||
+        Object.entries(mapping.fields).some(([key, b]) => !key || !b || typeof b.value_column !== 'string' ||
+          (typeof b.fixed_unit !== 'string' && typeof b.unit_column !== 'string'))) {
+      throw new Error('Mapeo JSON inválido o rol duplicado.');
+    }
+    next[mapping.role] = {
+      expectedName: name, file: withDemoFiles ? new File([demoCSV[name]], name, { type: 'text/csv' }) : null,
+      id_column: mapping.id_column, delimiter: mapping.delimiter,
+      aliasesText: JSON.stringify(mapping.aliases, null, 2), fields: mapping.fields
+    };
+  }
+  // Imported approval is intentionally NOT inherited; declarations must be
+  // reconfirmed in the current UI session, even for the synthetic example.
+  return { contract: { ...c, approved: false }, artifacts: next };
+}
+
+export default function ReleaseClosure() {
+  const [contract, setContract] = useState({ approved: false, approved_by: '', approval_ref: '', changes: [emptyChange()] });
+  const [artifacts, setArtifacts] = useState(emptyArtifacts);
+  const [importText, setImportText] = useState('');
+  const [demo, setDemo] = useState(false);
+  const [result, setResult] = useState(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [downloaded, setDownloaded] = useState(false);
+
+  const required = useMemo(() => Object.fromEntries(
+    Object.keys(ROLES).map(role => [role, [...new Set(contract.changes
+      .filter(ch => ch.required_roles.includes(role) && ch.field.trim()).map(ch => ch.field))]])
+  ), [contract.changes]);
+  const roles = Object.keys(ROLES).filter(r => required[r].length > 0);
+  const clear = () => { setResult(null); setConfirmed(false); setError(''); setDownloaded(false); };
+  function changeContract(patch) { setContract(c => ({ ...c, ...patch, approved: false })); clear(); }
+  function editChange(index, patch) {
+    changeContract({ changes: contract.changes.map((ch, i) => i === index ? { ...ch, ...patch } : ch) });
+  }
+  function editArtifact(role, patch) {
+    setArtifacts(a => ({ ...a, [role]: { ...a[role], ...patch } }));
+    clear();
+  }
+  function editBinding(role, field, patch) {
+    const binding = artifacts[role].fields[field] || blankBinding();
+    editArtifact(role, { fields: { ...artifacts[role].fields, [field]: { ...binding, ...patch } } });
+  }
+  function loadImport(text, synthetic = false) {
+    clear();
+    try {
+      const parsed = fromImported(JSON.parse(text), synthetic);
+      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);
+    } catch (e) { setError(e.message); }
+  }
+  const ready = validContract(contract) && roles.length > 0 && roles.every(role => {
+    const a = artifacts[role];
+    return a.file && (!a.expectedName || a.expectedName === a.file.name) && a.id_column.trim() &&
+      required[role].every(f => {
+        const b = a.fields[f];
+        return b?.value_column?.trim() && (b.unit_column?.trim() || b.fixed_unit?.trim());
+      });
+  });
+  const blocked = !result || result.status !== 'review_required' || result.blockers.length > 0;
+
+  function buildForm(action) {
+    const mappings = {};
+    const form = new FormData();
+    for (const role of roles) {
+      const a = artifacts[role];
+      if (Object.hasOwn(mappings, a.file.name)) throw new Error('Cada archivo debe tener un nombre distinto.');
+      const aliases = JSON.parse(a.aliasesText);
+      if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) throw new Error('Alias: utiliza un objeto JSON.');
+      mappings[a.file.name] = { role, delimiter: a.delimiter, id_column: a.id_column, aliases,
+        fields: Object.fromEntries(required[role].map(f => [f, a.fields[f]])) };
+      form.append('files', a.file);
+    }
+    form.append('contract', JSON.stringify(contract));
+    form.append('mappings', JSON.stringify(mappings));
+    if (action === 'export') form.append('confirmation', JSON.stringify({
+      preview_sha256: result.preview_sha256, approved_proposal_ids: result.proposals.map(p => p.proposal_id)
+    }));
+    return form;
+  }
+
+  async function run(action) {
+    setBusy(action); setError(''); setDownloaded(false);
+    if (action === 'preview') { setResult(null); setConfirmed(false); }
+    try {
+      const r = await fetch('/api/v1/release-closure/' + action, { method: 'POST', body: buildForm(action) });
+      if (!r.ok) {
+        const detail = await r.json().catch(() => ({}));
+        throw new Error(typeof detail.detail === 'string' ? detail.detail : 'No se pudo verificar el cierre documental.');
+      }
+      if (action === 'preview') {
+        const review = await r.json();
+        if (!Array.isArray(review.blockers) || !Array.isArray(review.proposals) || !Array.isArray(review.coverage) ||
+            !review.preview_sha256 || !review.sources) throw new Error('Respuesta de revisión incompleta.');
+        setResult(review);
+      } else {
+        const url = URL.createObjectURL(await r.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'cierre-documental.zip';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setDownloaded(true);
+      }
+    } catch (e) { setError(e.message); if (action === 'export') setConfirmed(false); }
+    finally { setBusy(''); }
+  }
+
+  return <Stack spacing={3}>
+    <Box sx={{ p: { xs: 2, sm: 4 }, borderRadius: 3, bgcolor: '#102b47', color: 'white' }}>
+      <Typography variant="overline" sx={{ letterSpacing: 2 }}>Integridad de emisiones · Especialidades</Typography>
+      <Typography variant="h4" gutterBottom>Cierra un cambio en todos sus registros</Typography>
+      <Typography sx={{ color: '#c7d8e9', maxWidth: 760 }}>
+        Comprueba que un cambio técnico previamente aprobado coincide en documentos independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes.
+      </Typography>
+    </Box>
+    <Alert severity="info">Alcance del prototipo: CSV UTF-8, un archivo por rol. No modifica planos, modelos ni XLSX; no efectúa cálculos ni certifica aprobación profesional.</Alert>
+    <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+      <Typography variant="h6">1. Declara el cambio aprobado</Typography>
+      <Typography color="text.secondary">Usa los identificadores y valores exactos de una decisión del profesional. Selecciona todos los registros que deben reflejarla.</Typography>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
+        <TextField fullWidth label="Profesional responsable" value={contract.approved_by} disabled={!!busy}
+          onChange={e => changeContract({ approved_by: e.target.value })} />
+        <TextField fullWidth label="Referencia de aprobación" value={contract.approval_ref} disabled={!!busy}
+          onChange={e => changeContract({ approval_ref: e.target.value })} />
+      </Stack>
+      {contract.changes.map((ch, i) => <Paper key={i} variant="outlined" sx={{ p: 2 }}><Stack spacing={1.5}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Typography variant="subtitle1">Cambio {i + 1}</Typography>
+          {contract.changes.length > 1 && <Button disabled={!!busy} color="error"
+            onClick={() => changeContract({ changes: contract.changes.filter((_, j) => j !== i) })}>Quitar cambio {i + 1}</Button>}
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <TextField fullWidth label={'ID de equipo ' + (i + 1)} value={ch.id} disabled={!!busy} onChange={e => editChange(i, { id: e.target.value })} />
+          <TextField fullWidth label={'Campo ' + (i + 1)} value={ch.field} disabled={!!busy} onChange={e => editChange(i, { field: e.target.value })} />
+        </Stack>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <TextField fullWidth label={'Valor anterior ' + (i + 1)} value={ch.old} disabled={!!busy} onChange={e => editChange(i, { old: e.target.value })} />
+          <TextField fullWidth label={'Valor aprobado ' + (i + 1)} value={ch.new} disabled={!!busy} onChange={e => editChange(i, { new: e.target.value })} />
+          <TextField fullWidth label={'Unidad ' + (i + 1)} value={ch.unit} disabled={!!busy} onChange={e => editChange(i, { unit: e.target.value })} />
+        </Stack>
+        <Typography variant="subtitle2">Roles afectados</Typography>
+        {Object.entries(ROLES).map(([role, label]) => <FormControlLabel key={role} label={label}
+          control={<Checkbox disabled={!!busy} checked={ch.required_roles.includes(role)} onChange={e => editChange(i, {
+            required_roles: e.target.checked ? [...ch.required_roles, role] : ch.required_roles.filter(r => r !== role)
+          })}/>} />)}
+      </Stack></Paper>)}
+      <Button disabled={!!busy || contract.changes.length >= 100} onClick={() => changeContract({ changes: [...contract.changes, emptyChange()] })}>Añadir cambio</Button>
+      <FormControlLabel label="Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada)."
+        control={<Checkbox checked={contract.approved} disabled={!!busy}
+          onChange={e => { setContract(c => ({ ...c, approved: e.target.checked })); clear(); }} />}/>
+      <Accordion disableGutters>
+        <AccordionSummary expandIcon={<span>▾</span>}>Importar contrato y mapeos JSON</AccordionSummary>
+        <AccordionDetails><Stack spacing={1}>
+          <Typography variant="body2">Importar no hereda la aprobación ni los archivos. Reconfirma el contrato y carga las fuentes reales.</Typography>
+          <TextField fullWidth multiline minRows={4} maxRows={12} label="JSON de contrato y mapeos" value={importText} disabled={!!busy} onChange={e => setImportText(e.target.value)} />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+            <Button disabled={!!busy} onClick={() => setImportText(exampleJSON)}>Rellenar JSON de ejemplo</Button>
+            <Button variant="outlined" disabled={!!busy || !importText.trim()} onClick={() => loadImport(importText)}>Importar configuración</Button>
+          </Stack>
+        </Stack></AccordionDetails>
+      </Accordion>
+      <Button variant="outlined" disabled={!!busy} onClick={() => loadImport(exampleJSON, true)}>Cargar ejemplo sintético completo</Button>
+      {demo && <Alert severity="warning">Modo ejemplo sintético. No son datos de proyecto ni evidencia de un resultado de producción.</Alert>}
+    </Stack></Paper>
+    <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+      <Typography variant="h6">2. Carga y mapea cada registro</Typography>
+      <Typography color="text.secondary">No se adivinan encabezados, alias ni unidades. Escribe las columnas exactamente como aparecen en cada CSV; las fuentes pueden tener esquemas distintos.</Typography>
+      {!roles.length && <Typography color="text.secondary">Completa un campo y selecciona sus roles en el paso anterior.</Typography>}
+      {roles.map(role => {
+        const a = artifacts[role];
+        return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+          <Typography variant="subtitle1">{ROLES[role]}</Typography>
+          <Button variant="outlined" component="label" disabled={!!busy}>Cargar CSV
+            <input hidden type="file" accept=".csv,text/csv" aria-label={'Archivo ' + ROLES[role]}
+              onChange={e => { const file = e.target.files[0] || null; editArtifact(role, { file, expectedName: '' }); }} />
+          </Button>
+          {a.file ? <Typography variant="body2">{a.file.name}</Typography> : a.expectedName && <Typography variant="body2">Archivo del mapeo importado: {a.expectedName}</Typography>}
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+            <TextField select label={'Separador · ' + ROLES[role]} value={a.delimiter} disabled={!!busy}
+              onChange={e => editArtifact(role, { delimiter: e.target.value })}>
+              <MenuItem value=",">Coma (,)</MenuItem><MenuItem value=";">Punto y coma (;)</MenuItem>
+            </TextField>
+            <TextField fullWidth label={'Columna ID · ' + ROLES[role]} value={a.id_column} disabled={!!busy}
+              onChange={e => editArtifact(role, { id_column: e.target.value })} />
+          </Stack>
+          {required[role].map(field => {
+            const b = a.fields[field] || blankBinding();
+            const mode = Object.hasOwn(b, 'unit_column') ? 'column' : 'fixed';
+            return <Stack key={field} spacing={1}>
+              <Typography variant="subtitle2">Campo: {field}</Typography>
+              <TextField label={'Columna valor ' + field + ' · ' + ROLES[role]} value={b.value_column} disabled={!!busy}
+                onChange={e => editBinding(role, field, { value_column: e.target.value })} />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                <TextField select label={'Tipo unidad ' + field + ' · ' + ROLES[role]} value={mode} disabled={!!busy}
+                  onChange={e => editArtifact(role, { fields: { ...a.fields, [field]: { value_column: b.value_column,
+                    ...(e.target.value === 'column' ? { unit_column: '' } : { fixed_unit: '' }) } } })}>
+                  <MenuItem value="fixed">Unidad fija declarada</MenuItem><MenuItem value="column">Columna de unidad</MenuItem>
+                </TextField>
+                <TextField fullWidth label={(mode === 'column' ? 'Columna unidad ' : 'Unidad fija ') + field + ' · ' + ROLES[role]}
+                  value={mode === 'column' ? b.unit_column : b.fixed_unit} disabled={!!busy}
+                  onChange={e => editBinding(role, field, mode === 'column' ? { unit_column: e.target.value } : { fixed_unit: e.target.value })} />
+              </Stack>
+            </Stack>;
+          })}
+          <TextField multiline minRows={2} maxRows={6} label={'Alias JSON · ' + ROLES[role]} value={a.aliasesText} disabled={!!busy}
+            helperText='Opcional: {"ID-canónico":"ID-local"}. Usa {} si son iguales.'
+            onChange={e => editArtifact(role, { aliasesText: e.target.value })}/>
+        </Stack></Paper>;
+      })}
+      <Button variant="contained" disabled={!ready || !!busy} onClick={() => run('preview')}>Verificar dependencias</Button>
+    </Stack></Paper>
+    {busy && <Box><LinearProgress/><Typography variant="caption">{busy === 'preview' ? 'Leyendo las fuentes y verificando cada dependencia…' : 'Verificando y generando las copias…'}</Typography></Box>}
+    {error && <Alert severity="error">{error}</Alert>}
+    {result && <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+      <Typography variant="h6">3. Revisa la cobertura y confirma</Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+        <Chip label={result.proposals.length + ' cambios propuestos'} color="primary" />
+        <Chip label={result.coverage.filter(c => c.status === 'already_current').length + ' ya coinciden'} color="success" />
+        <Chip label={result.blockers.length + ' bloqueos'} color={blocked ? 'error' : 'default'} />
+      </Stack>
+      {blocked && <Alert severity="error">Emisión bloqueada. Resuelve todos los problemas y verifica nuevamente; no se genera un cierre parcial.</Alert>}
+      <Box sx={{ maxHeight: 500, overflowY: 'auto' }}>
+        {result.coverage.map((c, i) => <Paper key={i} variant="outlined" sx={{ p: 1.5, mb: 1 }}><Stack spacing={0.5}>
+          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+            <Typography variant="subtitle2">{c.canonical_id} · {c.field} · {ROLES[c.role]}</Typography>
+            <Chip size="small" label={STATUS[c.status] || c.status} color={c.status === 'proposed' ? 'primary' : c.status === 'already_current' ? 'success' : 'error'} />
+          </Stack>
+          <Typography variant="body2">{c.old} → {c.new} ({c.unit}) · Observado: {c.observed ?? 'No verificable'}{c.observed_unit ? ' (' + c.observed_unit + ')' : ''}</Typography>
+          <Typography variant="caption">{c.file || 'Archivo ausente'}{c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
+          {c.proposal_id && hashLabel('Propuesta SHA-256', c.proposal_id)}
+        </Stack></Paper>)}
+      </Box>
+      {result.blockers.length > 0 && <Box>
+        <Typography variant="subtitle2">Bloqueos detallados</Typography>
+        {result.blockers.map((b, i) => <Typography variant="body2" color="error" key={i}>{b.file || b.role || 'Paquete'} · {b.canonical_id || ''} · {STATUS[b.reason] || b.reason}{b.detail ? ': ' + b.detail : ''}</Typography>)}
+      </Box>}
+      <Accordion disableGutters><AccordionSummary expandIcon={<span>▾</span>}>Fuentes, mapeos y huellas verificadas</AccordionSummary>
+        <AccordionDetails><Stack spacing={1}>
+          {Object.entries(result.sources).map(([name, source]) => <Box key={name}>
+            <Typography variant="subtitle2">{name} · {ROLES[source.role]}</Typography>
+            {hashLabel('Fuente SHA-256', source.sha256)}<br/>{hashLabel('Mapeo SHA-256', source.mapping_sha256)}
+          </Box>)}
+          {hashLabel('Contrato SHA-256', result.contract_sha256)}{hashLabel('Revisión SHA-256', result.preview_sha256)}
+        </Stack></AccordionDetails>
+      </Accordion>
+      <Alert severity="warning">La verificación sólo cubre roles, IDs, campos y unidades declarados. No prueba que el alcance técnico sea completo ni reemplaza la revisión profesional.</Alert>
+      <FormControlLabel label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
+        control={<Checkbox checked={confirmed} disabled={blocked || !!busy} onChange={e => setConfirmed(e.target.checked)} />}/>
+      <Button variant="contained" disabled={blocked || !confirmed || !!busy} onClick={() => run('export')}>Descargar copias verificadas y evidencia</Button>
+      {downloaded && <Alert severity="success">ZIP generado. Las fuentes originales no se modificaron.</Alert>}
+    </Stack></Paper>}
+  </Stack>;
+}

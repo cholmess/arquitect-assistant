@@ -15,6 +15,8 @@ import CadRoomDrafting from './components/CadRoomDrafting';
 import AnchorRevision from './components/AnchorRevision';
 import IssueAssembly from './components/IssueAssembly';
 import ProjectReissue from './components/ProjectReissue';
+import IssueGate from './components/IssueGate';
+import ReleaseClosure from './components/ReleaseClosure';
 import CadNormalization from './components/CadNormalization';
 import CadAnnotations from './components/CadAnnotations';
 import Results from './components/Results';
@@ -91,6 +93,8 @@ function App() {
               <Button component={Link} to="/cad-base" color="inherit">Producción CAD</Button>
               <Button component={Link} to="/reemitir" color="inherit">Reemisión anclada</Button>
               <Button component={Link} to="/emision" color="inherit">Emisión completa</Button>
+              <Button component={Link} to="/control-entrega" color="inherit">Control de entrega</Button>
+              <Button component={Link} to="/cierre-cambios" color="inherit">Cierre de cambios</Button>
             </Toolbar>
           </AppBar>
           
@@ -110,6 +114,8 @@ function App() {
               <Route path="/cad-anotaciones" element={<CadAnnotations />} />
               <Route path="/reemitir" element={<AnchorRevision />} />
               <Route path="/emision" element={<IssueAssembly />} />
+              <Route path="/control-entrega" element={<IssueGate />} />
+              <Route path="/cierre-cambios" element={<ReleaseClosure />} />
               <Route 
                 path="/" 
                 element={
