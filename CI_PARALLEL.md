@@ -34,6 +34,60 @@ are unproven. Do not alter timeout/retry settings or trust roots, disable
 signature validation, bypass an apt update, substitute a mirror or
 introduce a cross-run executable cache based on this evidence.
 
+## Same-run V1/V2 system-dependency co-location (prototype)
+
+PR58's [exact run 52611649466](https://github.com/cholmess/arquitect-assistant/actions/runs/52611649466)
+ultimately succeeded, but its V2 job spent 3m42s downloading the 14.9 MB
+Ubuntu index, then 1m19s for 22.7 MB of Playwright system packages;
+the contemporaneous V1 runner fetched these in ~1s/0s. V1 completed in
+approximately 94s, V2 in 419s. On PR55 the same separate HTTPS jobs
+completed in 118s/106s. The last normal browser in PR58 completed about
+271s after the run started (backend shards ~229s/233s); PR55 backend B
+took 315s. A co-located healthy HTTPS path using the same two clean builds,
+four smoke invocations and independent package/browser installations but
+one instead of two signed system-package installs is estimated at
+~200–215s plus a short required sentinel. This is an estimate, not an
+observed hosted speedup; the normal path has margin on those runs. A
+slow shared runner still delays both modes and can fail the bounded job.
+This reduces one system-mirror exposure, not the impact of a bad mirror
+in other required jobs (and not all dependency downloads).
+
+The original `optional workspace HTTPS security smoke` job now checks out
+the event SHA at two distinct paths, `workspace-v1` and `workspace-v2`.
+Each builds its own checkout with the opposite, explicit opt-in flags,
+fresh `npm ci` and separate same-run npm cache, Python virtualenv with
+no pip cache, Playwright browser install/directory, and private temporary
+directory. Only signed runner OS packages from the first unchanged
+`playwright install --with-deps chromium` are shared. The second mode
+downloads its own pinned Chromium without repeating that system package
+step. Each script generates its own temporary test certs/bearer/private DB,
+creates fresh browser contexts, and closes them. No source/build,
+credential/DB/browser storage, executable artifact or cross-run cache is
+transferred between modes. Check exact Git identity and clean tracked/
+untracked status before each mode's setup and again after all four
+mandatory smoke steps. No default build artifact or job is altered.
+The same untrusted PR could still alter code/tests; these checks provide
+source/workflow consistency, not defense against malicious reviewed code.
+
+The combined runner produces a same-run event-SHA and four-mode output
+only after the **actual outcome** of every individual V1 HTTPS, V1-opted-in
+V2 adversarial, V2 HTTPS, and V2 principal HTTPS smoke is success. The
+original separate `optional V2 workspace HTTPS security smoke` check
+name remains as a required lightweight sentinel. It requires combined
+success, exact event SHA and all four mode names; missing or skipped/
+cancelled/failed outcomes do not produce proof. Existing aggregate job
+and both result requirements remain unchanged. There is no additional
+runner count and no rerun/skip fallback. The combined job retains a
+20-minute outer limit and 15-minute dependency-step ceilings.
+
+Static mutation tests reject deleting/skipping a required smoke,
+wrong workspace/feature flags, a shared browser directory, repeated
+privileged apt install, removing a proof condition, or removing the
+sentinel exact-head check. Executable shell negative tests ensure failed,
+skipped or cancelled outcomes cannot write proof and that wrong/missing
+SHA/result/modes cannot pass the sentinel. Hosted confirmation of the
+new same-run arrangement is still required before claiming benefit.
+
 ## Job groups
 
 | Job | Coverage |
