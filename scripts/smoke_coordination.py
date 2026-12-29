@@ -24,6 +24,7 @@ app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
 @app.get('/coordinacion')
 @app.get('/emisiones')
 @app.get('/cad')
+@app.get('/cuadros')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -114,7 +115,55 @@ def run():
                 changed=z.read('copies/01.dxf')
                 pairs=[(x,y) for x,y in zip(dxf.read_bytes().splitlines(),changed.splitlines()) if x!=y]
                 assert pairs==[(b'Bodega',b'Archivo')]
+            from test_schedule_revision import drawing as schedule_drawing,A,B
+            baseline=Path(temp)/'old.csv';baseline.write_bytes(A)
+            current=Path(temp)/'new.csv';current.write_bytes(B)
+            special=Path(temp)/'san.dxf';special.write_bytes(schedule_drawing('RECINTO','COD','NOMBRE',[('R-01','Bodega'),('R-02','Sala')]))
+            page.get_by_role('link',name='Cuadros').click()
+            page.get_by_label('Cuadro anterior CSV').set_input_files(str(baseline))
+            page.get_by_label('Cuadro nuevo CSV').set_input_files(str(current))
+            page.get_by_label('DXF de especialidades').set_input_files(str(special))
+            page.get_by_role('button',name='Detectar cambios y sugerir esquemas').click()
+            page.get_by_role('button',name='Usar RECINTO / COD / NOMBRE (2 pares)').click()
+            page.get_by_role('button',name='Confirmar esquemas y generar propuestas').click()
+            check=page.get_by_role('checkbox',name='san.dxf · R-01 → R-01 · Bodega → Archivo')
+            check.wait_for(timeout=15000);check.check()
+            with page.expect_download() as download:
+                page.get_by_role('button',name='Descargar copias seleccionadas (1)').click()
+            with zipfile.ZipFile(download.value.path()) as z:
+                changed=z.read('copies/01.dxf')
+                assert [(x,y) for x,y in zip(special.read_bytes().splitlines(),changed.splitlines()) if x!=y]==[(b'Bodega',b'Archivo')]
+                assert json.loads(z.read('review.json'))['source_delta']['added_ids']==['R-04']
+            from test_ifc_source import A as IFC_A,B as IFC_B
+            ia=Path(temp)/'arq-a.ifc';ia.write_bytes(IFC_A)
+            ib=Path(temp)/'arq-b.ifc';ib.write_bytes(IFC_B)
+            el=Path(temp)/'ele.dxf';el.write_bytes(schedule_drawing('RECINTO','COD','NOMBRE',[('R-01','Bodega'),('R-02','Sala')]))
+            sa=Path(temp)/'san-prefix.dxf';sa.write_bytes(schedule_drawing('ROOM','KEY','TEXT',[('SAN-01','Bodega'),('SAN-02','Sala')]))
+            page.get_by_label('Cuadro anterior CSV').set_input_files(str(ia))
+            page.get_by_label('Cuadro nuevo CSV').set_input_files(str(ib))
+            page.get_by_label('DXF de especialidades').set_input_files([str(el),str(sa)])
+            page.get_by_role('button',name='Detectar cambios y sugerir esquemas').click()
+            page.get_by_role('button',name='Usar RECINTO / COD / NOMBRE (2 pares)').click()
+            page.get_by_label('Bloque 2').fill('ROOM')
+            page.get_by_label('Tag ID 2').fill('KEY')
+            page.get_by_label('Tag etiqueta 2').fill('TEXT')
+            page.get_by_label('Prefijo fuente 2').fill('R-')
+            page.get_by_label('Prefijo local 2').fill('SAN-')
+            assert not page.get_by_role('button',name='Confirmar esquemas y generar propuestas').is_enabled()
+            page.get_by_role('checkbox',name='Confirmo que Name es el ID de recinto y LongName la etiqueta autorizada de arquitectura.').check()
+            page.get_by_role('button',name='Confirmar esquemas y generar propuestas').click()
+            page.get_by_role('checkbox',name='ele.dxf · R-01 → R-01 · Bodega → Archivo').check(timeout=15000)
+            page.get_by_role('checkbox',name='san-prefix.dxf · R-01 → SAN-01 · Bodega → Archivo').check()
+            with page.expect_download() as download:
+                page.get_by_role('button',name='Descargar copias seleccionadas (2)').click()
+            with zipfile.ZipFile(download.value.path()) as z:
+                for i,original in enumerate([el,sa],1):
+                    changed=z.read(f'copies/{i:02}.dxf')
+                    assert [(x,y) for x,y in zip(original.read_bytes().splitlines(),changed.splitlines()) if x!=y]==[(b'Bodega',b'Archivo')]
+                assert json.loads(z.read('review.json'))['source_delta']['kind']=='ifc_space_name_longname'
+            print('PASS: IFC STEP revisions → two specialties with distinct conventions → explicit identity confirmation → exact editable copies')
             browser.close()
+            print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
             print('PASS: two actual PDF packages → revision compare → evidenced reference queue → JSON download')
             print('PASS: synthetic PDFs → actual preflight API → page previews → 3 anchors → real alignment overlay in Chromium')
