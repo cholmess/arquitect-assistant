@@ -78,7 +78,7 @@ def test_malformed_archive_fails_closed_even_with_its_new_digest(checkout,mutati
 def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
     required=['coordination','release_ledger','release_session','release_session_adversarial','ledger_dossier','sheet_binding_table','guided_change_sheet','guided_release_adversarial','release_review_package','review_archive_replay','review_archive_receipt','document_review_declarations','document_review_receipt','gate_title_profile','gate_binding_candidates','ifc_products','ifc_product_delta',
-              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','guided_native_mapping','office_format_triage','office_literal_register','office_literal_reverify','pdf_change_fields',
+              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','guided_native_mapping','office_format_triage','office_literal_register','office_literal_reverify','pdf_change_fields','pdf_field_ocr',
               'ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','gate_source_reverification','literal_receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies',
               'cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https','workspace_v2_local','workspace_v2_restore','workspace_v2_release_scope',
               'workspace_v2_adversarial','workspace_v2_master_readiness','portfolio_first_use']
@@ -157,3 +157,23 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     # No conditionally skipped mandatory check or checkout credential expansion.
     assert 'permissions:\n  contents: read' in text
     assert 'cache:' not in text and 'restore-keys:' not in text
+
+
+def test_archived_review_receipts_remain_required_on_workspace_shard():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    match=re.search(r"      - name: Archived review and received-only receipt intake browser\n"
+                    r"        if: matrix.group == 'workspace'\n        run: \|\n"
+                    r"((?:          python scripts/smoke_[a-z0-9_]+\.py\n)+)",text)
+    assert match is not None
+    moved=re.findall(r'smoke_([a-z0-9_]+)\.py',match[1])
+    assert moved==['release_review_package','review_archive_replay','review_archive_receipt',
+                   'document_review_declarations','document_review_receipt','receipt_inspector','literal_receipt_inspector']
+    assert all(text.count(f'python scripts/smoke_{name}.py')==1 for name in moved)
+    # Preserve the native original-analysis browser executable override, and
+    # independent strict-source replay on the release shard.
+    assert re.search(r"      - name: Original-source CAD analysis and exact gate replay\n"
+                     r"        if: matrix.group == 'release-cad'\n        run: \|\n"
+                     r"(?:(?!      - name:)[\s\S])*?unset CHROMIUM_PATH\n"
+                     r"          python scripts/smoke_gate_source_reverification.py",text)
+    assert 'max-parallel: 5' in text
+    assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in text
