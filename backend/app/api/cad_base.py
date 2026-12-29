@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from app.core.cad_base import MAX_DXF,inventory,cad_catalog,export_cad_package,cad_schedule_proposal,cad_schedule_export
 from app.core.anchor_drafting import make_overlay
+from app.core.cad_execution import run as execute
 
 router=APIRouter()
 
@@ -17,7 +18,7 @@ async def read_cad(file):
 async def cad_inventory(file:UploadFile=File(...)):
     try:
         _,data=await read_cad(file)
-        return await run_in_threadpool(inventory,data)
+        return await run_in_threadpool(execute,"inventory",{},[data])
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     finally:await file.close()
@@ -26,7 +27,7 @@ async def cad_inventory(file:UploadFile=File(...)):
 async def cad_room_catalog(file:UploadFile=File(...),manifest:str=Form(...)):
     try:
         name,data=await read_cad(file)
-        return await run_in_threadpool(cad_catalog,name,data,json.loads(manifest))
+        return await run_in_threadpool(execute,"catalog",{"name":name,"config":json.loads(manifest)},[data])
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo obtener catálogo CAD.') from exc
@@ -40,7 +41,7 @@ async def cad_propose(file:UploadFile=File(...),manifest:str=Form(...),rules:str
     try:
         if len(rules)>512*1024:raise HTTPException(413,'Reglas demasiado extensas.')
         name,data=await read_cad(file)
-        return await run_in_threadpool(propose,name,data,json.loads(manifest),json.loads(rules))
+        return await run_in_threadpool(execute,"propose",{"name":name,"config":json.loads(manifest),"rules":json.loads(rules)},[data])
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo proponer colocaciones CAD.') from exc
@@ -51,7 +52,7 @@ async def cad_export(file:UploadFile=File(...),manifest:str=Form(...),rules:str=
     try:
         if len(rules)>512*1024:raise HTTPException(413,'Reglas demasiado extensas.')
         name,data=await read_cad(file)
-        result=await run_in_threadpool(export_cad_package,name,data,json.loads(manifest),json.loads(rules),confirmation_sha256)
+        result=await run_in_threadpool(execute,"export",{"name":name,"config":json.loads(manifest),"rules":json.loads(rules),"confirmed":confirmation_sha256},[data])
         return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="copias-cad-documentales.zip"','Cache-Control':'no-store'})
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
@@ -67,8 +68,8 @@ async def schedule_args(file,manifest,schedule,templates):
 @router.post('/schedule/propose')
 async def cad_schedule_preview(file:UploadFile=File(...),manifest:str=Form(...),schedule:UploadFile=File(...),templates:UploadFile=File(...)):
     try:
-        args=await schedule_args(file,manifest,schedule,templates)
-        return await run_in_threadpool(cad_schedule_proposal,*args)
+        name,data,config,rows,temp=await schedule_args(file,manifest,schedule,templates)
+        return await run_in_threadpool(execute,"schedule_preview",{"name":name,"config":config,"templates":temp},[data,rows])
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo generar propuesta por cuadro CAD.') from exc
@@ -78,8 +79,8 @@ async def cad_schedule_preview(file:UploadFile=File(...),manifest:str=Form(...),
 @router.post('/schedule/export')
 async def cad_schedule_generate(file:UploadFile=File(...),manifest:str=Form(...),schedule:UploadFile=File(...),templates:UploadFile=File(...),confirmation_sha256:str=Form(...)):
     try:
-        args=await schedule_args(file,manifest,schedule,templates)
-        data=await run_in_threadpool(cad_schedule_export,*args,confirmation_sha256)
+        name,data,config,rows,temp=await schedule_args(file,manifest,schedule,templates)
+        data=await run_in_threadpool(execute,"schedule_export",{"name":name,"config":config,"templates":temp,"confirmed":confirmation_sha256},[data,rows])
         return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="copias-cad-cuadro.zip"','Cache-Control':'no-store'})
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
@@ -89,12 +90,12 @@ async def cad_schedule_generate(file:UploadFile=File(...),manifest:str=Form(...)
 
 
 @router.post('/overlay/preview')
-async def direct_overlay_preview(file:UploadFile=File(...),spec:UploadFile=File(...),unit:str=Form(...),level:str=Form(...),confirm_coordinates:bool=Form(...)):
+async def direct_overlay_preview(file:UploadFile=File(...),spec:UploadFile=File(...),unit:str=Form(...),level:str=Form(...),confirm_coordinates:bool=Form(...),separate:bool=Form(False)):
     from app.core.cad_base import cad_overlay_preview
     try:
         name,data=await read_cad(file);raw=await spec.read(2*1024*1024+1)
         if len(raw)>2*1024*1024:raise HTTPException(413,'Contrato demasiado extenso.')
-        return await run_in_threadpool(cad_overlay_preview,name,data,unit,level,json.loads(raw),confirm_coordinates)
+        return await run_in_threadpool(execute,"standalone_preview" if separate else "overlay_preview",{"name":name,"unit":unit,"level":level,"spec":json.loads(raw),"confirm_coordinates":confirm_coordinates},[data])
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo preparar superposición CAD.') from exc
@@ -103,15 +104,65 @@ async def direct_overlay_preview(file:UploadFile=File(...),spec:UploadFile=File(
 
 
 @router.post('/overlay/export')
-async def direct_overlay_export(file:UploadFile=File(...),spec:UploadFile=File(...),unit:str=Form(...),level:str=Form(...),confirm_coordinates:bool=Form(...),confirmation_sha256:str=Form(...)):
+async def direct_overlay_export(file:UploadFile=File(...),spec:UploadFile=File(...),unit:str=Form(...),level:str=Form(...),confirm_coordinates:bool=Form(...),confirmation_sha256:str=Form(...),separate:bool=Form(False)):
     from app.core.cad_base import cad_overlay_export
     try:
         name,data=await read_cad(file);raw=await spec.read(2*1024*1024+1)
         if len(raw)>2*1024*1024:raise HTTPException(413,'Contrato demasiado extenso.')
-        result=await run_in_threadpool(cad_overlay_export,name,data,unit,level,json.loads(raw),confirm_coordinates,confirmation_sha256)
-        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="copias-cad-contrato.zip"','Cache-Control':'no-store'})
+        result=await run_in_threadpool(execute,"standalone_export" if separate else "overlay_export",{"name":name,"unit":unit,"level":level,"spec":json.loads(raw),"confirm_coordinates":confirm_coordinates,"confirmed":confirmation_sha256},[data])
+        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="overlay-cad-documental.zip"','Cache-Control':'no-store'})
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo exportar contrato CAD.') from exc
     finally:
         await file.close();await spec.close()
+
+
+@router.post('/normalize/preview')
+async def normalize_preview(file:UploadFile=File(...)):
+    try:
+        _,data=await read_cad(file)
+        return await run_in_threadpool(execute,"normalize_preview",{},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/normalize/export')
+async def normalize_export(file:UploadFile=File(...),confirmation_sha256:str=Form(...)):
+    try:
+        _,data=await read_cad(file)
+        result=await run_in_threadpool(execute,"normalize_export",{"confirmed":confirmation_sha256},[data])
+        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="normalizacion-cad-verificada.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/annotation/catalog')
+async def annotation_catalog(file:UploadFile=File(...),manifest:str=Form(...)):
+    try:
+        name,data=await read_cad(file)
+        return await run_in_threadpool(execute,"annotation_catalog",{"name":name,"config":json.loads(manifest)},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/annotation/propose')
+async def annotation_propose(file:UploadFile=File(...),manifest:str=Form(...),rules:str=Form(...)):
+    try:
+        if len(rules)>512*1024:raise HTTPException(413,'Reglas demasiado extensas.')
+        name,data=await read_cad(file)
+        return await run_in_threadpool(execute,"annotation_propose",{"name":name,"config":json.loads(manifest),"rules":json.loads(rules)},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/annotation/export')
+async def annotation_export(file:UploadFile=File(...),manifest:str=Form(...),rules:str=Form(...),confirmation_sha256:str=Form(...)):
+    try:
+        if len(rules)>512*1024:raise HTTPException(413,'Reglas demasiado extensas.')
+        name,data=await read_cad(file)
+        result=await run_in_threadpool(execute,"annotation_export",{"name":name,"config":json.loads(manifest),"rules":json.loads(rules),"confirmed":confirmation_sha256},[data])
+        return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="overlay-cad-anotaciones.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()

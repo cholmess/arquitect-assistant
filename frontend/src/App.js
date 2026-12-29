@@ -15,6 +15,8 @@ import CadRoomDrafting from './components/CadRoomDrafting';
 import AnchorRevision from './components/AnchorRevision';
 import IssueAssembly from './components/IssueAssembly';
 import ProjectReissue from './components/ProjectReissue';
+import CadNormalization from './components/CadNormalization';
+import CadAnnotations from './components/CadAnnotations';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -104,6 +106,8 @@ function App() {
               <Route path="/contrato" element={<DraftContract />} />
               <Route path="/anclajes" element={<AnchorDrafting />} />
               <Route path="/cad-base" element={<CadRoomDrafting />} />
+              <Route path="/cad-normalizar" element={<CadNormalization />} />
+              <Route path="/cad-anotaciones" element={<CadAnnotations />} />
               <Route path="/reemitir" element={<AnchorRevision />} />
               <Route path="/emision" element={<IssueAssembly />} />
               <Route 

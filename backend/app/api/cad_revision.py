@@ -5,7 +5,8 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
-from app.core.cad_revision import MAX_BYTES, MAX_FILES, preview, apply
+from app.core.cad_revision import MAX_BYTES, MAX_FILES
+from app.core.cad_execution import run as execute
 
 router=APIRouter()
 
@@ -26,7 +27,7 @@ async def run(files, manifest, action):
             if size>MAX_BYTES:
                 raise HTTPException(413,"Máximo 15 MB totales.")
             docs.append((name,data))
-        return await run_in_threadpool(action,docs,config)
+        return await run_in_threadpool(execute,action,{"names":[n for n,_ in docs],"config":config},[b for _,b in docs])
     except HTTPException:
         raise
     except ValueError as exc:
@@ -40,12 +41,12 @@ async def run(files, manifest, action):
 
 @router.post('/preview')
 async def preview_changes(files: list[UploadFile]=File(...), manifest: str=Form(...)):
-    return await run(files,manifest,preview)
+    return await run(files,manifest,"legacy_preview")
 
 
 @router.post('/apply')
 async def apply_changes(files: list[UploadFile]=File(...), manifest: str=Form(...)):
-    result=await run(files,manifest,apply)
+    result=await run(files,manifest,"legacy_apply")
     return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="copias-dxf.zip"','Cache-Control':'no-store'})
 
 
@@ -78,7 +79,7 @@ async def schedule_run(baseline,current,files,manifest,action):
             if size>MAX_BYTES:
                 raise HTTPException(413,"Máximo 15 MB totales de DXF.")
             docs.append((name,blob))
-        return await run_in_threadpool(action,before,after,docs,config,source_context)
+        return await run_in_threadpool(execute,action,{"names":[n for n,_ in docs],"config":config,"source_context":source_context},[before,after,*[b for _,b in docs]])
     except HTTPException:
         raise
     except ValueError as exc:
@@ -92,29 +93,26 @@ async def schedule_run(baseline,current,files,manifest,action):
 
 @router.post('/schedule/discover')
 async def discover_schedule(baseline: UploadFile=File(...),current: UploadFile=File(...),files: list[UploadFile]=File(...)):
-    from app.core.schedule_revision import discover
-    return await schedule_run(baseline,current,files,'{}',lambda b,c,f,_,ctx:discover(b,c,f,ctx))
+    return await schedule_run(baseline,current,files,'{}',"legacy_schedule_discover")
 
 
 @router.post('/schedule/preview')
 async def schedule_preview(baseline: UploadFile=File(...),current: UploadFile=File(...),files: list[UploadFile]=File(...),manifest: str=Form(...)):
-    from app.core.schedule_revision import preview_schedule
-    return await schedule_run(baseline,current,files,manifest,preview_schedule)
+    return await schedule_run(baseline,current,files,manifest,"legacy_schedule_preview")
 
 
 @router.post('/schedule/apply')
 async def schedule_apply(baseline: UploadFile=File(...),current: UploadFile=File(...),files: list[UploadFile]=File(...),manifest: str=Form(...)):
-    from app.core.schedule_revision import apply_schedule
-    data=await schedule_run(baseline,current,files,manifest,apply_schedule)
+    data=await schedule_run(baseline,current,files,manifest,"legacy_schedule_apply")
     return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="copias-dxf-cuadro.zip"','Cache-Control':'no-store'})
 
 
 @router.post('/reissue/inspect')
 async def reissue_inspect(archive: UploadFile=File(...)):
-    from app.core.reissue import MAX_ARCHIVE_BYTES,inspect_archive
+    from app.core.reissue import MAX_ARCHIVE_BYTES
     try:
         data=await archive.read(MAX_ARCHIVE_BYTES+1)
-        return await run_in_threadpool(inspect_archive,data)
+        return await run_in_threadpool(execute,"legacy_reissue_inspect",{},[data])
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
     finally:
@@ -136,7 +134,7 @@ async def reissue_run(archive,files,manifest,action):
             if size>MAX_PDF_BYTES:
                 raise HTTPException(413,"Máximo 50 MB de PDF.")
             docs.append((name,pdf))
-        return await run_in_threadpool(action,data,docs,config)
+        return await run_in_threadpool(execute,action,{"names":[n for n,_ in docs],"config":config},[data,*[b for _,b in docs]])
     except HTTPException:
         raise
     except ValueError as exc:
@@ -150,12 +148,10 @@ async def reissue_run(archive,files,manifest,action):
 
 @router.post('/reissue/verify')
 async def reissue_verify(archive: UploadFile=File(...),files: list[UploadFile]=File(...),manifest: str=Form(...)):
-    from app.core.reissue import verify_reissue
-    return await reissue_run(archive,files,manifest,verify_reissue)
+    return await reissue_run(archive,files,manifest,"legacy_reissue_verify")
 
 
 @router.post('/reissue/package')
 async def reissue_package(archive: UploadFile=File(...),files: list[UploadFile]=File(...),manifest: str=Form(...)):
-    from app.core.reissue import package_reissue
-    data=await reissue_run(archive,files,manifest,package_reissue)
+    data=await reissue_run(archive,files,manifest,"legacy_reissue_package")
     return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="reemision-para-revision.zip"','Cache-Control':'no-store'})
