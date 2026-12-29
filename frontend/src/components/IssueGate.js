@@ -1,0 +1,120 @@
+import React,{useRef,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
+
+function download(data,name,mime='text/csv'){
+  const u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+}
+function parseBox(v){try{const b=JSON.parse(v);return Array.isArray(b)&&b.length===4&&b.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1)&&b[0]<b[2]&&b[1]<b[3]?b:null;}catch{return null;}}
+
+export default function IssueGate(){
+  const [register,setRegister]=useState(null),[registerInfo,setRegisterInfo]=useState(null),[bindings,setBindings]=useState(null),[files,setFiles]=useState([]),
+    [pdfName,setPdfName]=useState(''),[page,setPage]=useState('1'),[image,setImage]=useState(null),[mode,setMode]=useState('code'),[start,setStart]=useState(null),
+    [codeBox,setCodeBox]=useState(''),[revBox,setRevBox]=useState(''),[codePrefix,setCodePrefix]=useState('SHEET'),[revPrefix,setRevPrefix]=useState('REV'),
+    [cadName,setCadName]=useState(''),[cadInfo,setCadInfo]=useState(null),[block,setBlock]=useState(''),[codeTag,setCodeTag]=useState(''),[revTag,setRevTag]=useState(''),
+    [report,setReport]=useState(null),[reportRaw,setReportRaw]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const configEpoch=useRef(0);
+  const reset=()=>{configEpoch.current+=1;setReport(null);setReportRaw(null);setError('');};
+  const cb=parseBox(codeBox),rb=parseBox(revBox);
+  const ready=register&&bindings&&files.length&&cb&&rb&&block.trim()&&codeTag.trim()&&revTag.trim()&&!busy;
+  async function request(action){
+    const epoch=configEpoch.current;
+    setBusy(action);setError('');
+    try{
+      const f=new FormData();
+      if(action==='register')f.append('register',register);
+      else if(action==='pdf-preview'){f.append('file',files.find(x=>x.name===pdfName));f.append('page',page);}
+      else if(action==='cad-inspect')f.append('file',files.find(x=>x.name===cadName));
+      else{
+        f.append('register',register);f.append('bindings',bindings);files.forEach(x=>f.append('files',x));
+        f.append('config',JSON.stringify({pdf_code_box:cb,pdf_revision_box:rb,pdf_code_prefix:codePrefix,pdf_revision_prefix:revPrefix,dxf_block:block,dxf_code_tag:codeTag,dxf_revision_tag:revTag}));
+        setReport(null);setReportRaw(null);
+      }
+      const r=await fetch('/api/v1/issue-gate/'+action,{method:'POST',body:f});
+      if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo verificar el paquete.');}
+      const raw=action==='verify'?await r.text():null;
+      const x=raw===null?await r.json():JSON.parse(raw);
+      if(epoch!==configEpoch.current)return;
+      if(action==='register')setRegisterInfo(x);
+      else if(action==='pdf-preview'){setImage(x);setStart(null);}
+      else if(action==='cad-inspect')setCadInfo(x);
+      else{setReport(x);setReportRaw(raw);}
+    }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
+  }
+  function selectBox(event){
+    if(busy)return;
+    const r=event.currentTarget.getBoundingClientRect(),p=[Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))];
+    if(!start){setStart(p);return;}
+    const b=[Math.min(start[0],p[0]),Math.min(start[1],p[1]),Math.max(start[0],p[0]),Math.max(start[1],p[1])];
+    (mode==='code'?setCodeBox:setRevBox)(JSON.stringify(b.map(x=>Math.round(x*10000)/10000)));setStart(null);reset();
+  }
+  function rect(b,color){
+    return b&&<Box sx={{position:'absolute',left:(b[0]*100)+'%',top:(b[1]*100)+'%',width:((b[2]-b[0])*100)+'%',height:((b[3]-b[1])*100)+'%',border:'2px solid '+color,bgcolor:color+'22',pointerEvents:'none'}}/>;
+  }
+  return <Stack spacing={3}>
+    <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline">Control de entrega independiente</Typography><Typography variant="h4" gutterBottom>Verifica las revisiones de planos recibidos</Typography><Typography sx={{color:'#c7d8e9'}}>Contrasta el registro autorizado con los campos de título realmente presentes en PDF y DXF de terceros, incluso si fueron producidos con otra herramienta.</Typography></Box>
+    <Alert severity="warning">Comprobación de identidad/revisión y hashes cuando se declaran. Las trazas de texto nativo y las comprobaciones conservadoras de superposición no demuestran visibilidad renderizada. No verifica equivalencia geométrica PDF/CAD, normativa, diseño técnico ni firma. Una coincidencia no es aprobación profesional.</Alert>
+    <Button component={Link} to="/cierre-cambios">Propagar un cambio aprobado entre registros tabulares</Button>
+    <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
+      <Typography variant="h6">1. Registro autorizado y archivos de emisión</Typography>
+      <Button component="label" variant="outlined" disabled={!!busy}>Registro de láminas CSV<input hidden disabled={!!busy} type="file" accept=".csv" aria-label="Registro externo de láminas" onChange={e=>{setRegister(e.target.files[0]);setRegisterInfo(null);reset();}}/></Button>
+      {register&&<Typography>{register.name}</Typography>}
+      <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button disabled={!register||!!busy} onClick={()=>request('register')}>Leer códigos esperados</Button><Button disabled={!registerInfo} onClick={()=>download(registerInfo.binding_template_csv,'vinculos-laminas.csv')}>Descargar tabla de vínculos</Button><Button onClick={()=>download('sheet_id,discipline,sheet_revision\nA101,arquitectura,B\n','registro-ejemplo.csv')}>Registro ejemplo</Button></Stack>
+      {registerInfo&&<Typography>{registerInfo.sheets.length} láminas esperadas. Vincula explícitamente archivo PDF, página, archivo DXF y layout por código.</Typography>}
+      <Button component="label" variant="outlined" disabled={!!busy}>Vínculos CSV completados<input hidden disabled={!!busy} type="file" accept=".csv" aria-label="Vínculos de páginas y layouts" onChange={e=>{setBindings(e.target.files[0]);reset();}}/></Button>
+      {bindings&&<Typography>{bindings.name}</Typography>}
+      <Button component="label" variant="outlined" disabled={!!busy}>Planos PDF y DXF<input hidden disabled={!!busy} multiple type="file" accept=".pdf,.dxf" aria-label="Planos externos PDF DXF" onChange={e=>{const f=Array.from(e.target.files);setFiles(f);setPdfName(f.find(x=>x.name.toLowerCase().endsWith('.pdf'))?.name||'');setCadName(f.find(x=>x.name.toLowerCase().endsWith('.dxf'))?.name||'');setImage(null);setCadInfo(null);reset();}}/></Button>
+      <Typography>{files.length} archivos seleccionados (hasta 12 por paquete).</Typography>
+    </Stack></Paper>
+    <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
+      <Typography variant="h6">2. Define los campos de viñeta PDF</Typography>
+      <Typography variant="body2">Selecciona un PDF representativo del mismo formato. Haz clic en dos esquinas de cada campo (código y revisión) o introduce su caja normalizada. Deja un margen generoso alrededor de la línea completa, sin tocar el otro campo ni texto vecino; los tokens parciales requieren revisión.</Typography>
+      <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
+        <TextField select label="PDF representativo" value={pdfName} disabled={!!busy} onChange={e=>{setPdfName(e.target.value);setImage(null);setStart(null);reset();}} fullWidth>{files.filter(x=>x.name.toLowerCase().endsWith('.pdf')).map(x=><MenuItem key={x.name} value={x.name}>{x.name}</MenuItem>)}</TextField>
+        <TextField label="Página de ejemplo" type="number" value={page} onChange={e=>{setPage(e.target.value);setImage(null);setStart(null);reset();}} disabled={!!busy}/>
+        <Button disabled={!pdfName||!Number.isInteger(Number(page))||Number(page)<1||!!busy} onClick={()=>request('pdf-preview')}>Vista de página</Button>
+      </Stack>
+      {image&&<><Stack direction="row"><Button disabled={!!busy} variant={mode==='code'?'contained':'outlined'} onClick={()=>{setMode('code');setStart(null);}}>Marcar código</Button><Button disabled={!!busy} variant={mode==='revision'?'contained':'outlined'} onClick={()=>{setMode('revision');setStart(null);}}>Marcar revisión</Button></Stack>
+        <Box sx={{position:'relative',maxWidth:900,cursor:'crosshair'}} onClick={selectBox}><Box component="img" alt="Vista de viñeta PDF" src={'data:image/png;base64,'+image.png_base64} sx={{width:'100%',display:'block'}}/>{rect(cb,'#1976d2')}{rect(rb,'#d97706')}{start&&<Box sx={{position:'absolute',left:(start[0]*100)+'%',top:(start[1]*100)+'%',width:5,height:5,borderRadius:2,bgcolor:'red'}}/>}</Box>
+      </>}
+      <TextField disabled={!!busy} label="Caja de código PDF [x0,y0,x1,y1]" value={codeBox} onChange={e=>{setCodeBox(e.target.value);reset();}} helperText="Coordenadas 0–1, origen arriba a la izquierda."/>
+      <TextField disabled={!!busy} label="Prefijo exacto de código PDF" value={codePrefix} onChange={e=>{setCodePrefix(e.target.value);reset();}} helperText="Vacío si el campo solo contiene el código."/>
+      <TextField disabled={!!busy} label="Caja de revisión PDF [x0,y0,x1,y1]" value={revBox} onChange={e=>{setRevBox(e.target.value);reset();}}/>
+      <TextField disabled={!!busy} label="Prefijo exacto de revisión PDF" value={revPrefix} onChange={e=>{setRevPrefix(e.target.value);reset();}}/>
+    </Stack></Paper>
+    <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
+      <Typography variant="h6">3. Identifica el bloque de título CAD</Typography>
+      <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
+        <TextField label="DXF representativo" select fullWidth value={cadName} disabled={!!busy} onChange={e=>{setCadName(e.target.value);setCadInfo(null);reset();}}>{files.filter(x=>x.name.toLowerCase().endsWith('.dxf')).map(x=><MenuItem key={x.name} value={x.name}>{x.name}</MenuItem>)}</TextField>
+        <Button disabled={!cadName||!!busy} onClick={()=>request('cad-inspect')}>Inspeccionar atributos</Button>
+      </Stack>
+      {cadInfo&&<Box sx={{maxHeight:250,overflow:'auto'}}>{cadInfo.layouts.flatMap(l=>l.blocks.map(b=><Paper key={l.layout+'-'+b.handle} sx={{p:1,mb:1}} variant="outlined"><Stack direction="row" spacing={1}><Typography>{l.layout} · {b.name}</Typography><Button disabled={!!busy} size="small" onClick={()=>{setBlock(b.name);reset();}}>Elegir bloque</Button></Stack>{b.attributes.map(a=><Stack key={a.handle} direction="row" spacing={1}><Typography variant="body2">{a.tag}: {a.value}</Typography><Button disabled={!!busy} size="small" onClick={()=>{setCodeTag(a.tag);reset();}}>Código</Button><Button disabled={!!busy} size="small" onClick={()=>{setRevTag(a.tag);reset();}}>Revisión</Button></Stack>)}</Paper>))}</Box>}
+      <TextField disabled={!!busy} label="Nombre exacto de bloque CAD" value={block} onChange={e=>{setBlock(e.target.value);reset();}}/>
+      <TextField disabled={!!busy} label="Tag de código CAD" value={codeTag} onChange={e=>{setCodeTag(e.target.value);reset();}}/>
+      <TextField disabled={!!busy} label="Tag de revisión CAD" value={revTag} onChange={e=>{setRevTag(e.target.value);reset();}}/>
+      <Button variant="contained" disabled={!ready} onClick={()=>request('verify')}>Verificar coherencia de código y revisión</Button>
+    </Stack></Paper>
+    {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
+    {report&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
+      <Typography variant="h6">Resultado del control documental</Typography>
+      <Alert severity={report.status==='document_metadata_verified'?'info':'error'}>
+        <Typography fontWeight={700}>{report.status==='document_metadata_verified'?'Paquete: campos documentales coinciden':'Paquete: revisión requerida'}</Typography>
+        {report.status==='document_metadata_verified'?'Coincidencia de código y revisión en el alcance declarado. No es aprobación profesional.':'Resuelve los archivos no verificables, páginas/layouts sin vínculo o discrepancias antes de confiar en la completitud del control.'}
+      </Alert>
+      <Stack direction={{xs:'column',sm:'row'}} spacing={1} useFlexGap flexWrap="wrap">
+        <Chip color="info" label={report.counts.metadata_verified+' coincidencias'}/>
+        <Chip color={report.counts.review_required?'error':'default'} label={report.counts.review_required+' láminas pendientes'}/>
+        <Chip color={report.counts.unmapped_pages_layouts?'warning':'default'} label={report.counts.unmapped_pages_layouts+' páginas/layouts sin vínculo'}/>
+        <Chip color={report.counts.unsupported_files?'error':'default'} label={(report.counts.unsupported_files||0)+' archivos no verificables'}/>
+      </Stack>
+      {report.sheets.map(s=><Paper key={s.expected.sheet_id} variant="outlined" sx={{p:1}}><Typography>{s.expected.sheet_id} · {s.expected.discipline} · REV {s.expected.revision} · {s.status==='metadata_verified'?'Campos coinciden':'Revisar'}</Typography>
+        {s.issues.map((i,n)=><Typography color="error" variant="body2" key={n}>{i.format.toUpperCase()} · {i.reason}</Typography>)}
+        {Object.entries(s.evidence).map(([fmt,e])=><Typography key={fmt} variant="body2">{fmt.toUpperCase()} · {e.filename||'Sin archivo'} · {e.page?'página '+e.page:e.layout||''} · código {e.code?.value||e.code?.status||'—'} · revisión {e.revision?.value||e.revision?.status||'—'}</Typography>)}
+      </Paper>)}
+      {report.unmapped.map((x,i)=><Typography variant="body2" key={i} color="warning.main">Sin vínculo: {x.filename} · {x.page?'página '+x.page:x.layout}</Typography>)}
+      {(report.unsupported||[]).map((x,i)=><Typography variant="body2" key={i} color="error">Archivo no verificable: {x.filename}</Typography>)}
+      <Alert severity="warning">{report.limitations.join(' ')}</Alert>
+      <Button variant="contained" disabled={!reportRaw} onClick={()=>download(reportRaw,'control-documental.json','application/json')}>Descargar reporte con evidencia y hashes</Button>
+    </Stack></Paper>}
+  </Stack>;
+}

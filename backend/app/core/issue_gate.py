@@ -1,0 +1,277 @@
+"""Independent document metadata acceptance gate for external PDF/DXF deliverables.
+
+An authoritative sheet register and explicit page/layout bindings are mandatory.
+Only evidence from configured title-block fields counts. No geometry equivalence,
+technical correctness, signature authentication or construction approval.
+"""
+import csv,io,json,re,math
+from collections import Counter
+import fitz
+from app.core.cad_base import read_document
+from app.core.cad_revision import sha,proposal_id
+from app.core.plan_compiler import DISCIPLINES
+
+MAX_ROWS=100
+MAX_CSV=256*1024
+MAX_FILE=15*1024*1024
+MAX_PACKAGE=50*1024*1024
+HEX=re.compile(r'[0-9a-f]{64}\Z')
+TOKEN=re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,47}\Z')
+
+def token(v):
+    return isinstance(v,str) and bool(TOKEN.fullmatch(v)) and v not in ('.','..')
+
+def safe_name(v,ext):
+    return isinstance(v,str) and 1<=len(v)<=150 and v.lower().endswith(ext) and all(c.isprintable() for c in v) and not any(c in v for c in ('/','\\'))
+
+def csv_read(raw,required,allowed=None):
+    if not raw or len(raw)>MAX_CSV:raise ValueError('CSV vacío o mayor a 256 KB.')
+    try:
+        reader=csv.DictReader(io.StringIO(raw.decode('utf-8-sig'),newline=''),strict=True)
+        fields=reader.fieldnames or []
+        if len(fields)!=len(set(fields)) or not required<=set(fields) or (allowed is not None and set(fields)-allowed):
+            raise ValueError('Columnas CSV inválidas.')
+        result=[]
+        for row in reader:
+            if len(result)>=MAX_ROWS or None in row or not all(isinstance(v,str) and len(v)<=250 and v==v.strip() for v in row.values()):
+                raise ValueError('Registro CSV inválido o demasiado largo.')
+            result.append(row)
+        if not result:raise ValueError('CSV sin filas.')
+        return result
+    except (UnicodeError,csv.Error) as exc:raise ValueError('CSV UTF-8 inválido.') from exc
+
+def expected_register(raw):
+    rows=csv_read(raw,{'sheet_id','discipline','sheet_revision'})
+    out={}
+    for row in rows:
+        sid=row['sheet_id'];rev=row['sheet_revision'];disc=row['discipline']
+        if not token(sid) or not token(rev) or disc not in DISCIPLINES or sid.casefold() in out:
+            raise ValueError('Código, revisión o especialidad de registro inválidos o repetidos.')
+        optional={}
+        for f in ('pdf_sha256','dxf_sha256'):
+            if row.get(f):
+                if not HEX.fullmatch(row[f]):raise ValueError('Hash declarado no válido.')
+                optional[f]=row[f]
+        out[sid.casefold()]={'sheet_id':sid,'discipline':disc,'revision':rev,**optional}
+    return out
+
+def bindings(raw,register):
+    fields={'sheet_id','pdf_file','pdf_page','dxf_file','dxf_layout'}
+    rows=csv_read(raw,fields,fields);out={};pages=set();layouts=set()
+    for row in rows:
+        sid=row['sheet_id'].casefold()
+        if sid not in register or sid in out:raise ValueError('Vínculo con código de lámina desconocido o repetido.')
+        pdf=row['pdf_file'];dxf=row['dxf_file'];page=row['pdf_page'];layout=row['dxf_layout']
+        if bool(pdf)!=bool(page) or bool(dxf)!=bool(layout):raise ValueError('Cada vínculo debe indicar a la vez archivo y página/layout.')
+        if pdf:
+            if not safe_name(pdf,'.pdf') or not re.fullmatch(r'[1-9][0-9]{0,2}',page):raise ValueError('Vínculo PDF inválido.')
+            k=(pdf.casefold(),int(page))
+            if k in pages:raise ValueError('Una página PDF no se puede asignar a dos láminas.')
+            pages.add(k)
+        if dxf:
+            if not safe_name(dxf,'.dxf') or not layout or len(layout)>80 or not all(c.isprintable() for c in layout):raise ValueError('Vínculo CAD inválido.')
+            k=(dxf.casefold(),layout.casefold())
+            if k in layouts:raise ValueError('Un layout CAD no se puede asignar a dos láminas.')
+            layouts.add(k)
+        out[sid]={**row,'pdf_page':int(page) if page else None}
+    return out
+
+def box(v):
+    if not isinstance(v,list) or len(v)!=4 or not all(type(x) in (int,float) and math.isfinite(x) and 0<=x<=1 for x in v) or not (v[0]<v[2] and v[1]<v[3]):
+        raise ValueError('Campo PDF requiere caja normalizada x0,y0,x1,y1 entre 0 y 1.')
+    return v
+
+def validate(config):
+    required={'pdf_code_box','pdf_revision_box','pdf_code_prefix','pdf_revision_prefix','dxf_block','dxf_code_tag','dxf_revision_tag'}
+    if not isinstance(config,dict) or set(config)!=required:raise ValueError('Declara campos de viñeta PDF y bloque/atributos CAD.')
+    a,b=box(config['pdf_code_box']),box(config['pdf_revision_box'])
+    if min(a[2],b[2])>max(a[0],b[0]) and min(a[3],b[3])>max(a[1],b[1]):raise ValueError('Las zonas de código y revisión PDF no pueden solaparse.')
+    for k in ('pdf_code_prefix','pdf_revision_prefix'):
+        p=config[k]
+        if not isinstance(p,str) or len(p)>40 or p.strip()!=p or not all(c.isprintable() for c in p):raise ValueError('Prefijo PDF inválido.')
+    for k in ('dxf_block','dxf_code_tag','dxf_revision_tag'):
+        v=config[k]
+        if not isinstance(v,str) or not 1<=len(v)<=80 or not all(c.isprintable() for c in v) or v.strip()!=v:raise ValueError('Bloque o atributo CAD inválido.')
+    if config['dxf_code_tag'].casefold()==config['dxf_revision_tag'].casefold():raise ValueError('Atributos CAD deben ser distintos.')
+    return config
+
+def pdf_field(page,region,prefix,all_words,traces,paint):
+    # Extract full tokens first: clipped extraction silently truncates characters.
+    # Normalize against the displayed crop and transform to unrotated text space.
+    r=page.rect;display=fitz.Rect(r.x0+region[0]*r.width,r.y0+region[1]*r.height,r.x0+region[2]*r.width,r.y0+region[3]*r.height)
+    clip=display*page.derotation_matrix
+    words=[w for w in all_words if fitz.Rect(w[:4]).intersects(clip)]
+    if len(words)>20:return {'status':'ambiguous','bbox_display_pt':list(display),'words':len(words)}
+    if not words:return {'status':'missing_evidence','bbox_display_pt':list(display)}
+    if any(not clip.contains(fitz.Rect(w[:4])) for w in words):
+        return {'status':'partial_evidence','bbox_display_pt':list(display)}
+    groups={}
+    for w in words:groups.setdefault((w[5],w[6]),[]).append(w)
+    if len(groups)!=1:return {'status':'ambiguous','bbox_display_pt':list(display),'lines':len(groups)}
+    raw=' '.join(w[4] for w in words);bbox=fitz.Rect(words[0][:4])
+    for w in words[1:]:bbox|=fitz.Rect(w[:4])
+    base={'text':raw,'bbox_pt':list(bbox),'bbox_display_pt':list(display)}
+    relevant=[t for t in traces if fitz.Rect(t['bbox']).intersects(bbox)]
+    if not relevant or any(t['type'] not in (0,1) or float(t['opacity'])<.99 or t.get('layer')
+                           or (t.get('color') and min(t['color'])>=.98 and t.get('colorspace') in (1,3))
+                           for t in relevant):
+        return {'status':'visibility_unverified',**base}
+    # A later intersecting paint operation may conceal text. Bboxes intentionally
+    # overestimate coverage; uncertain visibility is review-required, not a pass.
+    for t in relevant:
+        bounds=fitz.Rect(t['bbox'])
+        if any(kind in ('fill-path','fill-image','fill-shade','stroke-path') and fitz.Rect(rect).intersects(bounds)
+               for kind,rect in paint[t['seqno']+1:]):
+            return {'status':'visibility_unverified',**base}
+    for obj in page.annots() or ():
+        if obj.rect.intersects(bbox):
+            return {'status':'visibility_unverified',**base}
+    for obj in page.widgets() or ():
+        if obj.rect.intersects(bbox):
+            return {'status':'visibility_unverified',**base}
+    value=raw
+    if prefix:
+        if not raw.startswith(prefix+' '):return {'status':'unrecognized',**base}
+        value=raw[len(prefix)+1:]
+    if not token(value):return {'status':'ambiguous',**base}
+    return {'status':'observed','value':value,**base,'visibility':'native_text_trace_no_detected_obstruction_not_render_proof'}
+
+def pdf_evidence(doc,page_number,config):
+    if page_number is None or not 1<=page_number<=doc.page_count:return {'status':'missing_page'}
+    page=doc[page_number-1]
+    try:
+        words=page.get_text('words',clip=fitz.INFINITE_RECT(),sort=True)
+        traces=page.get_texttrace();paint=page.get_bboxlog()
+        if len(words)>100_000 or len(traces)>100_000 or len(paint)>200_000:
+            return {'status':'unsupported_page_complexity','page':page_number}
+        return {'status':'observed_fields','page':page_number,'page_width_pt':page.rect.width,'page_height_pt':page.rect.height,
+                'code':pdf_field(page,config['pdf_code_box'],config['pdf_code_prefix'],words,traces,paint),
+                'revision':pdf_field(page,config['pdf_revision_box'],config['pdf_revision_prefix'],words,traces,paint)}
+    except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,IndexError):
+        return {'status':'unverified_pdf_evidence','page':page_number}
+
+def cad_visible(doc,entity,inherit='0'):
+    name=entity.dxf.layer if entity.dxf.layer!='0' else inherit
+    try:
+        layer=doc.layers.get(name)
+        return (not entity.dxf.get('invisible',0) and not layer.is_off() and not layer.is_frozen()
+                and bool(layer.dxf.get('plot',1)))
+    except (ValueError,KeyError,AttributeError):
+        return False
+
+def cad_evidence(doc,layout_name,config):
+    if not layout_name or layout_name not in doc.layouts:return {'status':'missing_layout'}
+    layout=doc.layouts.get(layout_name)
+    hits=[e for e in layout.query('INSERT') if e.dxf.name.casefold()==config['dxf_block'].casefold()]
+    if len(hits)!=1:return {'status':'ambiguous_titleblock' if hits else 'missing_titleblock','layout':layout_name,'matches':len(hits)}
+    e=hits[0]
+    if e.mcount!=1:return {'status':'ambiguous_titleblock','layout':layout_name,'matches':e.mcount}
+    if doc.blocks.get(e.dxf.name).block.is_xref or doc.blocks.get(e.dxf.name).block.is_xref_overlay:
+        return {'status':'unresolved_titleblock_reference','layout':layout_name,'block_handle':e.dxf.handle}
+    if not cad_visible(doc,e):return {'status':'hidden_titleblock','layout':layout_name,'block_handle':e.dxf.handle}
+    result={'status':'observed_fields','layout':layout_name,'block':e.dxf.name,'block_handle':e.dxf.handle}
+    for field,tag in (('code',config['dxf_code_tag']),('revision',config['dxf_revision_tag'])):
+        attrs=[a for a in e.attribs if a.dxf.tag.casefold()==tag.casefold()]
+        if len(attrs)!=1:
+            result[field]={'status':'ambiguous' if attrs else 'missing_evidence','matches':len(attrs)};continue
+        a=attrs[0];value=a.dxf.text
+        if a.is_invisible or not cad_visible(doc,a,e.dxf.layer) or a.has_embedded_mtext_entity or a.has_extension_dict or not token(value):
+            result[field]={'status':'unrecognized','attribute_handle':a.dxf.handle};continue
+        result[field]={'status':'observed','value':value,'text':value,'attribute_handle':a.dxf.handle,'tag':a.dxf.tag}
+    return result
+
+def evaluate_format(expected,evidence,fmt):
+    problems=[]
+    if evidence['status']!='observed_fields':return [evidence['status']]
+    for f,wanted in (('code',expected['sheet_id']),('revision',expected['revision'])):
+        value=evidence[f]
+        if value['status']!='observed':problems.append(f'{f}_{value["status"]}')
+        elif value['value']!=wanted:problems.append(f'{f}_mismatch')
+    if expected.get(fmt+'_sha256') and evidence.get('file_sha256')!=expected[fmt+'_sha256']:problems.append('file_hash_mismatch')
+    return problems
+
+def verify(register_csv,bindings_csv,files,config):
+    config=validate(config);expected=expected_register(register_csv);mapping=bindings(bindings_csv,expected)
+    if (not 1<=len(files)<=12 or len({n.casefold() for n,_ in files})!=len(files)
+            or any(len(b)>MAX_FILE for _,b in files) or sum(len(b) for _,b in files)>MAX_PACKAGE):
+        raise ValueError('Adjunta hasta 12 PDF/DXF, sin nombres repetidos.')
+    inputs={};pdf_docs={};cad_docs={};errors={}
+    try:
+        for name,data in files:
+            if not (safe_name(name,'.pdf') or safe_name(name,'.dxf')):raise ValueError('Solo PDF o DXF de texto.')
+            inputs[name.casefold()]={'filename':name,'sha256':sha(data)}
+            try:
+                if name.lower().endswith('.pdf'):
+                    if len(data)>15*1024*1024 or not data.startswith(b'%PDF-'):raise ValueError
+                    doc=fitz.open(stream=data,filetype='pdf')
+                    if doc.needs_pass or not 1<=doc.page_count<=100:doc.close();raise ValueError
+                    pdf_docs[name.casefold()]=doc
+                else:cad_docs[name.casefold()]=read_document(data)
+            except Exception:errors[name.casefold()]='unsupported_or_unverified_file'
+        results=[];used_pages=set();used_layouts=set()
+        for sid,e in expected.items():
+            m=mapping.get(sid);item={'expected':e,'binding':m,'evidence':{},'issues':[]}
+            for fmt in ('pdf','dxf'):
+                name=m.get(fmt+'_file') if m else None
+                if not name:ev={'status':'missing_binding'}
+                elif name.casefold() not in inputs:ev={'status':'missing_file','filename':name}
+                else:
+                    k=name.casefold()
+                    if k in errors:ev={'status':errors[k]}
+                    elif fmt=='pdf':
+                        used_pages.add((k,m['pdf_page']));ev=pdf_evidence(pdf_docs[k],m['pdf_page'],config)
+                    else:
+                        used_layouts.add((k,m['dxf_layout'].casefold()));ev=cad_evidence(cad_docs[k],m['dxf_layout'],config)
+                    ev.update({'filename':inputs[k]['filename'],'file_sha256':inputs[k]['sha256']})
+                item['evidence'][fmt]=ev
+                item['issues'] += [{'format':fmt,'reason':p} for p in evaluate_format(e,ev,fmt)]
+            item['status']='metadata_verified' if not item['issues'] else 'review_required';results.append(item)
+        unmapped=[]
+        for k,d in pdf_docs.items():
+            unmapped.extend({'filename':inputs[k]['filename'],'page':i} for i in range(1,d.page_count+1) if (k,i) not in used_pages)
+        for k,d in cad_docs.items():
+            # Empty model/paperspace without titleblock is not an issued sheet;
+            # report non-empty named layouts or modelspace holding selected block.
+            for l in d.layouts:
+                has_title=any(e.dxf.name.casefold()==config['dxf_block'].casefold() for e in l.query('INSERT'))
+                visible_paper=not l.is_modelspace and any(e.dxftype()!='VIEWPORT' or e.dxf.get('id',1)>1 for e in l)
+                if (has_title or visible_paper) and (k,l.name.casefold()) not in used_layouts:unmapped.append({'filename':inputs[k]['filename'],'layout':l.name})
+        failed=[inputs[k] for k in errors]
+        counts=Counter(r['status'] for r in results)
+        result={'status':'document_metadata_verified' if counts['review_required']==0 and not unmapped and not failed else 'document_metadata_review_required',
+                'register_sha256':sha(register_csv),'bindings_sha256':sha(bindings_csv),'config':config,'input_files':list(inputs.values()),'sheets':results,
+                'counts':{'expected':len(results),'metadata_verified':counts['metadata_verified'],'review_required':counts['review_required'],'unmapped_pages_layouts':len(unmapped),'unsupported_files':len(failed)},
+                'unmapped':unmapped,'unsupported':failed,
+                'limitations':['Compara código y revisión en campos explícitos y hash de archivo cuando se aporta. No demuestra que PDF y CAD representen la misma geometría o que el contenido técnico sea correcto.',
+                               'Solo texto PDF nativo completo en las cajas configuradas, una línea unívoca; trazas y superposición de pintura conservadoras no demuestran visibilidad renderizada. Sin OCR ni inferencia por nombre. CAD requiere un solo bloque de título visible e imprimible, atributos simples y layout seleccionado.',
+                               'Los layouts CAD no vinculados se informan si incluyen el bloque declarado o contenido visible de papel; el modelspace auxiliar sin ese bloque no se trata como lámina.',
+                               'No se aprueba diseño, construcción, firma, normativa ni emisión contractual; revisar discrepancias y documentos profesionalmente.']}
+        result['report_sha256']=proposal_id(result);return result
+    finally:
+        for d in pdf_docs.values():d.close()
+
+def inspect_register(raw):
+    rows=list(expected_register(raw).values())
+    out=io.StringIO(newline='');w=csv.writer(out,lineterminator='\n')
+    w.writerow(['sheet_id','pdf_file','pdf_page','dxf_file','dxf_layout'])
+    for row in rows:w.writerow([row['sheet_id'],'','','',''])
+    return {'register_sha256':sha(raw),'sheets':rows,'binding_template_csv':out.getvalue()}
+
+def inspect_titleblocks(name,blob):
+    if not safe_name(name,'.dxf'):raise ValueError('Se requiere DXF de texto.')
+    doc=read_document(blob);result=[];count=0
+    for layout in doc.layouts:
+        blocks=[]
+        for e in layout.query('INSERT'):
+            if not e.attribs or not cad_visible(doc,e):continue
+            if doc.blocks.get(e.dxf.name).block.is_xref or doc.blocks.get(e.dxf.name).block.is_xref_overlay:continue
+            count+=1
+            if count>200:raise ValueError('Demasiados bloques con atributos; selecciona un archivo de plantilla o divide el dibujo.')
+            attributes=[]
+            for a in e.attribs:
+                if len(attributes)>=40:raise ValueError('Demasiados atributos en bloque de título.')
+                if not a.is_invisible and cad_visible(doc,a,e.dxf.layer) and not a.has_embedded_mtext_entity and not a.has_extension_dict:
+                    attributes.append({'tag':a.dxf.tag,'value':a.dxf.text[:120],'handle':a.dxf.handle})
+            if attributes:blocks.append({'name':e.dxf.name,'handle':e.dxf.handle,'attributes':attributes,'multiple_insertion':e.mcount!=1})
+        result.append({'layout':layout.name,'blocks':blocks})
+    return {'filename':name,'file_sha256':sha(blob),'layouts':result,'limitations':['Bloques con atributos simples visibles; no se infiere cuál es la viñeta. Selecciona explícitamente bloque y etiquetas de código/revisión.']}

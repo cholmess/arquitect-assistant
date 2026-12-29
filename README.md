@@ -308,3 +308,6 @@ CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), p
 - **Perfil de lámina de oficina**: opcional en producción IFC/anclajes. Registra código, título, revisión individual, fecha y preparación explícitos; genera viñeta genérica de borrador y CSV verificable. Reemisión bloquea cambios de contenido sin revisión individual actualizada. No reproduce formato oficial ni firmas.
 
 **Nota de resultado QA:** normalizar metadata no es seguro únicamente por conservar huellas gráficas. El motor bloquea objetos referenciados por otros registros; el holdout externo JSCAD anterior requiere reparación nativa y ya no se considera normalizable. Consulta QA_REGRESSION.md.
+- **Control de entrega externa** (`/control-entrega`): verifica código/revisión esperados en campos declarados de viñeta PDF/DXF y hash opcional de archivo; evidencia por página/layout/atributo. No implica equivalencia geométrica, revisión de diseño, normativa ni firma.
+
+- **Cierre de cambios aprobados** (`/cierre-cambios`): comprueba y propone actualización exacta de registros tabulares independientes (cuadro, BOQ, especificaciones), con ID/campo/unidad, cobertura de todos los roles declarados, bloqueos y fuentes verificadas; copias CSV preservan bytes no afectados. No calcula ingeniería, no firma ni demuestra equivalencia de planos.
