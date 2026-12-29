@@ -170,7 +170,10 @@ def preview(files, config):
 
 def apply(files, config):
     report,parsed=scan(files,config)
-    approvals=config.get('approved_ids')
+    return apply_selected(report,parsed,config.get('approved_ids'))
+
+
+def apply_selected(report,parsed,approvals):
     if not isinstance(approvals,list) or not approvals or not all(isinstance(i,str) for i in approvals) or len(set(approvals))!=len(approvals):
         raise ValueError("Selecciona propuestas individuales sin duplicados.")
     by_id={p['proposal_id']:p for p in report['proposals']}

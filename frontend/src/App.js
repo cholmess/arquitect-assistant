@@ -6,6 +6,7 @@ import Upload from './components/Upload';
 import Coordination from './components/Coordination';
 import EditionComparison from './components/EditionComparison';
 import CadRevision from './components/CadRevision';
+import ScheduleRevision from './components/ScheduleRevision';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -71,6 +72,7 @@ function App() {
               <Button component={Link} to="/coordinacion" color="inherit">Coordinación</Button>
               <Button component={Link} to="/emisiones" color="inherit">Emisiones</Button>
               <Button component={Link} to="/cad" color="inherit">CAD</Button>
+              <Button component={Link} to="/cuadros" color="inherit">Cuadros</Button>
             </Toolbar>
           </AppBar>
           
@@ -79,6 +81,7 @@ function App() {
               <Route path="/coordinacion" element={<Coordination />} />
               <Route path="/emisiones" element={<EditionComparison />} />
               <Route path="/cad" element={<CadRevision />} />
+              <Route path="/cuadros" element={<ScheduleRevision />} />
               <Route 
                 path="/" 
                 element={

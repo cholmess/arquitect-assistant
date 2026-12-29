@@ -265,3 +265,7 @@ En `/emisiones` se cargan dos paquetes de PDF, se declara su alcance y se compar
 ### Correcciones documentales DXF
 
 Ruta `/cad`: carga hasta 12 DXF de texto UTF-8 R2007–R2018 (15 MB total), declara bloque/tag de ID/tag de texto y hasta 100 cambios; revisa las propuestas, selecciona cada una y descarga un ZIP con copias modificadas y JSON de auditoría. API multipart `POST /api/v1/cad-revision/preview` o `/apply`, `files` y `manifest` JSON con `block`, `id_tag`, `label_tag`, `changes` (objetos `id`, `before`, `after`); para aplicar agrega `approved_ids` de la revisión exacta. No se diseñan instalaciones ni se sobrescriben archivos; se editan solo atributos simples verificables en modelspace y se requiere inspección CAD. Benchmark sintético `python scripts/benchmark_cad_revision.py`.
+
+### Propagar cambios desde cuadros de recintos
+
+Ruta `/cuadros`: compara dos CSV UTF-8 con columnas exactas `id,label` (512 KB/2000 filas cada uno, máximo 100 cambios de etiqueta), sugiere esquemas DXF a confirmar, admite alias explícitos por archivo, muestra propuestas y exporta copias solo después de selección individual. API multipart `/api/v1/cad-revision/schedule/discover`, `/preview`, `/apply` con `baseline`, `current`, `files`; preview/apply requieren `manifest` JSON con `mappings` por nombre de archivo (block, id_tag, label_tag, aliases opcionales de ID fuente a local); apply requiere approved_ids. No modifica altas, bajas, geometría ni criterios técnicos. Benchmark de cobertura y carga de configuración: `python scripts/benchmark_schedule_revision.py`.
