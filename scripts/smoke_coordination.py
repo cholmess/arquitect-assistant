@@ -404,6 +404,37 @@ def run():
                 assert z.read('original/base.dxf')==cad_source.read_bytes()
                 assert json.loads(z.read('overlay-review.json'))['outputs'][0]['modelspace_entities']==2
             print('PASS: explicit CAD labels → selected points → separate native overlay, original bytes unchanged')
+            from test_cad_scale import example
+            scale_source,scale_rules,_=example();scale_file=Path(temp)/'scale.dxf';scale_file.write_bytes(scale_source)
+            page.get_by_label('DXF para anclajes de texto').set_input_files(str(scale_file))
+            page.get_by_role('button',name='Inspeccionar textos y unidades').click()
+            page.get_by_role('checkbox',name='Calibrar escala mediante dos longitudes independientes (cabecera no fiable).').check()
+            for i,r in enumerate(scale_rules['references'],1):
+                page.get_by_label(f'Handle de referencia {i}').fill(r['handle'])
+                page.get_by_label(f'Longitud real {i} (m)').fill(str(r['length_m']))
+                page.get_by_label(f'Evidencia de longitud {i}').fill(r['source_ref'])
+            page.get_by_role('button',name='Comprobar dos referencias de escala').click()
+            page.get_by_text('0.0254000 m por unidad cruda',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo ambas longitudes conocidas y sus referencias para esta escala de trabajo.').check()
+            page.get_by_role('combobox',name='Capa de anotaciones de referencia').click()
+            page.get_by_role('option',name='LABELS (1 textos)').click()
+            page.get_by_role('checkbox',name='Confirmo unidad real de dibujo y coordenadas WCS.').check()
+            page.get_by_role('button',name='Extraer puntos de texto explícitos').click()
+            page.get_by_text('1 puntos de texto · 0 omitidos',exact=True).wait_for(timeout=15000)
+            page.get_by_role('button',name='Seleccionar puntos visibles').click()
+            page.get_by_role('button',name='Usar marcador ilustrativo').click()
+            page.get_by_label('Fuente de decisión de overlay').fill('Known fixture decision')
+            page.get_by_label('Offset X (m)').fill('0.254')
+            page.get_by_role('button',name='Proponer símbolos separados').click()
+            page.get_by_text('1 posiciones documentales sin verificación de recinto',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo referencias y posiciones explícitas; revisaré el overlay alineado en CAD.').check()
+            with page.expect_download(timeout=30000) as scale_download:
+                page.get_by_role('button',name='Exportar overlay separado y original').click()
+            with zipfile.ZipFile(scale_download.value.path()) as z:
+                proof=json.loads(z.read('overlay-review.json'))
+                assert abs(proof['outputs'][0]['m_per_raw_unit']-.0254)<1e-9
+                assert proof['outputs'][0]['source_insunits']==4
+            print('PASS: disagreeing DXF unit header → two independent scale references → explicit confirmation → overlay in source coordinates')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
