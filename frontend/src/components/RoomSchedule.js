@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,Paper,Stack,Typography} from '@mui/material';
-export default function RoomSchedule({model,config,catalog}){
+export default function RoomSchedule({model,config,catalog,sourceMode="ifc"}){
   const [schedule,setSchedule]=useState(null),[templates,setTemplates]=useState(null),[proposal,setProposal]=useState(null),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   function reset(){setProposal(null);setConfirmed(false);setError('');}
   useEffect(()=>{setProposal(null);setConfirmed(false);setError('');},[catalog]);
@@ -17,10 +17,11 @@ export default function RoomSchedule({model,config,catalog}){
   async function run(action){
     setBusy(true);setError('');
     try{
-      const f=new FormData();f.append('model',model);f.append('manifest',JSON.stringify(config));f.append('schedule',schedule);f.append('templates',templates);
+      const f=new FormData();f.append(sourceMode==='cad'?'file':'model',model);f.append('manifest',JSON.stringify(config));f.append('schedule',schedule);f.append('templates',templates);
       if(action==='export')f.append('confirmation_sha256',proposal.confirmation_sha256);
       else{setProposal(null);setConfirmed(false);}
-      const r=await fetch('/api/v1/plan-compiler/anchors/schedule/'+action,{method:'POST',body:f});
+      const base=sourceMode==='cad'?'/api/v1/cad-base/schedule/':'/api/v1/plan-compiler/anchors/schedule/';
+      const r=await fetch(base+action,{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo procesar el cuadro.');}
       if(action==='propose')setProposal(await r.json());else download(await r.blob(),'planos-cuadro-borrador.zip');
     }catch(e){setError(e.message);}finally{setBusy(false);}

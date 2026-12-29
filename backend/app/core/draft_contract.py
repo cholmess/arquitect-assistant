@@ -115,9 +115,9 @@ def spec_to_ir(spec,require_architecture=True):
     if not isinstance(spec,dict) or not required<=set(spec) or set(spec)-required-{'source_bindings'} or spec['schema']!=SCHEMA or spec['units']!='m':
         raise ValueError('Contrato inválido: draft-contract/v1, unidades m.')
     bindings=spec.get('source_bindings',{})
-    if not isinstance(bindings,dict) or len(bindings)>6 or not all(isinstance(n,str) and re.fullmatch(r'[\w .()_-]{1,120}\.ifc',n,re.I) and isinstance(h,str) and re.fullmatch(r'[0-9a-f]{64}',h) for n,h in bindings.items()):
+    if not isinstance(bindings,dict) or len(bindings)>6 or not all(isinstance(n,str) and re.fullmatch(r'[\w .()_-]{1,120}\.(?:ifc|dxf)',n,re.I) and isinstance(h,str) and re.fullmatch(r'[0-9a-f]{64}',h) for n,h in bindings.items()):
         raise ValueError('Vínculos de fuente IFC inválidos.')
-    if require_architecture and bindings:raise ValueError('Contrato vinculado a IFC: usa producción híbrida con fuentes correspondientes.')
+    if require_architecture and bindings:raise ValueError('Contrato vinculado a fuente CAD/BIM: usa producción híbrida o copia CAD con fuentes correspondientes.')
     text(spec['project'],80);key(spec['revision'])
     if spec['paper'] not in PAPERS or spec['scale'] not in (20,25,50,75,100,150,200,250,500):raise ValueError('Papel o escala inválidos.')
     levels=spec['levels']
@@ -204,32 +204,33 @@ def preview_spec(spec):
                            'Muros son contornos de eje/espesor declarados, recintos son polígonos documentales, no unión automática ni aberturas.',
                            'La cota mide distancia entre puntos declarados. No constituye verificación de medida normativa.']}
 
-def append_draft_entities(doc,msp,ir,records):
+def append_draft_entities(doc,msp,ir,records,units_per_m=1.,layer_prefix='DRAFT_',block_prefix='SYM_'):
     if 'ARQUITECT_DRAFT' not in doc.appids:doc.appids.new('ARQUITECT_DRAFT')
-    height=8/(PT*1000/ir['scale'])
+    height=8/(PT*1000/ir['scale'])*units_per_m
+    def scaled(q):return tuple(v*units_per_m for v in q)
     # Only used library blocks are included; primitives are document-owned inputs.
     for r in records:
-        layer='DRAFT_'+r['discipline'].upper()+'_'+r['kind'].upper()
+        layer=layer_prefix+r['discipline'].upper()+'_'+r['kind'].upper()
         if layer not in doc.layers:doc.layers.new(layer,dxfattribs={'color':COLORS[r['discipline']]})
         for p in r['primitives']:
             attr={'layer':layer}
-            if p['kind']=='polyline':ent=msp.add_lwpolyline(p['points'],close=p['closed'],dxfattribs=attr)
-            elif p['kind']=='circle':ent=msp.add_circle(p['center'],p['radius'],dxfattribs=attr)
+            if p['kind']=='polyline':ent=msp.add_lwpolyline([scaled(q) for q in p['points']],close=p['closed'],dxfattribs=attr)
+            elif p['kind']=='circle':ent=msp.add_circle(scaled(p['center']),p['radius']*units_per_m,dxfattribs=attr)
             elif p['kind']=='text':
                 ent=msp.add_text(p['value'],dxfattribs={**attr,'height':height})
-                ent.set_placement(p['at'],align=TextEntityAlignment.MIDDLE_CENTER)
+                ent.set_placement(scaled(p['at']),align=TextEntityAlignment.MIDDLE_CENTER)
             elif p['kind']=='dimension':
-                item=msp.add_aligned_dim(p1=p['start'],p2=p['end'],distance=p['offset'],text=p['value'],dxfattribs=attr,
+                item=msp.add_aligned_dim(p1=scaled(p['start']),p2=scaled(p['end']),distance=p['offset']*units_per_m,text=p['value'],dxfattribs=attr,
                     override={'dimtxt':height,'dimasz':height*.8,'dimtad':1})
                 item.render();ent=item.dimension
             elif p['kind']=='symbol':
-                name='SYM_'+p['name']
+                name=block_prefix+p['name']
                 if name not in doc.blocks:
                     block=doc.blocks.new(name)
                     for q in ir['library'][p['name']]:
-                        if q['kind']=='polyline':block.add_lwpolyline(q['points'],close=q['closed'])
-                        else:block.add_circle(q['center'],q['radius'])
-                ent=msp.add_blockref(name,p['at'],dxfattribs={**attr,'rotation':p['rotation']})
+                        if q['kind']=='polyline':block.add_lwpolyline([scaled(v) for v in q['points']],close=q['closed'])
+                        else:block.add_circle(scaled(q['center']),q['radius']*units_per_m)
+                ent=msp.add_blockref(name,scaled(p['at']),dxfattribs={**attr,'rotation':p['rotation']})
             else:raise ValueError('Primitiva no soportada.')
             ent.set_xdata('ARQUITECT_DRAFT',[(1000,ir['spec_sha256']),(1000,r['id']),(1000,r['operation_sha256']),(1000,r['source_ref'])])
 

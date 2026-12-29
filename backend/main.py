@@ -2,7 +2,7 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
-from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler
+from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base
 from app.core.config import settings
 
 app = FastAPI(
@@ -28,6 +28,7 @@ app.include_router(reports.router, prefix="/api/v1/reports", tags=["reports"])
 app.include_router(coordination.router, prefix="/api/v1/coordination", tags=["coordination"])
 app.include_router(cad_revision.router, prefix="/api/v1/cad-revision", tags=["cad-revision"])
 app.include_router(plan_compiler.router, prefix="/api/v1/plan-compiler", tags=["plan-compiler"])
+app.include_router(cad_base.router, prefix="/api/v1/cad-base", tags=["cad-base"])
 
 @app.get("/")
 async def root():
