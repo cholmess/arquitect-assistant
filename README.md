@@ -306,3 +306,5 @@ CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), p
 - Overlay por anotaciones permite **calibración explícita de escala** con dos líneas y longitudes reales aportadas; rechaza referencias discordantes, informa diferencia con INSUNITS y preserva la cabecera y coordenadas crudas de la fuente. No verifica medidas reales por sí mismo.
 
 - **Perfil de lámina de oficina**: opcional en producción IFC/anclajes. Registra código, título, revisión individual, fecha y preparación explícitos; genera viñeta genérica de borrador y CSV verificable. Reemisión bloquea cambios de contenido sin revisión individual actualizada. No reproduce formato oficial ni firmas.
+
+**Nota de resultado QA:** normalizar metadata no es seguro únicamente por conservar huellas gráficas. El motor bloquea objetos referenciados por otros registros; el holdout externo JSCAD anterior requiere reparación nativa y ya no se considera normalizable. Consulta QA_REGRESSION.md.

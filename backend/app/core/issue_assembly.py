@@ -4,7 +4,7 @@ All supplied ZIP paths, identities, confirmation records and declared file hashe
 are checked. Files from the predecessor are copied byte-for-byte, not re-rendered.
 This is release bookkeeping, not signing, construction approval or model QA.
 """
-import io,json,re,stat,zipfile
+import io,json,re,stat,struct,zipfile
 from copy import deepcopy
 from app.core.cad_revision import sha,proposal_id
 from app.core.plan_compiler import DISCIPLINES
@@ -14,6 +14,7 @@ MAX_ARCHIVE=48*1024*1024
 MAX_EXPANDED=120*1024*1024
 MAX_JSON=8*1024*1024
 MAX_SHEETS=72
+MAX_CENTRAL_DIRECTORY=256*1024
 HEX=re.compile(r'[0-9a-f]{64}\Z')
 PLAN=re.compile(r'planos/(?:nivel-[0-9]{2}/)?[a-z_]+\.(?:dxf|pdf)\Z')
 META={'manifest.json','overlay-contract.json','anchor-review.json','schedule-review.json','source-schedule.csv',
@@ -28,13 +29,39 @@ def json_bytes(x):
 def require(condition,message):
     if not condition:raise ValueError(message)
 
+def _check_zip_directory(blob):
+    # ZipFile materializes every central-directory entry at construction time,
+    # before our member-count check. Bound its allocation using the ordinary
+    # single-disk EOCD. Product packages do not need ZIP64 or self-extractors.
+    start=max(0,len(blob)-(65535+22))
+    tail=blob[start:]
+    end=tail.rfind(b'PK\x05\x06')
+    require(end>=0 and len(tail)-end>=22,'ZIP sin directorio final válido.')
+    _,disk,cd_disk,disk_count,count,size,offset,comment=struct.unpack_from('<4s4H2LH',tail,end)
+    require(end+22+comment==len(tail),'Comentario o fin ZIP inválido.')
+    require(disk==cd_disk==0 and disk_count==count and 1<=count<=MAX_SHEETS*2+len(META),
+            'Cantidad de entradas o ZIP multidisco/ZIP64 no compatible.')
+    require(size<=MAX_CENTRAL_DIRECTORY and offset+size==start+end,
+            'Directorio ZIP excesivo o no compatible.')
+
+def _looks_like_artifact(path,data):
+    # Reject obvious non-artifacts without executing or opening untrusted CAD
+    # or PDF parsers in the web process. This is a format-marker sanity check,
+    # NOT authenticity, render-equivalence or full file validation.
+    if path.endswith('.pdf'):
+        return data.startswith(b'%PDF-') and data.rstrip().endswith(b'%%EOF')
+    if path.endswith('.dxf'):
+        return re.match(rb'\s*0\r?\nSECTION\r?\n',data[:64]) is not None and re.search(rb'\s*0\r?\nEOF\s*$',data[-64:]) is not None
+    return False
+
 def archive(blob):
     require(isinstance(blob,bytes) and 0<len(blob)<=MAX_ARCHIVE,'ZIP vacío o superior a 48 MB.')
+    _check_zip_directory(blob)
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         files=z.infolist();names=[m.filename for m in files]
         require(1<=len(files)<=MAX_SHEETS*2+len(META) and len(set(names))==len(names),'Número de archivos o rutas repetidas no compatibles.')
         require(all((n in META or PLAN.fullmatch(n)) for n in names),'ZIP contiene rutas o archivos ajenos a una emisión IFC.')
-        require(all(not m.is_dir() and not (m.flag_bits&1) and not stat.S_ISLNK(m.external_attr>>16) and m.compress_type in (zipfile.ZIP_DEFLATED,zipfile.ZIP_STORED) for m in files),'ZIP cifrado, enlace o método no permitido.')
+        require(all(m.orig_filename==m.filename and not m.is_dir() and not (m.flag_bits&1) and not stat.S_ISLNK(m.external_attr>>16) and m.compress_type in (zipfile.ZIP_DEFLATED,zipfile.ZIP_STORED) for m in files),'ZIP cifrado, enlace o método no permitido.')
         require(sum(m.file_size for m in files)<=MAX_EXPANDED and all(m.file_size<=MAX_JSON for m in files if m.filename.endswith('.json')),'Contenido descomprimido supera límites.')
         required={'manifest.json','overlay-contract.json','reissue-recipe.json'}
         require(required<=set(names),'Faltan manifiesto, contrato o receta de reemisión.')
@@ -62,6 +89,7 @@ def inspect(blob,delta=False):
             require(isinstance(declared,dict) and (set(declared)==expected or delta and not declared),'Cada lámina activa requiere par DXF/PDF, salvo conservadas en delta.')
             for path,d in declared.items():
                 require(path not in paths and path in files and digest(d) and sha(files[path])==d,'Archivo declarado faltante, duplicado o hash no coincide.')
+                require(_looks_like_artifact(path,files[path]),'Archivo de lámina no tiene marcadores DXF/PDF compatibles.')
                 paths.add(path)
             sheets[sid]=s
         require(paths=={p for p in files if PLAN.fullmatch(p)},'ZIP tiene archivos de lámina no declarados.')
