@@ -1,0 +1,67 @@
+{
+  "name": "arquitect-local-pilot",
+  "services": {
+    "api": {
+      "platform": "linux/amd64",
+      "build": { "context": ".", "dockerfile": "deploy/pilot/api.Dockerfile" },
+      "user": "10001:10001",
+      "init": true,
+      "read_only": true,
+      "cap_drop": ["ALL"],
+      "security_opt": ["no-new-privileges:true"],
+      "environment": {
+        "ARCHITECT_MAX_DOCUMENT_REQUESTS": "${ARCHITECT_MAX_DOCUMENT_REQUESTS:-1}",
+        "ARCHITECT_IFC_MAX_KERNELS": "${ARCHITECT_IFC_MAX_KERNELS:-1}",
+        "ARCHITECT_WORKSPACE_SERVER_ENABLED": "false",
+        "DEBUG": "false",
+        "DATABASE_URL": "sqlite:////tmp/arquitect-pilot.sqlite"
+      },
+      "mem_limit": "${ARCHITECT_API_MEMORY:-8g}",
+      "memswap_limit": "${ARCHITECT_API_MEMORY:-8g}",
+      "cpus": "${ARCHITECT_API_CPUS:-2.0}",
+      "pids_limit": 128,
+      "ulimits": { "core": { "soft": 0, "hard": 0 }, "nofile": { "soft": 1024, "hard": 2048 } },
+      "tmpfs": ["/tmp:rw,noexec,nosuid,nodev,size=512m,mode=1777"],
+      "networks": ["pilot_private"],
+      "healthcheck": {
+        "test": ["CMD", "python", "-c", "import urllib.request,json; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2))['status']=='healthy'"],
+        "interval": "15s", "timeout": "3s", "retries": 5, "start_period": "20s"
+      },
+      "logging": { "driver": "none" },
+      "restart": "no",
+      "stop_grace_period": "30s"
+    },
+    "web": {
+      "platform": "linux/amd64",
+      "build": { "context": ".", "dockerfile": "deploy/pilot/web.Dockerfile" },
+      "user": "10001:10001",
+      "init": true,
+      "read_only": true,
+      "cap_drop": ["ALL"],
+      "security_opt": ["no-new-privileges:true"],
+      "ports": ["127.0.0.1:8080:8080"],
+      "networks": ["pilot_private", "pilot_ingress"],
+      "depends_on": { "api": { "condition": "service_healthy" } },
+      "mem_limit": "512m",
+      "memswap_limit": "512m",
+      "cpus": 0.5,
+      "pids_limit": 64,
+      "ulimits": { "core": { "soft": 0, "hard": 0 }, "nofile": { "soft": 1024, "hard": 2048 } },
+      "tmpfs": ["/tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777"],
+      "healthcheck": {
+        "test": ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"],
+        "interval": "15s", "timeout": "3s", "retries": 5, "start_period": "10s"
+      },
+      "logging": { "driver": "none" },
+      "restart": "no",
+      "stop_grace_period": "15s"
+    }
+  },
+  "networks": {
+    "pilot_private": { "internal": true },
+    "pilot_ingress": {
+      "driver": "bridge",
+      "driver_opts": { "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1" }
+    }
+  }
+}

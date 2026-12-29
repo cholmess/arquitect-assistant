@@ -1,0 +1,34 @@
+# Allowlist only application code, committed frontend assets and pilot build files.
+# No repository history, local credentials/.env, customer folders, caches,
+# workspace DBs, tests, root documents, or existing host dependency/build trees.
+**
+!backend/
+!backend/main.py
+!backend/app/
+!backend/app/**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/src/
+!frontend/src/**
+!frontend/public/
+!frontend/public/**
+!deploy/
+!deploy/pilot/
+!deploy/pilot/**
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+**/.npmrc
+**/.git
+**/.git/**
+**/node_modules
+**/node_modules/**
+**/.pytest_cache
+**/.pytest_cache/**
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.pem
+**/*.key
