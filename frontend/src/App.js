@@ -13,6 +13,8 @@ import DraftContract from './components/DraftContract';
 import AnchorDrafting from './components/AnchorDrafting';
 import CadRoomDrafting from './components/CadRoomDrafting';
 import AnchorRevision from './components/AnchorRevision';
+import IssueAssembly from './components/IssueAssembly';
+import ProjectReissue from './components/ProjectReissue';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -70,10 +72,11 @@ function App() {
       <Router>
         <Box sx={{ flexGrow: 1 }}>
           <AppBar position="static">
-            <Toolbar>
+            <Toolbar sx={{flexWrap:"wrap",py:1,gap:.5}}>
               <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
                 Arquitect Assistant
               </Typography>
+              <Button component={Link} to="/proyecto" variant="contained" color="secondary">Proyecto</Button>
               <Button component={Link} to="/" color="inherit">Cabidas</Button>
               <Button component={Link} to="/coordinacion" color="inherit">Coordinación</Button>
               <Button component={Link} to="/emisiones" color="inherit">Emisiones</Button>
@@ -85,11 +88,13 @@ function App() {
               <Button component={Link} to="/anclajes" color="inherit">Anclajes</Button>
               <Button component={Link} to="/cad-base" color="inherit">Producción CAD</Button>
               <Button component={Link} to="/reemitir" color="inherit">Reemisión anclada</Button>
+              <Button component={Link} to="/emision" color="inherit">Emisión completa</Button>
             </Toolbar>
           </AppBar>
           
           <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
             <Routes>
+              <Route path="/proyecto" element={<ProjectReissue />} />
               <Route path="/coordinacion" element={<Coordination />} />
               <Route path="/emisiones" element={<EditionComparison />} />
               <Route path="/cad" element={<CadRevision />} />
@@ -100,6 +105,7 @@ function App() {
               <Route path="/anclajes" element={<AnchorDrafting />} />
               <Route path="/cad-base" element={<CadRoomDrafting />} />
               <Route path="/reemitir" element={<AnchorRevision />} />
+              <Route path="/emision" element={<IssueAssembly />} />
               <Route 
                 path="/" 
                 element={

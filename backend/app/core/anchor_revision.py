@@ -20,7 +20,7 @@ def extract(kind,name,blob,config):
         return cad_catalog(name,blob,config)
     raise ValueError('Tipo de fuente no compatible.')
 
-def reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision):
+def reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,*,geometry_cache=None):
     required={'schema','source_kind','source_file','source_sha256','config','rules','baseline_confirmation_sha256'}
     if not isinstance(recipe,dict) or set(recipe)!=required or recipe['schema']!='anchor-reissue-recipe/v1':
         raise ValueError('Receta de reemisión inválida.')
@@ -72,7 +72,7 @@ def reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision):
                            'Igualdad de lámina IFC significa igualdad del contenido documental representado, no del modelo completo ni sus metadatos. La lámina conservada retiene evidencia de la fuente previa; conservar el paquete previo.']}
     result['can_export']=bool(proposal and proposal['proposed'] and not unresolved and not proposal['blocked'])
     if kind=='IFC':
-        result['sheet_delta']=ifc_delta(old_name,old_blob,new_name,new_blob,recipe['config'],new_config,baseline,proposal)
+        result['sheet_delta']=ifc_delta(old_name,old_blob,new_name,new_blob,recipe['config'],new_config,baseline,proposal,geometry_cache=geometry_cache)
     else:
         # Every specialty CAD copy contains the whole source; changed bytes cannot
         # be considered equivalent based only on room geometry.
@@ -86,11 +86,11 @@ def ifc_manifest(name,config,p):
     spec=p['overlay_contract']
     return {**config,'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
 
-def ifc_delta(old_name,old_blob,new_name,new_blob,old_config,new_config,baseline,proposal):
+def ifc_delta(old_name,old_blob,new_name,new_blob,old_config,new_config,baseline,proposal,*,geometry_cache=None):
     from app.core.plan_compiler import compile_plans
     def sheets(name,blob,config,p):
         if not p or not p['proposed']:return {}
-        report=compile_plans([(name,blob)],ifc_manifest(name,config,p),p['overlay_contract'],p['overlay_spec_sha256'],preview_only=True)
+        report=compile_plans([(name,blob)],ifc_manifest(name,config,p),p['overlay_contract'],p['overlay_spec_sha256'],preview_only=True,geometry_cache=geometry_cache)
         return {(x['level'],x['discipline']):x for x in report['sheets']}
     old=sheets(old_name,old_blob,old_config,baseline);new=sheets(new_name,new_blob,new_config,proposal)
     delta=[]
@@ -101,19 +101,26 @@ def ifc_delta(old_name,old_blob,new_name,new_blob,old_config,new_config,baseline
     return delta
 
 def reissue(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,confirmed):
-    import io,json,zipfile
-    result=reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision)
+    geometry_cache={} # Request-local only; never hold uploaded client data across requests.
+    result=reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,geometry_cache=geometry_cache)
     if result['confirmation_sha256']!=confirmed:raise ValueError('La propuesta de revisión cambió; vuelve a confirmar.')
+    return export_reconciled(result,new_name,new_blob,geometry_cache)
+
+def export_reconciled(result,new_name,new_blob,geometry_cache=None):
+    # Internal call only after authoritative recomputation and explicit confirmation.
+    import io,json,zipfile
     if not result['can_export']:raise ValueError('Hay selecciones o colocaciones no resueltas; corrige reglas antes de emitir.')
-    p=result['current_proposal'];kind=recipe['source_kind'];catalogue=extract(kind,new_name,new_blob,new_config)
-    new_recipe=baseline_recipe(catalogue,new_config,p)
+    if result['current_sha256']!=sha(new_blob) or result['current_file']!=new_name:raise ValueError('Fuente actual no coincide con propuesta.')
+    p=result['current_proposal'];kind=result['baseline_recipe']['source_kind'];new_config=result['new_config']
+    new_recipe={'schema':'anchor-reissue-recipe/v1','source_kind':kind,'source_file':new_name,'source_sha256':result['current_sha256'],
+                'config':new_config,'rules':p['rules_request'],'baseline_confirmation_sha256':p['confirmation_sha256']}
     extra={'reissue-review.json':json.dumps(result,ensure_ascii=False,indent=2),'reissue-recipe.json':json.dumps(new_recipe,ensure_ascii=False,indent=2)}
     if kind=='DXF':
         from app.core.cad_base import write_cad_package
         return write_cad_package(new_blob,new_config,p,extra)
     from app.core.plan_compiler import compile_plans
     changed={(d['level'],d['discipline']) for d in result['sheet_delta'] if d['status'] in ('new','regenerate')}
-    package=compile_plans([(new_name,new_blob)],ifc_manifest(new_name,new_config,p),p['overlay_contract'],p['overlay_spec_sha256'],only_sheets=changed)
+    package=compile_plans([(new_name,new_blob)],ifc_manifest(new_name,new_config,p),p['overlay_contract'],p['overlay_spec_sha256'],only_sheets=changed,geometry_cache=geometry_cache)
     out=io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(package)) as original,zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
         for name in original.namelist():z.writestr(name,original.read(name))
