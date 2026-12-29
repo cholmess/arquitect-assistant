@@ -162,8 +162,25 @@ export function ReleaseSessionProvider({children}){
   update({...prev,entries:Object.freeze(e),version:prev.version+1});
  };
  const put=(t,entries)=>{requireTicket(t);return update({...ref.current,entries:Object.freeze(entries),version:ref.current.version+1});};
- const storeClosure=async(file,t)=>{
-  requireTicket(t);const entry=await metadata('closure',file);requireTicket(t);
+ const storeClosure=async(file,t,receiptSha)=>{
+  requireTicket(t);if(receiptSha!==undefined&&!SHA.test(receiptSha))throw invalid();
+  const m=await metadata('closure',file);requireTicket(t);const entry=Object.freeze({...m,...(receiptSha?{receiptSha}:{})});
+  const e={...ref.current.entries,closure:entry};delete e.mapping;delete e.ledger;put(t,e);return entry;
+ };
+ const recoverClosure=async(file,upstream,proof,t)=>{
+  // A downloaded archive may enter a project session only after an explicit
+  // recovery decision and a fresh, exact server replay of its receipt/copies.
+  // This never replaces an existing closure or adopts into a synthetic demo.
+  const check=()=>{
+   requireTicket(t);const s=ref.current,e=s.entries;
+   if(s.session?.kind!=='project'||e.closure||!SHA.test(proof?.receiptSha||'')||
+      !SHA.test(proof?.closure||'')||!e.gate||!e.register||
+      e.gate.pdfIdentityPolicy!==STRICT_PDF_POLICY||
+      e.gate.file!==upstream.gate||e.register.file!==upstream.register||
+      e.gate.sha256!==proof.gate||e.register.sha256!==proof.register)throw invalid();
+  };
+  check();const m=await metadata('closure',file);check();
+  if(m.sha256!==proof.closure)throw invalid();const entry=Object.freeze({...m,receiptSha:proof.receiptSha});
   const e={...ref.current.entries,closure:entry};delete e.mapping;delete e.ledger;put(t,e);return entry;
  };
  const storeGate=async(gate,register,expectedRegisterSha,t)=>{
@@ -207,7 +224,7 @@ export function ReleaseSessionProvider({children}){
   const files=await loadDemoFiles();requireTicket(t);
   update({...ref.current,demoInputs:files,version:ref.current.version+1});
  };
- const value={state,current,capture,matches,clear,startProject,projectSelection,invalidate,storeClosure,storeGate,storeMapping,hasUpstream,hasLedgerFiles,storeLedger,ledgerAttachments,startDemo};
+ const value={state,current,capture,matches,clear,startProject,projectSelection,invalidate,storeClosure,recoverClosure,storeGate,storeMapping,hasUpstream,hasLedgerFiles,storeLedger,ledgerAttachments,startDemo};
  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

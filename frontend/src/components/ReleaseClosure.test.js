@@ -44,7 +44,8 @@ test('synthetic onboarding requires approval; sends exact role mappings and requ
   fireEvent.click(screen.getByLabelText(/Revisé las dependencias/));
   expect(exportButton().disabled).toBe(false);
   fireEvent.click(exportButton());
-  await screen.findByText(/ZIP generado/);
+  await screen.findByText(/El ZIP de cierre o su recibo no coincide/);
+  expect(window.URL.createObjectURL).not.toHaveBeenCalled();
   expect(JSON.parse(global.fetch.mock.calls[1][1].body.get('confirmation'))).toEqual({
     preview_sha256: 'preview-hash', approved_proposal_ids: ['proposal-hash']
   });

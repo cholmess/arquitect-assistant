@@ -41,3 +41,10 @@ test('legacy gate or ledger PDF identity policy cannot become current handoff',(
  const m={...report.manifest};delete m.gate_pdf_identity_policy;
  expect(()=>ledgerReceiptFile({manifest:m,manifest_json:JSON.stringify(m)},state,files)).toThrow();
 });
+
+test('recovered or exported exact closure receipt identity cannot be substituted in a later ledger',()=>{
+ const {files,state,report}=fixture();state.entries.closure.receiptSha='b'.repeat(64);
+ expect(()=>ledgerReceiptFile(report,state,files)).toThrow(/recibo de cierre/);
+ const manifest={...report.manifest,source_bindings:{...report.manifest.source_bindings,closure_receipt_sha256:'b'.repeat(64)}};
+ expect(ledgerReceiptFile({manifest,manifest_json:JSON.stringify(manifest)},state,files)).toBeTruthy();
+});

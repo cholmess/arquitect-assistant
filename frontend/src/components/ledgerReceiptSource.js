@@ -27,6 +27,8 @@ export function ledgerReceiptFile(report,state,files){
  for(const [role,key] of Object.entries(BINDINGS))
   if(manifest.source_bindings?.[key]!==state.entries[role].sha256)
    throw new Error('Las huellas del expediente no coinciden con los cuatro archivos de esta sesión.');
+ if(state.entries.closure.receiptSha&&manifest.source_bindings?.closure_receipt_sha256!==state.entries.closure.receiptSha)
+  throw new Error('El recibo de cierre del expediente no coincide con el ZIP exacto de esta sesión.');
  return {file,manifestSha256:manifest.manifest_sha256,declaredStatus:manifest.status,
   upstream:Object.freeze(Object.fromEntries(Object.keys(BINDINGS).map(k=>[k,state.entries[k].sha256])))};
 }

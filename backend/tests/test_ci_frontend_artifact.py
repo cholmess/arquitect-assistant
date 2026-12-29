@@ -208,3 +208,12 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert match is not None
     assert 'python scripts/smoke_specialty_portable_receipt.py' in match[1]
     assert text.count('python scripts/smoke_specialty_portable_receipt.py')==1
+
+
+def test_exact_closure_recovery_both_modes_are_required():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    step=text.split('      - name: Durable local v2 activation, exact restore, adversarial CAS and CDE repeat',1)[1].split('      - name:',1)[0]
+    assert "if: matrix.group == 'workspace-v2'" in step
+    assert '          python scripts/smoke_closure_recovery.py\n' in step
+    assert '          CLOSURE_DIRECT_COMBINED=1 python scripts/smoke_closure_recovery.py\n' in step
+    assert text.count('python scripts/smoke_closure_recovery.py')==2
