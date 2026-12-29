@@ -1,6 +1,6 @@
 """One bounded source, read-only inventory and explicit mapping check."""
 import json
-from fastapi import APIRouter,File,Form,HTTPException,UploadFile
+from fastapi import APIRouter,File,Form,HTTPException,UploadFile,Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from app.core.cad_execution import run as execute
@@ -55,3 +55,19 @@ async def reverify(source:UploadFile=File(...),derivative:UploadFile=File(...),p
     except Exception as exc:raise HTTPException(422,"No se pudo reverificar la procedencia literal.") from exc
     finally:
         for upload in (source,derivative,proof):await upload.close()
+
+@router.post('/mapping-candidates')
+async def mapping_candidates(request:Request, source:UploadFile=File(...),selection:str=Form(...)):
+    from app.core.office_mapping_candidates import MAX_SELECTION
+    try:
+        items=(await request.form()).multi_items()
+        if len(items)!=2 or {k for k,_ in items}!={'source','selection'}:raise HTTPException(422,'Fuente y solicitud exactas requeridas, sin duplicados.')
+        blob=await source.read(MAX_BYTES+1)
+        if not 0<len(blob)<=MAX_BYTES or len(selection.encode())>MAX_SELECTION:raise HTTPException(413,'Fuente o selección excede límite.')
+        def reject(_):raise ValueError('Constante no admitida.')
+        selected=json.loads(selection,object_pairs_hook=unique_dict,parse_constant=reject)
+        result=await run_in_threadpool(execute,'office_mapping_candidates',{'name':source.filename,'selection':selected},[blob])
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+    except HTTPException:raise
+    except (ValueError,TypeError,UnicodeError,KeyError,AttributeError,RecursionError) as exc:raise HTTPException(422,str(exc) or 'Solicitud de candidatos inválida.') from exc
+    finally:await source.close()

@@ -11,7 +11,7 @@ MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
 LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','release_review_archive_replay','document_review_template','document_review_build','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect','pdf_change_field_corroborate'}
-PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register','office_literal_reverify'}
+PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_mapping_candidates','office_literal_register','office_literal_reverify'}
 MAX_PROFILE_OUTPUT=2*1024*1024
 MAX_LEDGER_OUTPUT=16*1024*1024
 # Each decoder can use substantial RAM even on a small upload. This is a
@@ -44,6 +44,9 @@ def ledger_limits(action):
 
 
 def profile_sizes(action,options,sizes):
+    if action=="office_mapping_candidates":
+        from app.core.office_mapping_candidates import valid_request
+        return valid_request(options,sizes)
     if action=="office_format_triage":
         from app.core.office_format_triage import valid_request
         return valid_request(options,sizes)
@@ -110,6 +113,8 @@ def run(action,options,blobs):
         from app.core.release_review_package import MAX_PACKAGE as limit
     elif action in ('document_review_template','document_review_build'):
         from app.core.document_review_declarations import MAX_DECLARATIONS as limit
+    elif action=="office_mapping_candidates":
+        from app.core.office_mapping_candidates import MAX_OUTPUT as limit
     elif profile:limit=MAX_PROFILE_OUTPUT
     elif action=="pdf_change_field_corroborate":
         from app.core.pdf_field_ocr import MAX_OUTPUT as limit

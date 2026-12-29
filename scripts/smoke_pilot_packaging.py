@@ -44,6 +44,7 @@ LIMIT_PROBES={
     '/api/v1/office-mapping-profile/candidate':20,
     '/api/v1/office-mapping-profile/apply':20,
     '/api/v1/office-format-triage/inspect':2,
+    '/api/v1/office-format-triage/mapping-candidates':2,
     '/api/v1/office-format-triage/derive':2,
     '/api/v1/office-format-triage/reverify':5,
     '/api/v1/issue-gate/verify':56,
@@ -273,7 +274,61 @@ def assert_private_response(response,use_proxy):
     return response
 
 
-async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip):
+async def native_mapping_candidate_workflow(client,use_proxy,cfg,docs,expected_preview):
+    # Exact same bundled sources and independently authored declarations used
+    # by the preceding ordinary mixed closure preview. Candidates are proposals;
+    # native DXF stays explicitly mapped, not inferred by this XLSX/CSV/DOCX tool.
+    path='/api/v1/office-format-triage/mapping-candidates'
+    def ok(response):return assert_private_response(response,use_proxy)
+    proposed={}
+    scanned=[]
+    csv_probe=None
+    for _,(name,blob,mime) in docs:
+        mapping=cfg['mappings'][name]
+        if mapping['role']=='native_dxf':
+            proposed[name]=mapping
+            continue
+        locator={k:v for k,v in mapping.items() if k in ('delimiter','worksheet','header_row','table_index')}
+        request={'schema':'office-mapping-candidate-request/v1','source_sha256':sha(blob),
+                 'role':mapping['role'],'locator':locator,'contract':cfg['contract'],'aliases':mapping['aliases'],
+                 'units':{field:{k:v for k,v in spec.items() if k!='value_column'} for field,spec in mapping['fields'].items()}}
+        response=ok(await client.post(path,files={'source':(name,blob,mime)},data={'selection':json.dumps(request)}))
+        assert response.headers['cache-control']=='no-store'
+        report=response.json()
+        assert report['schema']=='office-mapping-candidates/v1' and report['status']=='unique_literal_candidate_review_required'
+        assert report['filename']==name and report['source_sha256']==sha(blob) and report['source_bytes']==len(blob)
+        assert report['request_sha256']==canonical_sha(request) and report['contract_sha256']==canonical_sha(cfg['contract'])
+        assert report['report_sha256']==canonical_sha({k:v for k,v in report.items() if k!='report_sha256'})
+        assert report['read_only'] is True and all(report[k] is False for k in ('authority_inferred','writeability_inferred','mapping_applied'))
+        candidate=report['candidate']
+        assert candidate=={'id_column':mapping['id_column'],'fields':mapping['fields'],'aliases':mapping['aliases'],'matched_changes':1}
+        proposed[name]={**locator,'role':mapping['role'],**{k:v for k,v in candidate.items() if k!='matched_changes'}}
+        scanned.append(report['role'])
+        if name.lower().endswith('.csv'):csv_probe=(name,blob,mime,request)
+    assert set(scanned)=={'schedule','boq','spec_register'} and proposed==cfg['mappings'] and csv_probe is not None
+    # Explicit use of the complete proposed mappings only for an ordinary
+    # preview; this backend independently validates exact sources/contract.
+    independent=ok(await client.post('/api/v1/release-closure/preview',files=docs,
+                         data={'contract':json.dumps(cfg['contract']),'mappings':json.dumps(proposed)})).json()
+    assert independent==expected_preview and not independent['blockers'] and len(independent['proposals'])==4
+
+    # Same filename with one duplicate original CSV data row. Stale exact SHA
+    # rejects first; even when accurately rehashed, ambiguity must abstain.
+    name,blob,mime,request=csv_probe
+    duplicate=blob.rstrip(b'\r\n')+b'\n'+blob.splitlines()[1]+b'\n'
+    stale=await client.post(path,files={'source':(name,duplicate,mime)},data={'selection':json.dumps(request)})
+    assert stale.status_code==422 and stale.headers.get('content-type','').startswith('application/json')
+    if use_proxy:assert stale.headers.get('cache-control')=='no-store'
+    rehashed={**request,'source_sha256':sha(duplicate)}
+    ambiguous=ok(await client.post(path,files={'source':(name,duplicate,mime)},data={'selection':json.dumps(rehashed)})).json()
+    assert ambiguous['status']=='review_required' and ambiguous['candidate'] is None
+    assert ambiguous['source_sha256']==sha(duplicate) and ambiguous['mapping_applied'] is False
+    return {'supported_roles':sorted(scanned),'exact_preview_proposals':len(independent['proposals']),
+            'ordinary_preview_identical':True,'preview_sha256':independent['preview_sha256'],
+            'duplicate_id_abstained':True,'stale_source_blocked':422,'mapping_auto_applied':False}
+
+
+async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip,expected_preview):
     # Exact profile candidate from the actual previously exported ZIP; apply
     # its structure against the bundled original roles, not inherited approval.
     def ok(response):return assert_private_response(response,use_proxy)
@@ -289,6 +344,8 @@ async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip):
     assert applied['status']=='mapping_proposal_requires_new_approved_contract'
     assert applied['mappings']==cfg['mappings'] and applied['new_contract_required'] is True
     assert applied['approval_inherited'] is False and applied['proposal_only'] is True
+
+    native_candidates=await native_mapping_candidate_workflow(client,use_proxy,cfg,docs,expected_preview)
 
     source_name='demo-presupuesto.csv';source=await asset(source_name)
     src=('source',(source_name,source,'text/csv'))
@@ -341,7 +398,7 @@ async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip):
     assert bound['register_sha256']==sha(register) and bound['bindings_sha256']==sha(bindings)
     assert {x['filename']:x['sha256'] for x in gate_replay['input_files']}=={f[1][0]:sha(f[1][1]) for f in gate_files}
     review=await review_package_workflow(client,use_proxy,asset,gate_raw,register)
-    return {'review_package':review,'profile_roles_reused':len(applied['mappings']),
+    return {'review_package':review,'native_mapping_candidates':native_candidates,'profile_roles_reused':len(applied['mappings']),
             'literal_derivative_cells_replayed':replay['verified_counts']['selected_cells'],
             'literal_replay_proof_bytes':len(padded_proof),'gate_originals_replayed':len(gate_replay['input_files']),
             'strict_gate_and_approval_boundary':True}
@@ -424,13 +481,14 @@ async def smoke(use_proxy=False):
             evidence=json.loads(z.read('closure-evidence.json'))
             for name,entry in evidence['outputs'].items():assert hashlib.sha256(z.read('copies/'+name)).hexdigest()==entry['sha256']
             assert not evidence['verification']['blockers'] and not evidence['verification']['proposals']
-        newer=await newer_workflow(client,use_proxy,asset,cfg,docs,exported.content)
+        newer=await newer_workflow(client,use_proxy,asset,cfg,docs,exported.content,result)
         assert (await client.get('/health')).status_code==200
         boundaries={}
         # Final boundary probe closes a header-only request before the full
         # body arrives; do not race it against further workflow operations.
         for path in ('/api/v1/release-ledger/document-review-template','/api/v1/release-ledger/document-review-build',
-                     '/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build'):
+                     '/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build',
+                     '/api/v1/office-format-triage/mapping-candidates'):
             mib=LIMIT_PROBES[path]
             if use_proxy:boundaries[path]=proxy_accepts_declared_boundary(path,mib)
             else:
@@ -441,7 +499,9 @@ async def smoke(use_proxy=False):
         return {'mode':'actual loopback proxy' if use_proxy else 'in-process ASGI; no Docker/proxy',
                 'health':health.status_code,'workspace_disabled':404,'private_routes_blocked':len(private_paths),
                 'native_declared_oversize':oversizes['/api/v1/plan-compiler/native-reissue/preview'],
-                'declared_oversize_checks':len(oversizes),'ledger_at_cap_header_checks':boundaries,'newer_workflow':newer,
+                'declared_oversize_checks':len(oversizes),
+                'candidate_at_cap_header_check':boundaries.pop('/api/v1/office-format-triage/mapping-candidates'),
+                'ledger_at_cap_header_checks':boundaries,'newer_workflow':newer,
                 'synthetic_csv_xlsx_docx_dxf_verified_outputs':len(evidence['outputs']),'exact_verified_proposals':len(result['proposals'])}
 
 

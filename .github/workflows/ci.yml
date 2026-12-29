@@ -265,6 +265,7 @@ jobs:
           python scripts/smoke_native_office_reissue.py
           python scripts/smoke_office_profile_closure.py
           python scripts/smoke_guided_native_mapping.py
+          python scripts/smoke_gate_capacity_browser.py
           python scripts/smoke_office_format_triage.py
           python scripts/smoke_office_literal_register.py
           python scripts/smoke_office_literal_reverify.py

@@ -78,7 +78,7 @@ def test_malformed_archive_fails_closed_even_with_its_new_digest(checkout,mutati
 def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
     required=['coordination','release_ledger','release_session','release_session_adversarial','ledger_dossier','sheet_binding_table','guided_change_sheet','guided_release_adversarial','release_review_package','review_archive_replay','review_archive_receipt','document_review_declarations','document_review_receipt','gate_title_profile','gate_binding_candidates','ifc_products','ifc_product_delta',
-              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','guided_native_mapping','office_format_triage','office_literal_register','office_literal_reverify','pdf_change_fields','pdf_field_ocr',
+              'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','guided_native_mapping','gate_capacity_browser','office_format_triage','office_literal_register','office_literal_reverify','pdf_change_fields','pdf_field_ocr',
               'ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','gate_source_reverification','literal_receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies',
               'cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https','server_workspace_v2_https','workspace_v2_local','workspace_v2_restore','workspace_v2_release_scope',
               'workspace_v2_adversarial','workspace_v2_master_readiness','portfolio_first_use']

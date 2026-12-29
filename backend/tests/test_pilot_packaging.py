@@ -107,7 +107,8 @@ def test_proxy_oversize_probe_sends_headers_only_and_checks_fragmented_response(
 def test_review_package_exact_ingress_boundaries_keep_ledger_family(monkeypatch):
     smoke=load('scripts/smoke_pilot_packaging.py','pilot_smoke')
     paths={'/api/v1/release-ledger/document-review-template':43,'/api/v1/release-ledger/document-review-build':45,
-           '/api/v1/release-ledger/review-archive-replay':43,'/api/v1/release-ledger/review-package':34,'/api/v1/release-ledger/build':30}
+           '/api/v1/release-ledger/review-archive-replay':43,'/api/v1/release-ledger/review-package':34,'/api/v1/release-ledger/build':30,
+           '/api/v1/office-format-triage/mapping-candidates':2}
     assert all(smoke.LIMIT_PROBES[k]==v for k,v in paths.items())
     sent=[]
     def connection(addr,timeout):
@@ -122,7 +123,7 @@ def test_review_package_exact_ingress_boundaries_keep_ledger_family(monkeypatch)
     monkeypatch.setattr(smoke.socket,'create_connection',connection)
     for path,mib in paths.items():
         assert smoke.proxy_accepts_declared_boundary(path,mib)==100
-    assert len(sent)==5
+    assert len(sent)==6
     for data,(path,mib) in zip(sent,paths.items()):
         assert data.startswith(f'POST {path} HTTP/1.1\r\n'.encode())
         assert f'Content-Length: {mib*smoke.MIB}\r\n'.encode() in data

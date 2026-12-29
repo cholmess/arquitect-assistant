@@ -52,6 +52,9 @@ def run():
     elif action in LEDGER_ACTIONS:
         from app.core import release_ledger
         result=release_ledger.template(b) if action=='release_ledger_template' else release_ledger.build(*blobs)
+    elif action=='office_mapping_candidates':
+        from app.core.office_mapping_candidates import inspect
+        result=inspect(o['name'],b,o['selection'])
     elif action=='office_format_triage':
         from app.core.office_format_triage import inspect
         result=inspect(o['name'],b,o['selection'])
@@ -156,6 +159,8 @@ def run():
         from app.core.document_review_declarations import MAX_DECLARATIONS as output_limit
     elif action=="pdf_change_field_corroborate":
         from app.core.pdf_field_ocr import MAX_OUTPUT as output_limit
+    elif action=="office_mapping_candidates":
+        from app.core.office_mapping_candidates import MAX_OUTPUT as output_limit
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
     else:output_limit=MAX_PROFILE_OUTPUT if action in PROFILE_ACTIONS else MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT
