@@ -1,0 +1,220 @@
+"""Generate editable documentary sheets from explicitly supplied IFC geometry."""
+import io,json,math,re,subprocess,sys,zipfile
+from pathlib import Path
+import ezdxf,fitz
+from app.core.cad_revision import sha
+from app.core.plan_annotations import place_room_labels
+
+MAX_FILE=16*1024*1024
+MAX_TOTAL=60*1024*1024
+DISCIPLINES={'arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'}
+COLORS={'arquitectura':7,'estructura':1,'electricidad':2,'alcantarillado':5,'agua_potable':4,'hvac':3,'residuos':6,'aguas_lluvias':140,'incendios':10,'otra':8}
+PDF_COLORS={'arquitectura':(.15,.15,.15),'estructura':(.8,.1,.1),'electricidad':(.8,.45,0),'alcantarillado':(.1,.2,.8),'agua_potable':(0,.5,.7),'hvac':(.1,.5,.1),'residuos':(.6,.1,.6),'aguas_lluvias':(.1,.4,.6),'incendios':(.8,.1,.1),'otra':(.3,.3,.3)}
+PT=72/25.4
+PAPERS={'A3':(420,297),'A2':(594,420),'A1':(841,594)}
+
+def geometry(blob,cfg):
+    if not blob or len(blob)>MAX_FILE:raise ValueError('IFC vacío o mayor a 16 MB.')
+    try:
+        child=subprocess.run([sys.executable,str(Path(__file__).with_name('plan_ifc_worker.py'))],
+            input=json.dumps(cfg).encode()+b'\n'+blob,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90)
+        if child.returncode:raise ValueError('El motor IFC excedió límites o no pudo extraer geometría.')
+        result=json.loads(child.stdout)
+        if 'error' in result:raise ValueError(result['error'])
+        return result
+    except (OSError,subprocess.TimeoutExpired,json.JSONDecodeError) as exc:
+        raise ValueError('El motor IFC excedió límites o no pudo extraer geometría.') from exc
+
+def finite(v):
+    return type(v) in (int,float) and math.isfinite(v) and abs(v)<=1e6
+
+def valid_name(n):
+    return isinstance(n,str) and re.fullmatch(r'[\w .()_-]{1,120}\.ifc',n,re.I) and '/' not in n and '\\' not in n
+
+def levels_from_config(config):
+    if 'levels' in config:
+        levels=config['levels']
+        if not isinstance(levels,list) or not 1<=len(levels)<=8:raise ValueError('Declara entre uno y ocho niveles.')
+    else:
+        levels=[{k:config.get(k) for k in ('level','section_z','band_bottom','band_top')}]
+    for level in levels:
+        if not isinstance(level,dict) or set(level)!={'level','section_z','band_bottom','band_top'}:
+            raise ValueError('Cada nivel requiere nombre, corte y banda.')
+        label=level.get('level')
+        if not isinstance(label,str) or not re.fullmatch(r'[A-Za-z0-9 _.-]{1,40}',label):
+            raise ValueError('Nivel inválido (usa nombre breve simple).')
+        z,bottom,top=(level.get(k) for k in ('section_z','band_bottom','band_top'))
+        if not all(finite(x) for x in (z,bottom,top)) or not bottom<z<top or top-bottom>20:
+            raise ValueError('Define corte dentro de una banda vertical explícita de máximo 20 m.')
+    if len({x['level'].casefold() for x in levels})!=len(levels):raise ValueError('Nombres de nivel repetidos.')
+    return levels
+
+def validate(files,config):
+    if not 1<=len(files)<=6 or sum(len(b) for _,b in files)>MAX_TOTAL or len({n.casefold() for n,_ in files})!=len(files):
+        raise ValueError('Máximo seis IFC distintos y 60 MB totales.')
+    if not all(valid_name(n) for n,_ in files):raise ValueError('Nombre IFC no compatible.')
+    if not isinstance(config,dict) or config.get('confirm_common_coordinates') is not True:
+        raise ValueError('Confirma que los modelos están en el mismo sistema de coordenadas del proyecto.')
+    levels_from_config(config)
+    if config.get('scale') not in (20,25,50,75,100,150,200,250,500):raise ValueError('Escala no compatible.')
+    if config.get('paper','A3') not in PAPERS:raise ValueError('Formato de lámina no compatible.')
+    mapping=config.get('disciplines')
+    if not isinstance(mapping,dict) or set(mapping)!={n for n,_ in files} or not all(v in DISCIPLINES for v in mapping.values()) or len(set(mapping.values()))!=len(mapping) or 'arquitectura' not in mapping.values():
+        raise ValueError('Declara una especialidad distinta por archivo, incluida arquitectura.')
+    return mapping
+
+def bounds(elements):
+    pts=[p for e in elements for seg in e['segments'] for p in seg]
+    if not pts:return None
+    return [min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts),max(p[1] for p in pts)]
+
+def overlaps(a,b):
+    return a and b and max(a[0],b[0])<=min(a[2],b[2]) and max(a[1],b[1])<=min(a[3],b[3])
+
+def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=()):
+    pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
+    doc=ezdxf.new('R2018');doc.units=6 # meters
+    doc.appids.new('ARQUITECT')
+    msp=doc.modelspace()
+    for e in elements:
+        layer=e['discipline']+'_'+e['type'].upper()
+        if layer not in doc.layers:doc.layers.new(layer,dxfattribs={'color':COLORS[e['discipline']]})
+        for a,b in e['segments']:
+            line=msp.add_line(a,b,dxfattribs={'layer':layer})
+            line.set_xdata('ARQUITECT',[(1000,e['source_sha256']),(1000,str(e['guid'] or '')),(1071,e['step_id'])])
+    if labels:
+        from ezdxf.enums import TextEntityAlignment
+        doc.layers.new('ARQUITECTURA_ROOM_TAGS',dxfattribs={'color':7})
+        for r in labels:
+            x,y=r['anchor_m'];h=r['text_height_m']
+            for text,dy in [(r['name'],.65*h),(r['label'],-.65*h)]:
+                ent=msp.add_text(text,dxfattribs={'layer':'ARQUITECTURA_ROOM_TAGS','height':h})
+                ent.set_placement((x,y+dy),align=TextEntityAlignment.MIDDLE_CENTER)
+                ent.set_xdata('ARQUITECT',[(1000,r['source_sha256']),(1000,str(r['guid'])),(1071,r['step_id'])])
+    # A3 paper space uses millimetres; viewport height in model-space metres.
+    paper=doc.layouts.new('LAMINA')
+    paper.page_setup(size=(pw,ph),margins=(5,5,5,5),units='mm')
+    paper.add_lwpolyline([(5,5),(pw-5,5),(pw-5,ph-5),(5,ph-5)],close=True)
+    paper.add_text(f'{disc.upper()} | {level} | 1:{scale}',dxfattribs={'insert':(15,ph-19),'height':5})
+    paper.add_text('BORRADOR DOCUMENTAL - REVISION PROFESIONAL',dxfattribs={'insert':(15,ph-28),'height':3})
+    paper.add_text(f'IFC existente / Modelo en metros / Papel {paper_size} mm',dxfattribs={'insert':(15,12),'height':3})
+    cx=(extent[0]+extent[2])/2;cy=(extent[1]+extent[3])/2
+    vp=paper.add_viewport(center=(pw/2,ph-42-vh/2),size=(vw,vh),view_center_point=(cx,cy),view_height=vh*scale/1000)
+    vp.dxf.flags |= 16384 # lock zoom in viewport
+    out=io.StringIO();doc.write(out)
+    data=out.getvalue().encode('utf-8')
+    check=ezdxf.read(io.StringIO(data.decode()))
+    assert len(check.modelspace().query('LINE'))==sum(len(e['segments']) for e in elements) and check.units==6
+    assert len(check.modelspace().query('TEXT'))==2*len(labels)
+    assert any(math.isclose(v.dxf.view_height,vh*scale/1000) for v in check.layouts.get('LAMINA').query('VIEWPORT'))
+    return data
+
+def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',labels=()):
+    pw,ph=PAPERS[paper_size];vw,vh=pw-30,ph-72
+    PAGE_W,PAGE_H=pw*PT,ph*PT
+    minx,miny,maxx,maxy=extent; factor=1000*PT/scale
+    left=15*PT;top_y=42*PT
+    if (maxx-minx)*factor>vw*PT or (maxy-miny)*factor>vh*PT:
+        raise ValueError('Geometría no cabe en el papel a la escala declarada. Elige una escala más pequeña o limita el modelo.')
+    offset_x=left+(vw*PT-(maxx-minx)*factor)/2
+    offset_y=top_y+(vh*PT-(maxy-miny)*factor)/2
+    def point(xy):return (offset_x+(xy[0]-minx)*factor,offset_y+(maxy-xy[1])*factor)
+    with fitz.open() as doc:
+        page=doc.new_page(width=PAGE_W,height=PAGE_H)
+        page.draw_rect(fitz.Rect(5*PT,5*PT,PAGE_W-5*PT,PAGE_H-5*PT),color=(.25,.25,.25),width=.6)
+        page.draw_line((5*PT,37*PT),(PAGE_W-5*PT,37*PT),color=(.25,.25,.25),width=.4)
+        page.draw_line((5*PT,(ph-24)*PT),(PAGE_W-5*PT,(ph-24)*PT),color=(.25,.25,.25),width=.4)
+        page.insert_text((left,16*PT),f'{disc.upper()}  |  {level}  |  1:{scale}',fontsize=15)
+        page.insert_text((left,24*PT),f'BORRADOR DOCUMENTAL - corte arquitectura {z:g} m / banda {bottom:g} a {top:g} m',fontsize=9)
+        page.insert_text((left,31*PT),'Geometria IFC existente. Sin diseno, verificacion de interferencias ni aprobacion profesional.',fontsize=9)
+        for discipline in sorted({e['discipline'] for e in elements}):
+            shape=page.new_shape()
+            for e in elements:
+                if e['discipline']!=discipline:continue
+                for a,b in e['segments']:shape.draw_line(point(a),point(b))
+            shape.finish(color=PDF_COLORS[discipline],width=.7 if discipline=='arquitectura' else .85)
+            shape.commit()
+        for room in labels:
+            x,y=point(room['anchor_m']);font=room['font_pt']
+            for text,dy in [(room['name'],-.25*font),(room['label'],1.05*font)]:
+                w=fitz.get_text_length(text,fontname='helv',fontsize=font)
+                page.insert_text((x-w/2,y+dy),text,fontsize=font,color=(.12,.12,.12))
+        # Compact legend separate from drawing region.
+        for i,discipline in enumerate(sorted({e['discipline'] for e in elements})):
+            x=(105+i*65)*PT; y=(ph-17)*PT
+            page.draw_line((x,y),(x+12*PT,y),color=PDF_COLORS[discipline],width=1.4)
+            page.insert_text((x+15*PT,y+2),discipline,fontsize=8)
+        y=(ph-15)*PT
+        page.draw_line((left,y),(left+factor,y),color=(0,0,0),width=1)
+        page.insert_text((left,y+10),'1 m a escala nominal - imprimir 100%',fontsize=8)
+        page.insert_text((PAGE_W-155*PT,y+10),'DXF: metros / coordenadas del proyecto',fontsize=8)
+        return doc.tobytes()
+
+def compile_plans(files,config):
+    mapping=validate(files,config)
+    levels=levels_from_config(config)
+    batches=[{'reports':[],'by_disc':{},'labels':[]} for _ in levels]
+    for name,data in files:
+        disc=mapping[name]
+        mode='section' if disc in ('arquitectura','estructura') else 'projection'
+        views=[{'mode':mode,'z':level['section_z'],'bottom':level['band_bottom'],'top':level['band_top']} for level in levels]
+        models=geometry(data,{'views':views,'include_rooms':disc=='arquitectura' and config.get('room_tags',True) is True})['views']
+        digest=sha(data)
+        for model,batch in zip(models,batches):
+            elements=[{**e,'discipline':disc,'source_sha256':digest} for e in model['elements']]
+            batch['by_disc'][disc]=elements
+            room_labels,room_omissions=place_room_labels([{**r,'source_sha256':digest} for r in model['rooms']],config['scale'])
+            if disc=='arquitectura':batch['labels']=room_labels
+            batch['reports'].append({'file':name,'sha256':digest,'discipline':disc,'mode':mode,'schema':model['schema'],'input_elements':model['input_elements'],
+                            'included_elements':len(elements),'triangles':model['triangles'],'segments':model['segments'],'omitted':model['omitted'],
+                            'extent_m':bounds(elements),'input_rooms':model['input_rooms'],'room_labels':room_labels,'room_omissions':model['room_omissions']+room_omissions,'provenance':[{'guid':e['guid'],'step_id':e['step_id'],'type':e['type'],'segments':len(e['segments']),'coplanar_faces_skipped':e['coplanar_faces_skipped']} for e in elements]})
+    all_sheets=[];files_out=[];level_reports=[];total=0
+    for i,(level,batch) in enumerate(zip(levels,batches),1):
+        by_disc=batch['by_disc'];reports=batch['reports'];warnings=[]
+        base=by_disc['arquitectura']
+        if not base:
+            if len(levels)==1:raise ValueError('La arquitectura no produjo secciones al nivel declarado.')
+            level_reports.append({'level':level,'source_models':reports,'sheets':[],'extent_m':None,'warnings':[{'reason':'architecture_no_section'}]})
+            continue
+        base_bounds=bounds(base);all_elements=[]
+        for disc,els in by_disc.items():
+            if disc!='arquitectura' and not overlaps(bounds(els),base_bounds):
+                warnings.append({'discipline':disc,'reason':'empty_or_disjoint_extent_no_overlay'})
+                continue
+            all_elements.extend(els)
+        extent=bounds(all_elements)
+        placed=[]
+        for room in batch['labels']:
+            x0,y0,x1,y1=room['box_m']
+            if extent[0]<=x0 and extent[1]<=y0 and x1<=extent[2] and y1<=extent[3]:
+                placed.append(room)
+            else:
+                warnings.append({'reason':'room_label_outside_sheet_geometry','guid':room['guid']})
+        sheets=[]
+        for disc in sorted(by_disc,key=lambda d:(d!='arquitectura',d)):
+            if disc!='arquitectura' and not overlaps(bounds(by_disc[disc]),base_bounds):continue
+            elements=base if disc=='arquitectura' else base+by_disc[disc]
+            total+=sum(len(e['segments']) for e in elements)
+            if total>250_000:raise ValueError('Paquete supera 250000 segmentos de salida; divide los niveles.')
+            dxf=generate_dxf(elements,extent,level['level'],disc,config['scale'],config.get('paper','A3'),placed)
+            pdf=generate_pdf(elements,extent,level['level'],disc,config['scale'],level['section_z'],level['band_bottom'],level['band_top'],config.get('paper','A3'),placed)
+            prefix='planos' if len(levels)==1 else f'planos/nivel-{i:02}'
+            paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
+            files_out.extend(paths.items())
+            sheets.append({'level':level['level'],'discipline':disc,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed)})
+        all_sheets.extend(sheets)
+        level_reports.append({'level':level,'source_models':reports,'sheets':sheets,'extent_m':extent,'warnings':warnings})
+    if not all_sheets:raise ValueError('No se generaron secciones de arquitectura en los niveles declarados.')
+    record={'status':'documentary_draft_review_required','config':config,'levels':level_reports,'sheets':all_sheets,'limitations':[
+            'Solo intersección geométrica con un plano horizontal y siluetas proyectadas dentro de una banda vertical. No simbología técnica, detalles ocultos, centros de tubería, cotas ni diseño de instalaciones.',
+            'Coordenadas de proyecto IFC en metros, no georreferenciación ni prueba de alineación. Confirmación de coordenadas por usuario; solapamiento de extensiones no garantiza registro.',
+            'Etiquetas IfcSpace con Name/LongName explícitos y polígono de corte cerrado; se omiten si no caben o se solapan. No evalúa áreas oficiales ni verifica interferencias de etiquetas con otras entidades.',
+            'Mallas y curvas aproximadas, elementos omitidos enumerados. No se afirma cobertura completa ni conformidad normativa.',
+            'PDF A3/A2/A1 a escala nominal al imprimir 100%; DXF editable en modelspace y layout de papel nominal; no DWG nativo ni impresión CAD verificada. Revisión profesional obligatoria antes de usar o emitir.']}
+    if len(levels)==1:
+        record.update({k:level_reports[0][k] for k in ('source_models','extent_m','warnings')})
+    out=io.BytesIO()
+    with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+        for path,data in files_out:z.writestr(path,data)
+        z.writestr('manifest.json',json.dumps(record,ensure_ascii=False,indent=2))
+    return out.getvalue()
