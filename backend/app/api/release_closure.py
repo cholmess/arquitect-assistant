@@ -34,7 +34,7 @@ async def read_files(files):
     for f in files:
         blob = await f.read(release_closure.MAX_BYTES + 1)
         if len(blob) > release_closure.MAX_BYTES:
-            raise HTTPException(413, "Máximo 1 MB por CSV, XLSX o DOCX.")
+            raise HTTPException(413, "Máximo 1 MB por CSV, XLSX, DOCX o DXF.")
         result.append((f.filename, blob))
     return result
 

@@ -74,7 +74,7 @@ def closure_contents(blob):
     if end < 0 or end + 22 > len(blob):
         fail("Directorio de ZIP de cierre inválido.")
     disk, first, on_disk, total, size, offset, comment_size = struct.unpack_from("<4H2LH", blob, end+4)
-    if (disk or first or on_disk != total or not 2 <= total <= closure.MAX_FILES + 1
+    if (disk or first or on_disk != total or not 2 <= total <= closure.MAX_FILES + 2
             or size > MAX_CENTRAL_DIRECTORY or offset + size != end
             or end + 22 + comment_size != len(blob) or not blob.startswith(b"PK\x03\x04")):
         fail("Directorio de ZIP de cierre fuera de límites o no admitido.")
@@ -85,9 +85,9 @@ def closure_contents(blob):
             if (len(infos) != total or len(set(names)) != len(names)
                     or len({n.casefold() for n in names}) != len(names)
                     or "closure-evidence.json" not in names
-                    or sum(i.file_size for i in infos) > MAX_JSON + closure.MAX_FILES * closure.MAX_BYTES):
+                    or sum(i.file_size for i in infos) > MAX_JSON + (closure.MAX_FILES+1) * closure.MAX_BYTES):
                 fail("Inventario de ZIP de cierre inválido.")
-            outputs = {}
+            outputs,original_dxf = {},{}
             for info in infos:
                 n = info.filename
                 if (info.orig_filename != n or info.is_dir() or info.flag_bits & 1 or (info.external_attr >> 16) & 0o170000 not in (0,0o100000)
@@ -97,15 +97,24 @@ def closure_contents(blob):
                     if info.file_size > MAX_JSON:
                         fail("Recibo de cierre demasiado grande.")
                     continue
-                if (not n.startswith("copies/") or len(PurePosixPath(n).parts) != 2
-                        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx)", n.split("/", 1)[1], re.I) or info.file_size > closure.MAX_BYTES):
+                if len(PurePosixPath(n).parts)!=2 or info.file_size>closure.MAX_BYTES:
                     fail("Entrada inesperada en ZIP de cierre.")
-                outputs[n.split("/", 1)[1]] = z.read(info)
+                filename=n.split("/",1)[1]
+                if n.startswith("copies/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx|dxf)",filename,re.I):
+                    outputs[filename]=z.read(info)
+                elif n.startswith("sources/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.dxf",filename,re.I):
+                    original_dxf[filename]=z.read(info)
+                else:fail("Entrada inesperada en ZIP de cierre.")
             receipt = decode(z.read("closure-evidence.json"))
     except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError) as exc:
         raise ValueError("ZIP de cierre no verificable.") from exc
     checked_hash(receipt, "receipt_sha256")
-    if receipt.get("status") != "verified_declared_tabular_closure":
+    native_names={n for n in outputs if n.lower().endswith(".dxf")}
+    if native_names:
+        if (receipt.get("status")!="verified_declared_mixed_closure" or len(native_names)!=1 or set(original_dxf)!=native_names
+                or receipt.get("native_dxf_sources")!={n:{"sha256":closure.sha(b),"bytes":len(b),"path":"sources/"+n} for n,b in original_dxf.items()}):
+            fail("Recibo DXF mixto requiere fuente original exacta y copia verificable.")
+    elif receipt.get("status")!="verified_declared_tabular_closure" or original_dxf or "native_dxf_sources" in receipt:
         fail("Recibo no representa cierre tabular verificado.")
     contract, mappings = receipt["contract"], receipt["mappings"]
     p, v = receipt["preview"], receipt["verification"]
@@ -140,6 +149,26 @@ def closure_contents(blob):
         return {k: val for k, val in report.items() if k not in ("preview_sha256", "limitations")}
     if evidence_fields(rescanned) != evidence_fields(v) or rescanned["blockers"] or rescanned["proposals"]:
         fail("La relectura de copias no confirma el recibo de cierre.")
+    if native_names:
+        # Re-open actual original DXF alongside the verified current tabular
+        # copies under the *same* approved contract and mapping. Compare native
+        # proposal and coverage, then independently reproduce the exact raw
+        # group-1 patches (including source bytes outside approved values).
+        before_sources=[(n,original_dxf.get(n,b)) for n,b in outputs.items()]
+        before_report,before_tables=closure.scan(before_sources,contract,mappings,require_distinct_sources=False)
+        if before_report["blockers"]:
+            fail("La fuente DXF original no reproduce el cierre declarado.")
+        for n in native_names:
+            for k in ("proposals","coverage"):
+                if [x for x in before_report[k] if x.get("file")==n]!=[x for x in p[k] if x.get("file")==n]:
+                    fail("Evidencia DXF de fuente/atributo no coincide con el recibo.")
+            if before_report["sources"][n]!=p["sources"][n]:
+                fail("Hash o vínculo de fuente DXF no coincide.")
+            adapter=before_tables[n][5]
+            selected=[q for q in p["proposals"] if q["file"]==n]
+            exact=adapter.patch(selected) if selected else original_dxf[n]
+            if exact!=outputs[n]:
+                fail("Copia DXF contiene cambios fuera de ATTRIB aprobados.")
     required = {(c["id"], c["field"], role) for c in contract["changes"] for role in c["required_roles"]}
     preview_rows = p["coverage"]
     preview_keys = [(c["canonical_id"], c["field"], c["role"]) for c in preview_rows]
@@ -156,7 +185,9 @@ def closure_contents(blob):
                 or source["role"] != c["role"] or c["sha256"] != source["sha256"]
                 or any(c.get(f) != after.get(f) for f in ("file", "old", "new", "unit", "local_id", "record", "column", "observed_unit", "unit_source", "mapping_sha256",
                                                           "format", "worksheet", "header_row", "worksheet_row",
-                                                          "table_index", "table_row", "cell_column", "cell_reference", "value_kind"))):
+                                                          "table_index", "table_row", "cell_column", "cell_reference", "value_kind",
+                                                          "layout", "block", "insert_handle", "id_attribute_handle", "attribute_handle",
+                                                          "attribute_tag", "unit_attribute_handle", "position", "group_index", "matching_blocks_outside_layout"))):
             fail("Evidencia tabular previa incongruente con rol/celda verificada.")
         if c["status"] == "proposed":
             pid = c["proposal_id"]; q = proposed.get(pid)
@@ -469,6 +500,8 @@ def template(blob):
 def role_reference(row):
     """Human-traceable native coordinate or CSV logical record, never inferred."""
     prefix = row["role"] + ": " + row["file"]
+    if row.get("format") == "dxf":
+        return prefix+" / layout "+row["layout"]+" / INSERT "+row["insert_handle"]+" / ATTRIB "+row["attribute_tag"]+" ("+row["attribute_handle"]+")"
     if row.get("format") == "xlsx":
         return prefix + " / " + row["worksheet"] + "!" + row["cell_reference"]
     if row.get("format") == "docx":
@@ -490,6 +523,9 @@ def build(closure_zip, gate_json, register_csv, mapping_csv):
         roles = [c for c in verified["coverage"] if (c["canonical_id"], c["field"]) == key]
         case = {"canonical_id": key[0], "field": key[1], "old": change["old"], "new": change["new"], "unit": change["unit"],
                 "tabular_status": "output_values_independently_rechecked", "roles": roles, "sheet_links": []}
+        if any(r.get("format")=="dxf" for r in roles):
+            case["native_dxf_attribute_status"]="source_and_output_byte_diff_independently_rechecked"
+            if not any(r.get("format")!="dxf" for r in roles):case["tabular_status"]="not_declared"
         if not linked:
             blockers.append({"reason": "missing_sheet_mapping", "canonical_id": key[0], "field": key[1]})
         for m in linked:
@@ -529,6 +565,12 @@ def build(closure_zip, gate_json, register_csv, mapping_csv):
                            "sheet_links": len(mappings), "metadata_matched_links": sum(x["metadata_status"]=="metadata_receipt_matches_current_register" for c in cases for x in c["sheet_links"]),
                            "drawing_content_reviewed": 0, "blockers": len(blockers)},
                 "cases": cases, "blockers": blockers}
+    if receipt.get("native_dxf_sources"):
+        manifest["verification_boundaries"]["native_dxf_source_output_bytes_rechecked"]=True
+        if not any(r.get("format")!="dxf" for r in verified["coverage"]):
+            manifest["verification_boundaries"]["tabular_output_bytes_rechecked"]=False
+            manifest["scope"]["tabular_content"]="no tabular roles declared"
+        manifest["scope"]["native_dxf_attributes"]="exact supplied source and emitted copies independently re-read; only declared visible literal ATTRIB group-1 values modified; no association to gate PDF or sheet drawing-content review, no geometry/plot/technical validation"
     manifest["manifest_sha256"] = digest(manifest)
     for c in cases:
         for link in c["sheet_links"] or [{"sheet_id": "", "declared_revision": "", "current_revision": "", "metadata_status": "missing_sheet_mapping", "drawing_content_status": "not_reviewed", "evidence": None}]:

@@ -505,6 +505,20 @@ def run():
                 assert any(cell.text=='MX-B' for table in doc.tables for row in table.rows for cell in row.cells)
                 assert b'FX-01;MX-B' in z.read('copies/demo-presupuesto.csv')
             print('PASS: native Office demo → independently authored XLSX DOCX CSV → complete closure and independent native reread')
+            page.get_by_role('button',name='Cargar ejemplo Office + DXF nativo').click()
+            page.get_by_text('demo-equipos.dxf',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).').check()
+            page.get_by_role('button',name='Verificar dependencias').click()
+            page.get_by_text('4 cambios propuestos',exact=True).wait_for(timeout=30000)
+            page.get_by_text('Layout Model',exact=False).wait_for(timeout=10000)
+            page.get_by_role('checkbox',name='Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.').check()
+            with page.expect_download(timeout=30000) as mixed_download:
+                page.get_by_role('button',name='Descargar copias verificadas y evidencia').click()
+            from app.core.release_ledger import closure_contents
+            proof,verified=closure_contents(Path(mixed_download.value.path()).read_bytes())
+            assert proof['status']=='verified_declared_mixed_closure' and not verified['blockers'] and not verified['proposals']
+            assert 'demo-equipos.dxf' in proof['native_dxf_sources']
+            print('PASS: Office + actual native DXF browser demo → exact approved ATTRIB copies → independent source/destination byte proof')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')

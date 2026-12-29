@@ -46,13 +46,18 @@ def parse(data):
         raise ValueError("DXF binario, vacío o demasiado grande.")
     try:
         raw = data.decode('utf-8')
-        lines = raw.splitlines(keepends=True)
-        if len(lines)%2 or len(lines)//2 > MAX_PAIRS or ''.join(lines)!=raw:
+        # Preserve exact LF/CRLF lines for surgical writes; Python's
+        # splitlines also recognizes bare CR and Unicode separators, none
+        # of which is a supported DXF record delimiter.
+        chunks = raw.split("\n")
+        lines = [x+"\n" for x in chunks[:-1]] + ([chunks[-1]] if chunks[-1] else [])
+        if (raw.splitlines(keepends=True)!=lines or any("\r" in (x[:-2] if x.endswith("\r\n") else x) for x in lines)
+                or len(lines)%2 or len(lines)//2 > MAX_PAIRS or ''.join(lines)!=raw):
             raise ValueError("DXF fuera del límite de pares de datos.")
         pairs = [(int(lines[i].strip()),lines[i+1].rstrip('\r\n')) for i in range(0,len(lines),2)]
         if pairs[-1] != (0, 'EOF'):
             raise ValueError("DXF incompleto.")
-        doc=ezdxf.read(io.StringIO(raw))
+        doc=ezdxf.read(io.StringIO(raw,newline=None))
         if doc.dxfversion not in {'AC1021','AC1024','AC1027','AC1032'}:
             raise ValueError("Se requiere DXF de texto R2007 a R2018.")
         # Refuse repairs: the application never repairs or silently normalizes drawings.
