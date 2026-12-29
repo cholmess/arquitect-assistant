@@ -1,0 +1,23 @@
+{
+  "projects": [
+    {
+      "project": "REPLACE_PSEUDONYM",
+      "baseline": [
+        {
+          "check": "stable-opportunity-id",
+          "outcome": "deferred",
+          "finding_type": null,
+          "reference": ""
+        }
+      ],
+      "assisted": [
+        {
+          "check": "stable-opportunity-id",
+          "outcome": "deferred",
+          "finding_type": null,
+          "reference": ""
+        }
+      ]
+    }
+  ]
+}

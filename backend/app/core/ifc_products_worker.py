@@ -49,53 +49,87 @@ def entity_ref(entity):
             "name": safe_str(getattr(entity, "Name", None))}
 
 
-def unit_factor(unit, seen=None):
-    if unit is None or getattr(unit, "UnitType", None) != "LENGTHUNIT":
-        return None
-    seen = set() if seen is None else seen
-    if unit.id() in seen or len(seen) >= 12:
-        return None
-    seen = seen | {unit.id()}
-    if unit.is_a() == "IfcSIUnit" and unit.Name == "METRE":
-        return SI_PREFIX.get(unit.Prefix)
-    if unit.is_a() == "IfcConversionBasedUnit":
-        conversion = unit.ConversionFactor
-        if not conversion or not conversion.ValueComponent or conversion.ValueComponent.is_a() not in ("IfcLengthMeasure", "IfcPositiveLengthMeasure", "IfcNonNegativeLengthMeasure"):
-            return None
-        value = conversion.ValueComponent.wrappedValue
-        underlying = unit_factor(conversion.UnitComponent, seen)
-        if underlying and valid_value(value) and value > 0:
-            factor = underlying * value
-            if math.isfinite(factor) and 1e-15 <= factor <= 1e15:
-                return factor
-    return None
+# IFC conversion factors can be explicitly represented by a length measure
+# or a typed ratio in IfcMeasureWithUnit. A name such as FOOT is never a factor.
+CONVERSION_FACTOR_TYPES = {
+    "IfcLengthMeasure", "IfcPositiveLengthMeasure", "IfcNonNegativeLengthMeasure",
+    "IfcRatioMeasure", "IfcPositiveRatioMeasure",
+}
+DIMENSION_FIELDS = ("LengthExponent","MassExponent","TimeExponent","ElectricCurrentExponent",
+                    "ThermodynamicTemperatureExponent","AmountOfSubstanceExponent","LuminousIntensityExponent")
+LENGTH_DIMENSION = (1,0,0,0,0,0,0)
+MAX_UNIT_CHAIN = 12
 
+
+def _unit_resolution(unit, seen=None):
+    """Validate a bounded length-only unit chain ending in explicit SI metre.
+
+    Decimal uses parsed numeric representations, not original STEP lexemes.
+    Reject offset subclasses, cycles, absent/wrong dimensions and unsupported
+    numeric selects; no fallback based on unit names or other project units.
+    """
+    try:
+        if unit is None or getattr(unit,"UnitType",None)!="LENGTHUNIT":return None
+        seen=set() if seen is None else seen
+        step=unit.id()
+        if type(step)!=int or step<=0 or step in seen or len(seen)>=MAX_UNIT_CHAIN:return None
+        seen=seen|{step}
+        if unit.is_a()=="IfcSIUnit" and unit.Name=="METRE":
+            f=SI_PREFIX.get(unit.Prefix)
+            if f is None:return None
+            exact=Decimal(str(f))
+            return exact,[{"unit_step_id":step,"ifc_class":"IfcSIUnit","unit_type":"LENGTHUNIT",
+                           "name":"METRE","prefix":safe_str(unit.Prefix),"metres_per_unit_decimal":str(exact)}]
+        # Exact class excludes IfcConversionBasedUnitWithOffset even when its
+        # offset is zero. Non-linear or affine transforms are out of scope.
+        if unit.is_a()!="IfcConversionBasedUnit":return None
+        dimensions=unit.Dimensions
+        if dimensions is None or dimensions.is_a()!="IfcDimensionalExponents" or dimensions.id()<=0:return None
+        exponents=tuple(getattr(dimensions,k,None) for k in DIMENSION_FIELDS)
+        if any(type(x)!=int for x in exponents) or exponents!=LENGTH_DIMENSION:return None
+        conversion=unit.ConversionFactor
+        if conversion is None or conversion.is_a()!="IfcMeasureWithUnit" or conversion.id()<=0:return None
+        wrapped=conversion.ValueComponent
+        if wrapped is None or wrapped.is_a() not in CONVERSION_FACTOR_TYPES:return None
+        value=wrapped.wrappedValue
+        if not valid_value(value) or value<=0:return None
+        component=conversion.UnitComponent
+        underlying=_unit_resolution(component,seen)
+        if underlying is None:return None
+        factor,chain=underlying
+        with localcontext() as ctx:
+            # Max 12 finite IEEE numbers × <=17 significant parsed digits.
+            ctx.prec=256
+            result=factor*Decimal(str(value))
+        if not result.is_finite() or not Decimal("1e-15")<=result<=Decimal("1e15"):return None
+        return result,[{"unit_step_id":step,"ifc_class":"IfcConversionBasedUnit","unit_type":"LENGTHUNIT",
+                        "name":safe_str(unit.Name),"dimensions_step_id":dimensions.id(),
+                        "dimension_exponents":list(exponents),"conversion_factor_step_id":conversion.id(),
+                        "factor_ifc_type":wrapped.is_a(),"factor_raw_numeric_repr":str(value),
+                        "component_unit_step_id":component.id(),"metres_per_unit_decimal":str(result)},*chain]
+    except (AttributeError,TypeError,ValueError,RuntimeError,ArithmeticError):
+        return None
+
+
+def _resolved(unit,cache=None):
+    if cache is None or unit is None:return _unit_resolution(unit)
+    try:step=unit.id()
+    except (AttributeError,TypeError,RuntimeError):return None
+    if step not in cache:cache[step]=_unit_resolution(unit)
+    return cache[step]
+
+
+def unit_factor(unit,seen=None):
+    resolved=_unit_resolution(unit,seen)
+    return float(resolved[0]) if resolved is not None else None
 
 
 def exact_unit_factor(unit,seen=None):
-    """Exact decimal product of parsed numerical representations, not STEP lexemes."""
-    if unit is None or getattr(unit,"UnitType",None)!="LENGTHUNIT":return None
-    seen=set() if seen is None else seen
-    if unit.id() in seen or len(seen)>=12:return None
-    seen=seen|{unit.id()}
-    if unit.is_a()=="IfcSIUnit" and unit.Name=="METRE":
-        factor=SI_PREFIX.get(unit.Prefix)
-        return Decimal(str(factor)) if factor is not None else None
-    if unit.is_a()=="IfcConversionBasedUnit":
-        conversion=unit.ConversionFactor
-        if not conversion or not conversion.ValueComponent or conversion.ValueComponent.is_a() not in ("IfcLengthMeasure","IfcPositiveLengthMeasure","IfcNonNegativeLengthMeasure"):return None
-        value=conversion.ValueComponent.wrappedValue
-        underlying=exact_unit_factor(conversion.UnitComponent,seen)
-        if underlying is not None and valid_value(value) and value>0:
-            # At most twelve finite IEEE values, <=17 digits per parsed
-            # representation. Keep their complete decimal product.
-            with localcontext() as ctx:
-                ctx.prec=256
-                return underlying*Decimal(str(value))
-    return None
+    resolved=_unit_resolution(unit,seen)
+    return resolved[0] if resolved is not None else None
 
 
-def project_unit(model):
+def project_unit(model,unit_cache=None):
     projects = by_type(model, "IfcProject")
     if len(projects) != 1 or not projects[0].UnitsInContext:
         return None, {"status": "missing_or_ambiguous_project_units"}
@@ -104,19 +138,22 @@ def project_unit(model):
     if len(units) != 1:
         return None, {"status": "missing_or_ambiguous_length_unit", "assignment_step_id": assignment.id()}
     unit = units[0]
-    factor = unit_factor(unit)
+    resolved=_resolved(unit,unit_cache)
+    factor=float(resolved[0]) if resolved is not None else None
     return unit, {"status": "explicit" if factor else "unsupported_length_unit",
                   "assignment_step_id": assignment.id(), "unit_step_id": unit.id(),
                   "ifc_class": unit.is_a(), "name": safe_str(getattr(unit, "Name", None)),
-                  "prefix": safe_str(getattr(unit, "Prefix", None)), "metres_per_unit": factor}
+                  "prefix": safe_str(getattr(unit, "Prefix", None)), "metres_per_unit": factor,
+                  **({"conversion_chain":resolved[1],"metres_per_unit_decimal":str(resolved[0])} if resolved is not None and unit.is_a()=="IfcConversionBasedUnit" else {})}
 
 
-def as_dimension(owner, scope, name, value, source, project_length, explicit_unit=None):
+def as_dimension(owner, scope, name, value, source, project_length, explicit_unit=None,unit_cache=None):
     if not valid_value(value):
         return None
     unit = explicit_unit if explicit_unit is not None else project_length
-    factor = unit_factor(unit)
-    exact_factor=exact_unit_factor(unit) if factor is not None else None
+    resolved=_resolved(unit,unit_cache)
+    exact_factor=resolved[0] if resolved is not None else None
+    factor=float(exact_factor) if exact_factor is not None else None
     converted = value * factor if factor is not None else None
     if converted is not None and not math.isfinite(converted):
         converted = None
@@ -127,10 +164,11 @@ def as_dimension(owner, scope, name, value, source, project_length, explicit_uni
             "raw_value": value, "raw_numeric_repr":str(value), "metres_per_unit_decimal":str(exact_factor) if exact_factor is not None else None, "value_m": converted,
             "value_status":("positive" if value>0 else "non_positive_length") if named_dimension else "typed_finite_value",
             "unit_status": ("explicit_property_unit" if explicit_unit is not None else "explicit_project_unit") if factor else "unresolved",
-            "unit_step_id": unit.id() if unit is not None else None, **source}
+            "unit_step_id": unit.id() if unit is not None else None,
+            **({"unit_conversion_chain":resolved[1]} if resolved is not None and unit.is_a()=="IfcConversionBasedUnit" else {}), **source}
 
 
-def facts(owner, scope, property_definitions, project_length, type_rel_id=None):
+def facts(owner, scope, property_definitions, project_length, type_rel_id=None,unit_cache=None):
     result = []
     omitted_labels = invalid_values = 0
     for attr in ("OverallWidth", "OverallHeight"):
@@ -138,7 +176,7 @@ def facts(owner, scope, property_definitions, project_length, type_rel_id=None):
         if raw is None:continue
         v = as_dimension(owner, scope, attr, raw,
                          {"kind": "attribute", "value_step_id": owner.id(), "type_relation_step_id": type_rel_id,
-                          "value_ifc_type":"IfcPositiveLengthMeasure"}, project_length)
+                          "value_ifc_type":"IfcPositiveLengthMeasure"}, project_length,unit_cache=unit_cache)
         if v:result.append(v)
         else:invalid_values+=1
     for rel_id, definition in property_definitions:
@@ -160,7 +198,7 @@ def facts(owner, scope, property_definitions, project_length, type_rel_id=None):
                 "value_ifc_type": "IfcLengthMeasure" if is_quantity else prop.NominalValue.is_a(),
                 "set_step_id": definition.id(), "set_name": safe_str(definition.Name), "value_step_id": prop.id(),
                 "property_relation_step_id": rel_id, "type_relation_step_id": type_rel_id
-            }, project_length, prop.Unit)
+            }, project_length, prop.Unit,unit_cache)
             if v:result.append(v)
             else:invalid_values+=1
     if len(result) > 200:
@@ -267,7 +305,8 @@ def extract(model):
             if edges > MAX_EDGES:
                 raise ProductInputError("Límite de relaciones IFC excedido.")
             boundaries[e.id()].append((rel.id(), rel.RelatingSpace))
-    project_length, unit_report = project_unit(model)
+    unit_cache={}
+    project_length, unit_report = project_unit(model,unit_cache)
     factor = unit_report.get("metres_per_unit")
     rows, fact_count = [], 0
 
@@ -317,12 +356,12 @@ def extract(model):
                                   "predefined_type":safe_str(getattr(typ,"PredefinedType",None)),
                                   "operation_type":safe_str(getattr(typ,"OperationType",None)),
                                   "construction_type":safe_str(getattr(typ,"ConstructionType",None))})
-        dimensions,omitted_labels,invalid_values = facts(product, "occurrence", props.get(step, []), project_length)
+        dimensions,omitted_labels,invalid_values = facts(product, "occurrence", props.get(step, []), project_length,unit_cache=unit_cache)
         # Preserve every type assignment as evidence; only a unique one is used for dimensions.
         if len(t) == 1:
             rid, typ = t[0]
             type_sets = [(None, definition) for definition in getattr(typ, "HasPropertySets", ()) or ()]
-            type_facts,type_omitted,type_invalid=facts(typ, "type", type_sets, project_length, rid)
+            type_facts,type_omitted,type_invalid=facts(typ, "type", type_sets, project_length, rid,unit_cache)
             dimensions += type_facts;omitted_labels+=type_omitted;invalid_values+=type_invalid
         fact_count += len(dimensions)
         if fact_count > MAX_FACTS:

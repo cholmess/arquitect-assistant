@@ -1,0 +1,275 @@
+{
+  "schema": "release-pilot-effort/v1",
+  "kind": "synthetic_simulation",
+  "currency": null,
+  "projects": [
+    {
+      "project": "SIMULATED-01",
+      "scope_ref": "SIMULATED same declared scope only",
+      "ground_truth_ref": "SIMULATED",
+      "baseline_method": "SIMULATED best existing spreadsheet + CDE workflow",
+      "baseline": {
+        "completed": true,
+        "deliverable_ref": "SIMULATED no artifact evidence",
+        "observations_ref": "SIMULATED no human results",
+        "events": [
+          {
+            "stage": "setup",
+            "actor": "SIMULATED-person",
+            "start_s": 0,
+            "end_s": 180,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "mapping",
+            "actor": "SIMULATED-person",
+            "start_s": 180,
+            "end_s": 420,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "qa",
+            "actor": "SIMULATED-person",
+            "start_s": 420,
+            "end_s": 1020,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "rework",
+            "actor": "SIMULATED-person",
+            "start_s": 1020,
+            "end_s": 1380,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "issues",
+            "actor": "SIMULATED-person",
+            "start_s": 1380,
+            "end_s": 1560,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "release",
+            "actor": "SIMULATED-person",
+            "start_s": 1560,
+            "end_s": 1800,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "reporting",
+            "actor": "SIMULATED-person",
+            "start_s": 1800,
+            "end_s": 2100,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          }
+        ],
+        "allocated_recurring_cost": null
+      },
+      "assisted": {
+        "completed": true,
+        "deliverable_ref": "SIMULATED no artifact evidence",
+        "observations_ref": "SIMULATED no human results",
+        "events": [
+          {
+            "stage": "setup",
+            "actor": "SIMULATED-person",
+            "start_s": 0,
+            "end_s": 300,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "mapping",
+            "actor": "SIMULATED-person",
+            "start_s": 300,
+            "end_s": 540,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "qa",
+            "actor": "SIMULATED-person",
+            "start_s": 540,
+            "end_s": 780,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "rework",
+            "actor": "SIMULATED-person",
+            "start_s": 780,
+            "end_s": 960,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "issues",
+            "actor": "SIMULATED-person",
+            "start_s": 960,
+            "end_s": 1080,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "release",
+            "actor": "SIMULATED-person",
+            "start_s": 1080,
+            "end_s": 1260,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "reporting",
+            "actor": "SIMULATED-person",
+            "start_s": 1260,
+            "end_s": 1380,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          }
+        ],
+        "allocated_recurring_cost": null
+      }
+    },
+    {
+      "project": "SIMULATED-02",
+      "scope_ref": "SIMULATED same declared scope only",
+      "ground_truth_ref": "SIMULATED",
+      "baseline_method": "SIMULATED best existing spreadsheet + CDE workflow",
+      "baseline": {
+        "completed": true,
+        "deliverable_ref": "SIMULATED no artifact evidence",
+        "observations_ref": "SIMULATED no human results",
+        "events": [
+          {
+            "stage": "setup",
+            "actor": "SIMULATED-person",
+            "start_s": 0,
+            "end_s": 120,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "mapping",
+            "actor": "SIMULATED-person",
+            "start_s": 120,
+            "end_s": 300,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "qa",
+            "actor": "SIMULATED-person",
+            "start_s": 300,
+            "end_s": 900,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "rework",
+            "actor": "SIMULATED-person",
+            "start_s": 900,
+            "end_s": 1200,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "issues",
+            "actor": "SIMULATED-person",
+            "start_s": 1200,
+            "end_s": 1380,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "release",
+            "actor": "SIMULATED-person",
+            "start_s": 1380,
+            "end_s": 1620,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "reporting",
+            "actor": "SIMULATED-person",
+            "start_s": 1620,
+            "end_s": 1920,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          }
+        ],
+        "allocated_recurring_cost": null
+      },
+      "assisted": {
+        "completed": true,
+        "deliverable_ref": "SIMULATED no artifact evidence",
+        "observations_ref": "SIMULATED no human results",
+        "events": [
+          {
+            "stage": "setup",
+            "actor": "SIMULATED-person",
+            "start_s": 0,
+            "end_s": 60,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "mapping",
+            "actor": "SIMULATED-person",
+            "start_s": 60,
+            "end_s": 120,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "qa",
+            "actor": "SIMULATED-person",
+            "start_s": 120,
+            "end_s": 360,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "rework",
+            "actor": "SIMULATED-person",
+            "start_s": 360,
+            "end_s": 540,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "issues",
+            "actor": "SIMULATED-person",
+            "start_s": 540,
+            "end_s": 660,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "release",
+            "actor": "SIMULATED-person",
+            "start_s": 660,
+            "end_s": 840,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          },
+          {
+            "stage": "reporting",
+            "actor": "SIMULATED-person",
+            "start_s": 840,
+            "end_s": 960,
+            "reference": "invented for arithmetic only",
+            "labor_cost_per_hour": null
+          }
+        ],
+        "allocated_recurring_cost": null
+      }
+    }
+  ]
+}

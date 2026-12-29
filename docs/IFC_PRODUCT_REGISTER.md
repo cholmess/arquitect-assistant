@@ -51,3 +51,25 @@ Estos resultados no demuestran ahorros humanos ni comparan con tablas profesiona
 Mismos archivos fijados arriba, tras ampliar a etiquetas explícitas que no son dimensiones nominales: arquitectura 4.307/4.307 valores crudos verificados (2.088 named_dimension + 2.219 other_typed_length), eléctrico 7.297/7.297 (135 + 7.162). En eléctrico los 2.089 productos contienen otras longitudes tipadas, pero sólo 45 contienen una etiqueta exacta de la lista nominal. No se afirma que las demás representen tamaño; no se descartó etiqueta/valor en estas muestras. Extracción 3,73/7,40 s y ZIP 4,34/6,13 s en esta ejecución.
 
 Cada hecho de longitud incorpora `raw_numeric_repr` (representación numérica ya parseada, no texto STEP original) y `metres_per_unit_decimal` (producto decimal explícito de unidades IFC cuando resuelto). Permite trasladar valores documentales exactos sin residuo de coma flotante; el valor convencional en metros se conserva para comparación geométrica nominal.
+
+## IFC2X3 con unidades de conversión explícitas (holdout externo)
+
+La resolución de longitud admite IfcConversionBasedUnit cuando **cada** eslabón tiene exponente dimensional de longitud exactamente (1,0,0,0,0,0,0), UnitType=LENGTHUNIT, IfcMeasureWithUnit explícito con componente de longitud y factor finito positivo de tipo medida de longitud o IfcRatioMeasure/IfcPositiveRatioMeasure. El extremo de la cadena debe ser IfcSIUnit(METRE) con prefijo soportado. Máximo 12 nodos, factor de conversión resultante entre 1e-15 y 1e15 en cada paso. Se rechazan ciclos, offsets incluso nulos, unidades de otra dimensión, tipos numéricos no soportados (p. ej. IfcReal sin tipo de relación suficiente), factores cero/negativos/fuera de rango y unidades de proyecto ambiguas. **Nunca se infiere escala del nombre FOOT/INCH/otro.** Unidad explícita inválida de una propiedad no cae silenciosamente a la unidad del proyecto.
+
+Un único resolvedor Decimal validado abastece medidas en metros, representación decimal exacta parseada para cierre y origen de colocación local con unidad de proyecto resuelta. Se mantienen hashes/datos de fuentes y se incorpora cadena de conversión explícita a evidencia JSON (STEP de unidad/dimensiones/IfcMeasureWithUnit, tipo de factor, representación numérica parseada, componente y resultado). El CSV mantiene unidad STEP y factor decimal; no necesita nombres interpretados. No se reconstruye la escritura léxica STEP ni la geometría física.
+
+**Holdout CC BY-SA 4.0:** OpeningDesign, *Aalseth Residence*, atribución a todo el equipo del proyecto; [licencia del repositorio](https://github.com/OpeningDesign/Aalseth_Residence/blob/b39c36248d0c167eaf014ea25ca3af12ad074e17/README.md#license). Dos revisiones IFC2X3 independientemente publicadas del mismo proyecto: [A](https://github.com/OpeningDesign/Aalseth_Residence/blob/b39c36248d0c167eaf014ea25ca3af12ad074e17/Models%20%26%20CAD/BIM/3196%20Aalseth%20Lane.ifc) y [B](https://github.com/OpeningDesign/Aalseth_Residence/blob/70e393fddbe19b5e1679150c99327367d3f7b48c/Models%20%26%20CAD/BIM/3196%20Aalseth%20Lane.ifc), hashes fijados en scripts/benchmark_ifc_aalseth_holdout.py. No se redistribuyen originales ni geometría. Se usan archivos locales autorizados por licencia; el script no descarga. Ambos exportan unidad de conversión longitud con IfcRatioMeasure explícito y componente SI metro.
+
+| Observación reproducible (una ejecución local) | A antes → después | B antes → después |
+|---|---:|---:|
+| Ocurrencias soportadas | 197 → 197 | 197 → 197 |
+| Hechos de longitud convertidos (de 160) | 0 → 160 | 0 → 160 |
+| Orígenes explícitos (de 197) | 0 → 197 | 0 → 197 |
+| Orientación XY positiva | 0 → 180 | 0 → 180 |
+| Orígenes coincidentes con utilidad IFC independiente | sin evidencia → 197/197 | sin evidencia → 197/197 |
+| Hechos convertidos coincidentes con lectura IFC y escala independiente | sin evidencia → 160/160 | sin evidencia → 160/160 |
+| Tiempo inspección | 2,717 → 2,939 s | 2,792 → 2,688 s |
+
+Máximo error de origen vs utilidad independiente de colocación: 5,69e-14 m en ambas fuentes. Escala explícita 0,3048 m por unidad. Comparación sin confirmar marco de coordenadas (no se presume): 192 GUID coincidentes sin cambio de metadato respaldado detectado, 5 sólo observados en cada versión, cero cambios explícitos detectados; pendientes 562 → 412, eliminando los 150 pendientes de unidades y manteniendo 192 de marco no confirmado, 192 espaciales, 18 de tipo y 10 de contraparte no observada. Tiempo comparación 4,524 → 5,293 s. El benchmark no prueba igualdad física, ausencia de cambios reales, corrección de ingeniería ni ahorro humano.
+
+Reproducción: python scripts/benchmark_ifc_aalseth_holdout.py /ruta/A.ifc /ruta/B.ifc (verifica SHA y conserva el marco sin confirmar). Las pruebas sintéticas cubren unidad ratio explícita, cadena anidada y traslado decimal al cierre, dimensionalidad incorrecta, componente incompatible, medida de área/no tipada, factor cero/negativo/extremo, offset, ciclo, profundidad y ambigüedad, incluido rechazo de fallback en medida con unidad propia inválida.
