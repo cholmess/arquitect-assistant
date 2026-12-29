@@ -121,10 +121,10 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     assert 'test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED))" = "$BACKEND_A_TOTAL"' in jobs['verify']
     assert 'npm test -- --watchAll=false --runInBand' in jobs['frontend-tests']
     assert text.count('npm test -- --watchAll=false --runInBand')==1
-    for name in ('frontend-tests','frontend','verify-server-workspace','verify-server-workspace-v2'):
+    for name in ('frontend-tests','frontend','verify-server-workspace'):
         assert 'npm ci --no-audit --no-fund' in jobs[name]
         assert "node-version: '24'" in jobs[name]
-    for name in ('backend','backend-remaining','frontend-tests','frontend','verify-server-workspace','verify-server-workspace-v2'):
+    for name in ('backend','backend-remaining','frontend-tests','frontend','verify-server-workspace'):
         assert not re.search(r'^    needs:',jobs[name],re.M)
         assert not re.search(r'^    if:',jobs[name],re.M)
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['frontend-tests']
@@ -132,14 +132,7 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'true'" in jobs['verify-server-workspace']
     assert 'npm run build' in jobs['frontend'] and 'npm run build' in jobs['verify-server-workspace']
     assert 'npm run build' not in jobs['frontend-tests']
-    # Preserve explicit dependency ceiling and required security checks
-    # while reserving post-install time for the opt-in V2 build/smoke.
-    v2=jobs['verify-server-workspace-v2']
-    assert re.search(r'^    timeout-minutes: 20$',v2,re.M)
-    assert re.search(r'^      - name: Install bounded backend and browser dependencies\n        timeout-minutes: 15\n        run: \|$',v2,re.M)
-    assert v2.count('python -m playwright install --with-deps chromium')==1
-    assert v2.count('python scripts/smoke_server_workspace_v2_https.py')==1
-    assert v2.count('python scripts/smoke_server_workspace_v2_principal_https.py')==1
+    assert_https_colocation_contract(text)
     assert 'needs: frontend' in jobs['browser']
     assert 'max-parallel: 5' in jobs['browser']
     assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in jobs['browser']
@@ -187,18 +180,146 @@ def test_archived_review_receipts_remain_required_on_workspace_shard():
     assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in text
 
 
+def assert_https_colocation_contract(text):
+    jobs={name:body for name,body in re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
+    shared=jobs['verify-server-workspace'];sentinel=jobs['verify-server-workspace-v2']
+    assert 'name: optional workspace HTTPS security smoke\n' in shared
+    assert 'name: optional V2 workspace HTTPS security smoke\n' in sentinel
+    assert re.search(r'^    timeout-minutes: 20$',shared,re.M)
+    assert re.search(r'^    needs: verify-server-workspace$',sentinel,re.M)
+    assert 'if: ${{ always() }}' in sentinel
+    assert 'timeout-minutes: 5' in sentinel and 'uses:' not in sentinel
+    assert 'continue-on-error' not in shared and 'continue-on-error' not in sentinel
+    # The workflow proof depends on Actions' fail-fast shell semantics.
+    assert '    defaults:\n      run:\n        shell: bash\n' in shared
+    assert re.findall(r'^\s+shell: (.*)$',shared,re.M)==['bash']
+    assert not re.search(r'^\s+shell:',sentinel,re.M)
+    assert not re.search(r'^    if:',shared,re.M)
+    assert not re.search(r'^        if:',sentinel,re.M)
+    assert 'artifact' not in shared and 'cache:' not in shared
+    assert shared.count('uses: actions/checkout@')==2
+    assert shared.count('ref: ${{ github.sha }}')==2
+    assert shared.count('persist-credentials: false')==2
+    assert shared.count('path: workspace-v1\n')==1 and shared.count('path: workspace-v2\n')==1
+    for name in ('frontend-tests','frontend'):
+        assert "REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'" in jobs[name]
+
+    def step(name):
+        match=re.search(r'^      - name: '+re.escape(name)+r'\n(.*?)(?=^      - (?:name|uses):|\Z)',shared,re.M|re.S)
+        assert match is not None
+        body=match[1]
+        assert not re.search(r'^        if:',body,re.M),name
+        return body
+    installs=[step('Install independent V1 backend and signed browser system dependencies'),
+              step('Install independent V2 backend and browser using signed runner system dependencies')]
+    builds=[step('Build separate exact V1 opted-in SPA'),step('Build separate exact V2 opted-in SPA')]
+    for i in (1,2):
+        dep=installs[i-1];build=builds[i-1]
+        assert 'timeout-minutes: 15' in dep and f'working-directory: workspace-v{i}\n' in dep
+        assert 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"' in dep
+        assert 'checkout_status="$(git status --porcelain --untracked-files=all)"\n          test -z "$checkout_status"' in dep
+        assert 'python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt' in dep
+        assert 'python -m pip check' in dep
+        for expr in ('python -m venv','source'):
+            assert expr+' "$RUNNER_TEMP/workspace-https-v'+str(i)+'/python' in dep
+        assert f'export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v{i}/browser"' in dep
+        assert f'export TMPDIR="$RUNNER_TEMP/workspace-https-v{i}/tmp"' in dep
+        assert 'export PIP_NO_CACHE_DIR=1' in dep
+        assert f'working-directory: workspace-v{i}/frontend' in build
+        assert f'export npm_config_cache="$RUNNER_TEMP/workspace-https-v{i}/npm-cache"' in build
+        assert 'npm ci --no-audit --no-fund' in build and 'npm run build' in build
+        assert f"REACT_APP_ENABLE_SERVER_WORKSPACE: '{'true' if i==1 else 'false'}'" in build
+        assert f"REACT_APP_ENABLE_SERVER_WORKSPACE_V2: '{'true' if i==2 else 'false'}'" in build
+    assert shared.count('python -m playwright install --with-deps chromium')==1
+    assert 'python -m playwright install --with-deps chromium' in installs[0]
+    assert 'python -m playwright install chromium' in installs[1]
+    assert '--with-deps' not in installs[1]
+    expected=[
+        ('Required local HTTPS V1 workspace smoke','v1-https',1,'python scripts/smoke_server_workspace_https.py'),
+        ('Required V2 adversarial smoke against V1 opted-in SPA','v1-adversarial',1,'V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py'),
+        ('Required local HTTPS V2 workspace smoke','v2-https',2,'python scripts/smoke_server_workspace_v2_https.py'),
+        ('Required local HTTPS V2 technical principal smoke','v2-principal',2,'python scripts/smoke_server_workspace_v2_principal_https.py'),
+    ]
+    def run_lines(body):
+        # Exact executable statements, not a substring which also accepts
+        # commented commands, || true, early exit or set +e.
+        return body.split('        run: |\n',1)[1].rstrip().splitlines()
+    for name,ident,mode,command in expected:
+        body=step(name)
+        assert f'id: {ident}' in body and f'working-directory: workspace-v{mode}\n' in body
+        lines=[
+            f'          source "$RUNNER_TEMP/workspace-https-v{mode}/python/bin/activate"',
+            f'          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v{mode}/browser"',
+            f'          export TMPDIR="$RUNNER_TEMP/workspace-https-v{mode}/tmp"',
+            '          unset CHROMIUM_PATH',
+        ]
+        if mode==2:
+            lines.append('          export REMOTE_V2_BACKEND="$GITHUB_WORKSPACE/workspace-v2/backend"')
+        assert run_lines(body)==lines+['          '+command]
+        assert shared.count(command)==1
+    proof=step('Require four exact-head HTTPS smoke outcomes')
+    assert 'id: https-proof' in proof
+    outcome_lines=[]
+    for _,ident,_,_ in expected:
+        var=ident.upper().replace('-','_')
+        assert f"{var}: ${{{{ steps['{ident}'].outcome }}}}" in proof
+        outcome_lines.append(f'          test "${var}" = success')
+    assert run_lines(proof)==outcome_lines+[
+        '          for checkout in workspace-v1 workspace-v2; do',
+        '            test "$(git -C "$checkout" rev-parse HEAD)" = "$GITHUB_SHA"',
+        '            checkout_status="$(git -C "$checkout" status --porcelain --untracked-files=all)"',
+        '            test -z "$checkout_status"',
+        '          done',
+        """          printf 'sha=%s\\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT" """.rstrip(),
+        """          printf 'modes=v1-https,v1-adversarial,v2-https,v2-principal\\n' >> "$GITHUB_OUTPUT" """.rstrip(),
+    ]
+    assert "verified_sha: ${{ steps['https-proof'].outputs.sha }}" in shared
+    assert "verified_modes: ${{ steps['https-proof'].outputs.modes }}" in shared
+    assert "HTTPS_RESULT: ${{ needs['verify-server-workspace'].result }}" in sentinel
+    assert "HTTPS_SHA: ${{ needs['verify-server-workspace'].outputs.verified_sha }}" in sentinel
+    assert "HTTPS_MODES: ${{ needs['verify-server-workspace'].outputs.verified_modes }}" in sentinel
+    assert run_lines(sentinel.rstrip())==[
+        '          test "$HTTPS_RESULT" = success',
+        '          test "$HTTPS_SHA" = "$GITHUB_SHA"',
+        """          test "$HTTPS_MODES" = 'v1-https,v1-adversarial,v2-https,v2-principal'""",
+    ]
+    aggregate=jobs['verify']
+    assert "SERVER_WORKSPACE_RESULT: ${{ needs['verify-server-workspace'].result }}" in aggregate
+    assert "SERVER_WORKSPACE_V2_RESULT: ${{ needs['verify-server-workspace-v2'].result }}" in aggregate
+    assert not re.search(r'^\s+shell:',aggregate,re.M)
+    assert not re.search(r'^        if:',aggregate,re.M)
+    assert run_lines(aggregate)[-2:]==['          test "$SERVER_WORKSPACE_RESULT" = success',
+                                      '          test "$SERVER_WORKSPACE_V2_RESULT" = success']
+
+
 def test_optional_v2_remote_runs_only_separately_opted_in_https():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
-    jobs={name:body for name,body in re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
-    for name in ('frontend-tests','frontend','verify-server-workspace'):
-        assert "REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'" in jobs[name]
-    assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['verify-server-workspace-v2']
-    assert "REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'true'" in jobs['verify-server-workspace-v2']
-    assert 'python scripts/smoke_server_workspace_v2_https.py' in jobs['verify-server-workspace-v2']
-    assert 'python scripts/smoke_server_workspace_v2_principal_https.py' in jobs['verify-server-workspace-v2']
-    assert "needs['verify-server-workspace-v2'].result" in jobs['verify']
-    assert 'test "$SERVER_WORKSPACE_V2_RESULT" = success' in jobs['verify']
+    assert_https_colocation_contract(text)
 
+
+@pytest.mark.parametrize("old,new",[
+    ('          python scripts/smoke_server_workspace_v2_principal_https.py\n',''),
+    ('id: v2-principal\n','id: v2-principal\n        if: false\n'),
+    ('working-directory: workspace-v2/frontend','working-directory: workspace-v1/frontend'),
+    ("REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'true'","REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'"),
+    ('python -m playwright install chromium','python -m playwright install --with-deps chromium'),
+    ('test "$V2_PRINCIPAL" = success','true'),
+    ('test "$HTTPS_SHA" = "$GITHUB_SHA"','true'),
+    ('workspace-https-v2/browser','workspace-https-v1/browser'),
+    ('python scripts/smoke_server_workspace_v2_principal_https.py','python scripts/smoke_server_workspace_v2_principal_https.py || true'),
+    ('python scripts/smoke_server_workspace_v2_https.py','# python scripts/smoke_server_workspace_v2_https.py'),
+    ('test "$V2_PRINCIPAL" = success','test "$V2_PRINCIPAL" = success || true'),
+    ('test "$HTTPS_SHA" = "$GITHUB_SHA"','test "$HTTPS_SHA" = "$GITHUB_SHA" || true'),
+    ('          unset CHROMIUM_PATH\n','          set +e\n          unset CHROMIUM_PATH\n'),
+    ('id: v2-https\n','id: v2-https\n        shell: bash {0}\n'),
+    ('test "$SERVER_WORKSPACE_RESULT" = success','test "$SERVER_WORKSPACE_RESULT" = success || true'),
+    ('test "$SERVER_WORKSPACE_V2_RESULT" = success','test "$SERVER_WORKSPACE_V2_RESULT" = success || true'),
+])
+def test_optional_shared_https_contract_rejects_mutation(old,new):
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    assert old in text
+    with pytest.raises(AssertionError):
+        assert_https_colocation_contract(text.replace(old,new))
 
 def test_specialty_receipt_is_required_on_coordination_shard():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
@@ -239,3 +360,57 @@ def test_role_target_read_only_smoke_remains_required():
     assert "if: matrix.group == 'native-office'" in step
     assert 'python scripts/smoke_role_target_preflight.py' in step
     assert text.count('python scripts/smoke_role_target_preflight.py')==1
+
+def test_shared_https_proof_and_sentinel_shell_fail_closed(tmp_path):
+    import os,subprocess,textwrap
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    def run_script(name):
+        block=re.search(r'^      - name: '+re.escape(name)+r'\n(.*?)(?=^      - (?:name|uses):|^  [a-z0-9-]+:|\Z)',text,re.M|re.S)[1]
+        return textwrap.dedent(block.split('        run: |\n',1)[1])
+    proof=run_script('Require four exact-head HTTPS smoke outcomes')
+    sentinel=run_script('Require exact-head combined HTTPS proof')
+    sha='1'*40;output=tmp_path/'output'
+    env={**os.environ,'GITHUB_SHA':sha,'GITHUB_OUTPUT':str(output)}
+    outcomes={k:'success' for k in ('V1_HTTPS','V1_ADVERSARIAL','V2_HTTPS','V2_PRINCIPAL')}
+    for key in outcomes:
+        for status in ('skipped','failure','cancelled'):
+            result=subprocess.run(['bash','-euo','pipefail','-c',proof],cwd=tmp_path,
+                env={**env,**outcomes,key:status},capture_output=True)
+            assert result.returncode!=0 and not output.exists()
+    first=tmp_path/'workspace-v1'
+    subprocess.run(['git','init','--quiet',str(first)],check=True)
+    (first/'sentinel.txt').write_text('same exact event tree')
+    subprocess.run(['git','-C',str(first),'add','sentinel.txt'],check=True)
+    subprocess.run(['git','-C',str(first),'-c','user.name=CI fixture','-c','user.email=ci@example.invalid','commit','-qm','event checkout'],check=True)
+    second=tmp_path/'workspace-v2'
+    subprocess.run(['git','clone','--quiet',str(first),str(second)],check=True)
+    sha=subprocess.check_output(['git','-C',str(first),'rev-parse','HEAD'],text=True).strip()
+    env['GITHUB_SHA']=sha
+    assert subprocess.run(['bash','-euo','pipefail','-c',proof],cwd=tmp_path,
+        env={**env,**outcomes},capture_output=True).returncode==0
+    assert output.read_text()==f'sha={sha}\nmodes=v1-https,v1-adversarial,v2-https,v2-principal\n'
+    output.unlink()
+    (second/'untracked.txt').write_text('unexpected')
+    assert subprocess.run(['bash','-euo','pipefail','-c',proof],cwd=tmp_path,
+        env={**env,**outcomes},capture_output=True).returncode!=0
+    assert not output.exists()
+    (second/'untracked.txt').unlink()
+    # A failing command substitution returns no stdout. Putting git status
+    # inside test -z would swallow the nonzero exit and claim cleanliness.
+    index=second/'.git/index'
+    old_index=index.read_bytes()
+    index.write_bytes(b'broken')
+    assert subprocess.check_output(['git','-C',str(second),'rev-parse','HEAD'],text=True).strip()==sha
+    result=subprocess.run(['bash','-euo','pipefail','-c',proof],cwd=tmp_path,env={**env,**outcomes},capture_output=True)
+    assert result.returncode!=0 and b'fatal:' in result.stderr and not output.exists()
+    index.write_bytes(old_index)
+    subprocess.run(['git','-C',str(second),'-c','user.name=CI fixture','-c','user.email=ci@example.invalid','commit','--allow-empty','-qm','wrong head'],check=True)
+    assert subprocess.run(['bash','-euo','pipefail','-c',proof],cwd=tmp_path,
+        env={**env,**outcomes},capture_output=True).returncode!=0
+    assert not output.exists()
+    valid={'HTTPS_RESULT':'success','HTTPS_SHA':sha,'HTTPS_MODES':'v1-https,v1-adversarial,v2-https,v2-principal'}
+    for override in ({},{'HTTPS_RESULT':'failure'},{'HTTPS_RESULT':'skipped'},{'HTTPS_RESULT':'cancelled'},
+                     {'HTTPS_SHA':'2'*40},{'HTTPS_SHA':''},{'HTTPS_MODES':'v1-https,v2-https'}):
+        result=subprocess.run(['bash','-euo','pipefail','-c',sentinel],cwd=tmp_path,
+            env={**env,**valid,**override},capture_output=True)
+        assert (result.returncode==0)==(not override)

@@ -282,75 +282,166 @@ jobs:
           python scripts/smoke_pdf_field_ocr.py
 
   verify-server-workspace:
+    # Preserve the original external check name. Both exact HTTPS modes
+    # now execute here, sharing ONLY signed runner system-package installation.
     name: optional workspace HTTPS security smoke
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      verified_sha: ${{ steps['https-proof'].outputs.sha }}
+      verified_modes: ${{ steps['https-proof'].outputs.modes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          path: workspace-v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: workspace-v2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Install bounded backend and browser dependencies
+      - name: Install independent V1 backend and signed browser system dependencies
+        timeout-minutes: 15
+        working-directory: workspace-v1
         run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          checkout_status="$(git status --porcelain --untracked-files=all)"
+          test -z "$checkout_status"
+          mkdir -m 700 "$RUNNER_TEMP/workspace-https-v1"
+          mkdir -m 700 "$RUNNER_TEMP/workspace-https-v1/tmp"
+          python -m venv "$RUNNER_TEMP/workspace-https-v1/python"
+          source "$RUNNER_TEMP/workspace-https-v1/python/bin/activate"
+          export PIP_NO_CACHE_DIR=1
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v1/browser"
+          export TMPDIR="$RUNNER_TEMP/workspace-https-v1/tmp"
           python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt
           python -m pip check
           python -m playwright install --with-deps chromium
-      - name: Build separately opted-in workspace SPA
-        working-directory: frontend
+      - name: Build separate exact V1 opted-in SPA
+        working-directory: workspace-v1/frontend
         env:
           CI: 'true'
           REACT_APP_ENABLE_SERVER_WORKSPACE: 'true'
           REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'
         run: |
+          export npm_config_cache="$RUNNER_TEMP/workspace-https-v1/npm-cache"
           npm ci --no-audit --no-fund
           npm run build
-      - name: Run only local HTTPS workspace tests with generated temporary credentials
+      - name: Required local HTTPS V1 workspace smoke
+        id: v1-https
+        working-directory: workspace-v1
         run: |
+          source "$RUNNER_TEMP/workspace-https-v1/python/bin/activate"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v1/browser"
+          export TMPDIR="$RUNNER_TEMP/workspace-https-v1/tmp"
+          unset CHROMIUM_PATH
           python scripts/smoke_server_workspace_https.py
-          V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py
-
-  verify-server-workspace-v2:
-    name: optional V2 workspace HTTPS security smoke
-    runs-on: ubuntu-24.04
-    # Keep a 15-minute dependency ceiling, but leave room to run the
-    # mandatory security checks after a late successful signed apt install.
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - name: Install bounded backend and browser dependencies
-        timeout-minutes: 15
+      - name: Required V2 adversarial smoke against V1 opted-in SPA
+        id: v1-adversarial
+        working-directory: workspace-v1
         run: |
+          source "$RUNNER_TEMP/workspace-https-v1/python/bin/activate"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v1/browser"
+          export TMPDIR="$RUNNER_TEMP/workspace-https-v1/tmp"
+          unset CHROMIUM_PATH
+          V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py
+      - name: Install independent V2 backend and browser using signed runner system dependencies
+        timeout-minutes: 15
+        working-directory: workspace-v2
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          checkout_status="$(git status --porcelain --untracked-files=all)"
+          test -z "$checkout_status"
+          mkdir -m 700 "$RUNNER_TEMP/workspace-https-v2"
+          mkdir -m 700 "$RUNNER_TEMP/workspace-https-v2/tmp"
+          python -m venv "$RUNNER_TEMP/workspace-https-v2/python"
+          source "$RUNNER_TEMP/workspace-https-v2/python/bin/activate"
+          export PIP_NO_CACHE_DIR=1
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v2/browser"
+          export TMPDIR="$RUNNER_TEMP/workspace-https-v2/tmp"
           python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt
           python -m pip check
-          python -m playwright install --with-deps chromium
-      - name: Build separately opted-in workspace SPA
-        working-directory: frontend
+          # The same pinned Playwright version requires the same system packages.
+          # Its V2 browser is installed independently, not restored from V1.
+          python -m playwright install chromium
+      - name: Build separate exact V2 opted-in SPA
+        working-directory: workspace-v2/frontend
         env:
           CI: 'true'
           REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'
           REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'true'
         run: |
+          export npm_config_cache="$RUNNER_TEMP/workspace-https-v2/npm-cache"
           npm ci --no-audit --no-fund
           npm run build
-      - name: Run only local HTTPS workspace tests with generated temporary credentials
+      - name: Required local HTTPS V2 workspace smoke
+        id: v2-https
+        working-directory: workspace-v2
         run: |
+          source "$RUNNER_TEMP/workspace-https-v2/python/bin/activate"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v2/browser"
+          export TMPDIR="$RUNNER_TEMP/workspace-https-v2/tmp"
+          unset CHROMIUM_PATH
+          export REMOTE_V2_BACKEND="$GITHUB_WORKSPACE/workspace-v2/backend"
           python scripts/smoke_server_workspace_v2_https.py
+      - name: Required local HTTPS V2 technical principal smoke
+        id: v2-principal
+        working-directory: workspace-v2
+        run: |
+          source "$RUNNER_TEMP/workspace-https-v2/python/bin/activate"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workspace-https-v2/browser"
+          export TMPDIR="$RUNNER_TEMP/workspace-https-v2/tmp"
+          unset CHROMIUM_PATH
+          export REMOTE_V2_BACKEND="$GITHUB_WORKSPACE/workspace-v2/backend"
           python scripts/smoke_server_workspace_v2_principal_https.py
+      - name: Require four exact-head HTTPS smoke outcomes
+        id: https-proof
+        env:
+          V1_HTTPS: ${{ steps['v1-https'].outcome }}
+          V1_ADVERSARIAL: ${{ steps['v1-adversarial'].outcome }}
+          V2_HTTPS: ${{ steps['v2-https'].outcome }}
+          V2_PRINCIPAL: ${{ steps['v2-principal'].outcome }}
+        run: |
+          test "$V1_HTTPS" = success
+          test "$V1_ADVERSARIAL" = success
+          test "$V2_HTTPS" = success
+          test "$V2_PRINCIPAL" = success
+          for checkout in workspace-v1 workspace-v2; do
+            test "$(git -C "$checkout" rev-parse HEAD)" = "$GITHUB_SHA"
+            checkout_status="$(git -C "$checkout" status --porcelain --untracked-files=all)"
+            test -z "$checkout_status"
+          done
+          printf 'sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          printf 'modes=v1-https,v1-adversarial,v2-https,v2-principal\n' >> "$GITHUB_OUTPUT"
+
+  verify-server-workspace-v2:
+    # Preserve the original required external check name. This sentinel
+    # cannot succeed after a skipped, failed, cancelled or wrong-head proof.
+    name: optional V2 workspace HTTPS security smoke
+    needs: verify-server-workspace
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require exact-head combined HTTPS proof
+        env:
+          HTTPS_RESULT: ${{ needs['verify-server-workspace'].result }}
+          HTTPS_SHA: ${{ needs['verify-server-workspace'].outputs.verified_sha }}
+          HTTPS_MODES: ${{ needs['verify-server-workspace'].outputs.verified_modes }}
+        run: |
+          test "$HTTPS_RESULT" = success
+          test "$HTTPS_SHA" = "$GITHUB_SHA"
+          test "$HTTPS_MODES" = 'v1-https,v1-adversarial,v2-https,v2-principal'
 
   verify:
     # Preserve the existing required check's name. It cannot go green unless
