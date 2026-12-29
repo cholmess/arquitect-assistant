@@ -161,3 +161,16 @@ async def test_duplicate_config_keys_are_rejected():
         config=json.dumps(CFG)[:-1]+',"pdf_code_prefix":"SHEET"}'
         response=await c.post("/api/v1/issue-gate/verify",files=files,data={"config":config})
         assert response.status_code==422
+
+
+@pytest.mark.parametrize("target",["entity","layer"])
+def test_transparent_cad_gate_attribute_is_not_observed(target):
+    d=ezdxf.read(io.StringIO(dxf().decode()))
+    e=d.layouts.get("SHEET").query("INSERT")[0].attribs[0]
+    if target=="entity":e.transparency=1.0
+    else:
+        l=d.layers.new("TRANSPARENT");l.transparency=1.0;e.dxf.layer=l.dxf.name
+    out=io.StringIO();d.write(out)
+    r=verify(reg(),BIND,[("a.pdf",pdf()),("a.dxf",out.getvalue().encode())],CFG)
+    assert r["status"]=="document_metadata_review_required"
+    assert r["sheets"][0]["evidence"]["dxf"]["code"]["status"]=="unrecognized"

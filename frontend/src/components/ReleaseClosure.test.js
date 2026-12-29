@@ -88,3 +88,89 @@ test('changing authorized value after successful preview invalidates technical a
   expect(screen.getByLabelText(/Declaro que estos cambios/).checked).toBe(false);
   expect(checkButton().disabled).toBe(true);
 });
+
+test('XLSX role uses explicit worksheet and header instead of CSV delimiter', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => reviewed }));
+  render(<ReleaseClosure/>);
+  example(); approve();
+  fireEvent.change(screen.getByLabelText('Archivo Cuadro de equipos / artefactos'), {
+    target: { files: [new File(['zip'], 'cuadro.xlsx')] }
+  });
+  expect(checkButton().disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Hoja XLSX · Cuadro de equipos / artefactos'), { target: { value: 'Equipos' } });
+  fireEvent.change(screen.getByLabelText('Fila de encabezados · Cuadro de equipos / artefactos'), { target: { value: '3' } });
+  expect(checkButton().disabled).toBe(false);
+  fireEvent.click(checkButton());
+  await screen.findByText('1 cambios propuestos');
+  const mapping = JSON.parse(global.fetch.mock.calls[0][1].body.get('mappings'))['cuadro.xlsx'];
+  expect(mapping.worksheet).toBe('Equipos');
+  expect(mapping.header_row).toBe(3);
+  expect(mapping.delimiter).toBeUndefined();
+});
+
+test('read-only workbook shows exact manual cell instruction and permits review JSON, never closure ZIP', async () => {
+  global.fetch = jest.fn(async () => ({
+    ok: true, json: async () => ({
+      ...reviewed, status: 'blocked',
+      blockers: [{ reason: 'xlsx_formula_workbook_read_only', file: 'cuadro.xlsx' }],
+      coverage: [{ canonical_id: 'FX-01', role: 'schedule', field: 'modelo', old: 'MX-100', new: 'MX-200',
+        unit: 'texto', observed: 'MX-100', file: 'cuadro.xlsx', worksheet: 'Equipos', cell_reference: 'B3',
+        cell_reason: 'formula_workbook', status: 'xlsx_read_only_instruction' }]
+    })
+  }));
+  window.URL.createObjectURL = jest.fn(() => 'blob:review');
+  window.URL.revokeObjectURL = jest.fn();
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+    expect(this.download).toBe('revision-documental.json');
+  });
+  render(<ReleaseClosure/>);
+  example(); approve(); fireEvent.click(checkButton());
+  await screen.findByText(/Equipos!B3/);
+  expect(exportButton().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Descargar informe de revisión e instrucciones' }));
+  expect(click).toHaveBeenCalled();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test('explicit DOCX table and header mapping are sent without CSV delimiter', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => reviewed }));
+  render(<ReleaseClosure/>);
+  example(); approve();
+  fireEvent.change(screen.getByLabelText('Archivo Registro de especificaciones'), {
+    target: { files: [new File(['docx'], 'eett.docx')] }
+  });
+  fireEvent.change(screen.getByLabelText('Tabla directa DOCX · Registro de especificaciones'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Fila de encabezados · Registro de especificaciones'), { target: { value: '3' } });
+  expect(checkButton().disabled).toBe(false);
+  fireEvent.click(checkButton());
+  await screen.findByText('1 cambios propuestos');
+  const mapping = JSON.parse(global.fetch.mock.calls[0][1].body.get('mappings'))['eett.docx'];
+  expect(mapping.table_index).toBe(2);
+  expect(mapping.header_row).toBe(3);
+  expect(mapping.delimiter).toBeUndefined();
+});
+
+test('Office demo loads actual three-format assets and requires human approval again', async () => {
+  const config = {
+    contract: { approved: true, approved_by: 'DEMOSTRACIÓN', approval_ref: 'CO-42', changes: [
+      { id: 'FX-01', field: 'model', old: 'A', new: 'B', unit: 'texto', required_roles: ['schedule', 'boq', 'spec_register'] }
+    ] },
+    mappings: {
+      'demo-equipos.xlsx': { role: 'schedule', worksheet: 'Equipos', header_row: 1, id_column: 'ID', aliases: {}, fields: { model: { value_column: 'Modelo', fixed_unit: 'texto' } } },
+      'demo-presupuesto.csv': { role: 'boq', delimiter: ';', id_column: 'ID', aliases: {}, fields: { model: { value_column: 'Modelo', fixed_unit: 'texto' } } },
+      'demo-eett.docx': { role: 'spec_register', table_index: 1, header_row: 1, id_column: 'ID', aliases: {}, fields: { model: { value_column: 'Modelo', fixed_unit: 'texto' } } }
+    }
+  };
+  global.fetch = jest.fn(async url => url.endsWith('configuration.json') ?
+    { ok: true, json: async () => config } : url.includes('/examples/') ?
+      { ok: true, blob: async () => new Blob(['synthetic']) } : { ok: true, json: async () => reviewed });
+  render(<ReleaseClosure/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Cargar ejemplo Office: DOCX + XLSX + CSV' }));
+  await screen.findByText('demo-eett.docx');
+  expect(screen.getByText('demo-equipos.xlsx')).toBeTruthy();
+  expect(checkButton().disabled).toBe(true);
+  approve(); fireEvent.click(checkButton());
+  await screen.findByText('1 cambios propuestos');
+  const body = global.fetch.mock.calls[4][1].body;
+  expect(body.getAll('files').map(f => f.name)).toEqual(['demo-equipos.xlsx', 'demo-presupuesto.csv', 'demo-eett.docx']);
+});

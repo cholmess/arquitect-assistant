@@ -1,0 +1,67 @@
+{
+  "contract": {
+    "approved": true,
+    "approved_by": "Profesional responsable DEMO",
+    "approval_ref": "DEMO-LOCAL017-CO04",
+    "changes": [
+      {
+        "id": "FX-LAV-01",
+        "field": "modelo",
+        "old": "GR-100",
+        "new": "GR-200",
+        "unit": "texto",
+        "required_roles": [
+          "schedule",
+          "boq",
+          "spec_register"
+        ]
+      }
+    ]
+  },
+  "mappings": {
+    "local017-equipos.xlsx": {
+      "role": "schedule",
+      "worksheet": "Equipos",
+      "header_row": 2,
+      "id_column": "Codigo",
+      "aliases": {
+        "FX-LAV-01": "SAN-LAV-01"
+      },
+      "fields": {
+        "modelo": {
+          "value_column": "Modelo",
+          "unit_column": "Unidad"
+        }
+      }
+    },
+    "local017-boq.csv": {
+      "role": "boq",
+      "delimiter": ";",
+      "id_column": "ID equipo",
+      "aliases": {
+        "FX-LAV-01": "BOQ-LAV-01"
+      },
+      "fields": {
+        "modelo": {
+          "value_column": "Modelo",
+          "unit_column": "Unidad modelo"
+        }
+      }
+    },
+    "local017-eett.docx": {
+      "role": "spec_register",
+      "table_index": 1,
+      "header_row": 1,
+      "id_column": "ID EETT",
+      "aliases": {
+        "FX-LAV-01": "ET-LAV-01"
+      },
+      "fields": {
+        "modelo": {
+          "value_column": "Modelo",
+          "unit_column": "Unidad"
+        }
+      }
+    }
+  }
+}

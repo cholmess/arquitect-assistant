@@ -311,3 +311,8 @@ CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), p
 - **Control de entrega externa** (`/control-entrega`): verifica código/revisión esperados en campos declarados de viñeta PDF/DXF y hash opcional de archivo; evidencia por página/layout/atributo. No implica equivalencia geométrica, revisión de diseño, normativa ni firma.
 
 - **Cierre de cambios aprobados** (`/cierre-cambios`): comprueba y propone actualización exacta de registros tabulares independientes (cuadro, BOQ, especificaciones), con ID/campo/unidad, cobertura de todos los roles declarados, bloqueos y fuentes verificadas; copias CSV preservan bytes no afectados. No calcula ingeniería, no firma ni demuestra equivalencia de planos.
+
+### Cierre documental nativo y registro de liberación
+- `/cierre-cambios`: CSV, XLSX y DOCX acotados; propuesta explícita, aprobación declarada, relectura y recibo. Ver [RELEASE_CLOSURE.md](RELEASE_CLOSURE.md).
+- `/expediente-cambio`: reconcilia recibos, archivos y láminas vinculadas; produce manifest y cola de revisión humana, no aprobación técnica. Ver [RELEASE_LEDGER.md](RELEASE_LEDGER.md).
+- [Caso ejecutable retail MEP sintético](examples/retail-mep-pilot/README.md) y [tesis del producto](PRODUCT_THESIS.md).

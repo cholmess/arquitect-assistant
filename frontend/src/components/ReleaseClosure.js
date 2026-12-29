@@ -17,10 +17,21 @@ const STATUS = {
   alias_and_original_present: 'ID y alias simultáneos', missing_id: 'ID ausente',
   duplicate_id: 'ID duplicado', unit_mismatch: 'Unidad inconsistente',
   conflicting_value: 'Valor distinto al autorizado', invalid_csv_or_schema: 'CSV o esquema inválido',
-  duplicate_target_cell: 'Celda de destino duplicada'
+  duplicate_target_cell: 'Celda de destino duplicada',
+  invalid_xlsx_or_schema: 'XLSX o esquema inválido',
+  xlsx_formula_workbook_read_only: 'Libro XLSX sólo lectura',
+  xlsx_read_only_instruction: 'Instrucción manual; no se modifica automáticamente',
+  xlsx_ambiguous_target_cell: 'Celda XLSX no verificable',
+  xlsx_ambiguous_unit_cell: 'Unidad XLSX no verificable',
+  identical_source_artifacts: 'Fuentes idénticas',
+  invalid_docx_or_schema: 'DOCX o tabla inválida',
+  docx_document_read_only: 'Documento Word sólo lectura',
+  docx_read_only_instruction: 'Instrucción manual; no se modifica automáticamente',
+  docx_ambiguous_target_cell: 'Celda de EETT no verificable',
+  docx_ambiguous_unit_cell: 'Unidad de EETT no verificable'
 };
 const emptyChange = () => ({ id: '', field: '', old: '', new: '', unit: '', required_roles: ['schedule', 'boq', 'spec_register'] });
-const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', aliasesText: '{}', fields: {} });
+const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', worksheet: '', table_index: 1, header_row: 1, aliasesText: '{}', fields: {} });
 const blankBinding = () => ({ value_column: '', fixed_unit: '' });
 const emptyArtifacts = () => Object.fromEntries(Object.keys(ROLES).map(role => [role, emptyArtifact()]));
 
@@ -45,6 +56,9 @@ const demoCSV = {
   'demo-especificaciones.csv': 'ID,Modelo,Unidad\nFX-01,MX-200,texto\n'
 };
 const exampleJSON = JSON.stringify(example, null, 2);
+const isXlsx = a => /\.xlsx$/i.test(a.file?.name || a.expectedName || '');
+const isDocx = a => /\.docx$/i.test(a.file?.name || a.expectedName || '');
+const OFFICE_DEMO_PATH = '/examples/release-office-demo/';
 
 function hashLabel(label, value) {
   return <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{label}: {value || '—'}</Typography>;
@@ -68,8 +82,13 @@ function fromImported(parsed, withDemoFiles) {
   }
   const next = emptyArtifacts();
   for (const [name, mapping] of Object.entries(parsed.mappings)) {
+    const excel = /\.xlsx$/i.test(name);
+    const word = /\.docx$/i.test(name);
     if (!mapping || !Object.hasOwn(ROLES, mapping.role) || next[mapping.role].expectedName ||
-        typeof mapping.id_column !== 'string' || ![',', ';'].includes(mapping.delimiter) ||
+        typeof mapping.id_column !== 'string' ||
+        (excel ? typeof mapping.worksheet !== 'string' || !Number.isInteger(mapping.header_row) :
+          word ? !Number.isInteger(mapping.table_index) || !Number.isInteger(mapping.header_row) :
+          ![',', ';'].includes(mapping.delimiter)) ||
         !mapping.fields || typeof mapping.fields !== 'object' || Array.isArray(mapping.fields) ||
         !mapping.aliases || typeof mapping.aliases !== 'object' || Array.isArray(mapping.aliases) ||
         Object.entries(mapping.fields).some(([key, b]) => !key || !b || typeof b.value_column !== 'string' ||
@@ -78,7 +97,8 @@ function fromImported(parsed, withDemoFiles) {
     }
     next[mapping.role] = {
       expectedName: name, file: withDemoFiles ? new File([demoCSV[name]], name, { type: 'text/csv' }) : null,
-      id_column: mapping.id_column, delimiter: mapping.delimiter,
+      id_column: mapping.id_column, delimiter: mapping.delimiter || ',',
+      worksheet: mapping.worksheet || '', table_index: mapping.table_index || 1, header_row: mapping.header_row || 1,
       aliasesText: JSON.stringify(mapping.aliases, null, 2), fields: mapping.fields
     };
   }
@@ -123,9 +143,31 @@ export default function ReleaseClosure() {
       setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);
     } catch (e) { setError(e.message); }
   }
+  async function loadOfficeDemo() {
+    clear(); setBusy('demo');
+    try {
+      const configResponse = await fetch(OFFICE_DEMO_PATH + 'configuration.json');
+      if (!configResponse.ok) throw new Error('No se pudo abrir la configuración del ejemplo Office.');
+      const config = await configResponse.json();
+      const parsed = fromImported(config, false);
+      const allowedNames = new Set(['demo-equipos.xlsx', 'demo-presupuesto.csv', 'demo-eett.docx']);
+      for (const role of Object.keys(ROLES)) {
+        const a = parsed.artifacts[role];
+        if (!allowedNames.has(a.expectedName)) throw new Error('El ejemplo contiene un archivo no reconocido.');
+        const r = await fetch(OFFICE_DEMO_PATH + a.expectedName);
+        if (!r.ok) throw new Error('No se pudo cargar un archivo de ejemplo.');
+        a.file = new File([await r.blob()], a.expectedName);
+      }
+      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(true);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(''); }
+  }
   const ready = validContract(contract) && roles.length > 0 && roles.every(role => {
     const a = artifacts[role];
     return a.file && (!a.expectedName || a.expectedName === a.file.name) && a.id_column.trim() &&
+      (!isXlsx(a) || a.worksheet.trim()) &&
+      (!isDocx(a) || (Number.isInteger(Number(a.table_index)) && Number(a.table_index) >= 1 && Number(a.table_index) <= 100)) &&
+      (!(isXlsx(a) || isDocx(a)) || (Number.isInteger(Number(a.header_row)) && Number(a.header_row) >= 1 && Number(a.header_row) <= 5000)) &&
       required[role].every(f => {
         const b = a.fields[f];
         return b?.value_column?.trim() && (b.unit_column?.trim() || b.fixed_unit?.trim());
@@ -141,8 +183,9 @@ export default function ReleaseClosure() {
       if (Object.hasOwn(mappings, a.file.name)) throw new Error('Cada archivo debe tener un nombre distinto.');
       const aliases = JSON.parse(a.aliasesText);
       if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) throw new Error('Alias: utiliza un objeto JSON.');
-      mappings[a.file.name] = { role, delimiter: a.delimiter, id_column: a.id_column, aliases,
-        fields: Object.fromEntries(required[role].map(f => [f, a.fields[f]])) };
+      mappings[a.file.name] = { role, ...(isXlsx(a) ? { worksheet: a.worksheet, header_row: Number(a.header_row) } :
+        isDocx(a) ? { table_index: Number(a.table_index), header_row: Number(a.header_row) } : { delimiter: a.delimiter }),
+        id_column: a.id_column, aliases, fields: Object.fromEntries(required[role].map(f => [f, a.fields[f]])) };
       form.append('files', a.file);
     }
     form.append('contract', JSON.stringify(contract));
@@ -151,6 +194,13 @@ export default function ReleaseClosure() {
       preview_sha256: result.preview_sha256, approved_proposal_ids: result.proposals.map(p => p.proposal_id)
     }));
     return form;
+  }
+
+  function downloadReview() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = 'revision-documental.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function run(action) {
@@ -188,7 +238,7 @@ export default function ReleaseClosure() {
         Comprueba que un cambio técnico previamente aprobado coincide en documentos independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes.
       </Typography>
     </Box>
-    <Alert severity="info">Alcance del prototipo: CSV UTF-8, un archivo por rol. No modifica planos, modelos ni XLSX; no efectúa cálculos ni certifica aprobación profesional.</Alert>
+    <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. No modifica planos ni modelos, no efectúa cálculos ni certifica aprobación profesional.</Alert>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">1. Declara el cambio aprobado</Typography>
       <Typography color="text.secondary">Usa los identificadores y valores exactos de una decisión del profesional. Selecciona todos los registros que deben reflejarla.</Typography>
@@ -235,26 +285,40 @@ export default function ReleaseClosure() {
         </Stack></AccordionDetails>
       </Accordion>
       <Button variant="outlined" disabled={!!busy} onClick={() => loadImport(exampleJSON, true)}>Cargar ejemplo sintético completo</Button>
+      <Button variant="outlined" disabled={!!busy} onClick={loadOfficeDemo}>Cargar ejemplo Office: DOCX + XLSX + CSV</Button>
       {demo && <Alert severity="warning">Modo ejemplo sintético. No son datos de proyecto ni evidencia de un resultado de producción.</Alert>}
     </Stack></Paper>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">2. Carga y mapea cada registro</Typography>
-      <Typography color="text.secondary">No se adivinan encabezados, alias ni unidades. Escribe las columnas exactamente como aparecen en cada CSV; las fuentes pueden tener esquemas distintos.</Typography>
+      <Typography color="text.secondary">No se adivinan encabezados, alias ni unidades. Escribe las columnas exactamente como aparecen en cada registro; las fuentes pueden tener esquemas distintos.</Typography>
       {!roles.length && <Typography color="text.secondary">Completa un campo y selecciona sus roles en el paso anterior.</Typography>}
       {roles.map(role => {
         const a = artifacts[role];
         return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
           <Typography variant="subtitle1">{ROLES[role]}</Typography>
-          <Button variant="outlined" component="label" disabled={!!busy}>Cargar CSV
-            <input hidden type="file" accept=".csv,text/csv" aria-label={'Archivo ' + ROLES[role]}
+          <Button variant="outlined" component="label" disabled={!!busy}>Cargar CSV, XLSX o DOCX
+            <input hidden type="file" accept=".csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label={'Archivo ' + ROLES[role]}
               onChange={e => { const file = e.target.files[0] || null; editArtifact(role, { file, expectedName: '' }); }} />
           </Button>
           {a.file ? <Typography variant="body2">{a.file.name}</Typography> : a.expectedName && <Typography variant="body2">Archivo del mapeo importado: {a.expectedName}</Typography>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField select label={'Separador · ' + ROLES[role]} value={a.delimiter} disabled={!!busy}
+            {isXlsx(a) ? <>
+              <TextField fullWidth label={'Hoja XLSX · ' + ROLES[role]} value={a.worksheet} disabled={!!busy}
+                onChange={e => editArtifact(role, { worksheet: e.target.value })} />
+              <TextField type="number" label={'Fila de encabezados · ' + ROLES[role]} value={a.header_row}
+                inputProps={{ min: 1, max: 5000 }} disabled={!!busy} onChange={e => editArtifact(role, { header_row: e.target.value })} />
+            </> : isDocx(a) ? <>
+              <TextField type="number" label={'Tabla directa DOCX · ' + ROLES[role]} value={a.table_index}
+                inputProps={{ min: 1, max: 100 }} disabled={!!busy}
+                helperText="Cuenta sólo tablas directas en el cuerpo Word, desde 1."
+                onChange={e => editArtifact(role, { table_index: e.target.value })} />
+              <TextField type="number" label={'Fila de encabezados · ' + ROLES[role]} value={a.header_row}
+                inputProps={{ min: 1, max: 5000 }} disabled={!!busy}
+                onChange={e => editArtifact(role, { header_row: e.target.value })} />
+            </> : <TextField select label={'Separador · ' + ROLES[role]} value={a.delimiter} disabled={!!busy}
               onChange={e => editArtifact(role, { delimiter: e.target.value })}>
               <MenuItem value=",">Coma (,)</MenuItem><MenuItem value=";">Punto y coma (;)</MenuItem>
-            </TextField>
+            </TextField>}
             <TextField fullWidth label={'Columna ID · ' + ROLES[role]} value={a.id_column} disabled={!!busy}
               onChange={e => editArtifact(role, { id_column: e.target.value })} />
           </Stack>
@@ -284,7 +348,7 @@ export default function ReleaseClosure() {
       })}
       <Button variant="contained" disabled={!ready || !!busy} onClick={() => run('preview')}>Verificar dependencias</Button>
     </Stack></Paper>
-    {busy && <Box><LinearProgress/><Typography variant="caption">{busy === 'preview' ? 'Leyendo las fuentes y verificando cada dependencia…' : 'Verificando y generando las copias…'}</Typography></Box>}
+    {busy && <Box><LinearProgress/><Typography variant="caption">{busy === 'demo' ? 'Cargando los archivos sintéticos Office…' : busy === 'preview' ? 'Leyendo las fuentes y verificando cada dependencia…' : 'Verificando y generando las copias…'}</Typography></Box>}
     {error && <Alert severity="error">{error}</Alert>}
     {result && <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">3. Revisa la cobertura y confirma</Typography>
@@ -301,10 +365,12 @@ export default function ReleaseClosure() {
             <Chip size="small" label={STATUS[c.status] || c.status} color={c.status === 'proposed' ? 'primary' : c.status === 'already_current' ? 'success' : 'error'} />
           </Stack>
           <Typography variant="body2">{c.old} → {c.new} ({c.unit}) · Observado: {c.observed ?? 'No verificable'}{c.observed_unit ? ' (' + c.observed_unit + ')' : ''}</Typography>
-          <Typography variant="caption">{c.file || 'Archivo ausente'}{c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
+          <Typography variant="caption">{c.file || 'Archivo ausente'}{c.cell_reference ? ' · ' + (c.worksheet ? c.worksheet + '!' : '') + c.cell_reference : c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
+          {c.cell_reason && <Typography variant="caption" color="warning.main">{c.cell_reason}</Typography>}
           {c.proposal_id && hashLabel('Propuesta SHA-256', c.proposal_id)}
         </Stack></Paper>)}
       </Box>
+      {result.warnings?.length > 0 && <Alert severity="warning">Existen advertencias en fuentes originales. Las celdas ajenas al cambio se conservan tal como fueron entregadas.</Alert>}
       {result.blockers.length > 0 && <Box>
         <Typography variant="subtitle2">Bloqueos detallados</Typography>
         {result.blockers.map((b, i) => <Typography variant="body2" color="error" key={i}>{b.file || b.role || 'Paquete'} · {b.canonical_id || ''} · {STATUS[b.reason] || b.reason}{b.detail ? ': ' + b.detail : ''}</Typography>)}
@@ -319,6 +385,7 @@ export default function ReleaseClosure() {
         </Stack></AccordionDetails>
       </Accordion>
       <Alert severity="warning">La verificación sólo cubre roles, IDs, campos y unidades declarados. No prueba que el alcance técnico sea completo ni reemplaza la revisión profesional.</Alert>
+      <Button variant="outlined" disabled={!!busy} onClick={downloadReview}>Descargar informe de revisión e instrucciones</Button>
       <FormControlLabel label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
         control={<Checkbox checked={confirmed} disabled={blocked || !!busy} onChange={e => setConfirmed(e.target.checked)} />}/>
       <Button variant="contained" disabled={blocked || !confirmed || !!busy} onClick={() => run('export')}>Descargar copias verificadas y evidencia</Button>

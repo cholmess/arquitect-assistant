@@ -17,6 +17,7 @@ import IssueAssembly from './components/IssueAssembly';
 import ProjectReissue from './components/ProjectReissue';
 import IssueGate from './components/IssueGate';
 import ReleaseClosure from './components/ReleaseClosure';
+import ReleaseLedger from './components/ReleaseLedger';
 import CadNormalization from './components/CadNormalization';
 import CadAnnotations from './components/CadAnnotations';
 import Results from './components/Results';
@@ -95,6 +96,7 @@ function App() {
               <Button component={Link} to="/emision" color="inherit">Emisión completa</Button>
               <Button component={Link} to="/control-entrega" color="inherit">Control de entrega</Button>
               <Button component={Link} to="/cierre-cambios" color="inherit">Cierre de cambios</Button>
+              <Button component={Link} to="/expediente-cambio" color="inherit">Expediente</Button>
             </Toolbar>
           </AppBar>
           
@@ -116,6 +118,7 @@ function App() {
               <Route path="/emision" element={<IssueAssembly />} />
               <Route path="/control-entrega" element={<IssueGate />} />
               <Route path="/cierre-cambios" element={<ReleaseClosure />} />
+              <Route path="/expediente-cambio" element={<ReleaseLedger />} />
               <Route 
                 path="/" 
                 element={

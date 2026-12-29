@@ -4,7 +4,7 @@ An authoritative sheet register and explicit page/layout bindings are mandatory.
 Only evidence from configured title-block fields counts. No geometry equivalence,
 technical correctness, signature authentication or construction approval.
 """
-import csv,io,json,re,math
+import base64,csv,io,json,re,math
 from collections import Counter
 import fitz
 from app.core.cad_base import read_document
@@ -110,7 +110,7 @@ def pdf_field(page,region,prefix,all_words,traces,paint):
     if len(groups)!=1:return {'status':'ambiguous','bbox_display_pt':list(display),'lines':len(groups)}
     raw=' '.join(w[4] for w in words);bbox=fitz.Rect(words[0][:4])
     for w in words[1:]:bbox|=fitz.Rect(w[:4])
-    base={'text':raw,'bbox_pt':list(bbox),'bbox_display_pt':list(display)}
+    base={'text':raw,'bbox_pt':list(bbox),'bbox_display_pt':list(display),'text_bbox_display_pt':list(bbox*page.rotation_matrix)}
     relevant=[t for t in traces if fitz.Rect(t['bbox']).intersects(bbox)]
     if not relevant or any(t['type'] not in (0,1) or float(t['opacity'])<.99 or t.get('layer')
                            or (t.get('color') and min(t['color'])>=.98 and t.get('colorspace') in (1,3))
@@ -144,7 +144,7 @@ def pdf_evidence(doc,page_number,config):
         traces=page.get_texttrace();paint=page.get_bboxlog()
         if len(words)>100_000 or len(traces)>100_000 or len(paint)>200_000:
             return {'status':'unsupported_page_complexity','page':page_number}
-        return {'status':'observed_fields','page':page_number,'page_width_pt':page.rect.width,'page_height_pt':page.rect.height,
+        return {'status':'observed_fields','page':page_number,'page_width_pt':page.rect.width,'page_height_pt':page.rect.height,'page_rotation':page.rotation,
                 'code':pdf_field(page,config['pdf_code_box'],config['pdf_code_prefix'],words,traces,paint),
                 'revision':pdf_field(page,config['pdf_revision_box'],config['pdf_revision_prefix'],words,traces,paint)}
     except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,IndexError):
@@ -155,7 +155,7 @@ def cad_visible(doc,entity,inherit='0'):
     try:
         layer=doc.layers.get(name)
         return (not entity.dxf.get('invisible',0) and not layer.is_off() and not layer.is_frozen()
-                and bool(layer.dxf.get('plot',1)))
+                and bool(layer.dxf.get('plot',1)) and layer.transparency==0 and entity.transparency==0)
     except (ValueError,KeyError,AttributeError):
         return False
 
@@ -168,6 +168,8 @@ def cad_evidence(doc,layout_name,config):
     if e.mcount!=1:return {'status':'ambiguous_titleblock','layout':layout_name,'matches':e.mcount}
     if doc.blocks.get(e.dxf.name).block.is_xref or doc.blocks.get(e.dxf.name).block.is_xref_overlay:
         return {'status':'unresolved_titleblock_reference','layout':layout_name,'block_handle':e.dxf.handle}
+    if e.has_extension_dict or doc.blocks.get(e.dxf.name).block_record.has_extension_dict:
+        return {'status':'unsupported_dynamic_titleblock','layout':layout_name,'block_handle':e.dxf.handle}
     if not cad_visible(doc,e):return {'status':'hidden_titleblock','layout':layout_name,'block_handle':e.dxf.handle}
     result={'status':'observed_fields','layout':layout_name,'block':e.dxf.name,'block_handle':e.dxf.handle}
     for field,tag in (('code',config['dxf_code_tag']),('revision',config['dxf_revision_tag'])):
@@ -206,7 +208,10 @@ def verify(register_csv,bindings_csv,files,config):
                     doc=fitz.open(stream=data,filetype='pdf')
                     if doc.needs_pass or not 1<=doc.page_count<=100:doc.close();raise ValueError
                     pdf_docs[name.casefold()]=doc
-                else:cad_docs[name.casefold()]=read_document(data)
+                else:
+                    doc=read_document(data)
+                    if len(doc.layouts)>101:raise ValueError
+                    cad_docs[name.casefold()]=doc
             except Exception:errors[name.casefold()]='unsupported_or_unverified_file'
         results=[];used_pages=set();used_layouts=set()
         for sid,e in expected.items():
@@ -226,25 +231,32 @@ def verify(register_csv,bindings_csv,files,config):
                 item['evidence'][fmt]=ev
                 item['issues'] += [{'format':fmt,'reason':p} for p in evaluate_format(e,ev,fmt)]
             item['status']='metadata_verified' if not item['issues'] else 'review_required';results.append(item)
-        unmapped=[]
+        unmapped=[];inventory=[]
         for k,d in pdf_docs.items():
+            inventory.append({**inputs[k],'format':'pdf','status':'parsed','page_count':d.page_count})
             unmapped.extend({'filename':inputs[k]['filename'],'page':i} for i in range(1,d.page_count+1) if (k,i) not in used_pages)
         for k,d in cad_docs.items():
+            eligible=[]
             # Empty model/paperspace without titleblock is not an issued sheet;
             # report non-empty named layouts or modelspace holding selected block.
             for l in d.layouts:
                 has_title=any(e.dxf.name.casefold()==config['dxf_block'].casefold() for e in l.query('INSERT'))
                 visible_paper=not l.is_modelspace and any(e.dxftype()!='VIEWPORT' or e.dxf.get('id',1)>1 for e in l)
-                if (has_title or visible_paper) and (k,l.name.casefold()) not in used_layouts:unmapped.append({'filename':inputs[k]['filename'],'layout':l.name})
+                if has_title or visible_paper:
+                    eligible.append(l.name)
+                    if (k,l.name.casefold()) not in used_layouts:unmapped.append({'filename':inputs[k]['filename'],'layout':l.name})
+            inventory.append({**inputs[k],'format':'dxf','status':'parsed','layouts':[l.name for l in d.layouts],'issued_layouts':eligible})
         failed=[inputs[k] for k in errors]
+        inventory.extend({**inputs[k],'format':'pdf' if inputs[k]['filename'].lower().endswith('.pdf') else 'dxf','status':'unsupported'} for k in errors)
         counts=Counter(r['status'] for r in results)
         result={'status':'document_metadata_verified' if counts['review_required']==0 and not unmapped and not failed else 'document_metadata_review_required',
-                'register_sha256':sha(register_csv),'bindings_sha256':sha(bindings_csv),'config':config,'input_files':list(inputs.values()),'sheets':results,
+                'register_sha256':sha(register_csv),'bindings_sha256':sha(bindings_csv),'bindings_source_base64':base64.b64encode(bindings_csv).decode('ascii'),'config':config,'input_files':list(inputs.values()),'artifact_inventory':inventory,'sheets':results,
                 'counts':{'expected':len(results),'metadata_verified':counts['metadata_verified'],'review_required':counts['review_required'],'unmapped_pages_layouts':len(unmapped),'unsupported_files':len(failed)},
                 'unmapped':unmapped,'unsupported':failed,
                 'limitations':['Compara código y revisión en campos explícitos y hash de archivo cuando se aporta. No demuestra que PDF y CAD representen la misma geometría o que el contenido técnico sea correcto.',
                                'Solo texto PDF nativo completo en las cajas configuradas, una línea unívoca; trazas y superposición de pintura conservadoras no demuestran visibilidad renderizada. Sin OCR ni inferencia por nombre. CAD requiere un solo bloque de título visible e imprimible, atributos simples y layout seleccionado.',
                                'Los layouts CAD no vinculados se informan si incluyen el bloque declarado o contenido visible de papel; el modelspace auxiliar sin ese bloque no se trata como lámina.',
+                               'El recibo conserva los bytes de vínculos y un inventario de páginas/layouts para revalidar coherencia interna; sus hashes no autentican autoría y sin los PDF/DXF no prueban el inventario de forma independiente.',
                                'No se aprueba diseño, construcción, firma, normativa ni emisión contractual; revisar discrepancias y documentos profesionalmente.']}
         result['report_sha256']=proposal_id(result);return result
     finally:

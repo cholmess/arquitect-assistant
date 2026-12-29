@@ -2,7 +2,7 @@
 Run from repo root after npm run build: python scripts/smoke_coordination.py
 Requires Playwright Python and Chromium. Only synthetic drawings; local loopback.
 """
-import os
+import io, os
 import sys
 import tempfile
 import threading
@@ -481,6 +481,24 @@ def run():
                 assert 'closure-evidence.json' in z.namelist()
                 assert any(n.endswith('demo-cuadro.csv') and b'FX-01,MX-200' in z.read(n) for n in z.namelist())
             print('PASS: approved equipment change across independent schedule/BOQ/spec register → complete source-bound closure copies')
+            page.get_by_role('button',name='Cargar ejemplo Office: DOCX + XLSX + CSV').click()
+            page.get_by_text('demo-eett.docx',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).').check()
+            page.get_by_role('button',name='Verificar dependencias').click()
+            page.get_by_text('3 cambios propuestos',exact=True).wait_for(timeout=30000)
+            page.get_by_role('checkbox',name='Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.').check()
+            with page.expect_download(timeout=30000) as office_download:
+                page.get_by_role('button',name='Descargar copias verificadas y evidencia').click()
+            import openpyxl
+            from docx import Document
+            with zipfile.ZipFile(office_download.value.path()) as z:
+                assert 'closure-evidence.json' in z.namelist()
+                wb=openpyxl.load_workbook(io.BytesIO(z.read('copies/demo-equipos.xlsx')))
+                assert any(cell.value=='MX-B' for row in wb.active for cell in row)
+                doc=Document(io.BytesIO(z.read('copies/demo-eett.docx')))
+                assert any(cell.text=='MX-B' for table in doc.tables for row in table.rows for cell in row.cells)
+                assert b'FX-01;MX-B' in z.read('copies/demo-presupuesto.csv')
+            print('PASS: native Office demo → independently authored XLSX DOCX CSV → complete closure and independent native reread')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')

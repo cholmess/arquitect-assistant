@@ -8,6 +8,9 @@ MAX_OUTPUT=100*1024*1024
 MAX_INPUT=70*1024*1024
 MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
+RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
+LEDGER_ACTIONS={'release_ledger_template','release_ledger_build'}
+MAX_LEDGER_OUTPUT=16*1024*1024
 # Each decoder can use substantial RAM even on a small upload. This is a
 # per-process cap, not a substitute for deployment-wide quotas. Reject rather
 # than queue arbitrarily many large uploads behind expensive work.
@@ -20,24 +23,56 @@ def worker_environment():
     return {**{k:v for k,v in os.environ.items() if k in allowed},
             'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','PYTHONNOUSERSITE':'1'}
 
+def ledger_limits(action):
+    from app.core.release_ledger import MAX_ZIP,MAX_JSON,MAX_MAPPING
+    from app.core.issue_gate import MAX_CSV
+    return (MAX_ZIP,) if action=='release_ledger_template' else (MAX_ZIP,MAX_JSON,MAX_CSV,MAX_MAPPING)
+
 def run(action,options,blobs):
-    if not 1<=len(blobs)<=MAX_BLOBS or any(not isinstance(b,bytes) or not b or len(b)>MAX_BLOB for b in blobs) or sum(map(len,blobs))>MAX_INPUT:
+    release=action in RELEASE_ACTIONS
+    ledger=action in LEDGER_ACTIONS
+    if ledger:
+        limits=ledger_limits(action)
+        if options!={} or len(blobs)!=len(limits) or any(not isinstance(b,bytes) or len(b)>limit for b,limit in zip(blobs,limits)):
+            raise ValueError('Archivos de expediente documental fuera del límite.')
+    if release:
+        from app.core.release_closure import MAX_BYTES,MAX_FILES
+        # Empty tabular files must survive transport unchanged so preview can
+        # return the same explicit blocked-row/invalid-file evidence as before.
+        if not 1<=len(blobs)<=MAX_FILES or any(not isinstance(b,bytes) or len(b)>MAX_BYTES for b in blobs):
+            raise ValueError('Archivos de cierre documental fuera del límite.')
+    elif not ledger and (not 1<=len(blobs)<=MAX_BLOBS or any(not isinstance(b,bytes) or not b or len(b)>MAX_BLOB for b in blobs) or sum(map(len,blobs))>MAX_INPUT):
         raise ValueError('Archivos CAD fuera del límite.')
     header=json.dumps({'action':action,'options':options,'sizes':[len(b) for b in blobs]},ensure_ascii=False,separators=(',',':')).encode()
     if len(header)>MAX_HEADER:raise ValueError('Solicitud CAD demasiado extensa.')
-    env=worker_environment()
     if not _WORKER_SLOTS.acquire(blocking=False):
         raise ValueError('Motor CAD ocupado; vuelve a intentar cuando termine otra operación.')
+    limit=MAX_LEDGER_OUTPUT if ledger else MAX_OUTPUT
     try:
-        p=subprocess.run([sys.executable,str(Path(__file__).with_name('cad_worker.py'))],input=struct.pack('>I',len(header))+header+b''.join(blobs),
-                         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,env=env)
+        command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
+        request=struct.pack('>I',len(header))+header+b''.join(blobs)
+        if release or ledger:
+            # Use the bounded streaming pipe transport already used by IFC:
+            # actual stdout bytes are capped before allocation/JSON decoding in
+            # the web process, with a fixed environment and process-group cleanup.
+            from app.core.ifc_runtime import _capture_worker,IFCWorkerError
+            try:
+                raw=_capture_worker([sys.executable,'-E','-s','-B',command[1]],request,120,limit+1)
+            except IFCWorkerError as exc:
+                raise ValueError('Motor documental aislado excedió límites o no pudo procesar el archivo.') from exc
+        else:
+            p=subprocess.run(command,input=request,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,env=worker_environment())
+            if p.returncode:raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
+            raw=p.stdout
     except (OSError,subprocess.TimeoutExpired) as exc:raise ValueError('Motor CAD excedió el tiempo o no se pudo iniciar; divide el alcance o revisa el archivo en CAD.') from exc
     finally:
         _WORKER_SLOTS.release()
-    if p.returncode or not p.stdout or len(p.stdout)>MAX_OUTPUT+1:
+    if not raw or len(raw)>limit+1:
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
-    kind,data=p.stdout[:1],p.stdout[1:]
-    if kind==b'B':return data
+    kind,data=raw[:1],raw[1:]
+    if kind==b'B':
+        if ledger:raise ValueError('Respuesta del motor documental inválida.')
+        return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc
     if kind==b'E':raise ValueError(payload['error'])

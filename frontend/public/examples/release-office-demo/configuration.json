@@ -1,0 +1,63 @@
+{
+  "contract": {
+    "approved": true,
+    "approved_by": "Profesional DEMO SINTÉTICA",
+    "approval_ref": "DEMO-CO-42",
+    "changes": [
+      {
+        "id": "FX-01",
+        "field": "modelo",
+        "old": "MX-A",
+        "new": "MX-B",
+        "unit": "texto",
+        "required_roles": [
+          "schedule",
+          "boq",
+          "spec_register"
+        ]
+      }
+    ]
+  },
+  "mappings": {
+    "demo-equipos.xlsx": {
+      "role": "schedule",
+      "worksheet": "Equipos",
+      "header_row": 1,
+      "id_column": "ID",
+      "aliases": {},
+      "fields": {
+        "modelo": {
+          "value_column": "Modelo",
+          "unit_column": "Unidad"
+        }
+      }
+    },
+    "demo-presupuesto.csv": {
+      "role": "boq",
+      "delimiter": ";",
+      "id_column": "ID",
+      "aliases": {},
+      "fields": {
+        "modelo": {
+          "value_column": "Modelo",
+          "unit_column": "Unidad"
+        }
+      }
+    },
+    "demo-eett.docx": {
+      "role": "spec_register",
+      "table_index": 1,
+      "header_row": 1,
+      "id_column": "ID",
+      "aliases": {
+        "FX-01": "P-01"
+      },
+      "fields": {
+        "modelo": {
+          "value_column": "Modelo",
+          "unit_column": "Unidad"
+        }
+      }
+    }
+  }
+}
