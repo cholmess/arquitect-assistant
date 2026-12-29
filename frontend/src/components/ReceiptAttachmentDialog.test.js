@@ -71,3 +71,42 @@ test.each([
  expect(screen.getByText(message+' · no autenticado, no aprobado')).toBeTruthy();
  expect(attach).not.toHaveBeenCalled();
 });
+
+test('session receipt inspection is explicit, exact bytes, and optional original remains after attach',async()=>{
+ const file=new File(['abc'],'expediente-cambio.json',{type:'application/json'});
+ const candidate={file,sha256:SHA('abc'),manifestSha256:'a'.repeat(64),declaredStatus:'human_drawing_review_required',isCurrent:()=>true,scopeCurrent:()=>true};
+ const attach=jest.fn(),close=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>body()}));
+ render(<ReceiptAttachmentDialog item={item} sessionReceipt={candidate} onClose={close} onAttach={attach}/>);
+ expect(global.fetch).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar expediente de esta sesión'}));
+ await screen.findByText('Expediente exacto del cambio');
+ expect(global.fetch.mock.calls[0][1].body.get('file')).toBe(file);
+ expect(attach).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ await screen.findByText(/Recibo adjuntado como recibido/);
+ expect(attach.mock.calls[0][0]).toMatchObject({sha256:SHA('abc'),revision:'A'});
+ expect(attach.mock.calls[0][1]).toBe(candidate);expect(close).not.toHaveBeenCalled();
+ const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;
+ URL.createObjectURL=jest.fn(()=> 'blob:receipt');URL.revokeObjectURL=jest.fn();
+ const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ try{fireEvent.click(screen.getByRole('button',{name:'Descargar original exacto (opcional)'}));expect(URL.createObjectURL).toHaveBeenCalledWith(file);}
+ finally{click.mockRestore();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
+});
+
+test('session receipt cannot attach when ticket becomes stale or embedded digest differs',async()=>{
+ let current=true;const file=new File(['abc'],'expediente-cambio.json');
+ const candidate={file,sha256:SHA('abc'),manifestSha256:'a'.repeat(64),declaredStatus:'human_drawing_review_required',isCurrent:()=>current,scopeCurrent:()=>current};
+ const attach=jest.fn(),close=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...body(),embedded_digest:{field:'manifest_sha256',sha256:'b'.repeat(64)}})}));
+ const view=render(<ReceiptAttachmentDialog item={item} sessionReceipt={candidate} onClose={close} onAttach={attach}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar expediente de esta sesión'}));
+ await screen.findByText(/expediente de esta sesión cambió/);expect(attach).not.toHaveBeenCalled();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>body()}));
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar expediente de esta sesión'}));
+ await screen.findByText('Expediente exacto del cambio');
+ current=false;
+ view.rerender(<ReceiptAttachmentDialog item={item} sessionReceipt={null} onClose={close} onAttach={attach}/>);
+ await screen.findByText(/La sesión, proyecto o requisito cambió/);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});

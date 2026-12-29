@@ -1,3 +1,4 @@
+import {useReleaseSession} from './ReleaseSession';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControlLabel,LinearProgress,Paper,Stack,Switch,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
@@ -58,16 +59,17 @@ function initial(){
  catch(e){return {workspace:emptyWorkspace(),saved:false,persist:false,error:'No se pudo leer la cartera local. No se sobrescribirá automáticamente. '+e.message};}
 }
 export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporting=null}){
+ const release=useReleaseSession();
  const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[showArchive,setShowArchive]=useState(false);
  const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null),mounted=useRef(true),flags=useRef({persist,conflict,busy});
  const milestoneSession=useRef(new Map()),milestoneAnchorSession=useRef(new Map()),milestoneVisited=useRef(new Set()),dependencySession=useRef(new Map()),dependencyVisited=useRef(new Set());
  const projectKey=d=>d.project.id+'|'+d.project.createdAt;
  ref.current=w;flags.current={persist,conflict,busy};
- useEffect(()=>{mounted.current=true;const listener=e=>{if(e.key===LOCAL_KEY){flags.current.conflict=true;setConflict(true);setError('Otra pestaña cambió la cartera local. No se sobrescribirá; exporta tu estado actual y recarga la copia guardada.');}};window.addEventListener('storage',listener);return()=>{mounted.current=false;window.removeEventListener('storage',listener);};},[]);
- function commit(next,{strict=false}={}){
+ useEffect(()=>{mounted.current=true;const listener=e=>{if(e.key===LOCAL_KEY||e.key===null){flags.current.conflict=true;setConflict(true);setError('Otra pestaña cambió la cartera local. No se sobrescribirá; exporta tu estado actual y recarga la copia guardada.');}};window.addEventListener('storage',listener);return()=>{mounted.current=false;window.removeEventListener('storage',listener);};},[]);
+ function commit(next,{strict=false,context='ejemplo'}={}){
   const current=flags.current;
   if(strict){
-   if(!mounted.current||current.conflict||current.busy)throw new Error('La cartera local cambió o está ocupada. No se creó el ejemplo.');
+   if(!mounted.current||current.conflict||current.busy)throw new Error(context==='ejemplo'?'La cartera local cambió o está ocupada. No se creó el ejemplo.':'La cartera local cambió o está ocupada. No se guardó el cambio.');
    validateWorkspace(next);
   }
   // Keep a separate expected on-disk basis; never refresh it from storage
@@ -75,7 +77,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   if(current.persist&&!current.conflict){
    try{writeLocalWorkspace(next,globalThis.localStorage,savedRef.current);savedRef.current=next;setError('');}
    catch(e){flags.current.conflict=true;setConflict(true);
-    if(strict){setError('No se guardó la nueva ficha; la cartera visible permanece intacta. '+e.message);throw new Error('No se creó el ejemplo: la copia local cambió o no pudo guardarse. '+e.message);}
+    if(strict){setError('No se guardó la nueva ficha; la cartera visible permanece intacta. '+e.message);throw new Error((context==='ejemplo'?'No se creó el ejemplo':'No se guardó el cambio')+': la copia local cambió o no pudo guardarse. '+e.message);}
     setError('Cambios sólo en memoria: no se pudo guardar localmente. '+e.message+' Exporta antes de cerrar.');
    }
   }else if(current.persist&&current.conflict)setError('Cambios sólo en memoria por conflicto de almacenamiento. Exporta o recarga la copia guardada.');
@@ -101,12 +103,38 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   savedRef.current=next;ref.current=next;setW(next);setError('');setTab('checklist');return true;
  }
  const selected=w.projects.find(d=>d.project.id===w.selectedId),active=w.projects.filter(p=>!p.project.archivedAt),archived=w.projects.filter(p=>p.project.archivedAt);
+ // v1 opt-out/conflict is a component-local session, not a persistent
+ // project. Explicitly warn before workflow navigation or page unload.
+ const hasUnsavedMemory=()=> (!flags.current.persist||flags.current.conflict)&&ref.current!==savedRef.current;
+ useEffect(()=>{
+  if(!hasUnsavedMemory())return;
+  const unload=e=>{e.preventDefault();e.returnValue='';};
+  const routeClick=e=>{
+   if(!hasUnsavedMemory()||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+   const link=e.target?.closest?.('a[href]');
+   if(!link||link.hasAttribute('download')||link.target&&link.target!=='_self')return;
+   let url;try{url=new URL(link.href,window.location.href);}catch{return;}
+   if(url.origin!==window.location.origin||url.pathname===window.location.pathname)return;
+   if(!window.confirm('Hay cambios sólo en memoria. Salir de Proyectos los descarta. Exporta el JSON o reactiva el guardado antes de salir. ¿Salir sin guardar estos cambios?')){
+    e.preventDefault();e.stopPropagation();
+   }
+  };
+  // Capture also the global navigation sidebar, not just local links.
+  window.addEventListener('beforeunload',unload);document.addEventListener('click',routeClick,true);
+  return()=>{window.removeEventListener('beforeunload',unload);document.removeEventListener('click',routeClick,true);};
+ },[w,persist,conflict]);
+
+
+ useEffect(()=>{release?.projectSelection(selected||null,{persisted:persist,conflict});},[release,selected,persist,conflict]);
  const open=id=>{setTab('checklist');commit(selectProject(ref.current,id));};
- const update=d=>{
+ const update=(d,expected=null)=>{
+  if(!mounted.current)throw new Error('Saliste del expediente; no se guardó el cambio.');
+  const current=ref.current.projects.find(p=>projectKey(p)===projectKey(d));
+  if(expected&&(current!==expected||ref.current.selectedId!==expected.project.id))throw new Error('El expediente cambió durante la operación.');
   // Ordinary asynchronous checklist updates must never recreate a deleted
   // project or pull the user back to a different selected project.
-  if(!ref.current.projects.some(p=>p.project.id===d.project.id))throw new Error('El proyecto ya no está en la cartera; no se aplicó el cambio.');
-  commit(saveProject(ref.current,d,{select:ref.current.selectedId===d.project.id}));
+  if(!current)throw new Error('El proyecto ya no está en la cartera; no se aplicó el cambio.');
+  commit(saveProject(ref.current,d,{select:ref.current.selectedId===d.project.id}),{strict:!!expected,context:'cambio'});
  };
  const create=d=>commit(saveProject(ref.current,d,{select:true}));
  const createExample=(next,expected)=>{
@@ -159,7 +187,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   <Paper sx={{p:{xs:2.5,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}>
    <Typography variant="overline" sx={{color:'#c7d8e9'}}>Cartera local · espacio de trabajo</Typography><Typography component="h1" variant="h4" gutterBottom>{selected?selected.project.name:'Proyectos y expedientes'}</Typography>
    <Typography sx={{color:'#c7d8e9'}}>{selected?'Checklist, evidencias, responsables y avance documental de este proyecto.':'Crea proyectos, controla los pendientes y conserva un expediente revisable por especialidad y fase.'}</Typography>
-   <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}><Button color="inherit" variant="outlined" onClick={()=>open(null)}>{selected?'Volver a cartera':'Cartera de proyectos'}</Button><Button component={Link} to="/caso-entrega" color="inherit" variant="outlined">Flujo de entrega</Button><Button variant="contained" onClick={()=>setEditing({project:null})}>Nuevo proyecto</Button></Stack>
+   <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}><Button color="inherit" variant="outlined" onClick={()=>open(null)}>{selected?'Volver a cartera':'Cartera de proyectos'}</Button>{selected&&!selected.project.archivedAt&&release&&<Button color="inherit" variant="outlined" disabled={!persist||conflict||busy} onClick={()=>{try{release.startProject(selected,{persisted:flags.current.persist,conflict:flags.current.conflict});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}<Button component={Link} to="/caso-entrega" color="inherit" variant="outlined">Flujo de entrega</Button><Button variant="contained" onClick={()=>setEditing({project:null})}>Nuevo proyecto</Button></Stack>
   </Paper>
   <Paper variant="outlined" sx={{p:1.5}}><Stack spacing={1}>
    <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} justifyContent="space-between" spacing={1}>
@@ -167,6 +195,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
     <Chip size="small" color={conflict?'error':persist?'info':'default'} label={conflict?'Sin guardar: conflicto':persist?'Cartera local · sin sincronizar':'Sólo memoria'}/>
    </Stack>
    <Typography variant="caption" color="text.secondary">Cartera local de hasta 30 proyectos y 4 MB de metadatos. El navegador conserva nombres, hashes, fechas, estado e historial, nunca los bytes de archivos fuente. No es trabajo en equipo, cuenta autenticada ni respaldo remoto; evita equipos compartidos y exporta regularmente. Las dependencias se conservan sólo en esta sesión; exporta su JSON por separado antes de cerrar o reemplazar la cartera.</Typography>
+   {(!persist||conflict)&&<Alert severity="warning">Los cambios sólo en memoria se pierden al salir de Proyectos o recargar. Exporta el JSON o reactiva el guardado antes de ir al flujo de entrega. Una sesión de entrega de proyecto requiere copia guardada sin conflicto.</Alert>}
    <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}><Button size="small" disabled={busy} onClick={exportAll}>Exportar cartera JSON</Button><Button size="small" component="label" disabled={busy}>Importar proyecto o cartera<input hidden disabled={busy} type="file" accept=".json" aria-label="Importar proyecto o cartera" onChange={e=>{const f=e.target.files[0];e.target.value='';importFile(f);}}/></Button><Button size="small" onClick={()=>setConfirm({kind:'reload'})}>Recargar copia local</Button><Button size="small" color="warning" onClick={requestClear}>Eliminar copia guardada</Button></Stack>
    {busy&&<LinearProgress/>}{error&&<Alert severity="warning">{error}</Alert>}
   </Stack></Paper>
@@ -183,7 +212,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
    <Paper variant="outlined" sx={{p:1.5}}><Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" spacing={1}><Box><Typography fontWeight={700}>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Typography variant="body2" color="text.secondary">Fecha objetivo: {selected.project.dueDate||'sin declarar'} · {selected.project.archivedAt?'Archivado':'Activo'}</Typography></Box>
    <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button size="small" onClick={()=>setEditing({project:selected.project})}>Editar proyecto</Button>}<Button size="small" onClick={()=>lifeAction(selected.project.archivedAt?'restore':'archive',selected)}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" color="error" onClick={()=>lifeAction('delete',selected)}>Eliminar</Button></Stack></Stack></Paper>
    <Stack direction={{xs:'column',sm:'row'}} flexWrap="wrap" useFlexGap spacing={1}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>setTab('checklist')}>Checklist y evidencias</Button>{ProjectReporting&&<Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button>}<Button variant={tab==='milestones'?'contained':'outlined'} onClick={()=>{milestoneVisited.current.add(projectKey(selected));setTab('milestones');}}>Hitos contractuales</Button><Button variant={tab==='dependencies'?'contained':'outlined'} onClick={()=>{dependencyVisited.current.add(projectKey(selected));setTab('dependencies');}}>Dependencias</Button></Stack>
-   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected}/>:tab==='checklist'&&<DossierDashboard key={selected.project.id} dossier={selected} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt}/>}
+   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected}/>:tab==='checklist'&&<DossierDashboard key={projectKey(selected)} dossier={selected} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt}/>}
    {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null} initialAnchors={milestoneAnchorSession.current.get(projectKey(selected))||{}}
      onRegisterChange={(register,anchors)=>{if(!mounted.current||ref.current.selectedId!==selected.project.id||ref.current.projects.find(d=>projectKey(d)===projectKey(selected))!==selected)throw new Error('Proyecto o expediente cambió; no se registró el hito.');milestoneSession.current.set(projectKey(selected),register);milestoneAnchorSession.current.set(projectKey(selected),anchors);}}/></Box>}
    {dependencyVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='dependencies'?'block':'none',minWidth:0}}><DossierDependencies key={projectKey(selected)} dossier={selected} initialGraph={dependencySession.current.get(projectKey(selected))||null}

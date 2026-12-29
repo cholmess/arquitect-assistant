@@ -1,7 +1,8 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Divider,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
 import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
+import {useReleaseSession} from './ReleaseSession';
 import RegisterIntake from './RegisterIntake';
 import {approvedRegister} from './registerIntakeModel';
 import {PHASES,DISCIPLINES,STATUS,TEMPLATES,editable,stats,groupStats,currentEvidence,addItem,editItem,addDiscipline,archiveItem,evidenceMetadata,attachEvidence,transition,exportEnvelope} from './dossierModel';
@@ -97,16 +98,52 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
  </Paper>;
 }
 export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false}){
+ const release=useReleaseSession();
  const [filters,setFilters]=useState({phase:'',discipline:'',status:'',required:'',search:''}),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
- const ref=useRef(dossier);ref.current=dossier;
- const update=(f)=>{const next=f(ref.current);onChange(next);ref.current=next;setError('');};
+ const ref=useRef(dossier),mounted=useRef(true),readOnlyRef=useRef(readOnly);ref.current=dossier;readOnlyRef.current=readOnly;
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ const update=(f,expected=ref.current)=>{
+  if(!mounted.current||readOnlyRef.current||ref.current!==expected||expected.project.archivedAt)throw new Error('El expediente cambió o saliste de la vista. No se guardó el cambio.');
+  const next=f(expected);onChange(next,expected);ref.current=next;setError('');
+ };
+ useEffect(()=>{if(receipt?.candidate&&!receipt.candidate.scopeCurrent()){setReceipt(null);setError('La sesión de entrega cambió. No se conservó el recibo anterior en este requisito.');}},[release,receipt]);
+ const projectKey=d=>d.project.id+'|'+d.project.createdAt;
+ function sessionLedger(d){
+  const s=release?.current();
+  return !d.project.archivedAt&&s?.session?.kind==='project'&&s.session.key===projectKey(d)?s.entries.ledger:null;
+ }
+ function openReceipt(item){
+  const basis=ref.current,entry=sessionLedger(basis),ticket=release?.capture();
+  let candidate=null;
+  if(entry&&ticket?.id!=null){
+   const scopeCurrent=()=>!!release.matches(ticket)&&sessionLedger(basis)?.file===entry.file;
+   const isCurrent=()=>scopeCurrent()&&mounted.current&&!readOnlyRef.current&&ref.current===basis&&
+    basis.items.some(i=>i===item&&!i.archived&&i.revision&&i.status!=='not_applicable');
+   candidate=Object.freeze({file:entry.file,sha256:entry.sha256,manifestSha256:entry.manifestSha256,declaredStatus:entry.declaredStatus,
+    scopeCurrent,isCurrent});
+  }
+  setReceipt({item,basis,candidate});
+ }
+ function attachReceipt(meta,candidate){
+  if(!candidate)return update(d=>attachEvidence(d,receipt.item.id,meta,actor),receipt.basis);
+  if(candidate!==receipt.candidate||!candidate.isCurrent()||meta.sha256!==candidate.sha256||meta.bytes!==candidate.file.size||meta.revision!==receipt.item.revision)
+   throw new Error('La sesión, proyecto o revisión del requisito cambió. No se adjuntó.');
+  const expected=receipt.basis,next=attachEvidence(expected,receipt.item.id,meta,actor);
+  // Parent V1 strict CAS or V2 asynchronous CAS receives the exact prior
+  // dossier. Only the existing metadata evidence_attached event is committed.
+  const outcome=onChange(next,expected);
+  const finish=()=>{if(mounted.current){if(ref.current===expected)ref.current=next;setError('');}};
+  if(outcome&&typeof outcome.then==='function')return outcome.then(finish);
+  finish();
+ }
  const active=dossier.items.filter(i=>!i.archived),readonly=readOnly||!!dossier.project.archivedAt;
  const filtered=dossier.items.filter(i=>!i.archived&&(!filters.phase||i.phase===filters.phase)&&(!filters.discipline||i.discipline===filters.discipline)&&(!filters.status||i.status===filters.status)&&(!filters.required||i.required===(filters.required==='required'))&&(!filters.search||[i.title,i.description,i.owner,i.role,i.revision].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
  const changeFilter=(k,v)=>setFilters(f=>({...f,[k]:v}));
  async function attach(id,file){
   setBusy(true);setError('');
-  try{const i=ref.current.items.find(x=>x.id===id);const e=await evidenceMetadata(file,i.revision);update(d=>attachEvidence(d,id,e,actor));}catch(e){setError(e.message);}
-  finally{setBusy(false);}
+  const expected=ref.current;
+  try{const i=expected.items.find(x=>x.id===id);const e=await evidenceMetadata(file,i.revision);update(d=>attachEvidence(d,id,e,actor),expected);}catch(e){if(mounted.current)setError(e.message);}
+  finally{if(mounted.current)setBusy(false);}
  }
  async function exportFile(){setBusy(true);try{saveJSON(await exportEnvelope(ref.current),'dossier-'+dossier.project.id+'.json');}catch(e){setError(e.message);}finally{setBusy(false);}}
  const namedActor=typeof actor==='string'&&actor.trim()&&actor.trim().length<=120&&!/[\u0000-\u001f\u007f]/.test(actor);
@@ -134,6 +171,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   </Stack></Paper>
   <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
    <Typography component="h2" variant="h6">Requisitos y evidencias</Typography>
+   {!readonly&&sessionLedger(dossier)&&<Alert severity="info">Expediente exacto disponible en la sesión de este proyecto. Elige el requisito y su revisión, indica tu nombre declarado, e inspecciona el recibo antes de adjuntarlo como recibido. No se ha asignado automáticamente.</Alert>}
    <Button variant="outlined" disabled={readonly||busy||!namedActor} onClick={()=>setIntake(true)}>Importar requisitos desde registro CSV</Button>
    {!namedActor&&!readonly&&<Typography variant="caption" color="text.secondary">Indica tu nombre declarado para importar requisitos.</Typography>}
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={readonly||busy} onClick={()=>setEdit({item:null})}>Agregar requisito</Button><SelectField label="Añadir especialidad al alcance" value={discipline} onChange={setDiscipline} options={Object.fromEntries(Object.entries(DISCIPLINES).filter(([id])=>!dossier.activeDisciplines.includes(id)))} all="Seleccionar especialidad" disabled={readonly||busy}/><Button variant="outlined" disabled={!discipline||readonly||busy} onClick={()=>{try{update(d=>addDiscipline(d,discipline,actor));setDiscipline('');}catch(e){setError(e.message);}}}>Añadir especialidad</Button></Stack>
@@ -148,7 +186,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    {busy&&<LinearProgress aria-label="Procesando evidencia"/>}{error&&<Alert severity="error">{error}</Alert>}
    {!filtered.length&&<Typography color="text.secondary">No hay requisitos con estos filtros.</Typography>}
    {filtered.map(i=><ItemCard key={i.id} item={i} actor={actor} busy={busy} readOnly={readonly} lastEvent={[...dossier.history].reverse().find(e=>e.itemId===i.id&&e.type==='status_changed')}
-    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onReceipt={()=>setReceipt(i)} onStatus={()=>setStatus({item:i,archive:false})} onArchive={()=>setStatus({item:i,archive:true})}/>)}
+    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onReceipt={()=>openReceipt(i)} onStatus={()=>setStatus({item:i,archive:false})} onArchive={()=>setStatus({item:i,archive:true})}/>)}
   </Stack></Paper>
   <Accordion disableGutters><AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Historial local ({dossier.history.length} eventos)</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
    {[...dossier.history].reverse().slice(0,historyCount).map(e=><Box key={e.seq} sx={{p:1,borderBottom:'1px solid',borderColor:'divider'}}><Typography variant="body2" fontWeight={600}>{e.details.summary}</Typography><Typography variant="caption" color="text.secondary">#{e.seq} · {new Date(e.at).toLocaleString()} · {e.actor}{e.itemId?' · '+e.itemId:''}</Typography><Typography component="pre" variant="caption" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',m:0}}>{JSON.stringify(e.details.data)}</Typography></Box>)}
@@ -157,7 +195,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   </Stack></AccordionDetails></Accordion>
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
   {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
-  {receipt&&<ReceiptAttachmentDialog key={receipt.id+'-'+receipt.revision} item={receipt} onClose={()=>setReceipt(null)} onAttach={meta=>update(d=>attachEvidence(d,receipt.id,meta,actor))}/>}
+  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} sessionReceipt={receipt.candidate} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
   {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));onActorChange?.(declared);}}/>}
  </Stack>;
 }

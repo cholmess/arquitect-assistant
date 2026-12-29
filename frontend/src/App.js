@@ -32,6 +32,7 @@ import ProjectWorkspace from './components/ProjectWorkspace';
 import {ProjectReporting,PortfolioReporting} from './components/DossierReporting';
 import WorkspaceNavigation from './components/WorkspaceNavigation';
 import ReleaseCase from './components/ReleaseCase';
+import {ReleaseSessionProvider,ReleaseSessionTool} from './components/ReleaseSession';
 import './App.css';
 
 const theme = createTheme({
@@ -86,6 +87,7 @@ function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <Router>
+        <ReleaseSessionProvider>
         <Box sx={{ flexGrow: 1 }}>
           <WorkspaceNavigation />
           
@@ -115,9 +117,9 @@ function App() {
               <Route path="/cad-anotaciones" element={<CadAnnotations />} />
               <Route path="/reemitir" element={<AnchorRevision />} />
               <Route path="/emision" element={<IssueAssembly />} />
-              <Route path="/control-entrega" element={<IssueGate />} />
-              <Route path="/cierre-cambios" element={<ReleaseClosure />} />
-              <Route path="/expediente-cambio" element={<ReleaseLedger />} />
+              <Route path="/control-entrega" element={<ReleaseSessionTool Component={IssueGate} />} />
+              <Route path="/cierre-cambios" element={<ReleaseSessionTool Component={ReleaseClosure} />} />
+              <Route path="/expediente-cambio" element={<ReleaseSessionTool Component={ReleaseLedger} />} />
               <Route 
                 path="/cabidas"
                 element={
@@ -151,6 +153,7 @@ function App() {
             </Routes>
           </Container>
         </Box>
+        </ReleaseSessionProvider>
       </Router>
     </ThemeProvider>
   );

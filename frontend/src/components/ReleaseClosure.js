@@ -1,4 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {Link} from 'react-router-dom';
+import {readFile} from './dossierModel';
+import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox,
   Chip, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField,
@@ -114,10 +117,16 @@ function fromImported(parsed, withDemoFiles) {
 }
 
 export default function ReleaseClosure() {
+  const release=useReleaseSession();
+  const sourceEpoch=useRef(0);
+  useEffect(()=>()=>{sourceEpoch.current++;},[]);
+  const [exported,setExported]=useState(null),[handoff,setHandoff]=useState(false);
   const [contract, setContract] = useState({ approved: false, approved_by: '', approval_ref: '', changes: [emptyChange()] });
   const [artifacts, setArtifacts] = useState(emptyArtifacts);
   const [importText, setImportText] = useState('');
   const [demo, setDemo] = useState(false);
+  const [sourceClass,setSourceClass]=useState('manual');
+  const handoffAllowed=release?.state.session&&(release.state.session.kind==='demo'?sourceClass==='session-demo':sourceClass==='manual');
   const [result, setResult] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState('');
@@ -129,7 +138,7 @@ export default function ReleaseClosure() {
       .filter(ch => ch.required_roles.includes(role) && ch.field.trim()).map(ch => ch.field))]])
   ), [contract.changes]);
   const roles = Object.keys(ROLES).filter(r => required[r].length > 0);
-  const clear = () => { setResult(null); setConfirmed(false); setError(''); setDownloaded(false); };
+  const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null); setConfirmed(false); setError(''); setDownloaded(false); };
   function changeContract(patch) { setContract(c => ({ ...c, ...patch, approved: false })); clear(); }
   function editChange(index, patch) {
     changeContract({ changes: contract.changes.map((ch, i) => i === index ? { ...ch, ...patch } : ch) });
@@ -146,7 +155,7 @@ export default function ReleaseClosure() {
     clear();
     try {
       const parsed = fromImported(JSON.parse(text), synthetic);
-      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);
+      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);setSourceClass(synthetic?'synthetic':'manual');
     } catch (e) { setError(e.message); }
   }
   async function loadOfficeDemo(includeDxf=false) {
@@ -168,9 +177,25 @@ export default function ReleaseClosure() {
         if (!r.ok) throw new Error('No se pudo cargar un archivo de ejemplo.');
         a.file = new File([await r.blob()], a.expectedName);
       }
-      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(true);
+      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(true);setSourceClass('synthetic');
     } catch (e) { setError(e.message); }
     finally { setBusy(''); }
+  }
+  async function loadSessionDemo(){
+    const files=release?.state.demoInputs;
+    if(!files)return;
+    clear();setBusy('demo');
+    const epoch=sourceEpoch.current;
+    try{
+      const parsed=fromImported(JSON.parse(await readFile(files['closure-config.json'],true)),false);
+      for(const a of Object.values(parsed.artifacts))if(a.expectedName){
+        if(!Object.hasOwn(files,a.expectedName))throw new Error('Archivo del ejemplo no reconocido.');
+        a.file=files[a.expectedName];
+      }
+      if(epoch!==sourceEpoch.current)return;
+      setContract(parsed.contract);setArtifacts(parsed.artifacts);setDemo(true);setSourceClass('session-demo');
+    }catch(e){if(epoch===sourceEpoch.current)setError(e.message);}
+    finally{setBusy('');}
   }
   const ready = validContract(contract) && roles.length > 0 && roles.every(role => {
     const a = artifacts[role];
@@ -214,8 +239,11 @@ export default function ReleaseClosure() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function run(action) {
-    setBusy(action); setError(''); setDownloaded(false);
+  async function run(action,sessionOnly=false) {
+    if(sessionOnly&&!handoffAllowed)return;
+    if(action==='preview')clear();
+    const epoch=sourceEpoch.current,ticket=release?.capture();
+    setBusy(action); setError(''); setDownloaded(false);setHandoff(false);
     if (action === 'preview') { setResult(null); setConfirmed(false); }
     try {
       const r = await fetch('/api/v1/release-closure/' + action, { method: 'POST', body: buildForm(action) });
@@ -225,20 +253,33 @@ export default function ReleaseClosure() {
       }
       if (action === 'preview') {
         const review = await r.json();
+        if(epoch!==sourceEpoch.current)return;
         if (!Array.isArray(review.blockers) || !Array.isArray(review.proposals) || !Array.isArray(review.coverage) ||
             !review.preview_sha256 || !review.sources) throw new Error('Respuesta de revisión incompleta.');
         setResult(review);
       } else {
-        const url = URL.createObjectURL(await r.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'cierre-documental.zip';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setDownloaded(true);
+        const blob=await r.blob();
+        if(epoch!==sourceEpoch.current)return;
+        const file=new File([blob],'cierre-documental.zip',{type:blob.type||'application/zip'});
+        setExported({file,epoch});
+        if(sessionOnly){
+          await release.storeClosure(file,ticket);
+          if(epoch===sourceEpoch.current)setHandoff(true);
+        }else{
+          const url=URL.createObjectURL(blob),link=document.createElement('a');
+          link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+          setDownloaded(true);
+        }
       }
-    } catch (e) { setError(e.message); if (action === 'export') setConfirmed(false); }
+    } catch (e) { if(epoch===sourceEpoch.current){setError(e.message); if (action === 'export') setConfirmed(false);} }
     finally { setBusy(''); }
+  }
+
+  async function sendExport(){
+    if(!handoffAllowed||!exported||exported.epoch!==sourceEpoch.current||!confirmed||!contract.approved)return;
+    setBusy('handoff');setError('');
+    try{await release.storeClosure(exported.file,release.capture());setHandoff(true);}
+    catch(e){setError(e.message);}finally{setBusy('');}
   }
 
   return <Stack spacing={3}>
@@ -249,6 +290,7 @@ export default function ReleaseClosure() {
         Comprueba que un cambio técnico previamente aprobado coincide en documentos independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes.
       </Typography>
     </Box>
+    <ReleaseSessionBanner/>
     <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. DXF nativo: solo atributos de equipo literales declarados, visibles por flags y capa; no modifica geometría, modelos ni PDF, no efectúa cálculos ni certifica aprobación profesional.</Alert>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">1. Declara el cambio aprobado</Typography>
@@ -298,6 +340,7 @@ export default function ReleaseClosure() {
       <Button variant="outlined" disabled={!!busy} onClick={() => loadImport(exampleJSON, true)}>Cargar ejemplo sintético completo</Button>
       <Button variant="outlined" disabled={!!busy} onClick={()=>loadOfficeDemo(false)}>Cargar ejemplo Office: DOCX + XLSX + CSV</Button>
       <Button variant="outlined" disabled={!!busy} onClick={()=>loadOfficeDemo(true)}>Cargar ejemplo Office + DXF nativo</Button>
+      {release?.state.demoInputs&&<Button variant="contained" disabled={!!busy} onClick={loadSessionDemo}>Cargar fuentes del ejemplo de esta sesión</Button>}
       {demo && <Alert severity="warning">Modo ejemplo sintético. No son datos de proyecto ni evidencia de un resultado de producción.</Alert>}
     </Stack></Paper>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
@@ -310,7 +353,7 @@ export default function ReleaseClosure() {
           <Typography variant="subtitle1">{ROLES[role]}</Typography>
           <Button variant="outlined" component="label" disabled={!!busy}>{role==='native_dxf'?'Cargar DXF de equipo':'Cargar CSV, XLSX o DOCX'}
             <input hidden type="file" accept={role==='native_dxf'?'.dxf':'.csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} aria-label={'Archivo ' + ROLES[role]}
-              onChange={e => { const file = e.target.files[0] || null; editArtifact(role, { file, expectedName: '' }); }} />
+              onChange={e => { const file = e.target.files[0] || null; if(sourceClass!=='manual')setSourceClass('mixed'); editArtifact(role, { file, expectedName: '' }); }} />
           </Button>
           {a.file ? <Typography variant="body2">{a.file.name}</Typography> : a.expectedName && <Typography variant="body2">Archivo del mapeo importado: {a.expectedName}</Typography>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
@@ -412,8 +455,11 @@ export default function ReleaseClosure() {
       <Alert severity="warning">La verificación sólo cubre roles, IDs, campos y unidades declarados. No prueba que el alcance técnico sea completo ni reemplaza la revisión profesional.</Alert>
       <Button variant="outlined" disabled={!!busy} onClick={downloadReview}>Descargar informe de revisión e instrucciones</Button>
       <FormControlLabel label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
-        control={<Checkbox checked={confirmed} disabled={blocked || !!busy} onChange={e => setConfirmed(e.target.checked)} />}/>
+        control={<Checkbox checked={confirmed} disabled={blocked || !!busy} onChange={e => {setConfirmed(e.target.checked);if(!e.target.checked){sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setDownloaded(false);}}} />}/>
       <Button variant="contained" disabled={blocked || !confirmed || !!busy} onClick={() => run('export')}>Descargar copias verificadas y evidencia</Button>
+      {release?.state.session&&<Button variant="outlined" disabled={!handoffAllowed||blocked||!confirmed||!!busy} onClick={()=>exported?sendExport():run('export',true)}>Usar ZIP verificado en expediente (sin descargar)</Button>}
+      {release?.state.session&&!handoffAllowed&&<Alert severity="info">La sesión del ejemplo admite sus fuentes precargadas; una sesión de proyecto admite fuentes manuales no mezcladas con demostraciones. Carga las fuentes del contexto correcto.</Alert>}
+      {handoff&&<Alert severity="success" action={<Button component={Link} to="/control-entrega" color="inherit">Siguiente: control de entrega</Button>}>ZIP exacto conservado en esta sesión. No se ejecutó ni aprobó el expediente.</Alert>}
       {downloaded && <Alert severity="success">ZIP generado. Las fuentes originales no se modificaron.</Alert>}
     </Stack></Paper>}
   </Stack>;

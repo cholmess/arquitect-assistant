@@ -1,5 +1,6 @@
-import React,{useRef,useState} from 'react';
-import {Alert,Box,Button,Chip,Divider,LinearProgress,Paper,Stack,Typography} from '@mui/material';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
+import {Alert,Box,Button,Chip,Divider,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
 
 const paths={closure:'/cierre-cambios',gate:'/control-entrega'};
@@ -32,27 +33,89 @@ function FileInput({label,accept,value,disabled,onChange,description}){
   </Box>;
 }
 export default function ReleaseLedger(){
+  const release=useReleaseSession();
+  const attached=useRef(null);
+  const [mappingText,setMappingText]=useState(''),[notice,setNotice]=useState('');
   const [files,setFiles]=useState({closure:null,gate:null,register:null,mapping:null});
   const [report,setReport]=useState(null),[template,setTemplate]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const epoch=useRef(0);
-  const change=(key,value)=>{epoch.current++;setFiles(f=>({...f,[key]:value,...(key==='closure'?{mapping:null}: {})}));setReport(null);setError('');if(key==='closure')setTemplate(null);};
+  useEffect(()=>()=>{epoch.current++;},[]);
+  const change=(key,value)=>{
+    epoch.current++;setFiles(f=>({...f,[key]:value,...(key!=='mapping'?{mapping:null}: {})}));
+    setReport(null);setError('');setNotice('');
+    if(key==='closure'){setTemplate(null);setMappingText('');}
+    if(key!=='mapping'){
+      if(attached.current){delete attached.current[key];delete attached.current.mapping;}
+      if(release?.state.session)release.invalidate('mapping');
+    }else if(release?.state.session&&release.state.entries.mapping?.file!==value){
+      if(attached.current)delete attached.current.mapping;
+      release.invalidate('mapping');
+    }
+  };
+  function attachSession(){
+    const s=release?.current();if(!s?.session)return;
+    const next=Object.fromEntries(['closure','gate','register','mapping'].map(k=>[k,s.entries[k]?.file||null]));
+    epoch.current++;attached.current={id:s.session.id,...next};setFiles(next);setTemplate(null);setMappingText('');setReport(null);setError('');setNotice('Archivos de esta sesión seleccionados. Revisa el mapeo y prepara el expediente explícitamente.');
+  }
+  const sessionValid=useCallback(()=>{
+    const link=attached.current,s=release?.current();
+    return !link||!!s?.session&&s.session.id===link.id&&['closure','gate','register','mapping'].every(k=>!link[k]||link[k]===(s.entries[k]?.file||null));
+  },[release]);
+  useLayoutEffect(()=>{
+    if(!sessionValid()){
+      epoch.current++;attached.current=null;setFiles({closure:null,gate:null,register:null,mapping:null});setTemplate(null);setMappingText('');setReport(null);setError('');setNotice('La sesión o sus fuentes cambiaron. Selecciona de nuevo los archivos actuales.');
+    }
+  },[sessionValid]);
+  async function keepMapping(file=files.mapping){
+    if(!file||!release?.hasUpstream(files))return;
+    const ticket=release.capture(),version=epoch.current;
+    setBusy('mapping');setError('');
+    try{
+      if(attached.current)delete attached.current.mapping;
+      await release.storeMapping(file,files,ticket);
+      if(version!==epoch.current||!sessionValid())return;
+      if(attached.current)attached.current.mapping=file;
+      setFiles(f=>({...f,mapping:file}));setReport(null);setNotice('Mapeo exacto conservado en esta sesión; revisa antes de preparar el expediente.');
+    }catch(e){if(version===epoch.current)setError(e.message);}finally{setBusy('');}
+  }
+  function useEditedMapping(){
+    if(!mappingText.trim())return;
+    change('mapping',new File([mappingText],'vinculos-cambio-lamina.csv',{type:'text/csv;charset=utf-8'}));
+  }
+
   const complete=Object.values(files).every(Boolean);
-  async function run(action){
-    const version=epoch.current;setBusy(action);setError('');if(action==='build')setReport(null);
+  async function run(action,retain=false){
+    if(!sessionValid()||(retain&&!release?.hasLedgerFiles(files)))return;
+    if(action==='build'&&release?.current().entries.ledger)release.invalidate('ledger');
+    const version=epoch.current,ticket=release?.capture();setBusy(action);setError('');if(action==='build')setReport(null);
     try{
       const form=new FormData();
       if(action==='template')form.append('closure',files.closure);
       else Object.entries(files).forEach(([key,value])=>form.append(key,value));
       const res=await fetch('/api/v1/release-ledger/'+action,{method:'POST',body:form});
       const body=await res.json();
-      if(version!==epoch.current)return;
+      if(version!==epoch.current||!sessionValid())return;
       if(!res.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo verificar la evidencia.');
-      if(action==='template')setTemplate(body);
-      else setReport(body);
+      if(action==='template'){setTemplate(body);setMappingText(body.mapping_template_csv);}
+      else{
+        setReport(body);
+        if(retain){
+          await release.storeLedger(body,files,ticket);
+          if(version===epoch.current&&sessionValid())setNotice('Expediente original exacto conservado en sesión, sin aprobar contenido.');
+        }
+      }
     }catch(e){if(version===epoch.current)setError(e.message);}
     finally{setBusy('');}
   }
-  const m=report?.manifest;
+  async function retainLedger(){
+    if(!report||!sessionValid()||!release?.hasLedgerFiles(files))return;
+    const version=epoch.current,ticket=release.capture();setBusy('ledger');setError('');
+    try{await release.storeLedger(report,files,ticket);if(version===epoch.current&&sessionValid())setNotice('Expediente original exacto conservado en sesión, sin aprobar contenido.');}
+    catch(e){if(version===epoch.current)setError(e.message);}finally{setBusy('');}
+  }
+  const m=report?.manifest,retained=release?.current().entries.ledger;
+  const canRetain=!!release?.hasLedgerFiles(files);
+  const retainedReport=!!retained&&retained.manifestSha256===m?.manifest_sha256;
   return <Stack spacing={2.5}>
     <Paper sx={{p:{xs:2,sm:3},color:'white',bgcolor:'#102b47',borderRadius:3}}>
       <Typography variant="overline">Expediente de cambio · entrega documental</Typography>
@@ -60,9 +123,12 @@ export default function ReleaseLedger(){
       <Typography sx={{color:'#c7d8e9'}}>Reconcilia el cierre de cuadros de especialidades con el control de entrega PDF/DXF. Deja una lista verificable de lo que falta revisar antes de emitir.</Typography>
       <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}><Button color="inherit" variant="outlined" component={Link} to={paths.closure}>1. Cierre tabular</Button><Button color="inherit" variant="outlined" component={Link} to={paths.gate}>2. Control de entrega</Button></Stack>
     </Paper>
+    <ReleaseSessionBanner/>
     <Alert severity="warning">El registro reúne evidencia, no aprueba una emisión. Relee las copias tabulares y los ATTRIB del DXF de cierre (original y copia) mediante adaptadores validados; comprueba hashes y consistencia del recibo PDF/DXF contra el registro actual, sin volver a abrir los planos vinculados por el control de entrega. Los hashes de recibos no autentican su origen. El contenido real de cada lámina afectada requiere revisión humana.</Alert>
     <Paper variant="outlined" sx={{p:{xs:1.5,sm:2}}}><Stack spacing={1.5}>
       <Typography variant="h6">1. Evidencias y alcance declarado</Typography>
+      {release?.state.session&&<Button variant="outlined" disabled={!!busy||!Object.values(release.state.entries).some(Boolean)} onClick={attachSession}>Usar archivos de esta sesión (reemplaza selección)</Button>}
+      {notice&&<Alert severity="info">{notice}</Alert>}
       <FileInput label="ZIP de cierre de cambios" accept=".zip" value={files.closure} disabled={!!busy} description="Archivo exportado por Cierre de cambios, con recibo y copias CSV, XLSX, DOCX o DXF (original DXF incluido si aplica)." onChange={v=>change('closure',v)}/>
       <FileInput label="JSON de control de entrega" accept=".json" value={files.gate} disabled={!!busy} description="Reporte actual descargado de Control de entrega, con inventario y vínculos; repite el control si el recibo es anterior." onChange={v=>change('gate',v)}/>
       <FileInput label="Registro actual de láminas" accept=".csv" value={files.register} disabled={!!busy} description="Misma versión exacta del registro autorizado que se usó en el control. Si cambió, repite ese control." onChange={v=>change('register',v)}/>
@@ -71,8 +137,12 @@ export default function ReleaseLedger(){
       <Typography variant="body2" color="text.secondary">Completa el código y la revisión esperada por cambio. Repite una fila para vincular otra lámina. No se infieren vínculos automáticamente.</Typography>
       <Button variant="outlined" disabled={!files.closure||!!busy} onClick={()=>run('template')}>Preparar plantilla de vínculos</Button>
       {template&&<Alert severity="info" action={<Button color="inherit" onClick={()=>download('\ufeff'+template.mapping_template_csv,'vinculos-cambio-lamina.csv','text/csv;charset=utf-8')}>Descargar CSV</Button>}>{template.changes} {template.changes===1?'cambio':'cambios'} en el recibo. Completa su alcance documental.</Alert>}
+      {template&&<><TextField multiline minRows={3} maxRows={10} label="Editar CSV de vínculos en pantalla" value={mappingText} disabled={!!busy} onChange={e=>{setMappingText(e.target.value);change('mapping',null);}}/><Button variant="outlined" disabled={!!busy||!mappingText.trim()} onClick={useEditedMapping}>Usar CSV editado como mapeo</Button></>}
+      {release?.state.demoInputs&&<Button variant="outlined" disabled={!!busy||!release.hasUpstream(files)} onClick={()=>keepMapping(release.state.demoInputs['change-sheet-mapping.csv'])}>Usar y conservar mapeo sintético de esta sesión</Button>}
       <FileInput label="Vínculos cambio a lámina" accept=".csv" value={files.mapping} disabled={!!busy} description="CSV con canonical_id, field, sheet_id y sheet_revision." onChange={v=>change('mapping',v)}/>
-      <Button variant="contained" size="large" disabled={!complete||!!busy} onClick={()=>run('build')}>Preparar expediente de cambio</Button>
+      {release?.state.session&&<Button variant="outlined" disabled={!!busy||!files.mapping||!release.hasUpstream(files)} onClick={()=>keepMapping()}>Conservar mapeo exacto en sesión</Button>}
+      <Button variant={canRetain?'outlined':'contained'} size="large" disabled={!complete||!!busy||!sessionValid()} onClick={()=>run('build')}>Preparar expediente de cambio</Button>
+      {release?.state.session&&<Button variant={canRetain?'contained':'outlined'} size="large" disabled={!complete||!!busy||!sessionValid()||!canRetain} onClick={()=>run('build',true)}>Preparar y conservar expediente exacto en sesión</Button>}
       {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
     </Stack></Paper>
     {m&&<Stack spacing={2}>
@@ -118,6 +188,10 @@ export default function ReleaseLedger(){
           <Button variant="outlined" onClick={()=>download('\ufeff'+report.checklist_csv,'revision-planos.csv','text/csv;charset=utf-8')}>Descargar lista de revisión CSV</Button>
         </Stack>
         <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Hash del expediente: {m.manifest_sha256}</Typography>
+        {release?.state.session&&!retainedReport&&<Button variant="outlined" disabled={!!busy||!release.hasLedgerFiles(files)||!sessionValid()} onClick={retainLedger}>Conservar este expediente original en sesión</Button>}
+        {retainedReport&&<Alert severity="info">Recibo original conservado solo en la memoria de esta sesión. SHA-256 del archivo: {retained.sha256}. No se adjuntó a ningún requisito.</Alert>}
+        {retainedReport&&release.current().session?.kind==='project'&&<Button component={Link} to="/proyectos" variant="contained">Ir al proyecto y elegir requisito para adjuntar</Button>}
+        {retainedReport&&release.current().session?.kind==='demo'&&<Typography variant="caption">Expediente sintético: no se puede adjuntar a un proyecto desde esta sesión de ejemplo.</Typography>}
       </Stack></Paper>
     </Stack>}
   </Stack>;

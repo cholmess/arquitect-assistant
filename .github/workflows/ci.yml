@@ -135,6 +135,14 @@ jobs:
           LEDGER_NATIVE: '1'
           LEDGER_GATE_BROWSER: '1'
         run: python scripts/smoke_release_ledger.py
+      - name: Explicit transient release handoff from verified synthetic assets
+        if: matrix.group == 'release-cad'
+        run: |
+          python scripts/smoke_release_session.py
+          python scripts/smoke_release_session_adversarial.py
+      - name: Project-bound ledger to dossier receipt and exact original
+        if: matrix.group == 'release-cad'
+        run: python scripts/smoke_ledger_dossier.py
       - name: Original-source CAD analysis and receipt intake browser
         if: matrix.group == 'release-cad'
         run: |
@@ -153,6 +161,7 @@ jobs:
           python scripts/smoke_contract_milestones.py
           python scripts/smoke_dossier_dependencies.py
           python scripts/smoke_cde_repeat_register.py
+          python scripts/smoke_v1_memory_navigation.py
       - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
         run: |

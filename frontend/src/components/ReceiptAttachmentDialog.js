@@ -28,17 +28,25 @@ function validateResponse(r,e){
    r.authorship_authenticated!==false||r.professional_approval!==false||!Array.isArray(r.metrics)||!Array.isArray(r.references))
   throw new Error('La respuesta no coincide con los bytes seleccionados o el alcance de inspección esperado. No se adjuntó.');
 }
-export default function ReceiptAttachmentDialog({item,onClose,onAttach}){
+export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
+ const [source,setSource]=useState(null),[attaching,setAttaching]=useState(false),[attachedOriginal,setAttachedOriginal]=useState(null);
  const epoch=useRef(0),controller=useRef(null),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;controller.current?.abort();};},[]);
- function choose(f){
-  epoch.current++;controller.current?.abort();setFile(f);setVerified(null);setError('');setBusy(false);
+ useEffect(()=>{
+  if(source&&!source.isCurrent()&&!attaching){
+   epoch.current++;controller.current?.abort();setFile(null);setSource(null);setVerified(null);setBusy(false);setError('La sesión, proyecto o requisito cambió. Vuelve a seleccionar el recibo.');
+  }
+  if(attachedOriginal&&!attachedOriginal.scopeCurrent())setAttachedOriginal(null);
+ },[sessionReceipt,source,attachedOriginal,attaching]);
+ function choose(f,candidate=null){
+  epoch.current++;controller.current?.abort();setFile(f);setSource(candidate);setVerified(null);setError('');setBusy(false);
  }
- function close(){epoch.current++;controller.current?.abort();setVerified(null);setFile(null);onClose();}
- async function run(){
-  const selected=file,version=++epoch.current;
+ function close(){if(attaching)return;epoch.current++;controller.current?.abort();setVerified(null);setFile(null);setSource(null);setAttachedOriginal(null);onClose();}
+ async function run(selected=file,candidate=source){
+  const version=++epoch.current;
   if(!selected)return;
+  if(candidate&&!candidate.isCurrent()){setError('La sesión, proyecto o requisito cambió.');setVerified(null);return;}
   setBusy(true);setError('');setVerified(null);
   const abort=new AbortController();controller.current=abort;
   try{
@@ -50,14 +58,37 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach}){
    if(!mounted.current||version!==epoch.current)return;
    if(!response.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo inspeccionar el recibo.');
    validateResponse(body,meta);
-   setVerified({report:body,meta,version});
+   if(candidate&&(!candidate.isCurrent()||meta.sha256!==candidate.sha256||body.kind!=='release_ledger'||
+     body.embedded_digest.sha256!==candidate.manifestSha256||body.declared_status!==candidate.declaredStatus))
+    throw new Error('El expediente de esta sesión cambió o su recibo no coincide. No se adjuntó.');
+   setVerified({report:body,meta,version,source:candidate});
   }catch(e){if(mounted.current&&version===epoch.current&&e.name!=='AbortError')setError(e.message);}
   finally{if(mounted.current&&version===epoch.current)setBusy(false);}
  }
- function attach(){
-  if(!verified||verified.version!==epoch.current)return;
-  try{onAttach(verified.meta);close();}
-  catch(e){setError(e.message);setVerified(null);}
+ function inspectSession(){
+  if(!sessionReceipt?.isCurrent()){setError('El expediente de la sesión ya no está disponible.');return;}
+  choose(sessionReceipt.file,sessionReceipt);run(sessionReceipt.file,sessionReceipt);
+ }
+ async function attach(){
+  if(!verified||verified.version!==epoch.current||attaching)return;
+  const chosen=verified;
+  try{
+   if(chosen.source&&!chosen.source.isCurrent())throw new Error('La sesión, proyecto o requisito cambió. No se adjuntó.');
+   const outcome=onAttach(chosen.meta,chosen.source);
+   if(outcome&&typeof outcome.then==='function'){setAttaching(true);await outcome;}
+   if(!mounted.current)return;
+   setAttaching(false);
+   if(chosen.source){
+    // Exact original remains transiently available after a successful metadata
+    // append. No automatic download and no additional evidence status change.
+    setAttachedOriginal({file:chosen.source.file,sha256:chosen.meta.sha256,scopeCurrent:chosen.source.scopeCurrent});
+    setVerified(null);setFile(null);setSource(null);setError('');
+   }else close();
+  }catch(e){if(mounted.current){setAttaching(false);setError(e.message);setVerified(null);}}
+ }
+ function downloadOriginal(){
+  if(!attachedOriginal?.scopeCurrent())return;
+  const u=URL.createObjectURL(attachedOriginal.file),a=document.createElement('a');a.href=u;a.download=attachedOriginal.file.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
  }
  const r=verified?.report;
  return <Dialog open onClose={close} fullWidth maxWidth="sm">
@@ -66,9 +97,11 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach}){
    <Typography fontWeight={700}>{item.title} · REV {item.revision}</Typography>
    <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
-   <Button component="label" variant="outlined">Seleccionar recibo JSON<input hidden type="file" accept=".json,application/json" aria-label="Recibo JSON para inspección" onChange={e=>choose(e.target.files[0]||null)}/></Button>
+   {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
+   {!attachedOriginal&&<><Button component="label" variant="outlined" disabled={attaching}>Seleccionar recibo JSON<input hidden type="file" accept=".json,application/json" aria-label="Recibo JSON para inspección" onChange={e=>choose(e.target.files[0]||null)}/></Button>
    {file&&<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>{file.name} · {file.size.toLocaleString()} bytes</Typography>}
-   <Button variant="contained" disabled={!file||busy} onClick={run}>Inspeccionar JSON</Button>
+   <Button variant="contained" disabled={!file||busy||attaching} onClick={()=>run()}>Inspeccionar JSON</Button></>}
+   {attachedOriginal&&<Alert severity="success">Recibo adjuntado como recibido. SHA-256 {attachedOriginal.sha256}. No se registró revisión ni aprobación. Conserva el original antes de cerrar la sesión; el proyecto sólo guarda sus metadatos.<Button onClick={downloadOriginal} disabled={!attachedOriginal.scopeCurrent()}>Descargar original exacto (opcional)</Button></Alert>}
    {busy&&<LinearProgress aria-label="Inspeccionando recibo"/>}{error&&<Alert severity="error">{error}</Alert>}
    {r&&<Paper variant="outlined" sx={{p:1.5}}><Stack spacing={1.2}>
     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap><Typography variant="subtitle1" fontWeight={700}>{r.label}</Typography><Chip size="small" color="info" label="Hash y estructura coherentes"/></Stack>
@@ -83,6 +116,6 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach}){
     <Alert severity="warning">Adjuntar registra evidencia recibida de esta revisión, no revisada ni presentada. El resultado de inspección es temporal; el dossier conserva sólo nombre, revisión, tamaño y SHA-256 del archivo (guarda el recibo original).</Alert>
    </Stack></Paper>}
   </Stack></DialogContent>
-  <DialogActions><Button onClick={close}>Cancelar</Button><Button variant="contained" disabled={!verified||busy} onClick={attach}>Adjuntar como recibido</Button></DialogActions>
+  <DialogActions><Button disabled={attaching} onClick={close}>{attachedOriginal?'Cerrar':'Cancelar'}</Button>{!attachedOriginal&&<Button variant="contained" disabled={!verified||busy||attaching||!!(verified?.source&&!verified.source.isCurrent())} onClick={attach}>Adjuntar como recibido</Button>}</DialogActions>
  </Dialog>;
 }
