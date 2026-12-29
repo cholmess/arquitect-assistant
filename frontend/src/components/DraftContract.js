@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import ChangeOrder from './ChangeOrder';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 const labels={new_sheet:'Nueva lámina',regenerate:'Regenerar',removed_sheet_review:'Baja declarada: revisar',retain_previous_sheet:'Conservar lámina anterior'};
@@ -51,6 +52,7 @@ export default function DraftContract(){
         <Button variant="contained" disabled={!spec||!next||busy} onClick={()=>run('compare')}>Comparar revisiones</Button>
       </Stack>
     </Stack></Paper>
+    <ChangeOrder baseline={spec}/>
     {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
     {review&&<Stack spacing={2}>
       <Typography variant="h6">{review.sheets.length} láminas · {review.operations.length} operaciones</Typography>

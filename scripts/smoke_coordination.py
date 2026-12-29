@@ -230,6 +230,42 @@ def run():
             with zipfile.ZipFile(delta_download.value.path()) as z:
                 assert 'planos/N1/electricidad.dxf' in z.namelist() and 'planos/N1/arquitectura.dxf' not in z.namelist()
             print('PASS: design contract → four editable discipline sheets → visual preview → approved delta → one selectively regenerated sheet')
+            page.get_by_role('button',name='Cargar orden de ejemplo').click()
+            page.get_by_role('button',name='Interpretar orden y proponer delta').click()
+            page.get_by_text('ELE-002 · translate',exact=True).wait_for(timeout=15000)
+            page.get_by_text('ELE-003 · replace_path',exact=True).wait_for()
+            page.get_by_role('checkbox',name='Confirmo las operaciones propuestas como documentación, no diseño técnico.').check()
+            with page.expect_download() as order_download:
+                page.get_by_role('button',name='Exportar láminas afectadas y nuevo contrato').click()
+            with zipfile.ZipFile(order_download.value.path()) as z:
+                assert 'planos/N1/electricidad.dxf' in z.namelist() and 'planos/N1/arquitectura.dxf' not in z.namelist()
+                order=json.loads(z.read('change-order-review.json'))
+                assert len(order['evidence'])==2 and order['evidence'][0]['after']['at']==[7.7,2.2]
+            print('PASS: controlled language → explicit change plan → confirmation → selectively regenerated native CAD artifacts')
+            overlay={'schema':'draft-contract/v1','project':'Hybrid','revision':'A','units':'m','paper':'A3','scale':50,'levels':['N1'],
+                     'symbols':{'DEV':[{'kind':'circle','center':[0,0],'radius':.1}]},'operations':[
+                       {'id':'E1','level':'N1','discipline':'electricidad','kind':'symbol','symbol':'DEV','at':[1,0.1],'rotation_deg':0,'source_ref':'Explicit fixture point'},
+                       {'id':'E2','level':'N1','discipline':'electricidad','kind':'route','points':[[1,0.1],[2,0.1]],'closed':False,'source_ref':'Explicit fixture path'}]}
+            cfile=Path(temp)/'overlay.json';cfile.write_text(json.dumps(overlay))
+            page.get_by_role('link',name='Producción IFC').click()
+            page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths[0])
+            page.get_by_role('combobox',name='Especialidad arq.ifc').click()
+            page.get_by_role('option',name='arquitectura',exact=True).click()
+            page.get_by_role('checkbox',name='Confirmo que los IFC comparten las coordenadas del proyecto y que puedo usar su geometría.').check()
+            page.get_by_label('Nombre del nivel 1').fill('N1')
+            page.get_by_role('combobox',name='Escala').click()
+            page.get_by_role('option',name='1:50',exact=True).click()
+            page.get_by_label('Contrato documental superpuesto').set_input_files(str(cfile))
+            page.get_by_role('button',name='Revisar contrato de superposición').click()
+            page.get_by_role('checkbox',name='Confirmo operaciones documentales y sus coordenadas comunes con los IFC.').check(timeout=15000)
+            with page.expect_download(timeout=30000) as hybrid_download:
+                page.get_by_role('button',name='Generar paquete de planos PDF + DXF').click()
+            with zipfile.ZipFile(hybrid_download.value.path()) as z:
+                result=json.loads(z.read('manifest.json'))
+                assert 'planos/electricidad.dxf' in z.namelist() and result['overlay_spec_sha256']
+                assert next(s for s in result['sheets'] if s['discipline']=='electricidad')['overlay_operation_ids']==['E1','E2']
+            print('PASS: architecture IFC + explicit design operations for a new specialty → hybrid editable package')
+
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
