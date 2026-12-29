@@ -22,7 +22,7 @@ test('explicit CSV scope read, exact file SHA, no inferred field mapping',async(
  expect(global.fetch).toHaveBeenCalledTimes(1);
  expect(global.fetch.mock.calls[0][1].body.get('source')).toBe(f);
  expect(JSON.parse(global.fetch.mock.calls[0][1].body.get('selection'))).toEqual({locator:{delimiter:';'}});
- expect(onUse).toHaveBeenCalledWith({file:f,sourceSha:sha(contents),format:'csv',locator:{delimiter:';'},options:['ID','Model','Unit']});
+ expect(onUse).toHaveBeenCalledWith({file:f,sourceSha:sha(contents),format:'csv',locator:{delimiter:';'},options:['ID','Model','Unit'],formulaCount:0});
 });
 
 test.each([
@@ -47,16 +47,16 @@ test('same filename replacement invalidates pending scope before explicit use',a
 });
 
 test('XLSX explicit visible worksheet and row, hidden worksheet not selectable',async()=>{
- const f=file(contents,'file.xlsx'),onUse=jest.fn(),shape={worksheets:[{worksheet:'Equipment',state:'visible',row_records:4},{worksheet:'Hidden',state:'hidden',row_records:3}]};
+ const f=file(contents,'file.xlsx'),onUse=jest.fn(),shape={worksheets:[{worksheet:'Equipment',state:'visible',row_records:4,formula_cells:2},{worksheet:'Hidden',state:'hidden',row_records:3,formula_cells:1}]};
  global.fetch=jest.fn(async(_,opts)=>{const locator=JSON.parse(opts.body.get('selection')).locator||null;const h=report().selected_header_or_tags;return success(report(contents,'xlsx',shape,locator?{...h,cells:h.cells.map(c=>({...c,coordinate:c.coordinate.replace('1','2')}))}:null,locator));});
  render(<NativeMappingGuide file={f} roleLabel="Cuadro" onUse={onUse}/>);
  fireEvent.click(screen.getByRole('button',{name:'Elegir encabezados o tags observados · Cuadro'}));
  await screen.findByRole('radiogroup',{name:'Hoja observada de guía'});
- expect(screen.queryByRole('radio',{name:/Hidden/})).toBeNull();select('Hoja observada de guía','Equipment · 4 filas');
+ expect(screen.queryByRole('radio',{name:/Hidden/})).toBeNull();expect(screen.getByText(/El libro contiene fórmulas/)).toBeTruthy();select('Hoja observada de guía','Equipment · 4 filas · 2 fórmula(s)');
  fireEvent.change(screen.getByLabelText('Fila literal de encabezados de guía'),{target:{value:'2'}});
  fireEvent.click(screen.getByRole('button',{name:'Leer etiquetas y elegir campos'}));
  await waitFor(()=>expect(onUse).toHaveBeenCalledTimes(1));
- expect(onUse.mock.calls[0][0].locator).toEqual({worksheet:'Equipment',header_row:2});
+ expect(onUse.mock.calls[0][0].locator).toEqual({worksheet:'Equipment',header_row:2});expect(onUse.mock.calls[0][0].formulaCount).toBe(3);
 });
 
 test('structured alias per actual canonical ID, exact raw fallback and collisions',()=>{

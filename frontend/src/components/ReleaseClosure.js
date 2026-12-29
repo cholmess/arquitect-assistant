@@ -4,6 +4,7 @@ import {Link} from 'react-router-dom';
 import {readFile,sha256Bytes} from './dossierModel';
 import OfficeMappingProfile from './OfficeMappingProfile';
 import ExactMappingCandidates from './ExactMappingCandidates';
+import RoleTargetPreflight from './RoleTargetPreflight';
 import DecisionSourceBinding from './DecisionSourceBinding';
 import NativeMappingGuide,{RoleAliases,ObservedField,parseAliasesText} from './NativeMappingGuide';
 import {parseReleaseJSON} from './releaseConfigJSON';
@@ -329,16 +330,18 @@ export default function ReleaseClosure() {
   });
   const blocked = !result || result.status !== 'review_required' || result.blockers.length > 0;
 
+  function mappingForRole(role,a){
+    const aliases=parseAliasesText(a.aliasesText);
+    const fields=Object.fromEntries(required[role].map(f=>[f,a.fields[f]]));
+    return role==='native_dxf'?{role,layout:a.layout,block:a.block,id_tag:a.id_tag,aliases,fields}:{role,...(isXlsx(a)?{worksheet:a.worksheet,header_row:Number(a.header_row)}:isDocx(a)?{table_index:Number(a.table_index),header_row:Number(a.header_row)}:{delimiter:a.delimiter}),id_column:a.id_column,aliases,fields};
+  }
   function buildForm(action) {
     const mappings = {};
     const form = new FormData();
     for (const role of roles) {
       const a = artifacts[role];
       if (Object.hasOwn(mappings, a.file.name)) throw new Error('Cada archivo debe tener un nombre distinto.');
-      const aliases = parseAliasesText(a.aliasesText);
-      mappings[a.file.name] = role==='native_dxf'?{role,layout:a.layout,block:a.block,id_tag:a.id_tag,aliases,fields:Object.fromEntries(required[role].map(f=>[f,a.fields[f]]))}:{ role, ...(isXlsx(a) ? { worksheet: a.worksheet, header_row: Number(a.header_row) } :
-        isDocx(a) ? { table_index: Number(a.table_index), header_row: Number(a.header_row) } : { delimiter: a.delimiter }),
-        id_column: a.id_column, aliases, fields: Object.fromEntries(required[role].map(f => [f, a.fields[f]])) };
+      mappings[a.file.name]=mappingForRole(role,a);
       form.append('files', a.file);
     }
     form.append('contract', JSON.stringify(contract));
@@ -504,18 +507,21 @@ export default function ReleaseClosure() {
         let candidateAliases=null;try{candidateAliases=parseAliasesText(a.aliasesText);}catch{}
         const candidateUnits=Object.fromEntries(required[role].map(f=>{const b=a.fields[f]||blankBinding(role);return [f,Object.hasOwn(b,'unit_column')?{unit_column:b.unit_column}:{fixed_unit:b.fixed_unit}];}));
         const candidateEmpty=!a.id_column&&required[role].every(f=>!(a.fields[f]?.value_column));
+        let preflightMapping=null;try{const m=mappingForRole(role,a);if((m.id_tag||m.id_column)?.trim()&&required[role].every(f=>{const b=m.fields[f];return (b?.value_column||b?.attribute_tag)?.trim()&&(b?.unit_column||b?.unit_tag||b?.fixed_unit)?.trim();})&&(role==='native_dxf'?m.layout.trim()&&m.block.trim():!isXlsx(a)||m.worksheet.trim()))preflightMapping=m;}catch{}
+        const preflightTargets=contract.changes.filter(ch=>ch.required_roles.includes(role)).map(ch=>({id:ch.id,field:ch.field}));
         return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
           <Typography variant="subtitle1">{ROLES[role]}</Typography>
           {role==='boq'&&<Typography variant="caption" color="text.secondary">Incluye presupuesto, cubicación o registro tabular de cotización/orden del proveedor si cumple el rol declarado por el contrato.</Typography>}
           <Button variant="outlined" component="label" disabled={!!busy}>{role==='native_dxf'?'Cargar DXF de equipo':'Cargar CSV, XLSX o DOCX'}
             <input hidden type="file" accept={role==='native_dxf'?'.dxf':'.csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} aria-label={'Archivo ' + ROLES[role]}
-              onChange={e => { const file = e.target.files[0] || null; if(sourceClass!=='manual')setSourceClass('mixed'); editArtifact(role, { file, expectedName: '' }); }} />
+              onChange={e => { const file = e.target.files[0] || null; if(sourceClass!=='manual')setSourceClass('mixed'); editArtifact(role, { file, expectedName: '' }); e.target.value=''; }} />
           </Button>
           {a.file ? <Typography variant="body2">{a.file.name}</Typography> : a.expectedName && <Typography variant="body2">Archivo del mapeo importado: {a.expectedName}</Typography>}
           <NativeMappingGuide file={a.file} roleLabel={ROLES[role]} disabled={!!busy} onUse={guide=>{
             if(guide.file!==a.file)return;
             editArtifact(role,{...guide.locator,id_column:'',id_tag:'',fields:{},aliasesText:'{}',guide});
           }}/>
+          {a.guide?.formulaCount>0&&<Alert severity="warning">Libro con {a.guide.formulaCount} fórmula(s) observada(s): no se propone escritura nativa. Comprueba el objetivo mapeado antes de autorizar.</Alert>}
           {a.guide&&<Alert severity="info">Etiquetas observadas de los bytes seleccionados. Elige ID, valor y unidad.<Typography variant="caption" display="block" sx={{overflowWrap:'anywhere'}}>SHA-256 fuente: {a.guide.sourceSha}</Typography> <Button size="small" onClick={()=>editArtifact(role,{guide:null})} disabled={!!busy}>Volver a mapeo manual</Button></Alert>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
             {role==='native_dxf'?<>
@@ -571,6 +577,7 @@ export default function ReleaseClosure() {
           })}
           <RoleAliases ids={contract.changes.filter(ch=>ch.required_roles.includes(role)).map(ch=>ch.id)} roleLabel={ROLES[role]}
             value={a.aliasesText} disabled={!!busy} onChange={aliasesText=>editArtifact(role,{aliasesText})}/>
+          <RoleTargetPreflight key={'preflight-'+sourceEpoch.current+'-'+role} roleLabel={ROLES[role]} file={a.file} mapping={preflightMapping} targets={preflightTargets} disabled={!!busy} sourceEpoch={sourceEpoch.current} currentEpoch={()=>sourceEpoch.current}/>
           {role!=='native_dxf'&&a.file&&<ExactMappingCandidates file={a.file} role={role} roleLabel={ROLES[role]} locator={candidateLocator} contract={contract} aliases={candidateAliases} units={candidateUnits} observedOptions={a.guide?.options} disabled={!!busy||!candidateEmpty||!validContract(contract)} sourceEpoch={sourceEpoch.current} currentEpoch={()=>sourceEpoch.current} onCopy={c=>{if(candidateEmpty)editArtifact(role,{id_column:c.id_column,fields:{...a.fields,...c.fields},candidateBinding:true});}}/>}
         </Stack></Paper>;
       })}
