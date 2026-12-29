@@ -100,3 +100,45 @@ async def alignment_overlay(base: UploadFile = File(...), moving: UploadFile = F
     finally:
         await base.close()
         await moving.close()
+
+
+@router.post('/editions/compare')
+async def editions_compare(baseline: list[UploadFile] = File(...), current: list[UploadFile] = File(...),
+                           manifest: str = Form(...)):
+    from app.core.coordination_editions import compare_editions
+    try:
+        config = json.loads(manifest)
+        if not isinstance(config, dict):
+            raise ValueError('Manifiesto inválido.')
+        expected, ocr = config.get('expected'), config.get('ocr', False)
+        if not isinstance(expected, list) or not all(isinstance(x, str) for x in expected) or type(ocr) is not bool:
+            raise ValueError('Declara el alcance de las dos emisiones.')
+        total = 0
+        async def documents(files, disciplines):
+            nonlocal total
+            if not 1 <= len(files) <= MAX_FILES or not isinstance(disciplines, list) or len(disciplines) != len(files) or not all(isinstance(x, str) for x in disciplines):
+                raise ValueError('Declara una especialidad por archivo en cada emisión.')
+            docs = []
+            for file, discipline in zip(files, disciplines):
+                name = PurePath(file.filename or '').name
+                if not name.lower().endswith('.pdf'):
+                    raise ValueError('Solo se admiten PDF.')
+                data = await _read_preview_pdf(file)
+                total += len(data)
+                if total > MAX_TOTAL_BYTES:
+                    raise HTTPException(413, 'Límite de 50 MB entre ambas emisiones.')
+                docs.append(Document(name, discipline, data))
+            return docs
+        before = await documents(baseline, config.get('baseline_disciplines'))
+        after = await documents(current, config.get('current_disciplines'))
+        return await run_in_threadpool(compare_editions, before, after, expected,
+                                       config.get('baseline_corrections'), config.get('current_corrections'), ocr)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(422, 'No se pudieron comparar las emisiones PDF.') from exc
+    finally:
+        for file in baseline + current:
+            await file.close()
