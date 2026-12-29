@@ -174,23 +174,30 @@ export default function ReleaseLedger(){
   return <Stack spacing={2.5}>
     <Paper sx={{p:{xs:2,sm:3},color:'white',bgcolor:'#102b47',borderRadius:3}}>
       <Typography variant="overline">Expediente de cambio · entrega documental</Typography>
-      <Typography variant="h4" gutterBottom>Une el cambio con los planos que toca</Typography>
+      <Typography variant="h4" gutterBottom sx={{fontSize:{xs:"1.65rem",sm:"2.125rem"}}}>Une el cambio con los planos que toca</Typography>
       <Typography sx={{color:'#c7d8e9'}}>Reconcilia el cierre de cuadros de especialidades con el control de entrega PDF/DXF. Deja una lista verificable de lo que falta revisar antes de emitir.</Typography>
-      <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}><Button color="inherit" variant="outlined" component={Link} to={paths.closure}>1. Cierre tabular</Button><Button color="inherit" variant="outlined" component={Link} to={paths.gate}>2. Control de entrega</Button></Stack>
+      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{mt:{xs:1.5,sm:2}}}><Button color="inherit" variant="outlined" component={Link} to={paths.closure}>1. Cierre tabular</Button><Button color="inherit" variant="outlined" component={Link} to={paths.gate}>2. Control de entrega</Button></Stack>
     </Paper>
-    <ReleaseSessionBanner/>
-    <ReviewArchiveReplay/>
-    <DocumentReviewDeclarations/>
+    <ReleaseSessionBanner primaryAction={<>
     {packageEntries&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
       <Typography fontWeight={700}>Paquete de revisión de esta sesión</Typography>
       <Typography variant="body2">Una descarga exacta reúne el ZIP de cierre original, control, registro, vínculos y expediente JSON, más la lista CSV de revisión humana sin completar. No incluye ni relee los planos originales del control de entrega; conserva el cierre anidado sin cambios. No es una emisión ni una aprobación.</Typography>
       {packageEntries.ledger.declaredStatus==='blocked'&&<Alert severity="warning">El expediente sigue bloqueado: el paquete conserva los pendientes.</Alert>}
       <Button variant="contained" disabled={!!busy||!sessionValid()} onClick={downloadReviewPackage}>Descargar paquete de revisión de esta sesión</Button>
     </Stack></Paper>}
+    {release?.state.session&&<Button variant="contained" size="large" disabled={!!busy||!Object.values(release.state.entries).some(Boolean)} onClick={attachSession}>Usar archivos de esta sesión (reemplaza selección)</Button>}
+    </>}/>
+    <Paper component="details" variant="outlined" sx={{p:{xs:1.5,sm:2},'& > summary':{cursor:'pointer',fontWeight:600,color:'text.secondary',outlineOffset:4},'& > summary:focus-visible':{outline:'2px solid',outlineColor:'primary.main'}}}>
+      <Box component="summary">Trabajar con un paquete de revisión archivado (opcional)</Box>
+      <Stack spacing={2} sx={{mt:2}}>
+        <Typography variant="body2" color="text.secondary">Flujo separado para un ZIP ya descargado: reproducir su expediente o registrar declaraciones humanas. No usa ni reemplaza los archivos de la sesión actual, no cambia el estado de un proyecto y no aprueba una entrega.</Typography>
+        <ReviewArchiveReplay/>
+        <DocumentReviewDeclarations/>
+      </Stack>
+    </Paper>
     <Alert severity="warning">El registro reúne evidencia, no aprueba una emisión. Relee las copias tabulares y los ATTRIB del DXF de cierre (original y copia) mediante adaptadores validados; comprueba hashes y consistencia del recibo PDF/DXF contra el registro actual, sin volver a abrir los planos vinculados por el control de entrega. Los hashes de recibos no autentican su origen. El contenido real de cada lámina afectada requiere revisión humana.</Alert>
     <Paper variant="outlined" sx={{p:{xs:1.5,sm:2}}}><Stack spacing={1.5}>
       <Typography variant="h6">1. Evidencias y alcance declarado</Typography>
-      {release?.state.session&&<Button variant="outlined" disabled={!!busy||!Object.values(release.state.entries).some(Boolean)} onClick={attachSession}>Usar archivos de esta sesión (reemplaza selección)</Button>}
       {notice&&<Alert severity="info">{notice}</Alert>}
       <FileInput label="ZIP de cierre de cambios" accept=".zip" value={files.closure} disabled={!!busy} description="Archivo exportado por Cierre de cambios, con recibo y copias CSV, XLSX, DOCX o DXF (original DXF incluido si aplica)." onChange={v=>change('closure',v)}/>
       <FileInput label="JSON de control de entrega" accept=".json" value={files.gate} disabled={!!busy} description="Reporte actual descargado de Control de entrega, con inventario y vínculos; repite el control si el recibo es anterior." onChange={v=>change('gate',v)}/>
