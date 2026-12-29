@@ -71,7 +71,7 @@ def run():
                 exported.value.save_as(paths[1])
                 assert paths[1].read_bytes()==raw
                 gate=json.loads(raw);checked_hash(gate,"report_sha256")
-                assert len(gate["artifact_inventory"])==2 and gate["status"]=="document_metadata_verified"
+                assert len(gate["artifact_inventory"])==2 and gate["status"]=="document_metadata_verified" and gate["pdf_identity_policy"]=="strict-native-literal/v2"
             page.goto(f"http://127.0.0.1:{port}/expediente-cambio")
             for label,path in zip(("ZIP de cierre de cambios","JSON de control de entrega","Registro actual de láminas","Vínculos cambio a lámina"),paths):
                 page.get_by_label(label,exact=True).set_input_files(str(path))
@@ -91,7 +91,7 @@ def run():
             assert manifest["source_bindings"]["gate_json_sha256"]==sha(paths[1].read_bytes())
             if os.environ.get("LEDGER_GATE_BROWSER"):
                 assert manifest["source_bindings"]["gate_report_sha256"]==gate["report_sha256"]
-            assert manifest["professional_approval"] is False and manifest["counts"]["role_checks"]==3
+            assert manifest["professional_approval"] is False and manifest["counts"]["role_checks"]==3 and manifest["gate_pdf_identity_policy"]=="strict-native-literal/v2"
             with page.expect_download() as event:
                 page.get_by_role("button",name="Descargar lista de revisión CSV").click()
             checklist=Path(temp)/"review.csv";event.value.save_as(checklist)

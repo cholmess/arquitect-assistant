@@ -8,6 +8,7 @@ const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','rel
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
+ historical_pdf_identity_policy_review_required:'Recibo histórico: repetir control PDF con política estricta',
  verified_declared_tabular_closure:'Cierre tabular declarado en el recibo',
  verified_declared_mixed_closure:'Cierre mixto / atributos DXF declarado en el recibo',
  human_drawing_review_required:'Revisión humana de planos pendiente',

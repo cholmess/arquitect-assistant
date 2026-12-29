@@ -416,3 +416,40 @@ def test_rehashed_native_output_hidden_dependencies_cannot_pass(filename):
     forged=update_zip(c,lambda parts:forged_native_output(parts,filename,transform))
     with pytest.raises(ValueError,match="relectura de copias"):
         ledger.build(forged,g,r,m)
+
+
+def test_legacy_gate_is_historical_only_and_cannot_build_current_ledger():
+    from app.core import receipt_inspector
+    c,g,r,m=fixture()
+    def legacy(report):
+        report.pop("pdf_identity_policy")
+        for s in report["sheets"]:
+            for field in ("code","revision"):
+                s["evidence"]["pdf"][field]["visibility"]=issue_gate.LEGACY_PDF_VISIBILITY
+    old=rehash_json(g,"report_sha256",legacy)
+    historical=receipt_inspector.inspect(old)
+    assert historical["declared_status"]=="historical_pdf_identity_policy_review_required"
+    assert historical["professional_approval"] is False
+    with pytest.raises(ValueError,match="política estricta de identidad"):
+        ledger.build(c,old,r,m)
+    fake=rehash_json(old,"report_sha256",lambda x:x.update(pdf_identity_policy=issue_gate.PDF_IDENTITY_POLICY))
+    with pytest.raises(ValueError,match="control de visibilidad"):
+        ledger.build(c,fake,r,m)
+
+
+def test_legacy_ledger_inspection_is_historical_not_upgraded():
+    from app.core import receipt_inspector
+    result=ledger.build(*fixture())
+    current=result["manifest"]
+    assert current["gate_pdf_identity_policy"]==issue_gate.PDF_IDENTITY_POLICY
+    def historical(obj):
+        obj.pop("gate_pdf_identity_policy")
+        for case in obj["cases"]:
+            for link in case["sheet_links"]:
+                for field in ("code","revision"):
+                    link["evidence"]["pdf"][field]["visibility"]=issue_gate.LEGACY_PDF_VISIBILITY
+    old=rehash_json(json.dumps(current).encode(),"manifest_sha256",historical)
+    inspected=receipt_inspector.inspect(old)
+    assert inspected["declared_status"]=="historical_pdf_identity_policy_review_required"
+    assert inspected["professional_approval"] is False
+    assert receipt_inspector.inspect(result["manifest_json"].encode())["declared_status"]==current["status"]

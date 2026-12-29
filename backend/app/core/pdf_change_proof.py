@@ -243,7 +243,7 @@ def _extra_visibility(bbox,traces,paint,drawings):
     return None
 
 
-def _read_field(data,region):
+def _read_field(data,region,*,prefix="",value_validator=None):
     page,words,traces,paint,drawings=data
     try:
         # Reuse the established gate's displayed-crop derotation, complete
@@ -255,8 +255,8 @@ def _read_field(data,region):
         selected=[w for w in words if fitz.Rect(w[:4]).intersects(clip)]
         if any(len(w[4])>160 for w in selected) or sum(len(w[4]) for w in selected)>256:
             return {"status":"unsupported_field_complexity"}
-        ev=issue_gate.pdf_field(page,region,'',words,traces,paint,
-                               value_validator=lambda v:literal(v,256))
+        ev=issue_gate.pdf_field(page,region,prefix,words,traces,paint,
+                               value_validator=value_validator or (lambda v:literal(v,256)))
         if ev["status"]=="observed":
             reason=_extra_visibility(fitz.Rect(ev["bbox_pt"]),traces,paint,drawings)
             if reason:

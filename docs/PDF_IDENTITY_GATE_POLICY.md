@@ -1,0 +1,69 @@
+# Strict PDF sheet identity policy v2
+
+The external PDF/DXF metadata gate now uses the same fail-closed native
+literal field readback as approved PDF change-field proof, with the existing
+title token/prefix validation. This closes a concrete false-green: a PDF
+could render revision A (or sheet A101) while a custom ToUnicode map causes
+native extraction to yield B (or B101). The earlier gate could return
+`document_metadata_verified` because it checked extracted tokens and some
+paint/traces but not the font encoding or exact glyph evidence.
+
+New results retain the existing gate status vocabulary and report hash,
+but explicitly carry `pdf_identity_policy: "strict-native-literal/v2"`.
+A field can be `observed` only after token/box, same-line and complete-token,
+unique native glyph evidence, strict nonembedded Type1 Base14 WinAnsi
+dictionary, conservative paint/clip/group/contrast/annotation checks and a
+bounded negative raster contrast check. Uncertainty yields an explicit
+review-required status/detail, not guessed metadata. Encrypted/repaired PDFs
+also abstain. No OCR fallback or broader text search. The visibility string
+is now `strict_native_literal_glyph_font_paint_raster_checks_not_render_proof`
+for gate-observed PDF fields only; the separate approved-change proof protocol
+and its default helper arguments are unchanged.
+
+A current release ledger build requires that policy and per-field marker in
+the gate receipt; pre-v2 receipts cannot be silently promoted, even if an
+unchanged historical receipt is reserialized. The new ledger records
+`gate_pdf_identity_policy`. Re-inspect and re-run the gate with exact original
+PDF/DXF and authoritative register/bindings, then rebuild a new ledger.
+The receipt inspector can still read coherent legacy gate/ledger JSON as
+`historical_pdf_identity_policy_review_required`: the original embedded
+digest remains unchanged, original status is identified as historical, and
+the dialog warns to repeat the strict control. It can only attach historical
+evidence as received, not as reviewed or approved. Pre-existing structurally
+invalid receipts remain invalid. Self-digests are not authentication; the
+ledger does not have original drawing bytes, so even a current policy marker
+in an externally forged JSON is not cryptographic proof of authorship or
+that someone actually invoked the verifier. New verification starts from
+original source bytes, not by editing receipt markers.
+
+The gate checks declared sheet code/revision metadata only. Specialist
+discipline or role is **declared in the register**, not observed or authenticated
+in the PDF. It cannot establish that CAD and PDF are the same drawing,
+engineering correctness, full visible content, change completeness,
+professional approval or release authorization. Embedded/custom CAD fonts,
+busy title graphics, raster scans or unusual rendering can reduce automatic
+coverage and require human review; do not lower the thresholds to make a
+document green.
+
+## Validation
+
+Reproduced actual ToUnicode visible-old/extracted-new spoof for code and
+revision (pixels identical to visible-old before injection); strict gate
+returns review-required with `font_encoding_unverified` and no value.
+Added actual PDF masked/clip/prior-obstruction/tiny/horizontally compressed
+text, optional content and link appearance cases. Historical receipt tests
+verify old gate cannot build a new ledger, adding only the policy marker
+does not upgrade it, and old gate/ledger inspection remains historical with
+no approval. Existing strict field proof, issue gate, ledger and receipt
+inspection tests passed. Exact bundled synthetic retail fixture unchanged:
+3 independently verified tabular values, 2 current metadata links, 0
+drawing content reviewed, human drawing review required; stale revision,
+ambiguous title block and conflicting tabular role still block. No source
+fixture bytes changed; newly generated receipt hashes intentionally change
+with verification policy. Existing CI smoke scripts assert the new gate and
+ledger marker and historical warning.
+
+This correction is a safety fix, not evidence of broad office PDF coverage.
+An updated documentary holdout benchmark will separately measure abstention
+and candidate OCR coverage on exact licensed external sources; no professional
+or commercial generalization follows from this synthetic regression suite.

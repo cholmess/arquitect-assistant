@@ -3,7 +3,7 @@ import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import IssueGate from './IssueGate';
 import {MemoryRouter} from 'react-router-dom';
 
-const baseReport={status:'document_metadata_verified',counts:{metadata_verified:1,review_required:0,unmapped_pages_layouts:0,unsupported_files:0},sheets:[{expected:{sheet_id:'A101',discipline:'arquitectura',revision:'B'},status:'metadata_verified',issues:[],evidence:{pdf:{filename:'a.pdf',page:1,code:{value:'A101'},revision:{value:'B'}}}}],unmapped:[],unsupported:[],limitations:['Metadata only']};
+const baseReport={status:'document_metadata_verified',pdf_identity_policy:'strict-native-literal/v2',counts:{metadata_verified:1,review_required:0,unmapped_pages_layouts:0,unsupported_files:0},sheets:[{expected:{sheet_id:'A101',discipline:'arquitectura',revision:'B'},status:'metadata_verified',issues:[],evidence:{pdf:{filename:'a.pdf',page:1,code:{status:'observed',value:'A101',visibility:'strict_native_literal_glyph_font_paint_raster_checks_not_render_proof'},revision:{status:'observed',value:'B',visibility:'strict_native_literal_glyph_font_paint_raster_checks_not_render_proof'}}}}],unmapped:[],unsupported:[],limitations:['Metadata only']};
 function configure(){
  render(<MemoryRouter><IssueGate/></MemoryRouter>);
  const verify=screen.getByRole('button',{name:'Verificar coherencia de código y revisión'});expect(verify.disabled).toBe(true);
@@ -76,4 +76,17 @@ test('download preserves exact backend JSON numeric lexemes and digest payload',
   const downloaded=await new Promise(resolve=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.readAsText(captured);});
   expect(downloaded).toBe(raw);expect(downloaded).toContain('"marker":400.0');
  }finally{click.mockRestore();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
+});
+
+
+test('legacy or marker-only response cannot show a current match',async()=>{
+ const old={...baseReport};delete old.pdf_identity_policy;
+ global.fetch=jest.fn(async()=>({ok:true,text:async()=>JSON.stringify(old)}));
+ const button=configure();fireEvent.click(button);
+ await screen.findByText(/Control de identidad PDF anterior o incompleto/);
+ expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
+ global.fetch=jest.fn(async()=>({ok:true,text:async()=>JSON.stringify({...baseReport,sheets:[{...baseReport.sheets[0],evidence:{pdf:{code:{status:'observed',visibility:'native_text_trace_no_detected_obstruction_not_render_proof'},revision:{status:'observed',visibility:'native_text_trace_no_detected_obstruction_not_render_proof'}}}}]})}));
+ fireEvent.click(button);
+ await screen.findByText(/Control de identidad PDF anterior o incompleto/);
+ expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
 });

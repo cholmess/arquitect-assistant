@@ -48,8 +48,10 @@ def result(kind, label, r, hash_field, declared_status, metrics, refs, scope):
             "authorship_authenticated": False, "professional_approval": False}
 
 def gate_receipt(r):
-    require(exact(r, ("status","register_sha256","bindings_sha256","bindings_source_base64","config",
-                      "input_files","artifact_inventory","sheets","counts","unmapped","unsupported","limitations","report_sha256")),
+    fields=("status","register_sha256","bindings_sha256","bindings_source_base64","config",
+            "input_files","artifact_inventory","sheets","counts","unmapped","unsupported","limitations","report_sha256")
+    legacy="pdf_identity_policy" not in r
+    require(exact(r,fields if legacy else (*fields,"pdf_identity_policy")) and (legacy or r["pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY),
             "Formato de control externo no reconocido. Repite el control actualizado.")
     r = ledger.checked_gate_hash(r)
     expected = {}
@@ -63,9 +65,14 @@ def gate_receipt(r):
                 and e["sheet_id"].casefold() not in expected,"Código/revisión o identidad de registro declarado inválidos.")
         expected[e["sheet_id"].casefold()]=e
     # Internal validation uses ONLY the rows claimed by the receipt; not a current register.
-    r,_=ledger.gate_report_contents(r,expected)
+    r,_=ledger.gate_report_contents(r,expected,allow_legacy_history=True)
     c=r["counts"]
-    return result("external_sheet_gate","Control externo PDF/DXF",r,"report_sha256",r["status"],
+    if legacy:
+        return result("external_sheet_gate","Control externo histórico (repetir)",r,"report_sha256","historical_pdf_identity_policy_review_required",
+                      [metric("Láminas declaradas históricamente",c["expected"]),metric("Coincidencias históricas no revalidadas",c["metadata_verified"]),metric("Láminas por volver a verificar",c["expected"])],
+                      [ref("Registro declarado",r["register_sha256"]),ref("Vínculos declarados",r["bindings_sha256"])],
+                      "Recibo histórico de política anterior, estado original "+r["status"]+". No contiene política estricta de identidad PDF; no es utilizable para nuevo expediente. Repite control con fuentes originales. JSON histórico sin autenticar; no se releyeron PDF/DXF.")
+    return result("external_sheet_gate","Control externo PDF/DXF · identidad estricta",r,"report_sha256",r["status"],
                   [metric("Láminas declaradas",c["expected"]),metric("Metadatos coincidentes",c["metadata_verified"]),
                    metric("Láminas pendientes",c["review_required"]),metric("Páginas/layouts sin vínculo",c["unmapped_pages_layouts"]),
                    metric("Archivos no verificables",c["unsupported_files"])],
@@ -210,7 +217,8 @@ def closure_receipt(r):
 
 def ledger_receipt(r):
     fields=("schema","status","professional_approval","verification_boundaries","source_bindings","scope","approval","gate_package_status","gate_counts","tabular_warnings","counts","cases","blockers","manifest_sha256")
-    require(exact(r,fields) and r["schema"]=="release-case-ledger/v1" and r["professional_approval"] is False,"Formato de expediente de cambio no reconocido. Repite la exportación actual.")
+    legacy="gate_pdf_identity_policy" not in r
+    require(exact(r,fields if legacy else (*fields,"gate_pdf_identity_policy")) and (legacy or r["gate_pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY) and r["schema"]=="release-case-ledger/v1" and r["professional_approval"] is False,"Formato de expediente de cambio no reconocido. Repite la exportación actual.")
     hashcheck(r,"manifest_sha256")
     boundary={"tabular_output_bytes_rechecked":True,"original_tabular_source_bytes_rechecked":False,
               "gate_receipt_integrity_checked":True,"drawing_artifact_bytes_rechecked":False,
@@ -255,6 +263,9 @@ def ledger_receipt(r):
                     e=link["evidence"][fmt]
                     require(e["status"]=="observed_fields" and e["code"]["status"]=="observed" and e["revision"]["status"]=="observed"
                             and e["code"]["value"]==sid and e["revision"]["value"]==link["current_revision"] and good(e["file_sha256"]),"Metadatos de vínculo contradictorios.")
+                    if fmt=="pdf":
+                        marker=gate.LEGACY_PDF_VISIBILITY if legacy else gate.STRICT_PDF_VISIBILITY
+                        require(all(e[f].get("visibility")==marker for f in ("code","revision")),"Política histórica/estricta de identidad PDF contradictoria.")
                 matches+=1
             else:
                 require(status in ("missing_current_sheet","stale_or_conflicting_sheet_revision","sheet_metadata_review_required"),"Estado de vínculo no reconocido.")
@@ -271,6 +282,10 @@ def ledger_receipt(r):
     metrics=[metric("Cambios declarados",actual["changes"]),metric("Dependencias tabulares declaradas",role_count-native_roles),
              metric("Vínculos de metadatos coincidentes",matches),metric("Contenido de planos revisado",0),metric("Bloqueos",actual["blockers"])]
     refs=[ref("Recibo de cierre",r["source_bindings"]["closure_receipt_sha256"]),ref("Control externo",r["source_bindings"]["gate_report_sha256"]),ref("Registro de láminas",r["source_bindings"]["current_register_sha256"])]
+    if legacy:
+        return result("release_ledger","Expediente histórico (repetir control PDF)",r,"manifest_sha256","historical_pdf_identity_policy_review_required",
+                      [metric("Cambios históricos declarados",actual["changes"]),metric("Vínculos históricos no revalidados",matches),metric("Contenido de planos revisado",0)],refs,
+                      "Expediente anterior a política estricta de identidad PDF, estado original "+r["status"]+". No se reabre ni actualiza evidencia histórica. Repite control con PDF/DXF originales y construye nuevo expediente; no se releyeron fuentes.")
     if native_roles:
         metrics.append(metric("Atributos DXF declarados actuales",native_roles))
         return result("release_ledger","Expediente exacto del cambio (incluye DXF nativo)",r,"manifest_sha256",r["status"],metrics,refs,
