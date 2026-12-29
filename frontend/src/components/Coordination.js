@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PlanAlignment from './PlanAlignment';
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, FormGroup, LinearProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 
 const disciplines = {
@@ -114,5 +115,6 @@ export default function Coordination() {
       <Alert severity="warning">{result.limitations.join(' ')}</Alert>
       <Button variant="outlined" onClick={exportReport}>Exportar evidencias JSON</Button>
     </Stack></Paper>}
+    {result && result.pages.length >= 2 && <PlanAlignment files={files} pages={result.pages} />}
   </Stack>;
 }
