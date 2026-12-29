@@ -36,6 +36,8 @@ ROUTE_LIMITS = {
     '/api/v1/project-reissue': 84*MIB,
     '/api/v1/issue-gate': 56*MIB,
     '/api/v1/release-closure': 16*MIB,
+    '/api/v1/office-mapping-profile': 20*MIB,
+    '/api/v1/office-format-triage': 2*MIB,
     '/api/v1/release-ledger': 30*MIB,
     '/api/v1/receipt-inspect': 9*MIB,
     '/api/v1/ifc-products': 22*MIB,

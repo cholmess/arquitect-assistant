@@ -172,7 +172,7 @@ async def test_slot_held_while_uploading_then_released_on_cancel():
 
 def test_all_route_families_and_multipart_fallback_and_root_path():
     expected={'upload':14,'coordination':54,'cad-revision':72,'plan-compiler':68,'cad-base':24,'anchor-revision':40,
-              'issue-assembly':100,'project-reissue':84,'issue-gate':56,'release-closure':16,'release-ledger':30,'ifc-products':22,'ifc-product-delta':40,'project-review':56}
+              'issue-assembly':100,'project-reissue':84,'issue-gate':56,'release-closure':16,'office-mapping-profile':20,'office-format-triage':2,'release-ledger':30,'ifc-products':22,'ifc-product-delta':40,'project-review':56}
     for name,limit in expected.items():
         path='/api/v1/'+name+'/whatever'
         assert _route_limit(scope(path=path),ROUTE_LIMITS)==limit*MIB

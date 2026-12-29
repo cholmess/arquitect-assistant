@@ -37,3 +37,7 @@ python scripts/pilot_acceptance.py --truth /authorized/truth.json \
 - Provisional engineering acceptance: at least two complete pairs, each arm's catalog precision/recall perfect (strict for this tiny initial pilot), >=80% eligible observation coverage, zero critical unresolved across both arms, >=50% paired net person-time reduction. This is a falsification threshold, not a validated market claim. Inspect the in-scope eligibility share as well; if the product covers only a tiny part of real work, no amount of eligible accuracy wins. Demand evidence from both repeat projects, consistent results over time, actual paid pilot and retained use. The harness deliberately emits `commercial_validation: false` even when technical thresholds pass.
 
 Absolute kill conditions: unsafe overwrite or false status/approval; unresolvable critical silent miss; comparable incumbent/script reaches equivalent result as fast; support/setup costs consume recurring savings; no paid, recurring usage. Record buyer's actual payment and recurrence separately using authorized records. No contacts, payment or pilot claims are produced by this script.
+
+For a prospective office-run trial with CSV capture, all-required-artifact denominator,
+separate automatic/final observations and seller effort, use the [local operator kit](operator/README.md).
+No completed customer logs belong in this repository.

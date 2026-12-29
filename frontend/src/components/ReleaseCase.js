@@ -78,8 +78,8 @@ function StageCard({id,index,marked,onMark,full,sessionLinked=null}){
 }
 export default function ReleaseCase(){
   const release=useReleaseSession();const [demoBusy,setDemoBusy]=useState(false),[demoError,setDemoError]=useState('');
-  const demoVersion=useRef(0);
-  async function startDemo(){const v=++demoVersion.current;setDemoBusy(true);setDemoError('');setMarked({});try{await release.startDemo();}catch(e){if(v===demoVersion.current)setDemoError(e.message);}finally{if(v===demoVersion.current)setDemoBusy(false);}}
+  const demoVersion=useRef(0),nextActionRef=useRef(null),focusAfterDemo=useRef(false);
+  async function startDemo(){const v=++demoVersion.current;focusAfterDemo.current=true;setDemoBusy(true);setDemoError('');setMarked({});try{await release.startDemo();}catch(e){if(v===demoVersion.current)setDemoError(e.message);}finally{if(v===demoVersion.current)setDemoBusy(false);}}
   const [mode,setMode]=useState('full'),[marked,setMarked]=useState({});
   useEffect(()=>{setMarked({});},[release?.state.session?.id]);
   const selected=MODES.find(x=>x.id===mode)||MODES[0];
@@ -87,6 +87,7 @@ export default function ReleaseCase(){
   const next=selected.required.find(id=>!marked[id]);
   const mark=(id,value)=>setMarked(previous=>({...previous,[id]:value}));
   const current=release?.current(),activeSession=current?.session,e=current?.entries||{};
+  useEffect(()=>{if(focusAfterDemo.current&&activeSession?.kind==='demo'&&current?.demoInputs){focusAfterDemo.current=false;nextActionRef.current?.focus();}},[activeSession?.id,current?.demoInputs]);
   const linked={closure:!!e.closure,gate:!!(e.gate&&e.register),ledger:!!e.ledger};
   const attachments=activeSession?.kind==='project'?release.ledgerAttachments():[];
   const currentAttachments=attachments.filter(x=>x.current);
@@ -94,17 +95,30 @@ export default function ReleaseCase(){
     activeSession?.kind==='project'&&!currentAttachments.length?['Elegir requisito y adjuntar expediente','/proyectos']:
     activeSession?.kind==='project'?['Revisar requisitos del proyecto','/proyectos']:['Revisar contenido de planos','/verificacion-campos-pdf'];
 
+  const needsDemoInputs=activeSession?.kind==='demo'&&!current?.demoInputs;
+  const firstDemo=release&&(!activeSession||needsDemoInputs);
+  const nextLabel= !linked.closure?'1 · Actualiza los registros':!linked.gate?'2 · Comprueba títulos de láminas':!e.mapping||!linked.ledger?'3 · Vincula cambios con láminas':activeSession?.kind==='project'?'4 · Registra y revisa evidencia':'4 · Revisa el contenido real de los planos';
   return <Stack spacing={3}>
-    <Paper sx={{p:{xs:2.5,sm:4},bgcolor:'#102b47',color:'white',borderRadius:3}}>
+    <Paper id="inicio-flujo" sx={{p:{xs:2.5,sm:4},bgcolor:'#102b47',color:'white',borderRadius:3}}>
       <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
       <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760}}>De un cambio aprobado a una entrega revisable</Typography>
-      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>Conserva las evidencias, cierra las dependencias declaradas, compara las láminas recibidas y deja claro qué debe verificar el profesional. Empieza donde estés, sin recorrer herramientas que no necesitas.</Typography>
-      <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2.5}}>
-        <Button component="a" href="#elegir-flujo" variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>Elegir flujo</Button>
+      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>Actualiza registros de especialidad, comprueba las revisiones de las láminas y reúne evidencia para la revisión profesional.</Typography>
+      {activeSession&&!needsDemoInputs&&<Box sx={{mt:2}} aria-live="polite">
+        <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · siguiente paso</Typography>
+        <Typography fontWeight={700}>{nextLabel}</Typography>
+      </Box>}
+      {firstDemo&&<Typography sx={{color:'#c7d8e9',mt:2}} variant="body2">Primera vez: prueba con un local comercial sintético. No necesitas subir archivos propios ni crear un proyecto.</Typography>}
+      <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}>
+        {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
+        {activeSession&&!needsDemoInputs&&<Button ref={nextActionRef} component={Link} to={nextSession[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{nextSession[0]}</Button>}
+        <Button component="a" href="#elegir-flujo" variant={!release?'contained':'outlined'} color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button>
         <Button component="a" href="#demo-sintetica" variant="outlined" color="inherit">Ver ejemplo completo</Button>
       </Stack>
+      {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
+      {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
+      {activeSession?.kind==='demo'&&current?.demoInputs&&<Typography variant="body2" sx={{mt:1,color:'#c7d8e9'}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
     </Paper>
-    <ReleaseSessionBanner/>
+    {activeSession?<ReleaseSessionBanner/>:release&&<Alert severity="info">Sin sesión de entrega. Usa los archivos manualmente o inicia una desde un proyecto o el ejemplo sintético.</Alert>}
     <Alert severity="warning">Ningún paso aprueba una emisión profesional. Los cambios técnicos requieren autorización explícita y el contenido real de las láminas necesita revisión humana, aunque sus metadatos coincidan.</Alert>
     <Paper component="section" id="elegir-flujo" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Typography component="h2" variant="h6">¿Qué necesitas hacer hoy?</Typography>
@@ -134,7 +148,7 @@ export default function ReleaseCase(){
         </Stack>
         {activeSession.kind==='project'&&linked.ledger&&<Alert severity={currentAttachments.length?'info':'warning'}>{currentAttachments.length?'Metadatos de evidencia recibida registrados en '+currentAttachments.length+' requisito(s) de revisión vigente.':'Aún no se adjuntó este recibo a un requisito vigente.'}{attachments.length>currentAttachments.length?' Existen también vínculos de revisión anterior o inactivos.':''} No significa revisión ni aprobación.</Alert>}
         {activeSession.kind==='demo'&&linked.ledger&&<Alert severity="info">Expediente sintético conservado. No se asocia a un proyecto real desde esta sesión.</Alert>}
-        <Button component={Link} to={nextSession[1]} variant="contained" sx={{alignSelf:'flex-start'}}>{nextSession[0]}</Button>
+
         <Typography variant="caption" color="text.secondary">Disponibilidad exacta de archivos, no estados aprobados. El control puede contener pendientes; los planos mantienen revisión humana.</Typography>
       </>:total>0?<><Typography variant="body2" fontWeight={600}>{n} de {total} entregables marcados como preparados (declaración personal)</Typography>
         <LinearProgress variant="determinate" value={100*n/total} aria-label="Preparación declarada de archivos"/>
@@ -155,7 +169,8 @@ export default function ReleaseCase(){
       <Stack spacing={1.5}>
         <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
         <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
-        {release&&<><Button variant="contained" disabled={demoBusy} onClick={startDemo}>{release.state.session?'Cambiar a sesión del ejemplo (borra sesión anterior)':'Iniciar ejemplo con archivos en memoria'}</Button>{demoBusy&&<LinearProgress/>}{demoError&&<Alert severity="error">{demoError}</Alert>}{release.state.demoInputs&&<Alert severity="success">10 archivos sintéticos verificados por SHA-256. En cada herramienta elige cargar sus fuentes; reconfirma el contrato y ejecuta cada control de forma explícita.</Alert>}</>}
+        {release&&activeSession?.kind==='project'&&<Button variant="outlined" color="warning" disabled={demoBusy} onClick={startDemo}>Cambiar a sesión del ejemplo (borra sesión anterior)</Button>}
+        {firstDemo&&<Button component="a" href="#inicio-flujo">Ir al inicio del ejemplo en memoria</Button>}
         <Accordion disableGutters>
           <AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Abrir archivos e instrucciones del ejemplo</Typography></AccordionSummary>
           <AccordionDetails><Stack spacing={2}>

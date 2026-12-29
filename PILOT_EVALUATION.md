@@ -64,3 +64,7 @@ Un ticket enterprise de USD 3.000/mes exige un ahorro económico que supere USD 
 - Fixtures sintéticos y modelo de clínica público redactado demuestran factibilidad local de extracción, colocaciones explícitas y reemisión selectiva. No miden ahorro humano ni sustituyen QA experto.
 - No se dispone de archivos de emisión reales A/B de oficina, tiempos observados, pago, ni aceptación de salidas para un flujo de producción.
 - Holdout DXF externo mostró rechazo de metadatos reparables: la robustez de entrada y fidelidad nativa son trabajos prioritarios antes de un piloto serio.
+
+### Prospective operator capture (no observed customer results)
+
+The [pilot operator kit](examples/pilot-acceptance/operator/README.md) adds an authorized local office onboarding checklist, frozen blind truth CSV, all-required-role denominator, exact automatic/final outcome capture, and separately timed office/seller support/customization. Its proposed thresholds are falsification criteria, not observed labor results or commercial validation. Existing machine and synthetic acceptance results are unchanged.

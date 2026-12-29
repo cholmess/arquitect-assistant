@@ -9,7 +9,7 @@ def run():
         resource.setrlimit(resource.RLIMIT_CPU,(90,90))
         resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
     except ImportError:pass
-    from app.core.cad_execution import MAX_HEADER,MAX_OUTPUT,MAX_INPUT,MAX_BLOB,MAX_BLOBS,RELEASE_ACTIONS,LEDGER_ACTIONS,MAX_LEDGER_OUTPUT,PDF_CHANGE_ACTIONS,ledger_limits
+    from app.core.cad_execution import MAX_HEADER,MAX_OUTPUT,MAX_INPUT,MAX_BLOB,MAX_BLOBS,RELEASE_ACTIONS,LEDGER_ACTIONS,MAX_LEDGER_OUTPUT,PDF_CHANGE_ACTIONS,ledger_limits,PROFILE_ACTIONS,MAX_PROFILE_OUTPUT,profile_sizes
     from app.core import cad_base,anchor_revision,cad_normalization,cad_annotations,cad_scale,cad_source_analysis,cad_revision,schedule_revision,reissue,issue_gate
     from app.core.anchor_drafting import make_overlay
     size=struct.unpack('>I',sys.stdin.buffer.read(4))[0]
@@ -19,6 +19,8 @@ def run():
         limits=ledger_limits(action)
         if header['options']!={} or len(sizes)!=len(limits) or any(type(n)!=int or not 0<=n<=limit for n,limit in zip(sizes,limits)):
             raise ValueError('Archivos de expediente documental fuera del límite.')
+    elif action in PROFILE_ACTIONS:
+        if not profile_sizes(action,header["options"],sizes):raise ValueError("Archivos de perfil de oficina fuera de límites.")
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import valid_sizes
         if not valid_sizes(sizes,action=='pdf_change_field_inspect'):raise ValueError('Archivos PDF de cierre fuera de límites.')
@@ -35,6 +37,16 @@ def run():
     elif action in LEDGER_ACTIONS:
         from app.core import release_ledger
         result=release_ledger.template(b) if action=='release_ledger_template' else release_ledger.build(*blobs)
+    elif action=='office_format_triage':
+        from app.core.office_format_triage import inspect
+        result=inspect(o['name'],b,o['selection'])
+    elif action=='office_literal_register':
+        from app.core.office_literal_register import derive
+        data,evidence=derive(o['name'],b,o['selection'])
+        result={"csv_utf8":data.decode("utf-8"),"evidence":evidence}
+    elif action in PROFILE_ACTIONS:
+        from app.core import office_mapping_profile
+        result=office_mapping_profile.candidate(b) if action=='office_profile_candidate' else office_mapping_profile.apply(b,list(zip(o['names'],blobs[1:])),o['selection'])
     elif action in RELEASE_ACTIONS:
         from app.core import release_closure
         if not isinstance(o['names'],list) or len(o['names'])!=len(blobs):raise ValueError('Nombres de archivo no coinciden.')
@@ -106,7 +118,7 @@ def run():
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()
     if action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
-    else:output_limit=MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT
+    else:output_limit=MAX_PROFILE_OUTPUT if action in PROFILE_ACTIONS else MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT
     if len(payload)>output_limit:raise ValueError('Salida documental supera el máximo; divide el alcance.')
     return b'J'+payload
 

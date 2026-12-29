@@ -1,0 +1,19 @@
+{
+  "schema": "release-pilot-operator/v1",
+  "kind": "synthetic_exercise",
+  "authorization_ref": "",
+  "truth_sha256": "",
+  "frozen_scope_ref": "",
+  "episodes": [
+    {
+      "episode": "E01",
+      "project": "P01",
+      "scope_sha256": "",
+      "reviewer_ref": "",
+      "baseline_method": "",
+      "repeat": false,
+      "baseline_completed": false,
+      "assisted_completed": false
+    }
+  ]
+}
