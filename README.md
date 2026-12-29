@@ -6,6 +6,8 @@ Workspace de preparación y revisión de expedientes técnicos: registra entrega
 
 El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
 
+Antes de usar fuentes reales, consulta el [checklist de compatibilidad documental para piloto](docs/PILOT_SOURCE_COMPATIBILITY.md): formatos, alcance, fuentes autorizadas, límites y revisión humana.
+
 ### Piloto local empaquetado
 
 Con Docker/Compose compatible, sigue [LOCAL_PILOT.md](LOCAL_PILOT.md): comprueba el checkout y el motor local, construye con la revisión exacta declarada, arranca y verifica las imágenes, salud, OCR y acceso sólo loopback. Luego abre `http://127.0.0.1:8080/proyectos`. Para una primera tarea de oficina, consulta [Piloto de primer cambio documental](docs/PILOTO_OFICINA_PRIMER_CAMBIO.md). API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.

@@ -1,0 +1,128 @@
+{
+  "experimental_only": true,
+  "base": "6132d382cc07ae8360cf87910f67b5e38511f404",
+  "source_attribution": "BSI (2020) Medical-Dental Test Files, buildingSMART International",
+  "license": "CC BY 4.0",
+  "source_url": "https://github.com/buildingsmart-community/Community-Sample-Test-Files/tree/9246c02f479e39f928ce11545f89c9b53023a932/IFC%202.3.0.1%20%28IFC%202x3%29/Medical-Dental%20Clinic",
+  "source_schema": "IFC2X3",
+  "level": {
+    "name": "Level 2",
+    "step": 2792,
+    "guid": "1VB9G8xuL3MArqCPoqhSDK",
+    "origin_m": [
+      0,
+      0,
+      4.57000000000449
+    ],
+    "unit": "METRE"
+  },
+  "direct": {
+    "source_sha256": "70c436de1f1e8a860acfba61b68da1c9243d18dcbbddb98b88b550a642d95d32",
+    "source_bytes": 6800204,
+    "discipline": "electricidad",
+    "scope": "explicit direct containment; existing geometry only",
+    "catalog_seconds": 2.7351643170004536,
+    "generation_seconds": 2.380256749998807,
+    "child_cpu_seconds_total": 5.036523,
+    "sampled_peaks": {
+      "parent_rss_kib": 100788,
+      "worker_rss_kib": 289208,
+      "simultaneous_rss_kib": 389996
+    },
+    "children": 2,
+    "unreaped": 0,
+    "band_m": [
+      4.57,
+      9.25
+    ],
+    "scale": 200,
+    "paper": "A2",
+    "scope_catalog_storey_guard": null,
+    "coverage": {
+      "included_elements": 14,
+      "selected_omitted": 0,
+      "unselected_elements": 2104,
+      "selected_elements": 14,
+      "triangles": 3468,
+      "segments": 328
+    },
+    "omission_reasons": {},
+    "unselected_reasons": {
+      "different_explicit_spatial_target": 2104
+    },
+    "extent_m": [
+      -20.21998,
+      27.68,
+      -15.056,
+      37.04522
+    ],
+    "package_bytes": 39356,
+    "uncompressed_package_bytes": 497424,
+    "segment_content_sha256": "7b463ebbb571bbc9458399909cc44df4d58092ff310508545f9c1e1b4f99dfed",
+    "dxf_lines_rechecked": 328,
+    "pdf_lines_rechecked": 328,
+    "max_pdf_endpoint_deviation_pt": 6.391870704192115e-05,
+    "source_identities_and_ancestry_rechecked": 14,
+    "source_elements_spot_checked": 3,
+    "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+    "professional_approval": false
+  },
+  "expanded": {
+    "source_sha256": "70c436de1f1e8a860acfba61b68da1c9243d18dcbbddb98b88b550a642d95d32",
+    "source_bytes": 6800204,
+    "discipline": "electricidad",
+    "scope": "explicit direct + unique aggregated IfcSpace ancestors; existing geometry only",
+    "catalog_seconds": 2.7442055259998597,
+    "generation_seconds": 31.249527388001297,
+    "child_cpu_seconds_total": 33.795154000000004,
+    "sampled_peaks": {
+      "parent_rss_kib": 101304,
+      "worker_rss_kib": 336760,
+      "simultaneous_rss_kib": 437620
+    },
+    "children": 2,
+    "unreaped": 0,
+    "band_m": [
+      4.57,
+      9.25
+    ],
+    "scale": 200,
+    "paper": "A2",
+    "scope_catalog_storey_guard": "unique_terminal_storey_boundary",
+    "coverage": {
+      "included_elements": 936,
+      "selected_omitted": 0,
+      "unselected_elements": 1182,
+      "selected_elements": 936,
+      "triangles": 188866,
+      "segments": 10894,
+      "direct_selected_elements": 14,
+      "space_descendant_selected_elements": 922,
+      "direct_included_elements": 14,
+      "space_descendant_included_elements": 922,
+      "direct_selected_omitted": 0,
+      "space_descendant_selected_omitted": 0
+    },
+    "omission_reasons": {},
+    "unselected_reasons": {
+      "space_ancestor_other_storey": 1167,
+      "different_explicit_spatial_target": 15
+    },
+    "extent_m": [
+      -47.38476,
+      9.87302,
+      0.242,
+      50.72492
+    ],
+    "package_bytes": 269271,
+    "uncompressed_package_bytes": 4148594,
+    "segment_content_sha256": "1fce57be7c9d9bec06fe62f7a43674dc7b7c39f0ff2915ca18ad3247d77221a5",
+    "dxf_lines_rechecked": 10894,
+    "pdf_lines_rechecked": 10894,
+    "max_pdf_endpoint_deviation_pt": 7.913232047940255e-05,
+    "source_identities_and_ancestry_rechecked": 936,
+    "source_elements_spot_checked": 5,
+    "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+    "professional_approval": false
+  }
+}
