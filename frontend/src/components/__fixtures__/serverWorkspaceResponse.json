@@ -1,0 +1,781 @@
+{
+  "workspace_id": "office-a",
+  "version": 1,
+  "snapshot_sha256": "857e82aab1fe98182823a802843bc7a3e70cf655331abedbf296bdddbeb1b687",
+  "updated_at": "2026-12-29T16:10:55.335Z",
+  "snapshot": {
+    "projects": [
+      {
+        "activeDisciplines": [
+          "coordination",
+          "architecture",
+          "costs",
+          "authority",
+          "electricity"
+        ],
+        "history": [
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "code": "FIX-1",
+                "dueDate": "2027-01-20",
+                "id": "project-fixture-a",
+                "name": "Proyecto de prueba ñ",
+                "owner": "Responsable inicial",
+                "template": "technical_delivery"
+              },
+              "summary": "Expediente creado desde plantilla"
+            },
+            "itemId": null,
+            "seq": 1,
+            "type": "created"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "after": {
+                  "code": "FIX-2",
+                  "dueDate": "2027-02-01",
+                  "name": "Proyecto de prueba ñ",
+                  "owner": "Responsable declarado"
+                },
+                "before": {
+                  "code": "FIX-1",
+                  "dueDate": "2027-01-20",
+                  "name": "Proyecto de prueba ñ",
+                  "owner": "Responsable inicial"
+                }
+              },
+              "summary": "Cambio documental de alcance"
+            },
+            "itemId": null,
+            "seq": 2,
+            "type": "project_edited"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "discipline": "electricity",
+                "items": [
+                  "electricity-plans",
+                  "electricity-specs",
+                  "electricity-basis",
+                  "electricity-equipment"
+                ]
+              },
+              "summary": "Especialidad añadida por alcance declarado"
+            },
+            "itemId": null,
+            "seq": 3,
+            "type": "discipline_added"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "description": "Nota de referencia",
+                "discipline": "architecture",
+                "dueDate": "",
+                "owner": "",
+                "phase": "design",
+                "required": false,
+                "revision": "",
+                "role": "",
+                "title": "Anexo personalizado"
+              },
+              "summary": "Requisito personalizado agregado"
+            },
+            "itemId": "custom-4-11",
+            "seq": 4,
+            "type": "item_added"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "status": "missing",
+                "title": "Anexo personalizado"
+              },
+              "summary": "Fuera del alcance declarado"
+            },
+            "itemId": "custom-4-11",
+            "seq": 5,
+            "type": "item_archived"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "after": {
+                  "description": "Brief/TDR, responsables, disciplinas activas, etapas y entregables.",
+                  "discipline": "coordination",
+                  "dueDate": "",
+                  "owner": "Arquitecta declarada",
+                  "phase": "scope",
+                  "required": true,
+                  "revision": "A",
+                  "role": "",
+                  "title": "Alcance y requisitos de encargo"
+                },
+                "before": {
+                  "description": "Brief/TDR, responsables, disciplinas activas, etapas y entregables.",
+                  "discipline": "coordination",
+                  "dueDate": "",
+                  "owner": "",
+                  "phase": "scope",
+                  "required": true,
+                  "revision": "",
+                  "role": "",
+                  "title": "Alcance y requisitos de encargo"
+                },
+                "priorStatus": "missing"
+              },
+              "summary": "Preparar revisión A"
+            },
+            "itemId": "scope",
+            "seq": 6,
+            "type": "item_edited"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "evidence": {
+                  "at": "2026-12-29T12:00:00.000Z",
+                  "bytes": 12345,
+                  "mime": "application/pdf",
+                  "name": "alcance-rev-A.pdf",
+                  "revision": "A",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "priorStatus": "missing"
+              },
+              "summary": "Evidencia recibida (hash de bytes, sin revisión automática)"
+            },
+            "itemId": "scope",
+            "seq": 7,
+            "type": "evidence_attached"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "action": "reviewed",
+                "evidenceHashes": [
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ],
+                "from": "received",
+                "revision": "A",
+                "to": "reviewed"
+              },
+              "summary": "Revisión documental anotada"
+            },
+            "itemId": "scope",
+            "seq": 8,
+            "type": "status_changed"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "action": "submitted",
+                "evidenceHashes": [
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ],
+                "from": "reviewed",
+                "revision": "A",
+                "to": "submitted"
+              },
+              "summary": "Ingreso declarado C-001"
+            },
+            "itemId": "scope",
+            "seq": 9,
+            "type": "status_changed"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "action": "applicable",
+                "evidenceHashes": [],
+                "from": "missing",
+                "revision": "",
+                "to": "missing"
+              },
+              "summary": "Aplica al contrato de prueba"
+            },
+            "itemId": "costs",
+            "seq": 10,
+            "type": "status_changed"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {},
+              "summary": "Archivo de prueba"
+            },
+            "itemId": null,
+            "seq": 11,
+            "type": "project_archived"
+          },
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {},
+              "summary": "Restauración de prueba"
+            },
+            "itemId": null,
+            "seq": 12,
+            "type": "project_restored"
+          }
+        ],
+        "items": [
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Brief/TDR, responsables, disciplinas activas, etapas y entregables.",
+            "discipline": "coordination",
+            "dueDate": "",
+            "evidence": [
+              {
+                "at": "2026-12-29T12:00:00.000Z",
+                "bytes": 12345,
+                "mime": "application/pdf",
+                "name": "alcance-rev-A.pdf",
+                "revision": "A",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ],
+            "id": "scope",
+            "na": null,
+            "owner": "Arquitecta declarada",
+            "phase": "scope",
+            "required": true,
+            "review": {
+              "actor": "Revisor declarado",
+              "at": "2026-12-29T12:00:00.000Z",
+              "hashes": [
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              ],
+              "note": "Revisión documental anotada",
+              "revision": "A"
+            },
+            "revision": "A",
+            "role": "",
+            "sourceRef": "",
+            "status": "submitted",
+            "submission": {
+              "actor": "Revisor declarado",
+              "at": "2026-12-29T12:00:00.000Z",
+              "hashes": [
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              ],
+              "reference": "Ingreso declarado C-001",
+              "revision": "A"
+            },
+            "title": "Alcance y requisitos de encargo"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Emplazamiento, plantas, cortes, elevaciones y cuadro de áreas según alcance.",
+            "discipline": "architecture",
+            "dueDate": "",
+            "evidence": [],
+            "id": "architecture",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Proyecto base de arquitectura"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Lista numerada, archivo, código y revisión vigente por documento.",
+            "discipline": "coordination",
+            "dueDate": "",
+            "evidence": [],
+            "id": "register",
+            "na": null,
+            "owner": "",
+            "phase": "issue",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Registro de documentos y láminas"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Cambios, decisiones, evidencias y pendientes de interfaces entre especialidades.",
+            "discipline": "coordination",
+            "dueDate": "",
+            "evidence": [],
+            "id": "interfaces",
+            "na": null,
+            "owner": "",
+            "phase": "coordination",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Coordinación interdisciplinaria"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Copias PDF/nativas, registro vigente, evidencias, transmittal y declaración del responsable.",
+            "discipline": "coordination",
+            "dueDate": "",
+            "evidence": [],
+            "id": "handoff",
+            "na": null,
+            "owner": "",
+            "phase": "issue",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Paquete documental de emisión"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": {
+              "actor": "Revisor declarado",
+              "at": "2026-12-29T12:00:00.000Z",
+              "reason": "Aplica al contrato de prueba"
+            },
+            "archived": null,
+            "custom": false,
+            "description": "Presupuesto/BOQ y trazabilidad por ID y unidad si forma parte del contrato.",
+            "discipline": "costs",
+            "dueDate": "",
+            "evidence": [],
+            "id": "costs",
+            "na": null,
+            "owner": "",
+            "phase": "issue",
+            "required": false,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Presupuesto y cantidades"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Formatos, BIM, estudios, criterios y aprobaciones específicas del TDR.",
+            "discipline": "authority",
+            "dueDate": "",
+            "evidence": [],
+            "id": "owner",
+            "na": null,
+            "owner": "",
+            "phase": "scope",
+            "required": false,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Requisitos adicionales del mandante"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Planos/esquemas/detalles de especialidad según alcance.",
+            "discipline": "electricity",
+            "dueDate": "",
+            "evidence": [],
+            "id": "electricity-plans",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Electricidad · Planos y detalles"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "EETT e identificación de materiales/equipos aplicables.",
+            "discipline": "electricity",
+            "dueDate": "",
+            "evidence": [],
+            "id": "electricity-specs",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Electricidad · Especificaciones técnicas"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Memoria y cálculos cuando corresponda; revisión por profesional competente.",
+            "discipline": "electricity",
+            "dueDate": "",
+            "evidence": [],
+            "id": "electricity-basis",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Electricidad · Memoria y criterios de diseño"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Cuadros, fichas y datos de productos requeridos por el alcance.",
+            "discipline": "electricity",
+            "dueDate": "",
+            "evidence": [],
+            "id": "electricity-equipment",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Electricidad · Cuadro de equipos / materiales"
+          },
+          {
+            "applicability": "custom",
+            "applicabilityDecision": null,
+            "archived": {
+              "actor": "Revisor declarado",
+              "at": "2026-12-29T12:00:00.000Z",
+              "reason": "Fuera del alcance declarado"
+            },
+            "custom": true,
+            "description": "Nota de referencia",
+            "discipline": "architecture",
+            "dueDate": "",
+            "evidence": [],
+            "id": "custom-4-11",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": false,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Anexo personalizado"
+          }
+        ],
+        "project": {
+          "archivedAt": null,
+          "code": "FIX-2",
+          "createdAt": "2026-12-29T12:00:00.000Z",
+          "dueDate": "2027-02-01",
+          "id": "project-fixture-a",
+          "name": "Proyecto de prueba ñ",
+          "owner": "Responsable declarado",
+          "template": "technical_delivery",
+          "updatedAt": "2026-12-29T12:00:00.000Z"
+        }
+      },
+      {
+        "activeDisciplines": [
+          "administrative",
+          "coordination",
+          "architecture",
+          "other",
+          "authority"
+        ],
+        "history": [
+          {
+            "actor": "Revisor declarado",
+            "at": "2026-12-29T12:00:00.000Z",
+            "details": {
+              "data": {
+                "code": "",
+                "dueDate": "",
+                "id": "project-fixture-b",
+                "name": "Segundo proyecto",
+                "owner": "",
+                "template": "application_dossier"
+              },
+              "summary": "Expediente creado desde plantilla"
+            },
+            "itemId": null,
+            "seq": 1,
+            "type": "created"
+          }
+        ],
+        "items": [
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Tipo de trámite, autoridad, versión de requisitos y aplicabilidad confirmadas por profesional.",
+            "discipline": "administrative",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_scope",
+            "na": null,
+            "owner": "",
+            "phase": "scope",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Identificar trámite y confirmar requisitos"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Formulario y antecedentes profesionales según instrucciones vigentes de la autoridad.",
+            "discipline": "administrative",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_form",
+            "na": null,
+            "owner": "",
+            "phase": "submission",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Solicitud y antecedentes del titular"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Lista numerada de documentos, revisiones, especialidades y archivos.",
+            "discipline": "coordination",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_index",
+            "na": null,
+            "owner": "",
+            "phase": "submission",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Índice de expediente vigente"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Planos, cuadro de superficies y criterios de diseño aplicables al trámite.",
+            "discipline": "architecture",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_arch",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Planos y antecedentes técnicos base"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Identificar informes, cálculos y especialidades adicionales exigidos; no se presume universalidad.",
+            "discipline": "other",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_studies",
+            "na": null,
+            "owner": "",
+            "phase": "design",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Estudios y especialidades aplicables"
+          },
+          {
+            "applicability": "conditional",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Evidencia de autorizaciones, factibilidades o certificados que correspondan al alcance.",
+            "discipline": "authority",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_authorizations",
+            "na": null,
+            "owner": "",
+            "phase": "submission",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Autorizaciones y certificados aplicables"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Comprobar versión vigente, firma declarada, coherencia y pendientes.",
+            "discipline": "coordination",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_review",
+            "na": null,
+            "owner": "",
+            "phase": "coordination",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Revisión documental antes de presentar"
+          },
+          {
+            "applicability": "base",
+            "applicabilityDecision": null,
+            "archived": null,
+            "custom": false,
+            "description": "Guardar referencia o comprobante de ingreso cuando exista; no equivale a permiso.",
+            "discipline": "administrative",
+            "dueDate": "",
+            "evidence": [],
+            "id": "application_submission",
+            "na": null,
+            "owner": "",
+            "phase": "submission",
+            "required": true,
+            "review": null,
+            "revision": "",
+            "role": "",
+            "sourceRef": "",
+            "status": "missing",
+            "submission": null,
+            "title": "Constancia de presentación"
+          }
+        ],
+        "project": {
+          "archivedAt": null,
+          "code": "",
+          "createdAt": "2026-12-29T12:00:00.000Z",
+          "dueDate": "",
+          "id": "project-fixture-b",
+          "name": "Segundo proyecto",
+          "owner": "",
+          "template": "application_dossier",
+          "updatedAt": "2026-12-29T12:00:00.000Z"
+        }
+      }
+    ],
+    "schema": "project-workspace/v1",
+    "selectedId": "project-fixture-b",
+    "updatedAt": "2026-12-29T12:00:00.000Z"
+  }
+}

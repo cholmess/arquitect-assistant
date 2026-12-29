@@ -44,6 +44,9 @@ app.include_router(ifc_products.router, prefix="/api/v1/ifc-products", tags=["if
 app.include_router(ifc_product_delta.router, prefix="/api/v1/ifc-product-delta", tags=["ifc-product-delta"])
 app.include_router(ifc_closure_verification.router, prefix="/api/v1/ifc-closure-verification", tags=["ifc-closure-verification"])
 app.include_router(project_review.router, prefix="/api/v1/project-review", tags=["project-review"])
+# Default unmounted. Operator must opt in explicitly and configure TLS/private credentials.
+from app.api.server_workspace import mount_if_enabled as mount_optional_workspace
+mount_optional_workspace(app)
 
 @app.get("/")
 async def root():
