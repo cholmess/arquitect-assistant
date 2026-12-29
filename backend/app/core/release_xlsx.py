@@ -4,6 +4,7 @@ No workbook reserialization. Only approved worksheet cell byte ranges are
 changed; every other ZIP member and the unaffected worksheet bytes are retained.
 """
 import io
+import math
 import posixpath
 import re
 import stat
@@ -443,6 +444,20 @@ class Workbook:
         self.worksheet = worksheet
         self.header_row = header_row
         self.data = self.parts[chosen]
+        def layout_bool(node,key):
+            value=node.get(key,"0")
+            if value not in ("0","1","false","true"):raise ValueError("Atributo de presentación XLSX inválido.")
+            return value in ("1","true")
+        def zero_dimension(node,key):
+            value=node.get(key)
+            if value is None:return False
+            try:n=float(value)
+            except (TypeError,ValueError) as exc:raise ValueError("Dimensión de presentación XLSX inválida.") from exc
+            if not math.isfinite(n) or n<0:raise ValueError("Dimensión de presentación XLSX inválida.")
+            return n==0
+        sheet_formats=root.findall(q("sheetFormatPr"))
+        if len(sheet_formats)>1 or any(layout_bool(f,"zeroHeight") or any(zero_dimension(f,k) for k in ("defaultRowHeight","defaultColWidth","baseColWidth")) for f in sheet_formats):
+            raise ValueError("Hoja XLSX con filas o columnas ocultas por defecto.")
         self.cells = {}
         self.hidden_rows = set()
         self.hidden_columns = []
@@ -450,13 +465,16 @@ class Workbook:
         merges = root.findall(".//" + q("mergeCell"))
         if len(cols) > MAX_LAYOUT_RANGES or len(merges) > MAX_LAYOUT_RANGES:
             raise ValueError("Demasiados rangos de presentación XLSX.")
+        column_intervals=[]
         for col in cols:
-            if col.get("hidden","0") in ("1","true"):
-                try:a,b = int(col.get("min")),int(col.get("max"))
-                except (ValueError,TypeError) as exc:raise ValueError("Columna oculta inválida.") from exc
-                if not 1 <= a <= b <= 16384:
-                    raise ValueError("Columna oculta inválida.")
-                self.hidden_columns.append((a,b))
+            try:a,b = int(col.get("min")),int(col.get("max"))
+            except (ValueError,TypeError) as exc:raise ValueError("Rango de columna XLSX inválido.") from exc
+            if not 1 <= a <= b <= 16384:raise ValueError("Rango de columna XLSX inválido.")
+            column_intervals.append((a,b))
+            marked_hidden,zero_width=layout_bool(col,"hidden"),zero_dimension(col,"width")
+            if marked_hidden or zero_width:self.hidden_columns.append((a,b))
+        ordered=sorted(column_intervals)
+        if any(ordered[i-1][1]>=ordered[i][0] for i in range(1,len(ordered))):raise ValueError("Rangos de columnas XLSX solapados.")
         self.merge_ranges = []
         for item in merges:
             parts = (item.get("ref") or "").split(":")
@@ -478,7 +496,8 @@ class Workbook:
             if r in seen_rows or not 1 <= r <= 1048576:
                 raise ValueError("Fila XLSX duplicada.")
             seen_rows.add(r)
-            if row.get("hidden","0") in ("1","true"):self.hidden_rows.add(r)
+            marked_hidden,zero_height=layout_bool(row,"hidden"),zero_dimension(row,"ht")
+            if marked_hidden or zero_height:self.hidden_rows.add(r)
             for node in row.findall(q("c")):
                 actual, col = coordinates(node.get("r"))
                 if actual != r or (r, col) in self.cells:
