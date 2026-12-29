@@ -110,15 +110,15 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
  }
  async function exportFile(){setBusy(true);try{saveJSON(await exportEnvelope(ref.current),'dossier-'+dossier.project.id+'.json');}catch(e){setError(e.message);}finally{setBusy(false);}}
  const namedActor=typeof actor==='string'&&actor.trim()&&actor.trim().length<=120&&!/[\u0000-\u001f\u007f]/.test(actor);
- function importRegister(values,provenance){
+ function importRegister(values,provenance,operations){
   if(readonly||busy||!namedActor||ref.current.project.archivedAt||ref.current.project.id!==dossier.project.id)throw new Error('El proyecto no admite importación o falta responsable declarado.');
   // Revalidate against the CURRENT dossier, not only the preview captured in
   // the child. Reduce into a temporary state and publish once; a failed row
   // cannot leave a partially imported checklist.
   update(d=>{
-   const checked=approvedRegister(provenance,provenance.approvedRecords,true,d.items);
-   if(JSON.stringify(checked.values)!==JSON.stringify(values))throw new Error('La propuesta cambió; vuelve a revisar el registro.');
-   return values.reduce((state,v)=>addItem(state,v,actor.trim()),d);
+   const checked=approvedRegister(provenance,provenance.approvedRecords,true,d.items,d.history);
+   if(JSON.stringify(checked.values)!==JSON.stringify(values)||JSON.stringify(checked.operations)!==JSON.stringify(operations))throw new Error('La propuesta cambió; vuelve a revisar el registro.');
+   return checked.operations.reduce((state,op)=>op.action==='add'?addItem(state,op.values,actor.trim()):editItem(state,op.id,op.values,actor.trim(),op.reason),d);
   });
  }
  const template=TEMPLATES[dossier.project.template];
@@ -156,7 +156,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    <Typography variant="caption">Historial local no autenticado, incluido completo en la exportación.</Typography>
   </Stack></AccordionDetails></Accordion>
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
-  {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
+  {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
   {receipt&&<ReceiptAttachmentDialog key={receipt.id+'-'+receipt.revision} item={receipt} onClose={()=>setReceipt(null)} onAttach={meta=>update(d=>attachEvidence(d,receipt.id,meta,actor))}/>}
   {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));onActorChange?.(declared);}}/>}
  </Stack>;
