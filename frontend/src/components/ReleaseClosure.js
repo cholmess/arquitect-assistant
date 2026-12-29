@@ -4,6 +4,7 @@ import {Link} from 'react-router-dom';
 import {readFile,sha256Bytes} from './dossierModel';
 import OfficeMappingProfile from './OfficeMappingProfile';
 import ExactMappingCandidates from './ExactMappingCandidates';
+import DecisionSourceBinding from './DecisionSourceBinding';
 import NativeMappingGuide,{RoleAliases,ObservedField,parseAliasesText} from './NativeMappingGuide';
 import {parseReleaseJSON} from './releaseConfigJSON';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
@@ -452,6 +453,7 @@ export default function ReleaseClosure() {
       <FormControlLabel label="Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada)."
         control={<Checkbox checked={contract.approved} disabled={!!busy}
           onChange={e => { setContract(c => ({ ...c, approved: e.target.checked })); clear(); }} />}/>
+      <DecisionSourceBinding contract={contract} disabled={!!busy}/>
       <Accordion disableGutters>
         <AccordionSummary expandIcon={<span>▾</span>}>Importar contrato y mapeos JSON</AccordionSummary>
         <AccordionDetails><Stack spacing={1}>

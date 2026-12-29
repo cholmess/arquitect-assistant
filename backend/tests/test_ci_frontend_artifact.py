@@ -210,6 +210,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_specialty_portable_receipt.py')==1
     assert 'python scripts/smoke_full_contract_operator_receipt.py' in match[1]
     assert text.count('python scripts/smoke_full_contract_operator_receipt.py')==1
+    assert 'python scripts/smoke_decision_source_binding.py' in match[1]
+    assert text.count('python scripts/smoke_decision_source_binding.py')==1
 
 
 def test_exact_closure_recovery_both_modes_are_required():
