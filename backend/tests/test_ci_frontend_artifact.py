@@ -219,3 +219,11 @@ def test_exact_closure_recovery_both_modes_are_required():
     assert '          python scripts/smoke_closure_recovery.py\n' in step
     assert '          CLOSURE_DIRECT_COMBINED=1 python scripts/smoke_closure_recovery.py\n' in step
     assert text.count('python scripts/smoke_closure_recovery.py')==2
+
+
+def test_applicability_workspace_actions_remain_required():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    step=text.split('      - name: Project review, dossier workspace, sample onboarding and contractual milestones',1)[1].split('      - name:',1)[0]
+    assert "if: matrix.group == 'workspace'" in step
+    assert 'python scripts/smoke_applicability_actions.py' in step
+    assert text.count('python scripts/smoke_applicability_actions.py')==1

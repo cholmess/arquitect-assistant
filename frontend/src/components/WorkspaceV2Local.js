@@ -78,6 +78,11 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
  const run=fn=>Promise.resolve().then(fn).catch(e=>{if(mounted.current)setError(e.message);});
  async function applyBase(fn,expectedDossier=null,beforeCommit=null){return transact(body=>updateWorkspaceV2Base(body,fn(body.workspace)),{expectedDossier,beforeCommit});}
  async function open(id,targetTab='checklist',focus=null){if(conflictRef.current||!hasWorkspaceLock()){setViewOverride(id);setFocusAction(focus);setTab(targetTab);return;}if(source.current.body.workspace.selectedId!==id)await applyBase(w=>selectProject(w,id));setViewOverride(undefined);setFocusAction(focus);setTab(targetTab);}
+ function openApplicability(id,createdAt){return run(async()=>{
+   const d=source.current?.body.workspace.projects.find(p=>p.project.id===id&&p.project.createdAt===createdAt&&!p.project.archivedAt);
+   if(!d)throw new Error('El proyecto de estas decisiones cambió; vuelve a consultar coordinación.');
+   await open(id,'checklist',{kind:'applicability',projectKey:key(d)});
+ });}
  function navigateReadiness(action){return run(async()=>{const d=source.current?.body.workspace.projects.find(p=>p.project.id===action.projectId&&p.project.createdAt===action.projectCreatedAt&&!p.project.archivedAt);if(!d)throw new Error('El proyecto de esta acción cambió; vuelve a consultar coordinación.');await open(d.project.id,action.tab,action.targetId);});}
  async function editDossier(next,expected,beforeCommit=null){
   const saved=await applyBase(w=>saveProject(w,next,{select:w.selectedId===next.project.id}),expected,beforeCommit);
@@ -179,13 +184,13 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
    {w.projects.length>0&&<WorkspaceV2Readiness snapshot={snapshot} onNavigate={navigateReadiness} busy={busy} conflict={conflict}/>}
    <ExampleProjectOnboarding workspace={w} today={localCivilDate()} compact={!w.projects.length} disabled={blocked} onCommit={async(next,expected)=>{if(source.current?.body.workspace!==expected)throw new Error('La cartera cambió.');await applyBase(()=>next);setTab('checklist');}}/>
    <TextField label="Tu nombre declarado" value={actor} onChange={e=>setActor(e.target.value)} sx={{maxWidth:380}}/>
-   {PortfolioReporting&&w.projects.length>0&&<PortfolioReporting dossiers={w.projects} onSelectProject={id=>run(()=>open(id))}/>}
+   {PortfolioReporting&&w.projects.length>0&&<PortfolioReporting dossiers={w.projects} onSelectProject={id=>run(()=>open(id))} onSelectApplicability={openApplicability}/>}
    {!!inactive.length&&<><Button onClick={()=>setArchived(!archived)}>{archived?'Ocultar':'Mostrar'} proyectos archivados</Button>{archived&&inactive.map(projectCard)}</>}
   </Stack>:<Stack spacing={2}>
    <Paper variant="outlined" sx={{p:1.5}}><Typography>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button disabled={blocked} onClick={()=>setEditing(selected.project)}>Editar proyecto</Button>}<Button disabled={blocked} onClick={()=>setLife({kind:selected.project.archivedAt?'restore':'archive',d:selected})}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button color="error" disabled={blocked} onClick={()=>setLife({kind:'delete',d:selected})}>Eliminar</Button></Stack></Paper>
    <Stack direction={{xs:'column',sm:'row'}} flexWrap="wrap" useFlexGap spacing={1}>{[['checklist','Checklist y evidencias'],...(ProjectReporting?[['report','Tablero, calendario e informes']]:[]),['dependencies','Dependencias'],['milestones','Hitos contractuales']].map(([id,label])=><Button key={id} disabled={busy} variant={tab===id?'contained':'outlined'} onClick={()=>{setFocusAction(null);setTab(id);}}>{label}</Button>)}</Stack>
-   {tab==='checklist'&&<DossierDashboard key={key(selected)+'|'+generation} dossier={selected} onChange={editDossier} actor={actor} onActorChange={setActor} readOnly={blocked||!!selected.project.archivedAt}/>}
-   {tab==='report'&&<><WorkspaceV2Readiness snapshot={snapshot} scopeProjectId={selected.project.id} onNavigate={navigateReadiness} busy={busy} conflict={conflict}/>{ProjectReporting&&<ProjectReporting dossier={selected}/>}</>}
+   {tab==='checklist'&&<DossierDashboard key={key(selected)+'|'+generation} dossier={selected} initialApplicabilityFilter={focusAction?.kind==='applicability'&&focusAction.projectKey===key(selected)} onChange={editDossier} actor={actor} onActorChange={setActor} readOnly={blocked||!!selected.project.archivedAt}/>}
+   {tab==='report'&&<><WorkspaceV2Readiness snapshot={snapshot} scopeProjectId={selected.project.id} onNavigate={navigateReadiness} busy={busy} conflict={conflict}/>{ProjectReporting&&<ProjectReporting dossier={selected} onOpenApplicability={()=>openApplicability(selected.project.id,selected.project.createdAt)}/>}</>}
    {tab==='dependencies'&&<DossierDependencies key={key(selected)+'|'+generation} dossier={selected} initialGraph={derived?.graph||null} durable externalBusy={blocked} focusItemId={focusAction} onGraphChange={(_graph,journal)=>extension(selected,journal,'graph')}/>}
    {tab==='milestones'&&<ContractMilestones key={key(selected)+'|'+generation} dossier={selected} initialRegister={derived?.milestones||null} durable externalBusy={blocked} focusMilestoneId={focusAction} cursorFreshness={derived?.milestoneFreshness||[]} onRegisterChange={(_register,journal)=>extension(selected,journal,'milestones')}/>}
   </Stack>}

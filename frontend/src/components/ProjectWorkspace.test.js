@@ -1,10 +1,11 @@
 import React from 'react';
-import {render,screen,fireEvent,within,waitFor} from '@testing-library/react';
+import {act,render,screen,fireEvent,within,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {createHash} from 'crypto';
 import {TextEncoder as NodeTextEncoder} from 'util';
 import ProjectWorkspace from './ProjectWorkspace';
-import {LOCAL_KEY,readLocalWorkspace} from './dossierModel';
+import {LOCAL_KEY,readLocalWorkspace,createDossier,editItem,editable} from './dossierModel';
+import DossierDashboard from './DossierDashboard';
 
 beforeAll(()=>{
  Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:NodeTextEncoder});
@@ -123,7 +124,8 @@ test('conditional receipt stays pending applicability until explicit named decis
  expect(within(region).getByText('Aplicabilidad por confirmar')).toBeTruthy();
  fireEvent.click(within(region).getByRole('button',{name:'Registrar estado'}));
  modal=screen.getByRole('dialog');
- expect(within(modal).getByLabelText('Acción documental').value).toBe('applicable');
+ expect(within(modal).getByLabelText('Acción documental').value).toBe('');
+ fireEvent.change(within(modal).getByLabelText('Acción documental'),{target:{value:'applicable'}});
  fireEvent.change(within(modal).getByLabelText('Nombre declarado para esta decisión'),{target:{value:'Ana'}});
  fireEvent.change(within(modal).getByLabelText('Justificación de aplicabilidad'),{target:{value:'Confirmado con requisitos del encargo'}});
  fireEvent.click(within(modal).getByRole('button',{name:'Confirmar registro'}));
@@ -264,4 +266,80 @@ test('retail legal route selection requires explicit professional, reference, ac
  expect(project.history[0].details.data.code).toBe('DEMO-CORREGIDO');
  expect(project.history[0].details.data.routeConfirmation.professional).toBe('Arquitecta demo');
  expect(project.items.every(i=>i.status==='missing')).toBe(true);
+});
+
+test('direct applicability decision has no default, preserves receipt and filters without writing',async()=>{
+ setup();
+ fireEvent.click(screen.getByRole('button',{name:'Crear primer proyecto'}));
+ let modal=screen.getByRole('dialog');
+ fireEvent.change(within(modal).getByLabelText('Nombre del proyecto'),{target:{value:'Cambio acotado demo'}});
+ fireEvent.change(within(modal).getByLabelText('Plantilla documental inicial'),{target:{value:'bounded_change'}});
+ fireEvent.click(within(modal).getByRole('button',{name:'Crear proyecto'}));
+ fireEvent.change(screen.getByLabelText('Tu nombre declarado'),{target:{value:'Ana DEMO'}});
+ const title='Expediente exacto del cambio',region=screen.getByRole('region',{name:title});
+ fireEvent.click(within(region).getByRole('button',{name:'Editar requisito'}));modal=screen.getByRole('dialog');
+ fireEvent.change(within(modal).getByLabelText('Revisión esperada'),{target:{value:'R1'}});
+ fireEvent.change(within(modal).getByLabelText('Responsable del requisito'),{target:{value:'Ana DEMO'}});
+ fireEvent.change(within(modal).getByLabelText('Motivo de edición'),{target:{value:'Revisión declarada'}});
+ fireEvent.click(within(modal).getByRole('button',{name:'Guardar requisito'}));
+ fireEvent.change(within(region).getByLabelText('Adjuntar evidencia '+title),{target:{files:[new File(['abc'],'demo.txt')]}});
+ await within(region).findByText('Recibido · sin revisar');
+ const raw=localStorage.getItem(LOCAL_KEY);
+ fireEvent.click(screen.getByRole('button',{name:'Ver decisiones de aplicabilidad pendientes (3)'}));
+ expect(screen.queryByRole('region',{name:'Alcance y autorización del cambio'})).toBeNull();
+ expect(localStorage.getItem(LOCAL_KEY)).toBe(raw);
+ fireEvent.click(within(region).getByRole('button',{name:'Decidir aplicabilidad'}));modal=screen.getByRole('dialog');
+ expect(within(modal).getByLabelText('Decisión de aplicabilidad').value).toBe('');
+ expect(within(modal).getByRole('button',{name:'Confirmar registro'}).disabled).toBe(true);
+ fireEvent.click(within(modal).getByRole('button',{name:'Cancelar'}));
+ expect(localStorage.getItem(LOCAL_KEY)).toBe(raw);
+ fireEvent.click(within(region).getByRole('button',{name:'Decidir aplicabilidad'}));modal=screen.getByRole('dialog');
+ fireEvent.change(within(modal).getByLabelText('Decisión de aplicabilidad'),{target:{value:'applicable'}});
+ fireEvent.change(within(modal).getByLabelText('Justificación de aplicabilidad'),{target:{value:'Alcance explícito confirmado'}});
+ fireEvent.click(within(modal).getByRole('button',{name:'Confirmar registro'}));
+ await waitFor(()=>expect(screen.queryByRole('region',{name:title})).toBeNull());
+ const before=JSON.parse(raw).projects[0],after=readLocalWorkspace().projects[0],old=before.items.find(i=>i.id==='change_dossier'),item=after.items.find(i=>i.id===old.id);
+ expect(item.status).toBe('received');expect(item.evidence).toEqual(old.evidence);expect(item.review).toBeNull();expect(item.submission).toBeNull();expect(item.applicabilityDecision.reason).toBe('Alcance explícito confirmado');
+ expect(after.history.length).toBe(before.history.length+1);
+ fireEvent.click(screen.getByRole('button',{name:'Quitar filtro'}));
+ expect(within(screen.getByRole('region',{name:title})).getByText('Recibido · sin revisar')).toBeTruthy();
+});
+
+
+test.each(['Decidir aplicabilidad','Registrar estado'])('open conditional decision is revoked by exact dossier revision change: %s',button=>{
+ const d=createDossier({id:'qa-stale',name:'QA stale',template:'bounded_change'},'Ana'),item=d.items.find(i=>i.id==='change_dossier'),onChange=jest.fn();
+ const view=render(<MemoryRouter><DossierDashboard dossier={d} actor="Ana" onChange={onChange}/></MemoryRouter>);
+ const region=screen.getByRole('region',{name:item.title});fireEvent.click(within(region).getByRole('button',{name:button}));
+ const modal=screen.getByRole('dialog'),choice=button==='Decidir aplicabilidad'?'Decisión de aplicabilidad':'Acción documental';
+ expect(within(modal).getByLabelText(choice).value).toBe('');
+ fireEvent.change(within(modal).getByLabelText(choice),{target:{value:'applicable'}});
+ fireEvent.change(within(modal).getByLabelText('Justificación de aplicabilidad'),{target:{value:'old scope'}});
+ expect(within(modal).getByRole('button',{name:'Confirmar registro'}).disabled).toBe(false);
+ const values=Object.fromEntries(editable.map(k=>[k,item[k]]));values.revision='R2';
+ const changed=editItem(d,item.id,values,'Ana','revision changed while dialog open');
+ view.rerender(<MemoryRouter><DossierDashboard dossier={changed} actor="Ana" onChange={onChange}/></MemoryRouter>);
+ expect(within(modal).getByRole('button',{name:'Confirmar registro'}).disabled).toBe(true);
+ expect(within(modal).getByText(/La copia actual no admite cambios/)).toBeTruthy();
+ fireEvent.click(within(modal).getByRole('button',{name:'Confirmar registro'}));
+ expect(onChange).not.toHaveBeenCalled();
+});
+test('normal checklist navigation clears route-driven applicability filter without touching dossier',()=>{
+ const d=createDossier({id:'qa-filter',name:'QA filter',template:'bounded_change'},'Ana'),change=jest.fn();
+ const view=render(<MemoryRouter><DossierDashboard dossier={d} actor="Ana" onChange={change} initialApplicabilityFilter/></MemoryRouter>);
+ expect(screen.queryByRole('region',{name:'Alcance y autorización del cambio'})).toBeNull();
+ view.rerender(<MemoryRouter><DossierDashboard dossier={d} actor="Ana" onChange={change} initialApplicabilityFilter={false}/></MemoryRouter>);
+ expect(screen.getByRole('region',{name:'Alcance y autorización del cambio'})).toBeTruthy();expect(change).not.toHaveBeenCalled();
+});
+
+
+test('pending async applicability commit cannot be double-clicked or retargeted',async()=>{
+ const d=createDossier({id:'qa-double',name:'QA double',template:'bounded_change'},'Ana');let resolve;
+ const change=jest.fn(next=>new Promise(r=>{resolve=()=>r(next);}));
+ render(<MemoryRouter><DossierDashboard dossier={d} actor="Ana" onChange={change}/></MemoryRouter>);
+ fireEvent.click(within(screen.getByRole('region',{name:'Expediente exacto del cambio'})).getByRole('button',{name:'Decidir aplicabilidad'}));
+ const modal=screen.getByRole('dialog'),select=within(modal).getByLabelText('Decisión de aplicabilidad'),confirm=within(modal).getByRole('button',{name:'Confirmar registro'});
+ fireEvent.change(select,{target:{value:'applicable'}});fireEvent.change(within(modal).getByLabelText('Justificación de aplicabilidad'),{target:{value:'applies'}});fireEvent.click(confirm);
+ expect(confirm.disabled).toBe(true);expect(select.disabled).toBe(true);expect(within(modal).getByRole('button',{name:'Cancelar'}).disabled).toBe(true);
+ fireEvent.click(confirm);expect(change).toHaveBeenCalledTimes(1);
+ await act(async()=>resolve());expect(screen.queryByRole('dialog')).toBeNull();
 });

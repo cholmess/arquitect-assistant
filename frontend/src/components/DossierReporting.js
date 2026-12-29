@@ -48,7 +48,8 @@ function Milestone({item}){
   return <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={1}>
     <Chip size="small" label={item.date} color={dueColor[item.deadline]||'default'}/><Typography fontWeight={600}>{item.title}</Typography>
     {item.projectName&&<Typography variant="caption">{item.projectName}</Typography>}
-    <Typography variant="caption">{DEADLINE_LABELS[item.deadline]} · {item.owner||'Sin responsable'}</Typography>
+    <Typography variant="caption">{DEADLINE_LABELS[item.deadline]} · {item.owner||'Sin responsable'}{item.kind==='item'&&item.revision?' · Rev. '+item.revision:''}</Typography>
+    {item.pendingApplicability&&<Chip size="small" color="warning" variant="outlined" label="Aplicabilidad pendiente"/>}
   </Stack>;
 }
 function GroupTable({groups,label}){
@@ -69,7 +70,7 @@ function Card({item}){
       <Chip size="small" variant="outlined" color={item.reviewed?'default':dueColor[item.due.state]||'default'} label={item.dueDate||'Sin fecha'}/>
       {item.pendingApplicability&&<Chip size="small" label="Aplicabilidad pendiente" color="warning" variant="outlined"/>}{item.blocker&&<Chip size="small" label="Bloqueo" color="error" variant="outlined"/>}
     </Stack>
-    {item.blocker&&<Typography variant="caption">Acción documental: {item.nextAction}</Typography>}
+    {(item.blocker||item.pendingApplicability)&&<Typography variant="caption">Acción documental: {item.nextAction}</Typography>}
     {item.reason&&<Typography variant="caption" color="warning.main">{item.reason}</Typography>}
   </Stack></Paper>;
 }
@@ -128,14 +129,14 @@ function Calendar({report}){
     </Box></Box>
     {selected&&<Stack direction="row" alignItems="center" spacing={1}><Typography variant="caption">Agenda del {selected}</Typography><Button size="small" onClick={()=>{setSelected('');setVisible(limit);}}>Ver todas las fechas</Button></Stack>}
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow>{['Fecha','Entregable / objetivo','Responsable','Estado','Vencimiento'].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
-      <TableBody>{displayed.slice(0,visible).map(e=><TableRow key={e.kind+e.id}><TableCell>{e.date}</TableCell><TableCell>{e.title}{e.kind==='item'&&!e.required?' · Opcional':''}</TableCell><TableCell>{e.owner||'—'}</TableCell>
-        <TableCell>{e.kind==='project'?'Objetivo declarado':<Status status={e.status}/>}</TableCell><TableCell>{e.complete?'Registrado':<Chip size="small" label={DEADLINE_LABELS[e.deadline]} color={dueColor[e.deadline]||'default'} variant="outlined"/>}</TableCell></TableRow>)}
+      <TableBody>{displayed.slice(0,visible).map(e=><TableRow key={e.kind+e.id}><TableCell>{e.date}</TableCell><TableCell>{e.title}{e.kind==='item'&&!e.required?' · Opcional':''}{e.kind==='item'&&e.revision?<Typography variant="caption" display="block">Rev. {e.revision}</Typography>:null}</TableCell><TableCell>{e.owner||'—'}</TableCell>
+        <TableCell>{e.kind==='project'?'Objetivo declarado':<Stack spacing={.5} alignItems="flex-start"><Status status={e.status}/>{e.pendingApplicability&&<Chip size="small" label="Aplicabilidad pendiente" color="warning" variant="outlined"/>}</Stack>}</TableCell><TableCell>{e.complete?'Registrado':<Chip size="small" label={DEADLINE_LABELS[e.deadline]} color={dueColor[e.deadline]||'default'} variant="outlined"/>}</TableCell></TableRow>)}
         {!displayed.length&&<TableRow><TableCell colSpan={5}>No hay fechas en este alcance.</TableCell></TableRow>}
       </TableBody></Table></TableContainer>
       {displayed.length>visible&&<Button onClick={()=>setVisible(v=>v+limit)}>Más fechas</Button>}
   </Stack>;
 }
-export function ProjectReporting({dossier,asOf}){
+export function ProjectReporting({dossier,asOf,onOpenApplicability}){
   const [date,setDate]=useCutoff(asOf),[window,setWindow]=useState(7),[tab,setTab]=useState(0);
   const report=useMemo(()=>civilDay(date)===null?null:deriveProject(dossier,date,window),[dossier,date,window]);
   return <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
@@ -145,6 +146,10 @@ export function ProjectReporting({dossier,asOf}){
       {report.project.archivedAt&&<Alert severity="info">Proyecto archivado. No se suma al progreso del portafolio activo.</Alert>}
       <Typography variant="caption" color="text.secondary">Responsable: {report.project.owner||'Sin asignar'} · actualización declarada: {report.project.updatedAt||'Sin fecha'} · revisión documental, no aprobación profesional.</Typography>
       <Metrics summary={report.summary}/>
+      {report.summary.pendingApplicability>0&&<Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={1}>
+        <Typography variant="body2">Aplicabilidad pendiente: {report.summary.pendingRequiredApplicability} requeridos · {report.summary.pendingApplicability-report.summary.pendingRequiredApplicability} opcionales. La evidencia recibida no resuelve esta decisión.</Typography>
+        {onOpenApplicability&&!report.project.archivedAt&&<Button variant="outlined" size="small" onClick={onOpenApplicability}>Abrir decisiones pendientes en checklist</Button>}
+      </Stack>}
       <Tabs value={tab} onChange={(_,v)=>setTab(v)} variant="scrollable" scrollButtons="auto" aria-label="Vistas de seguimiento"><Tab label="Resumen"/><Tab label="Kanban"/><Tab label="Calendario"/></Tabs>
       {tab===0&&<Stack spacing={2}>
         <Typography variant="subtitle2">Próximo hito</Typography><Milestone item={report.nextMilestone}/>
@@ -154,7 +159,7 @@ export function ProjectReporting({dossier,asOf}){
         {report.blockers.slice(0,8).map(r=><Card key={r.id} item={r}/>)}
         {report.blockers.length>8&&<Button onClick={()=>setTab(1)}>Consultar todos en Kanban</Button>}
         {!report.blockers.length&&<Typography variant="body2" color="text.secondary">Sin bloqueos documentales detectados en los requisitos activos; no es aprobación de proyecto.</Typography>}
-        <Typography variant="subtitle2">Aplicabilidad pendiente ({report.summary.pendingApplicability})</Typography>
+        <Typography variant="subtitle2">Aplicabilidad opcional pendiente ({report.summary.pendingApplicability-report.summary.pendingRequiredApplicability})</Typography>
         {report.items.filter(r=>!r.archived&&r.pendingApplicability&&!r.counted).slice(0,8).map(r=><Card key={r.id} item={r}/>)}
         {report.summary.pendingRequiredApplicability>0&&<Typography variant="caption">Los {report.summary.pendingRequiredApplicability} condicionales requeridos pendientes figuran también como bloqueos.</Typography>}
       </Stack>}
@@ -163,7 +168,7 @@ export function ProjectReporting({dossier,asOf}){
     </>}
   </Stack></Paper>;
 }
-export function PortfolioReporting({dossiers,asOf,onSelectProject}){
+export function PortfolioReporting({dossiers,asOf,onSelectProject,onSelectApplicability}){
   const [date,setDate]=useCutoff(asOf),[window,setWindow]=useState(7),[filter,setFilter]=useState('active');
   const report=useMemo(()=>civilDay(date)===null?null:derivePortfolio(dossiers,date,window),[dossiers,date,window]);
   return <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
@@ -181,7 +186,8 @@ export function PortfolioReporting({dossiers,asOf,onSelectProject}){
           <TableCell><Typography fontWeight={600} variant="body2">{p.project.name}</Typography><Typography variant="caption">{p.project.code} · {p.project.archivedAt?'Archivado':'Activo'}</Typography></TableCell>
           <TableCell>{p.project.owner||'—'}</TableCell><TableCell>{p.project.dueDate||'Sin fecha'}</TableCell><TableCell>{progressText(p.summary)} · {p.summary.reviewed}/{p.summary.required}</TableCell>
           <TableCell>{p.summary.present} / {p.summary.reviewed} / {p.summary.submitted}</TableCell><TableCell>{p.summary.blockers} / {p.summary.overdue}</TableCell><TableCell>{p.nextMilestone?p.nextMilestone.date+' · '+p.nextMilestone.title:'—'}</TableCell>
-          <TableCell>{onSelectProject&&<Button size="small" onClick={()=>onSelectProject(p.project.id)} aria-label={'Abrir proyecto '+p.project.name}>Abrir</Button>}</TableCell>
+          <TableCell><Stack spacing={.5} alignItems="flex-start">{onSelectProject&&<Button size="small" onClick={()=>onSelectProject(p.project.id)} aria-label={'Abrir proyecto '+p.project.name}>Abrir</Button>}
+            {!p.project.archivedAt&&p.summary.pendingApplicability>0&&<>{onSelectApplicability?<Button size="small" variant="outlined" onClick={()=>onSelectApplicability(p.project.id,p.project.createdAt)} aria-label={'Abrir decisiones de aplicabilidad pendientes de '+p.project.name}>{p.summary.pendingApplicability} decisiones de aplicabilidad</Button>:<Typography variant="caption">{p.summary.pendingApplicability} decisiones de aplicabilidad</Typography>}</>}</Stack></TableCell>
         </TableRow>)}</TableBody></Table></TableContainer>
       <Typography variant="caption">Avance ponderado por documentos requeridos, no promedio de porcentajes. Los proyectos archivados no participan en agregados. El informe imprimible incluye todos los proyectos y separa estados; no certifica aprobación técnica.</Typography>
     </>}
