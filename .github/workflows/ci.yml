@@ -215,6 +215,8 @@ jobs:
           python scripts/smoke_guided_change_sheet.py
           python scripts/smoke_guided_release_adversarial.py
           python scripts/smoke_release_review_package.py
+          python scripts/smoke_review_archive_replay.py
+          python scripts/smoke_review_archive_receipt.py
           python scripts/smoke_gate_title_profile.py
           python scripts/smoke_gate_binding_candidates.py
       - name: Original-source CAD analysis and receipt intake browser

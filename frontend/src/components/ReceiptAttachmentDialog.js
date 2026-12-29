@@ -1,11 +1,12 @@
 import {finishMutation} from './awaitMutation';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,Typography} from '@mui/material';
-import {evidenceMetadata} from './dossierModel';
+import {evidenceMetadata,readFile,sha256Bytes} from './dossierModel';
+import {parseReleaseJSON} from './releaseConfigJSON';
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification'];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay'];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -25,12 +26,15 @@ const STATUS_LABELS={
  literal_derivative_reverified:'Reproducción de CSV y procedencia declarada en el recibo',
  literal_derivative_reverification_blocked:'Reverificación literal bloqueada en el recibo',
  strict_gate_replay_metadata_match_declared:'Replay de metadatos coincidentes declarado en el recibo',
- strict_gate_replay_with_pending_declared:'Replay de control con pendientes declarados (no conforme)'
+ strict_gate_replay_with_pending_declared:'Replay de control con pendientes declarados (no conforme)',
+ review_archive_reproduced_pending:'Replay de paquete declarado; revisión humana pendiente',
+ review_archive_reproduced_blocked:'Replay de paquete declarado; sigue bloqueado'
 };
 const NEW_KIND_STATUSES={
  office_literal_register:['literal_derivative_not_approved'],
  office_literal_reverification:['literal_derivative_reverified','literal_derivative_reverification_blocked'],
- gate_source_reverification:['strict_gate_replay_metadata_match_declared','strict_gate_replay_with_pending_declared']
+ gate_source_reverification:['strict_gate_replay_metadata_match_declared','strict_gate_replay_with_pending_declared'],
+ review_archive_replay:['review_archive_reproduced_pending','review_archive_reproduced_blocked']
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -39,6 +43,27 @@ function validateResponse(r,e){
    (Object.values(NEW_KIND_STATUSES).some(statuses=>statuses.includes(r.declared_status))&&!NEW_KIND_STATUSES[r.kind])||r.source_artifact_bytes_reread!==false||r.current_project_revision_verified!==false||
    r.authorship_authenticated!==false||r.professional_approval!==false||!Array.isArray(r.metrics)||!Array.isArray(r.references))
   throw new Error('La respuesta no coincide con los bytes seleccionados o el alcance de inspección esperado. No se adjuntó.');
+}
+// This compact receipt declares a previous replay. Bind its displayed
+// status/metrics/references to the selected JSON, not only an echoed file SHA.
+const archiveSchema='release-review-archive-replay/v1',archiveKind='review_archive_replay';
+const archiveScope='El recibo declara reproducción previa del paquete archivado. Aquí sólo se inspeccionó el JSON y su estructura; no se recibió ni reabrió el ZIP, sus miembros ni los originales del control, no se autenticó origen, vigencia, firma o aprobación. Adjuntar conserva únicamente evidencia recibida.';
+const canonicalArchive=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(canonicalArchive).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonicalArchive(x[k])).join(',')+'}';
+async function bindArchiveDeclaration(report,selected){
+ const raw=await readFile(selected,true);let parsed;
+ try{parsed=JSON.parse(raw);}catch{}
+ if(parsed?.schema!==archiveSchema&&report.kind!==archiveKind)return;
+ const fail=()=>new Error('La respuesta no coincide con la constancia exacta de replay seleccionada.');
+ const p=parseReleaseJSON(raw,MAX_JSON);
+ if(p?.schema!==archiveSchema||report.kind!==archiveKind||report.declared_status!==p.status||report.embedded_digest.field!=='replay_sha256'||
+    report.embedded_digest.sha256!==p.replay_sha256||report.label!=='Constancia de replay de paquete archivado'||report.scope!==archiveScope||
+    !Array.isArray(p.members)||p.members.length!==7||!p.counts||p.exact_archive_bytes_reproduced!==true||
+    ['gate_originals_reread','current_project_revision_verified','authorship_authenticated','professional_approval','submission_performed'].some(k=>p[k]!==false))throw fail();
+ const {replay_sha256,...declared}=p;
+ if(await sha256Bytes(new TextEncoder().encode(canonicalArchive(declared)))!==replay_sha256)throw fail();
+ const metrics=[{label:'Cambios declarados',value:p.counts.changes},{label:'Vínculos declarados',value:p.counts.sheet_links},{label:'Bloqueos declarados',value:p.counts.blockers},{label:'Contenido de planos revisado',value:0}];
+ const references=[{label:'ZIP declarado',sha256:p.archive_sha256},{label:'Manifiesto de paquete declarado',sha256:p.package_manifest_sha256},{label:'Expediente declarado',sha256:p.ledger_manifest_sha256},...p.members.map(m=>({label:m.name,sha256:m.sha256}))];
+ if(canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references))throw fail();
 }
 export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
@@ -70,6 +95,8 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
    if(!mounted.current||version!==epoch.current)return;
    if(!response.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo inspeccionar el recibo.');
    validateResponse(body,meta);
+   await bindArchiveDeclaration(body,selected);
+   if(!mounted.current||version!==epoch.current)return;
    if(candidate&&(!candidate.isCurrent()||meta.sha256!==candidate.sha256||body.kind!=='release_ledger'||
      body.embedded_digest.sha256!==candidate.manifestSha256||body.declared_status!==candidate.declaredStatus))
     throw new Error('El expediente de esta sesión cambió o su recibo no coincide. No se adjuntó.');
@@ -104,7 +131,7 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
   <DialogTitle>Inspeccionar y adjuntar recibo</DialogTitle>
   <DialogContent><Stack spacing={1.5} sx={{pt:1}}>
    <Typography fontWeight={700}>{item.title} · REV {item.revision}</Typography>
-   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, procedencia/reverificación de CSV literal, replay de control original o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
+   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
    {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
    {!attachedOriginal&&<><Button component="label" variant="outlined" disabled={attaching}>Seleccionar recibo JSON<input hidden disabled={attaching} type="file" accept=".json,application/json" aria-label="Recibo JSON para inspección" onChange={e=>choose(e.target.files[0]||null)}/></Button>
