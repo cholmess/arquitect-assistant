@@ -150,3 +150,79 @@ test('portfolio reporting receives archived dossiers as well as active ones',()=
  fireEvent.click(screen.getByRole('button',{name:'Volver a cartera'}));
  expect(screen.getByTestId('reporting').textContent).toBe('1 dossiers · 1 archived');
 });
+
+test('CDE import creates selected pending requirements atomically with no evidence promotion',async()=>{
+ const {TextDecoder}=require('util');globalThis.TextDecoder=TextDecoder;
+ setup();newProject('CDE demo');
+ const button=screen.getByRole('button',{name:'Importar requisitos desde registro CSV'});
+ expect(button.disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText('Tu nombre declarado'),{target:{value:'Ana'}});
+ expect(button.disabled).toBe(false);
+ const before=readLocalWorkspace().projects[0].items.length;
+ fireEvent.click(button);
+ const dialog=screen.getByRole('dialog');
+ const csv='Code,Title,Status\nSAN-1,Planta,Approved\nSAN-2,Detalle,Issued';
+ fireEvent.change(within(dialog).getByLabelText('Registro CSV UTF-8'),{target:{files:[new File([csv],'register.csv',{type:'text/csv'})]}});
+ await within(dialog).findByText(/register.csv · 2 registros/);
+ fireEvent.change(within(dialog).getByLabelText('Código documental'),{target:{value:'0'}});
+ fireEvent.change(within(dialog).getByLabelText('Título'),{target:{value:'1'}});
+ fireEvent.change(within(dialog).getByLabelText('Estado original (solo informativo)'),{target:{value:'2'}});
+ fireEvent.click(within(dialog).getByText('Revisar propuesta'));
+ fireEvent.click(within(dialog).getByText('Seleccionar válidos'));
+ fireEvent.click(within(dialog).getByLabelText(/Confirmo el alcance/));
+ fireEvent.click(within(dialog).getByText('Agregar 2 requisitos pendientes'));
+ await within(dialog).findByText(/Requisitos importados/);
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar importación'}));
+ const imported=readLocalWorkspace().projects[0];
+ expect(imported.items.length).toBe(before+2);
+ const rows=imported.items.filter(i=>i.title.startsWith('SAN-'));
+ expect(rows).toHaveLength(2);
+ expect(rows.every(i=>i.status==='missing'&&i.evidence.length===0&&i.review===null&&i.submission===null)).toBe(true);
+ expect(rows[0].description).toContain('Estado original (no verificado): Approved');
+ expect(rows[0].description).toContain(createHash('sha256').update(csv).digest('hex'));
+ expect(within(screen.getByRole('region',{name:'SAN-1 · Planta'})).getByText('Pendiente de recibir')).toBeTruthy();
+});
+
+test('portfolio-only explicit sample creates separate missing dossier without fetching or replacing',async()=>{
+ global.fetch=jest.fn();
+ setup();
+ expect(global.fetch).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Crear proyecto de ejemplo'}));
+ await screen.findByRole('heading',{name:'DEMO · Local 017 retail MEP (sintético)'});
+ const w=readLocalWorkspace();expect(w.projects).toHaveLength(1);
+ expect(w.projects[0].items.every(i=>i.status==='missing'&&!i.evidence.length&&i.review===null&&i.submission===null)).toBe(true);
+ expect(global.fetch).not.toHaveBeenCalled();
+ expect(screen.queryByRole('button',{name:'Crear proyecto de ejemplo'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Volver a cartera'}));
+ expect(screen.getByRole('button',{name:'Crear proyecto de ejemplo'}).disabled).toBe(true);
+});
+test('optional six exact sample files are received metadata only on actual portfolio mount',async()=>{
+ const fs=require('fs'),path=require('path');
+ const response=name=>{const bytes=fs.readFileSync(path.resolve('public/examples/retail-mep-pilot',name));let sent=false;return {ok:true,redirected:false,body:{getReader:()=>({read:async()=>sent?{done:true}:(sent=true,{done:false,value:new Uint8Array(bytes)}),cancel:async()=>{},releaseLock:()=>{}})}};};
+ global.fetch=jest.fn(async url=>response(url.split('/').pop()));
+ setup();
+ fireEvent.click(screen.getByRole('checkbox',{name:'Adjuntar también los seis archivos sintéticos incluidos (hash de bytes)'}));
+ fireEvent.click(screen.getByRole('button',{name:'Crear proyecto de ejemplo'}));
+ await screen.findByRole('heading',{name:'DEMO · Local 017 retail MEP (sintético)'});
+ const d=readLocalWorkspace().projects[0],e=d.items.flatMap(i=>i.evidence);
+ expect(e).toHaveLength(6);expect(global.fetch).toHaveBeenCalledTimes(6);
+ expect(d.items.every(i=>['received','missing'].includes(i.status)&&i.review===null&&i.submission===null)).toBe(true);
+ for(const v of e)expect(v.sha256).toBe(createHash('sha256').update(fs.readFileSync(path.resolve('public/examples/retail-mep-pilot',v.name))).digest('hex'));
+});
+test('pending sample rejects stale persisted CAS without publishing candidate',async()=>{
+ const fs=require('fs'),path=require('path');
+ const model=require('./dossierModel');
+ const response=name=>{const bytes=fs.readFileSync(path.resolve('public/examples/retail-mep-pilot',name));let sent=false;return {ok:true,redirected:false,body:{getReader:()=>({read:async()=>sent?{done:true}:(sent=true,{done:false,value:new Uint8Array(bytes)}),cancel:async()=>{},releaseLock:()=>{}})}};};
+ let release;global.fetch=jest.fn(url=>global.fetch.mock.calls.length===1?new Promise(resolve=>{release=()=>resolve(response(url.split('/').pop()));}):Promise.resolve(response(url.split('/').pop())));
+ setup();fireEvent.click(screen.getByRole('checkbox',{name:'Adjuntar también los seis archivos sintéticos incluidos (hash de bytes)'}));
+ fireEvent.click(screen.getByRole('button',{name:'Crear proyecto de ejemplo'}));
+ await waitFor(()=>expect(global.fetch).toHaveBeenCalled());
+ // A different tab wrote a valid project while sample hashes were running.
+ const external=model.saveProject(model.emptyWorkspace(),model.createDossier({id:'other-tab',name:'Otro proyecto'}));
+ localStorage.setItem(LOCAL_KEY,JSON.stringify(external));
+ release();
+ await screen.findByText(/No se creó el ejemplo: la copia local cambió o no pudo guardarse/);
+ expect(readLocalWorkspace().projects.map(d=>d.project.id)).toEqual(['other-tab']);
+ expect(screen.getByText('Aún no hay proyectos')).toBeTruthy();
+ expect(screen.queryByRole('heading',{name:'DEMO · Local 017 retail MEP (sintético)'})).toBeNull();
+});

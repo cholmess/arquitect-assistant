@@ -1,6 +1,9 @@
 import React,{useRef,useState} from 'react';
 import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Divider,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
+import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
+import RegisterIntake from './RegisterIntake';
+import {approvedRegister} from './registerIntakeModel';
 import {PHASES,DISCIPLINES,STATUS,TEMPLATES,editable,stats,groupStats,currentEvidence,addItem,editItem,addDiscipline,archiveItem,evidenceMetadata,attachEvidence,transition,exportEnvelope} from './dossierModel';
 
 const statusColor=s=>s==='reviewed'||s==='submitted'?'info':s==='review_required'?'error':s==='received'?'warning':'default';
@@ -61,7 +64,7 @@ function GroupRows({title,items,field}){
   <LinearProgress variant="determinate" value={s.required?100*s.reviewed/s.required:0}/><Typography variant="caption" color="text.secondary">{s.received} recibidos · {s.submitted} presentados · {s.notApplicable} N/A</Typography>
  </Box>)}</Paper>;
 }
-function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onStatus,onArchive,lastEvent}){
+function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onArchive,lastEvent}){
  const current=currentEvidence(item);
  return <Paper component="section" aria-label={item.title} variant="outlined" sx={{p:1.5,borderColor:item.status==='review_required'?'error.light':'divider'}}>
   <Stack spacing={1}>
@@ -79,6 +82,7 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onStatus,onArchive,l
    <Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}>
     <Button size="small" variant="outlined" disabled={readOnly||busy||!!item.archived} onClick={onEdit}>Editar requisito</Button>
     <Button size="small" variant="outlined" component="label" disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'}>Adjuntar evidencia<input hidden disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'} type="file" aria-label={'Adjuntar evidencia '+item.title} onChange={e=>{const f=e.target.files[0];e.target.value='';if(f)onAttach(f);}}/></Button>
+    <Button size="small" variant="outlined" disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'} onClick={onReceipt}>Inspeccionar recibo JSON</Button>
     <Button size="small" variant="contained" disabled={readOnly||busy||!!item.archived} onClick={onStatus}>Registrar estado</Button>
     {item.custom&&!item.archived&&<Button size="small" color="warning" disabled={readOnly||busy} onClick={onArchive}>Archivar requisito</Button>}
    </Stack>
@@ -93,7 +97,7 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onStatus,onArchive,l
  </Paper>;
 }
 export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false}){
- const [filters,setFilters]=useState({phase:'',discipline:'',status:'',required:'',search:''}),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
+ const [filters,setFilters]=useState({phase:'',discipline:'',status:'',required:'',search:''}),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
  const ref=useRef(dossier);ref.current=dossier;
  const update=(f)=>{const next=f(ref.current);onChange(next);ref.current=next;setError('');};
  const active=dossier.items.filter(i=>!i.archived),readonly=readOnly||!!dossier.project.archivedAt;
@@ -105,6 +109,18 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   finally{setBusy(false);}
  }
  async function exportFile(){setBusy(true);try{saveJSON(await exportEnvelope(ref.current),'dossier-'+dossier.project.id+'.json');}catch(e){setError(e.message);}finally{setBusy(false);}}
+ const namedActor=typeof actor==='string'&&actor.trim()&&actor.trim().length<=120&&!/[\u0000-\u001f\u007f]/.test(actor);
+ function importRegister(values,provenance){
+  if(readonly||busy||!namedActor||ref.current.project.archivedAt||ref.current.project.id!==dossier.project.id)throw new Error('El proyecto no admite importación o falta responsable declarado.');
+  // Revalidate against the CURRENT dossier, not only the preview captured in
+  // the child. Reduce into a temporary state and publish once; a failed row
+  // cannot leave a partially imported checklist.
+  update(d=>{
+   const checked=approvedRegister(provenance,provenance.approvedRecords,true,d.items);
+   if(JSON.stringify(checked.values)!==JSON.stringify(values))throw new Error('La propuesta cambió; vuelve a revisar el registro.');
+   return values.reduce((state,v)=>addItem(state,v,actor.trim()),d);
+  });
+ }
  const template=TEMPLATES[dossier.project.template];
  return <Stack spacing={2}>
   <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
@@ -118,6 +134,8 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   </Stack></Paper>
   <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
    <Typography component="h2" variant="h6">Requisitos y evidencias</Typography>
+   <Button variant="outlined" disabled={readonly||busy||!namedActor} onClick={()=>setIntake(true)}>Importar requisitos desde registro CSV</Button>
+   {!namedActor&&!readonly&&<Typography variant="caption" color="text.secondary">Indica tu nombre declarado para importar requisitos.</Typography>}
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={readonly||busy} onClick={()=>setEdit({item:null})}>Agregar requisito</Button><SelectField label="Añadir especialidad al alcance" value={discipline} onChange={setDiscipline} options={Object.fromEntries(Object.entries(DISCIPLINES).filter(([id])=>!dossier.activeDisciplines.includes(id)))} all="Seleccionar especialidad" disabled={readonly||busy}/><Button variant="outlined" disabled={!discipline||readonly||busy} onClick={()=>{try{update(d=>addDiscipline(d,discipline,actor));setDiscipline('');}catch(e){setError(e.message);}}}>Añadir especialidad</Button></Stack>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))',md:'repeat(4,minmax(0,1fr))'},gap:1}}>
     <SelectField label="Filtrar fase" value={filters.phase} onChange={v=>changeFilter('phase',v)} options={PHASES} all="Todas"/>
@@ -130,7 +148,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    {busy&&<LinearProgress aria-label="Procesando evidencia"/>}{error&&<Alert severity="error">{error}</Alert>}
    {!filtered.length&&<Typography color="text.secondary">No hay requisitos con estos filtros.</Typography>}
    {filtered.map(i=><ItemCard key={i.id} item={i} actor={actor} busy={busy} readOnly={readonly} lastEvent={[...dossier.history].reverse().find(e=>e.itemId===i.id&&e.type==='status_changed')}
-    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onStatus={()=>setStatus({item:i,archive:false})} onArchive={()=>setStatus({item:i,archive:true})}/>)}
+    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onReceipt={()=>setReceipt(i)} onStatus={()=>setStatus({item:i,archive:false})} onArchive={()=>setStatus({item:i,archive:true})}/>)}
   </Stack></Paper>
   <Accordion disableGutters><AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Historial local ({dossier.history.length} eventos)</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
    {[...dossier.history].reverse().slice(0,historyCount).map(e=><Box key={e.seq} sx={{p:1,borderBottom:'1px solid',borderColor:'divider'}}><Typography variant="body2" fontWeight={600}>{e.details.summary}</Typography><Typography variant="caption" color="text.secondary">#{e.seq} · {new Date(e.at).toLocaleString()} · {e.actor}{e.itemId?' · '+e.itemId:''}</Typography><Typography component="pre" variant="caption" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',m:0}}>{JSON.stringify(e.details.data)}</Typography></Box>)}
@@ -138,6 +156,8 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    <Typography variant="caption">Historial local no autenticado, incluido completo en la exportación.</Typography>
   </Stack></AccordionDetails></Accordion>
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
+  {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
+  {receipt&&<ReceiptAttachmentDialog key={receipt.id+'-'+receipt.revision} item={receipt} onClose={()=>setReceipt(null)} onAttach={meta=>update(d=>attachEvidence(d,receipt.id,meta,actor))}/>}
   {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));onActorChange?.(declared);}}/>}
  </Stack>;
 }

@@ -2,8 +2,10 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControlLabel,LinearProgress,Paper,Stack,Switch,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
 import DossierDashboard,{saveJSON} from './DossierDashboard';
+import ExampleProjectOnboarding from './ExampleProjectOnboarding';
+import ContractMilestones from './ContractMilestones';
 import {deriveProject,localCivilDate} from './dossierReportModel';
-import {TEMPLATES,STATUS,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,createDossier,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile} from './dossierModel';
+import {TEMPLATES,STATUS,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,createDossier,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
 
 function ProjectDialog({project,onClose,onSave}){
  const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:'',code:'',owner:'',dueDate:'',template:'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState('');
@@ -54,15 +56,29 @@ function initial(){
 }
 export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporting=null}){
  const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[showArchive,setShowArchive]=useState(false);
- const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null);ref.current=w;
- useEffect(()=>{const listener=e=>{if(e.key===LOCAL_KEY){setConflict(true);setError('Otra pestaña cambió la cartera local. No se sobrescribirá; exporta tu estado actual y recarga la copia guardada.');}};window.addEventListener('storage',listener);return()=>window.removeEventListener('storage',listener);},[]);
- function commit(next){
+ const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null),mounted=useRef(true),flags=useRef({persist,conflict,busy});
+ const milestoneSession=useRef(new Map()),milestoneVisited=useRef(new Set());
+ const projectKey=d=>d.project.id+'|'+d.project.createdAt;
+ ref.current=w;flags.current={persist,conflict,busy};
+ useEffect(()=>{mounted.current=true;const listener=e=>{if(e.key===LOCAL_KEY){flags.current.conflict=true;setConflict(true);setError('Otra pestaña cambió la cartera local. No se sobrescribirá; exporta tu estado actual y recarga la copia guardada.');}};window.addEventListener('storage',listener);return()=>{mounted.current=false;window.removeEventListener('storage',listener);};},[]);
+ function commit(next,{strict=false}={}){
+  const current=flags.current;
+  if(strict){
+   if(!mounted.current||current.conflict||current.busy)throw new Error('La cartera local cambió o está ocupada. No se creó el ejemplo.');
+   validateWorkspace(next);
+  }
   // Keep a separate expected on-disk basis; never refresh it from storage
   // just before writing, because that would erase a stale tab's conflict.
-  if(persist&&!conflict){
+  if(current.persist&&!current.conflict){
    try{writeLocalWorkspace(next,globalThis.localStorage,savedRef.current);savedRef.current=next;setError('');}
-   catch(e){setConflict(true);setError('Cambios sólo en memoria: no se pudo guardar localmente. '+e.message+' Exporta antes de cerrar.');}
-  }else if(persist&&conflict)setError('Cambios sólo en memoria por conflicto de almacenamiento. Exporta o recarga la copia guardada.');
+   catch(e){flags.current.conflict=true;setConflict(true);
+    if(strict){setError('No se guardó la nueva ficha; la cartera visible permanece intacta. '+e.message);throw new Error('No se creó el ejemplo: la copia local cambió o no pudo guardarse. '+e.message);}
+    setError('Cambios sólo en memoria: no se pudo guardar localmente. '+e.message+' Exporta antes de cerrar.');
+   }
+  }else if(current.persist&&current.conflict)setError('Cambios sólo en memoria por conflicto de almacenamiento. Exporta o recarga la copia guardada.');
+  const liveKeys=new Set(next.projects.map(projectKey));
+  for(const key of milestoneSession.current.keys())if(!liveKeys.has(key))milestoneSession.current.delete(key);
+  for(const key of milestoneVisited.current)if(!liveKeys.has(key))milestoneVisited.current.delete(key);
   ref.current=next;setW(next);
  }
  const selected=w.projects.find(d=>d.project.id===w.selectedId),active=w.projects.filter(p=>!p.project.archivedAt),archived=w.projects.filter(p=>p.project.archivedAt);
@@ -74,6 +90,11 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   commit(saveProject(ref.current,d,{select:ref.current.selectedId===d.project.id}));
  };
  const create=d=>commit(saveProject(ref.current,d,{select:true}));
+ const createExample=(next,expected)=>{
+  if(!mounted.current||ref.current!==expected||ref.current.selectedId!==null)
+   throw new Error('La cartera cambió o saliste de la vista. No se creó el ejemplo; vuelve a intentar.');
+  commit(next,{strict:true});setTab('checklist');
+ };
  const requestClear=()=>{try{setConfirm({kind:'clear',expectedRaw:globalThis.localStorage.getItem(LOCAL_KEY)});}catch(e){setError(e.message);}};
  async function exportAll(){setBusy(true);try{saveJSON(await exportWorkspace(ref.current),'cartera-proyectos.json');}catch(e){setError(e.message);}finally{setBusy(false);}}
  async function importFile(file){
@@ -92,17 +113,17 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
    else if(c.kind==='importProject'){commit(saveProject(ref.current,c.candidate,{replaceExisting:true}));setTab('checklist');}
    else if(c.kind==='reload'){
     const exists=globalThis.localStorage.getItem(LOCAL_KEY)!==null,next=readLocalWorkspace();
-    savedRef.current=exists?next:null;ref.current=next;setW(next);setConflict(false);setError('');setPersist(true);setTab('checklist');
+    savedRef.current=exists?next:null;ref.current=next;setW(next);flags.current={...flags.current,persist:true,conflict:false};setConflict(false);setError('');setPersist(true);setTab('checklist');
    }else if(c.kind==='disable'){
     // Stop writing without erasing another tab's stored records.
-    setPersist(false);setError('Guardado local desactivado. El estado actual permanece en memoria; la copia previa guardada no se elimina.');
+    flags.current.persist=false;setPersist(false);setError('Guardado local desactivado. El estado actual permanece en memoria; la copia previa guardada no se elimina.');
    }else if(c.kind==='clear'){
     if(globalThis.localStorage.getItem(LOCAL_KEY)!==c.expectedRaw)throw new Error('La copia local cambió desde que abriste esta confirmación. No se eliminó. Revisa y confirma de nuevo.');
-    globalThis.localStorage.removeItem(LOCAL_KEY);savedRef.current=null;setPersist(false);setConflict(false);setError('Copia local eliminada. El estado en memoria se conserva; exporta si quieres conservarlo.');
+    globalThis.localStorage.removeItem(LOCAL_KEY);savedRef.current=null;flags.current={...flags.current,persist:false,conflict:false};setPersist(false);setConflict(false);setError('Copia local eliminada. El estado en memoria se conserva; exporta si quieres conservarlo.');
    }else if(c.kind==='enable'){
     const raw=globalThis.localStorage.getItem(LOCAL_KEY);
     if(raw!==null&&conflict)throw new Error('Recarga o elimina la copia local explícitamente antes de volver a guardar.');
-    writeLocalWorkspace(ref.current,globalThis.localStorage,savedRef.current);savedRef.current=ref.current;setPersist(true);setConflict(false);setError('');
+    writeLocalWorkspace(ref.current,globalThis.localStorage,savedRef.current);savedRef.current=ref.current;flags.current={...flags.current,persist:true,conflict:false};setPersist(true);setConflict(false);setError('');
    }
    setConfirm(null);
   }catch(e){setError(e.message);setConfirm(null);}
@@ -133,14 +154,17 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
    <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" alignItems={{sm:'center'}}><Typography component="h2" variant="h5">Cartera de proyectos</Typography><Stack direction="row" spacing={1}><Chip label={active.length+(active.length===1?' activo':' activos')}/><Chip label={archived.length+(archived.length===1?' archivado':' archivados')}/></Stack></Stack>
    <TextField size="small" label="Tu nombre declarado" value={actor} onChange={e=>setActor(e.target.value)} helperText="Para decisiones de archivo/restauración y revisión (no autenticado)." sx={{maxWidth:380}}/>
    {!w.projects.length&&<Paper variant="outlined" sx={{p:3,textAlign:'center'}}><Typography variant="h6">Aún no hay proyectos</Typography><Typography color="text.secondary" sx={{my:1}}>Crea un proyecto con un checklist inicial configurable o importa una cartera exportada.</Typography><Button variant="contained" onClick={()=>setEditing({project:null})}>Crear primer proyecto</Button></Paper>}
+   <ExampleProjectOnboarding workspace={w} today={localCivilDate()} disabled={busy||conflict} onCommit={createExample}/>
    {PortfolioReporting&&!!w.projects.length&&<PortfolioReporting dossiers={w.projects} onSelectProject={open}/>}
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{active.map(d=><ProjectCard key={d.project.id} d={d} onOpen={()=>open(d.project.id)} onEdit={()=>setEditing({project:d.project})} onLife={kind=>lifeAction(kind,d)}/>)}</Box>
    {!!archived.length&&<><FormControlLabel control={<Switch checked={showArchive} onChange={e=>setShowArchive(e.target.checked)}/>} label="Mostrar proyectos archivados"/>{showArchive&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{archived.map(d=><ProjectCard key={d.project.id} d={d} onOpen={()=>open(d.project.id)} onEdit={()=>{}} onLife={kind=>lifeAction(kind,d)}/>)}</Box>}</>}
   </Stack>:<Stack spacing={2}>
    <Paper variant="outlined" sx={{p:1.5}}><Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" spacing={1}><Box><Typography fontWeight={700}>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Typography variant="body2" color="text.secondary">Fecha objetivo: {selected.project.dueDate||'sin declarar'} · {selected.project.archivedAt?'Archivado':'Activo'}</Typography></Box>
    <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button size="small" onClick={()=>setEditing({project:selected.project})}>Editar proyecto</Button>}<Button size="small" onClick={()=>lifeAction(selected.project.archivedAt?'restore':'archive',selected)}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" color="error" onClick={()=>lifeAction('delete',selected)}>Eliminar</Button></Stack></Stack></Paper>
-   {ProjectReporting&&<Stack direction="row" spacing={1}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>setTab('checklist')}>Checklist y evidencias</Button><Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button></Stack>}
-   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected}/>:<DossierDashboard key={selected.project.id} dossier={selected} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt}/>}
+   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>setTab('checklist')}>Checklist y evidencias</Button>{ProjectReporting&&<Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button>}<Button variant={tab==='milestones'?'contained':'outlined'} onClick={()=>{milestoneVisited.current.add(projectKey(selected));setTab('milestones');}}>Hitos contractuales</Button></Stack>
+   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected}/>:tab!=='milestones'&&<DossierDashboard key={selected.project.id} dossier={selected} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt}/>}
+   {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null}
+     onRegisterChange={register=>{if(!mounted.current||!ref.current.projects.some(d=>projectKey(d)===projectKey(selected)))throw new Error('Proyecto no disponible; no se registró el hito.');milestoneSession.current.set(projectKey(selected),register);}}/></Box>}
   </Stack>}
   {editing&&<ProjectDialog key={editing.project?.id||'new'} project={editing.project} onClose={()=>setEditing(null)} onSave={(draft,reason)=>{if(editing.project){const d=ref.current.projects.find(x=>x.project.id===editing.project.id);update(editProject(d,{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason));}else{create(createDossier(draft,actor));setTab('checklist');}}}/>}
   {life&&<LifeDialog key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={confirmLife}/>}

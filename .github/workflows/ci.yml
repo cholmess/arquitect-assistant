@@ -67,3 +67,8 @@ jobs:
         run: python scripts/smoke_native_office_reissue.py
       - name: IFC-source provenance to native mixed closure browser
         run: python scripts/smoke_ifc_closure_verification.py
+      - name: Receipt intake, sample onboarding and contractual milestone browser
+        run: |
+          python scripts/smoke_receipt_inspector.py
+          python scripts/smoke_example_onboarding.py
+          python scripts/smoke_contract_milestones.py

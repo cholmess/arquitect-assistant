@@ -9,7 +9,7 @@ MAX_INPUT=70*1024*1024
 MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
-LEDGER_ACTIONS={'release_ledger_template','release_ledger_build'}
+LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','receipt_inspect'}
 MAX_LEDGER_OUTPUT=16*1024*1024
 # Each decoder can use substantial RAM even on a small upload. This is a
 # per-process cap, not a substitute for deployment-wide quotas. Reject rather
@@ -26,6 +26,7 @@ def worker_environment():
 def ledger_limits(action):
     from app.core.release_ledger import MAX_ZIP,MAX_JSON,MAX_MAPPING
     from app.core.issue_gate import MAX_CSV
+    if action=='receipt_inspect':return (MAX_JSON,)
     return (MAX_ZIP,) if action=='release_ledger_template' else (MAX_ZIP,MAX_JSON,MAX_CSV,MAX_MAPPING)
 
 def run(action,options,blobs):
