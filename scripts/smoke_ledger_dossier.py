@@ -156,6 +156,11 @@ def run():
                 tail.append("click");locator.click()
             click(page.get_by_role("link",name="Ir al proyecto y elegir requisito para adjuntar"))
             page.get_by_role("heading",name="Proyecto sintético de prueba").wait_for()
+            if bounded:
+                plan=page.get_by_role("region",name="Plan de trabajo del cambio")
+                plan.get_by_text("5 archivos en memoria de esta sesión",exact=True).wait_for()
+                assert "no está vinculado a esta revisión" in plan.locator("[data-workplan-step=change_dossier]").text_content()
+                assert "Aplicabilidad pendiente" in plan.locator("[data-workplan-step=change_dossier]").text_content()
             page.get_by_label("Tu nombre declarado").fill("Ana DEMO");tail.append("declared actor")
             item=page.get_by_role("region",name=target_title)
             click(item.get_by_role("button",name="Inspeccionar recibo JSON"))
@@ -197,6 +202,10 @@ def run():
             with page.expect_download() as event:page.get_by_role("button",name="Descargar original exacto (opcional)").click()
             assert Path(event.value.path()).read_bytes()==original
             page.get_by_role("dialog").get_by_role("button",name="Cerrar",exact=True).click()
+            if bounded:
+                # Only after explicit dialog dismissal is the underlying plan accessible.
+                assert "Coincide con evidencia de la revisión actual" in plan.locator("[data-workplan-step=change_dossier]").text_content()
+                assert "Aplicabilidad pendiente" in plan.locator("[data-workplan-step=change_dossier]").text_content()
             page.get_by_role("link",name="Flujo de entrega",exact=True).first.click()
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_text("Metadatos de evidencia recibida registrados en 1 requisito",exact=False).wait_for()
@@ -225,6 +234,10 @@ def run():
                 page.evaluate("window.qaLedgerRelease()")
                 competing.wait_for_function("([k,r])=>localStorage.getItem(k)!==r",arg=[V2,initial_raw],timeout=20000)
                 page.get_by_text("Conflicto: sólo lectura",exact=True).wait_for(timeout=20000)
+                if bounded:
+                    plan.get_by_text("Proyecto archivado o edición no disponible ahora.",exact=False).wait_for()
+                    assert "Sin recibo en esta sesión" in plan.locator("[data-workplan-step=change_dossier]").text_content()
+                    assert plan.get_by_text("5 archivos en memoria de esta sesión",exact=True).count()==0
                 final=stored(competing);target2=next(i for i in final["items"] if i["id"]==second_id)
                 assert target2["revision"]=="C" and target2["evidence"]==[]
                 assert len(final["history"])==len(prior["history"])+1

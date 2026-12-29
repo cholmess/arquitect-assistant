@@ -236,6 +236,7 @@ jobs:
           python scripts/smoke_project_review.py
           python scripts/smoke_project_workspace.py
           python scripts/smoke_applicability_actions.py
+          python scripts/smoke_project_workplan.py
           python scripts/smoke_example_onboarding.py
           python scripts/smoke_contract_milestones.py
           python scripts/smoke_dossier_dependencies.py
