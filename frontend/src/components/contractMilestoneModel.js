@@ -230,3 +230,38 @@ export function milestoneReportHTML(register,derived,asOf,projectName=''){
       r.history.map(e=>[e.seq+' / '+e.kind,e.actor+' / '+e.recordedAt+' · '+e.note,e.declaredDate||'—',(e.externalParty||'—')+' / '+(e.reference||'—'),e.decision||'—',e.receipt?e.receipt.sha256+' / '+e.receipt.source:'—',e.eventSha256,flag(e.stageMatches)+(e.latestForStage?' · última':' · anterior')]))).join('')+
     '</body></html>';
 }
+
+// Session v1 declarations need a separate exact v1 history witness. The
+// existing portable register format remains readable, but importing it alone
+// cannot establish an event's history cursor. V2 performs its own durable
+// authoritative cursor replay; this helper is only for the session UI.
+const sessionKey=(id,eventHash)=>id+'|'+eventHash;
+export async function milestoneSessionAnchor(dossier,milestoneId,event){
+ validateDossier(dossier);
+ requireValue(ID(milestoneId)&&event&&HASH(event.eventSha256)&&Array.isArray(event.snapshot?.items),'Declaración sin instantánea válida.');
+ requireValue(same(await captureMilestone(dossier,event.snapshot.items.map(i=>i.id)),event.snapshot),'La declaración ya no corresponde al expediente vigente.');
+ return {key:sessionKey(milestoneId,event.eventSha256),seq:dossier.history.length,historySha256:await hash(dossier.history)};
+}
+export async function deriveMilestonesWithSessionAnchors(register,dossier,asOf,anchors={}){
+ const rows=await deriveMilestones(register,dossier,asOf),cache=new Map();let visits=0,bytes=0;
+ async function current(m,e){
+  if(!e)return false;
+  const a=anchors[sessionKey(m.id,e.eventSha256)];
+  if(!a||!Number.isSafeInteger(a.seq)||a.seq<1||a.seq>dossier.history.length||!HASH(a.historySha256))return false;
+  if(!cache.has(a.seq)){
+   const encoded=new TextEncoder().encode(canonical(dossier.history.slice(0,a.seq)));visits+=a.seq;bytes+=encoded.byteLength;
+   cache.set(a.seq,visits<=100000&&bytes<=16*1024*1024?sha256Bytes(encoded):Promise.resolve(null));
+  }
+  if(await cache.get(a.seq)!==a.historySha256)return false;
+  const ids=new Set(m.itemIds);
+  return !dossier.history.slice(a.seq).some(h=>ids.has(h.itemId)&&!(e.kind==='readiness'&&h.type==='status_changed'&&h.details.data.action==='submitted'));
+ }
+ return Promise.all(rows.map(async row=>{
+  const m=register.milestones.find(x=>x.id===row.id),readiness=last(m.events,'readiness'),submission=last(m.events,'submission'),decision=last(m.events,'decision');
+  const readinessRecordedCurrent=row.readinessRecordedCurrent&&await current(m,readiness),submissionDeclaredCurrent=row.submissionDeclaredCurrent&&await current(m,submission),decisionCurrent=row.decisionCurrent&&submissionDeclaredCurrent&&await current(m,decision);
+  const history=await Promise.all(row.history.map(async item=>({...item,stageMatches:item.stageMatches&&await current(m,m.events.find(e=>e.eventSha256===item.eventSha256))})));
+  return {...row,readinessRecordedCurrent,submissionDeclaredCurrent,decisionCurrent,externallyAcceptedDeclaredCurrent:decisionCurrent&&row.latestDecision==='accepted',
+   staleReadiness:row.staleReadiness||Boolean(readiness&&!readinessRecordedCurrent),staleSubmission:row.staleSubmission||Boolean(submission&&!submissionDeclaredCurrent),staleExternalDecision:row.staleExternalDecision||Boolean(decision&&!decisionCurrent),
+   status:decisionCurrent?(row.latestDecision==='accepted'?'accepted_declared':'external_decision_not_accepted'):submissionDeclaredCurrent?'submission_declared':row.readyNow?'review_ready':'not_ready',history};
+ }));
+}

@@ -3,6 +3,7 @@ import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {createHash} from 'crypto';
 import {TextEncoder as NodeTextEncoder} from 'util';
 import ContractMilestones from './ContractMilestones';
+import {createMilestoneRegister,addMilestone,appendMilestoneEvent} from './contractMilestoneModel';
 import {createDossier,editItem,editable,attachEvidence,transition} from './dossierModel';
 
 jest.setTimeout(20000);
@@ -50,4 +51,15 @@ test('explicit contractual scope, staged declarations, receipt hash and stale ve
  await screen.findByText(/Referencias anteriores desactualizadas/);
  expect(screen.queryByText('Aceptación externa declarada vigente')).toBeNull();
  expect(screen.getByText(/#3 · Decisión externa declarada/)).toBeTruthy();
+});
+test('portable prior declaration without session witness displays historical reference and blocks next stage',async()=>{
+ const d=fixture(),at=new Date().toISOString(),actor='PM';
+ let register=await addMilestone(createMilestoneRegister(d),d,{id:'old',name:'Legado',dueDate:'2027-01-15',contractRef:'Contrato',itemIds:['register'],actor,recordedAt:at,note:'Alcance'});
+ register=await appendMilestoneEvent(register,d,'old',{kind:'readiness',actor,recordedAt:at,note:'Declarado',declaredDate:null,externalParty:null,reference:null,receipt:null,decision:null});
+ render(<ContractMilestones dossier={d} initialRegister={register} asOf="2026-12-29"/>);
+ await screen.findByText(/Referencias anteriores desactualizadas/);
+ fireEvent.click(screen.getByRole('button',{name:'Ver hito'}));
+ select('Etapa del hito','Presentación del hito');
+ expect(screen.getByText(/existir una preparación registrada vigente/)).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Registrar declaración del hito'}).disabled).toBe(true);
 });

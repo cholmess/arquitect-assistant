@@ -60,7 +60,7 @@ function initial(){
 export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporting=null}){
  const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[showArchive,setShowArchive]=useState(false);
  const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null),mounted=useRef(true),flags=useRef({persist,conflict,busy});
- const milestoneSession=useRef(new Map()),milestoneVisited=useRef(new Set()),dependencySession=useRef(new Map()),dependencyVisited=useRef(new Set());
+ const milestoneSession=useRef(new Map()),milestoneAnchorSession=useRef(new Map()),milestoneVisited=useRef(new Set()),dependencySession=useRef(new Map()),dependencyVisited=useRef(new Set());
  const projectKey=d=>d.project.id+'|'+d.project.createdAt;
  ref.current=w;flags.current={persist,conflict,busy};
  useEffect(()=>{mounted.current=true;const listener=e=>{if(e.key===LOCAL_KEY){flags.current.conflict=true;setConflict(true);setError('Otra pestaña cambió la cartera local. No se sobrescribirá; exporta tu estado actual y recarga la copia guardada.');}};window.addEventListener('storage',listener);return()=>{mounted.current=false;window.removeEventListener('storage',listener);};},[]);
@@ -81,6 +81,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   }else if(current.persist&&current.conflict)setError('Cambios sólo en memoria por conflicto de almacenamiento. Exporta o recarga la copia guardada.');
   const liveKeys=new Set(next.projects.map(projectKey));
   for(const key of milestoneSession.current.keys())if(!liveKeys.has(key))milestoneSession.current.delete(key);
+  for(const key of milestoneAnchorSession.current.keys())if(!liveKeys.has(key))milestoneAnchorSession.current.delete(key);
   for(const key of milestoneVisited.current)if(!liveKeys.has(key))milestoneVisited.current.delete(key);
   for(const key of dependencySession.current.keys())if(!liveKeys.has(key))dependencySession.current.delete(key);
   for(const key of dependencyVisited.current)if(!liveKeys.has(key))dependencyVisited.current.delete(key);
@@ -94,6 +95,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   catch(e){flags.current.conflict=true;setConflict(true);setError(e.message);throw e;}
   const liveKeys=new Set(next.projects.map(projectKey));
   for(const key of milestoneSession.current.keys())if(!liveKeys.has(key))milestoneSession.current.delete(key);
+  for(const key of milestoneAnchorSession.current.keys())if(!liveKeys.has(key))milestoneAnchorSession.current.delete(key);
   for(const key of milestoneVisited.current)if(!liveKeys.has(key))milestoneVisited.current.delete(key);
   dependencySession.current.clear();dependencyVisited.current.clear();
   savedRef.current=next;ref.current=next;setW(next);setError('');setTab('checklist');return true;
@@ -182,8 +184,8 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
    <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button size="small" onClick={()=>setEditing({project:selected.project})}>Editar proyecto</Button>}<Button size="small" onClick={()=>lifeAction(selected.project.archivedAt?'restore':'archive',selected)}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" color="error" onClick={()=>lifeAction('delete',selected)}>Eliminar</Button></Stack></Stack></Paper>
    <Stack direction={{xs:'column',sm:'row'}} flexWrap="wrap" useFlexGap spacing={1}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>setTab('checklist')}>Checklist y evidencias</Button>{ProjectReporting&&<Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button>}<Button variant={tab==='milestones'?'contained':'outlined'} onClick={()=>{milestoneVisited.current.add(projectKey(selected));setTab('milestones');}}>Hitos contractuales</Button><Button variant={tab==='dependencies'?'contained':'outlined'} onClick={()=>{dependencyVisited.current.add(projectKey(selected));setTab('dependencies');}}>Dependencias</Button></Stack>
    {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected}/>:tab==='checklist'&&<DossierDashboard key={selected.project.id} dossier={selected} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt}/>}
-   {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null}
-     onRegisterChange={register=>{if(!mounted.current||!ref.current.projects.some(d=>projectKey(d)===projectKey(selected)))throw new Error('Proyecto no disponible; no se registró el hito.');milestoneSession.current.set(projectKey(selected),register);}}/></Box>}
+   {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null} initialAnchors={milestoneAnchorSession.current.get(projectKey(selected))||{}}
+     onRegisterChange={(register,anchors)=>{if(!mounted.current||ref.current.selectedId!==selected.project.id||ref.current.projects.find(d=>projectKey(d)===projectKey(selected))!==selected)throw new Error('Proyecto o expediente cambió; no se registró el hito.');milestoneSession.current.set(projectKey(selected),register);milestoneAnchorSession.current.set(projectKey(selected),anchors);}}/></Box>}
    {dependencyVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='dependencies'?'block':'none',minWidth:0}}><DossierDependencies key={projectKey(selected)} dossier={selected} initialGraph={dependencySession.current.get(projectKey(selected))||null}
     onGraphChange={graph=>{
      const current=ref.current.projects.find(d=>projectKey(d)===projectKey(selected));
