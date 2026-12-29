@@ -198,3 +198,13 @@ def test_optional_v2_remote_runs_only_separately_opted_in_https():
     assert 'python scripts/smoke_server_workspace_v2_principal_https.py' in jobs['verify-server-workspace-v2']
     assert "needs['verify-server-workspace-v2'].result" in jobs['verify']
     assert 'test "$SERVER_WORKSPACE_V2_RESULT" = success' in jobs['verify']
+
+
+def test_specialty_receipt_is_required_on_coordination_shard():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    match=re.search(r"      - name: Browser coordination and IFC products / revisions / mixed closure\n"
+                    r"        if: matrix.group == 'coordination-ifc'\n        run: \|\n"
+                    r"((?:          python scripts/smoke_[a-z0-9_]+\.py\n)+)",text)
+    assert match is not None
+    assert 'python scripts/smoke_specialty_portable_receipt.py' in match[1]
+    assert text.count('python scripts/smoke_specialty_portable_receipt.py')==1

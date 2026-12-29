@@ -221,3 +221,37 @@ test.each([r=>{r.metrics[1].value=1;r.metrics[3].value=0;},r=>{r.references[0].s
  select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con las declaraciones humanas exactas/);
  expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });
+
+function specialtyFixture(){
+ const counts={selected_elements:2,included_elements:1,selected_omitted:1,unselected_elements:3,excluded_opening_elements:1,model_ifc_elements_total:6,direct_selected:2,direct_included:1,direct_omitted:1,space_descendant_selected:0,space_descendant_included:0,space_descendant_omitted:0,declared_mesh_triangles:8,projected_dxf_segments:4};
+ const names=['manifest.json','specialty.dxf','specialty.pdf'];
+ const proof={schema:'large-specialty-portable-receipt/v1',status:'documentary_draft_review_required',archive:{bytes:500,sha256:'1'.repeat(64),members:Object.fromEntries(names.map((n,i)=>[n,{bytes:500,sha256:String(i+2).repeat(64)}]))},source_reference:{filename:'a.ifc',sha256:'5'.repeat(64)},manifest_sha256:'6'.repeat(64),segment_content_sha256:'7'.repeat(64),draft_schema:'large-specialty-documentary-draft/v1',declared_config:{schema:'large-specialty-draft/v1',storey_step_id:42,discipline:'estructura',mode:'projection',paper:'A2',scale:200},displayed_ifc_level:'Level 2',nominal_extent_m:[0,0,1.25,2.5],counts,boundaries:{zip_member_bytes_hash_checked:true,declared_manifest_consistency_checked:true,dxf_line_identity_segments_and_nominal_viewport_reread:true,pdf_member_hash_and_header_checked:true,pdf_vectors_reread:false,original_ifc_bytes_reread:false,source_geometry_verified:false,current_project_revision_verified:false,authorship_authenticated:false,professional_approval:false,whole_level_coverage_verified:false,design_inferred:false},receipt_sha256:'a'.repeat(64)};
+ // Server checks Python canonical float representation; browser binds exact
+ // selected raw hash and echoed receipt digest, not a lossy JS number hash.
+ const raw=JSON.stringify(proof).replace('"nominal_extent_m":[0,0,','"nominal_extent_m":[0.0,0.0,');
+ const response={...body(raw),kind:'large_specialty_portable',label:'Borrador de especialidad IFC declarado',declared_status:proof.status,embedded_digest:{field:'receipt_sha256',sha256:proof.receipt_sha256},metrics:[['Elementos seleccionados declarados','selected_elements'],['Incluidos declarados','included_elements'],['Omitidos seleccionados declarados','selected_omitted'],['No seleccionados declarados','unselected_elements'],['Aberturas excluidas declaradas','excluded_opening_elements'],['Incluidos directos declarados','direct_included'],['Incluidos de espacios declarados','space_descendant_included'],['Segmentos DXF declarados','projected_dxf_segments']].map(([label,k])=>({label,value:counts[k]})),references:[{label:'IFC original declarado',sha256:proof.source_reference.sha256},{label:'ZIP declarado',sha256:proof.archive.sha256},{label:'Manifiesto canónico declarado',sha256:proof.manifest_sha256},{label:'Contenido de segmentos declarado',sha256:proof.segment_content_sha256},...names.map(n=>({label:n,sha256:proof.archive.members[n].sha256}))],scope:'Alcance declarado: nivel directo; nivel IFC Level 2 (STEP 42), estructura, projection, papel A2 escala 1:200. Banda y extensión declaradas en metros, sin verificar unidad de fuente. Sólo se inspeccionó el JSON: no se recibió ni reabrió ZIP, manifiesto, IFC, DXF o PDF. El recibo declara comprobaciones locales previas, no autentica fuente, vigencia, geometría, cobertura total, diseño o aprobación. Adjuntar conserva evidencia recibida.'};return {raw,response};
+}
+test('specialty exact portable JSON attaches as received only after explicit action',async()=>{
+ const {raw,response}=specialtyFixture(),attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Borrador de especialidad IFC declarado');expect(attach).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0].sha256).toBe(SHA(raw));
+});
+test.each([r=>{r.metrics[1].value=2;},r=>{r.references[0].sha256='f'.repeat(64);},r=>{r.scope='Verified geometry';},r=>{r.embedded_digest.sha256='f'.repeat(64);},r=>{r.kind='release_ledger';r.declared_status='human_drawing_review_required';}])('specialty rejects altered display despite exact selected hash',async mutate=>{
+ const {raw,response}=specialtyFixture();mutate(response);global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de especialidad/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
+
+test.each([
+ p=>{p.nominal_extent_m=[1,2,1,2];},
+ p=>{p.archive.members['specialty.pdf'].bytes=4;},
+ p=>{p.archive.bytes=23;},
+ p=>{p.counts.declared_mesh_triangles=0;},
+ p=>{p.counts.projected_dxf_segments=0;},
+ p=>{p.declared_config.storey_step_id=0;}
+])('specialty refuses internally impossible selected bytes even with matching response file hash',async mutate=>{
+ const {raw,response}=specialtyFixture(),proof=JSON.parse(raw);mutate(proof);const invalid=JSON.stringify(proof);
+ response.file_sha256=SHA(invalid);response.bytes=new TextEncoder().encode(invalid).length;
+ if(proof.counts.projected_dxf_segments===0)response.metrics[7].value=0;
+ response.scope=response.scope.replace('STEP 42','STEP '+proof.declared_config.storey_step_id);
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(invalid);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de especialidad/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
