@@ -4,6 +4,8 @@ import {Link} from 'react-router-dom';
 import DossierDashboard,{saveJSON} from './DossierDashboard';
 import ExampleProjectOnboarding from './ExampleProjectOnboarding';
 import ContractMilestones from './ContractMilestones';
+import ServerWorkspaceSync from './ServerWorkspaceSync';
+import {commitRemoteWorkspace} from './workspaceLocalApply';
 import {deriveProject,localCivilDate} from './dossierReportModel';
 import {TEMPLATES,STATUS,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,createDossier,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
 
@@ -81,6 +83,17 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
   for(const key of milestoneVisited.current)if(!liveKeys.has(key))milestoneVisited.current.delete(key);
   ref.current=next;setW(next);
  }
+ function replaceFromRemote(next,expected){
+  // Unlike normal local edits, a remote replacement must not even change
+  // in-memory state if the saved snapshot has become stale or invalid.
+  if(!mounted.current||flags.current.busy||ref.current.selectedId!==null)throw new Error('La cartera cambió o está ocupada; no se reemplazó.');
+  try{commitRemoteWorkspace({current:ref.current,expected,next,storage:globalThis.localStorage,saved:savedRef.current,persist:flags.current.persist,conflict:flags.current.conflict});}
+  catch(e){flags.current.conflict=true;setConflict(true);setError(e.message);throw e;}
+  const liveKeys=new Set(next.projects.map(projectKey));
+  for(const key of milestoneSession.current.keys())if(!liveKeys.has(key))milestoneSession.current.delete(key);
+  for(const key of milestoneVisited.current)if(!liveKeys.has(key))milestoneVisited.current.delete(key);
+  savedRef.current=next;ref.current=next;setW(next);setError('');setTab('checklist');return true;
+ }
  const selected=w.projects.find(d=>d.project.id===w.selectedId),active=w.projects.filter(p=>!p.project.archivedAt),archived=w.projects.filter(p=>p.project.archivedAt);
  const open=id=>{setTab('checklist');commit(selectProject(ref.current,id));};
  const update=d=>{
@@ -155,6 +168,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
    <TextField size="small" label="Tu nombre declarado" value={actor} onChange={e=>setActor(e.target.value)} helperText="Para decisiones de archivo/restauración y revisión (no autenticado)." sx={{maxWidth:380}}/>
    {!w.projects.length&&<Paper variant="outlined" sx={{p:3,textAlign:'center'}}><Typography variant="h6">Aún no hay proyectos</Typography><Typography color="text.secondary" sx={{my:1}}>Crea un proyecto con un checklist inicial configurable o importa una cartera exportada.</Typography><Button variant="contained" onClick={()=>setEditing({project:null})}>Crear primer proyecto</Button></Paper>}
    <ExampleProjectOnboarding workspace={w} today={localCivilDate()} disabled={busy||conflict} onCommit={createExample}/>
+   {process.env.REACT_APP_ENABLE_SERVER_WORKSPACE==='true'&&<ServerWorkspaceSync enabled workspace={w} onLoad={replaceFromRemote}/> }
    {PortfolioReporting&&!!w.projects.length&&<PortfolioReporting dossiers={w.projects} onSelectProject={open}/>}
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{active.map(d=><ProjectCard key={d.project.id} d={d} onOpen={()=>open(d.project.id)} onEdit={()=>setEditing({project:d.project})} onLife={kind=>lifeAction(kind,d)}/>)}</Box>
    {!!archived.length&&<><FormControlLabel control={<Switch checked={showArchive} onChange={e=>setShowArchive(e.target.checked)}/>} label="Mostrar proyectos archivados"/>{showArchive&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{archived.map(d=><ProjectCard key={d.project.id} d={d} onOpen={()=>open(d.project.id)} onEdit={()=>{}} onLife={kind=>lifeAction(kind,d)}/>)}</Box>}</>}
