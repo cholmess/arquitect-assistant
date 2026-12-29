@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {Link} from 'react-router-dom';
-import {readFile} from './dossierModel';
+import {readFile,sha256Bytes} from './dossierModel';
+import OfficeMappingProfile from './OfficeMappingProfile';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox,
-  Chip, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField,
+  Chip, Dialog, DialogContent, DialogTitle, DialogActions, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField,
   Typography
 } from '@mui/material';
 
@@ -87,8 +88,15 @@ function fromImported(parsed, withDemoFiles) {
         !Array.isArray(ch.required_roles) || !ch.required_roles.length || ch.required_roles.some(r => !Object.hasOwn(ROLES, r)))) {
     throw new Error('Contrato JSON inválido. Revisa campos y roles.');
   }
+  const next = artifactsFromMappings(parsed.mappings,withDemoFiles);
+  // Imported approval is intentionally NOT inherited.
+  return { contract: { ...c, approved: false }, artifacts: next };
+}
+
+function artifactsFromMappings(mappings,withDemoFiles=false){
+  if (!mappings || typeof mappings!=='object' || Array.isArray(mappings) || Object.keys(mappings).length>4) throw new Error('Mapeos inválidos.');
   const next = emptyArtifacts();
-  for (const [name, mapping] of Object.entries(parsed.mappings)) {
+  for (const [name, mapping] of Object.entries(mappings)) {
     const excel = /\.xlsx$/i.test(name);
     const word = /\.docx$/i.test(name);
     const dxf = /\.dxf$/i.test(name);
@@ -111,21 +119,20 @@ function fromImported(parsed, withDemoFiles) {
       aliasesText: JSON.stringify(mapping.aliases, null, 2), fields: mapping.fields
     };
   }
-  // Imported approval is intentionally NOT inherited; declarations must be
-  // reconfirmed in the current UI session, even for the synthetic example.
-  return { contract: { ...c, approved: false }, artifacts: next };
+  return next;
 }
 
 export default function ReleaseClosure() {
   const release=useReleaseSession();
-  const sourceEpoch=useRef(0);
-  useEffect(()=>()=>{sourceEpoch.current++;},[]);
+  const sourceEpoch=useRef(0),profileEpoch=useRef(0);
+  useEffect(()=>()=>{sourceEpoch.current++;profileEpoch.current++;},[]);
   const [exported,setExported]=useState(null),[handoff,setHandoff]=useState(false);
   const [contract, setContract] = useState({ approved: false, approved_by: '', approval_ref: '', changes: [emptyChange()] });
   const [artifacts, setArtifacts] = useState(emptyArtifacts);
   const [importText, setImportText] = useState('');
   const [demo, setDemo] = useState(false);
   const [sourceClass,setSourceClass]=useState('manual');
+  const [profileOpen,setProfileOpen]=useState(false),[profileBinding,setProfileBinding]=useState(null);
   const handoffAllowed=release?.state.session&&(release.state.session.kind==='demo'?sourceClass==='session-demo':sourceClass==='manual');
   const [result, setResult] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -144,8 +151,45 @@ export default function ReleaseClosure() {
     changeContract({ changes: contract.changes.map((ch, i) => i === index ? { ...ch, ...patch } : ch) });
   }
   function editArtifact(role, patch) {
-    setArtifacts(a => ({ ...a, [role]: { ...a[role], ...patch } }));
+    // Replacing one of the exact verified profile sources requires re-mapping
+    // that role, even if the replacement has exactly the same filename.
+    const bound=profileBinding?.roles.includes(role);
+    if(bound){
+      setProfileBinding(p=>({...p,stale:true}));
+      setContract(c=>({...c,approved:false}));
+    }
+    setArtifacts(a => ({ ...a, [role]: { ...(bound&&Object.prototype.hasOwnProperty.call(patch,'file')?emptyArtifact():a[role]), ...patch } }));
     clear();
+  }
+  function closeProfile(){profileEpoch.current++;setProfileOpen(false);}
+  async function applyProfileMappings(mappings,{files,report,rawProof}){
+    if (busy || !profileOpen || report?.status!=='mapping_proposal_requires_new_approved_contract' ||
+        report.proposal_only!==true || report.new_contract_required!==true || report.approval_inherited!==false ||
+        report.mappings!==mappings || !Array.isArray(files)||!files.length||files.length!==Object.keys(mappings||{}).length||
+        !Array.isArray(report.observations)||report.observations.length!==files.length||typeof rawProof!=='string'||
+        !/^[a-f0-9]{64}$/.test(report.profile_sha256)||!/^[a-f0-9]{64}$/.test(report.mapping_proposal_sha256))
+      throw new Error('No hay una propuesta de perfil vigente para estas fuentes.');
+    const next=artifactsFromMappings(mappings),rolesBound=[],names=new Set();
+    const epoch=sourceEpoch.current, dialogEpoch=profileEpoch.current, sessionId=release?.current()?.session?.id??null;
+    for(const file of files){
+      const name=file?.name;
+      if(!(file instanceof File)||names.has(name)||!Object.prototype.hasOwnProperty.call(mappings,name))
+        throw new Error('Fuentes propuestas no coinciden.');
+      const role=mappings[name].role,o=report.observations.find(x=>x.role===role&&x.file===name);
+      if(!o||o.status!=='structural_signature_matches'||next[role].expectedName!==name||
+          await sha256Bytes(await readFile(file))!==o.source_sha256)
+        throw new Error('Los bytes de la fuente no coinciden con la propuesta verificada.');
+      names.add(name);rolesBound.push(role);next[role].file=file;
+    }
+    if(epoch!==sourceEpoch.current||dialogEpoch!==profileEpoch.current||(release?.current()?.session?.id??null)!==sessionId)
+      throw new Error('Cambió la emisión durante la verificación; vuelve a elegir fuentes.');
+    // Replace the entire old draft and all approval metadata. The profile is
+    // not a contract and may never select required roles or new values.
+    clear();
+    setArtifacts(next);setContract({approved:false,approved_by:'',approval_ref:'',changes:[{...emptyChange(),required_roles:[]}]});
+    setImportText('');setDemo(false);setSourceClass('manual');
+    setProfileBinding({profileSha:report.profile_sha256,proposalSha:report.mapping_proposal_sha256,roles:rolesBound,stale:false});
+    return true;
   }
   function editBinding(role, field, patch) {
     const binding = artifacts[role].fields[field] || blankBinding(role);
@@ -155,7 +199,7 @@ export default function ReleaseClosure() {
     clear();
     try {
       const parsed = fromImported(JSON.parse(text), synthetic);
-      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);setSourceClass(synthetic?'synthetic':'manual');
+      setProfileBinding(null);setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);setSourceClass(synthetic?'synthetic':'manual');
     } catch (e) { setError(e.message); }
   }
   async function loadOfficeDemo(includeDxf=false) {
@@ -177,7 +221,7 @@ export default function ReleaseClosure() {
         if (!r.ok) throw new Error('No se pudo cargar un archivo de ejemplo.');
         a.file = new File([await r.blob()], a.expectedName);
       }
-      setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(true);setSourceClass('synthetic');
+      setProfileBinding(null);setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(true);setSourceClass('synthetic');
     } catch (e) { setError(e.message); }
     finally { setBusy(''); }
   }
@@ -292,6 +336,20 @@ export default function ReleaseClosure() {
     </Box>
     <ReleaseSessionBanner/>
     <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. DXF nativo: solo atributos de equipo literales declarados, visibles por flags y capa; no modifica geometría, modelos ni PDF, no efectúa cálculos ni certifica aprobación profesional.</Alert>
+    <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
+      <Typography variant="h6">Opcional · reutiliza el mapeo de tu oficina</Typography>
+      <Typography variant="body2">Si es tu primer cierre, pasa directamente al paso 1. Si ya tienes un cierre verificado de la misma plantilla, puedes reutilizar sus campos; o inspeccionar una fuente en solo lectura. Aplicar una propuesta reemplaza los mapeos y borra el contrato, la aprobación y la revisión actuales.</Typography>
+      <Button variant="outlined" disabled={!!busy} onClick={()=>setProfileOpen(true)}>Abrir perfil reutilizable de oficina</Button>
+      {profileBinding&&<Alert severity={profileBinding.stale?'warning':'info'}>
+        {profileBinding.stale?'Mapeo posterior modificado: la propuesta estructural anterior ya no representa este borrador. Revalida manualmente o usa otra vez el perfil.':'Mapeos y fuentes nuevos incorporados al borrador; declara un contrato nuevo y sus roles exactos.'}
+        {hashLabel('SHA perfil',profileBinding.profileSha)}{hashLabel('SHA propuesta de mapeo',profileBinding.proposalSha)}
+      </Alert>}
+    </Stack></Paper>
+    <Dialog open={profileOpen} onClose={closeProfile} fullWidth maxWidth="lg" aria-labelledby="office-profile-title">
+      <DialogTitle id="office-profile-title">Reutilizar esquema de oficina en una emisión nueva</DialogTitle>
+      <DialogContent><OfficeMappingProfile disabled={!!busy} sessionClosure={release?.state.entries.closure} onApplyMappings={applyProfileMappings}/></DialogContent>
+      <DialogActions><Button onClick={closeProfile}>Cerrar y continuar con el contrato</Button></DialogActions>
+    </Dialog>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">1. Declara el cambio aprobado</Typography>
       <Typography color="text.secondary">Usa los identificadores y valores exactos de una decisión del profesional. Selecciona todos los registros que deben reflejarla.</Typography>

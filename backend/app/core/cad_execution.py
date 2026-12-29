@@ -11,6 +11,8 @@ MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
 LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
+PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register'}
+MAX_PROFILE_OUTPUT=2*1024*1024
 MAX_LEDGER_OUTPUT=16*1024*1024
 # Each decoder can use substantial RAM even on a small upload. This is a
 # per-process cap, not a substitute for deployment-wide quotas. Reject rather
@@ -30,10 +32,31 @@ def ledger_limits(action):
     if action=='receipt_inspect':return (MAX_JSON,)
     return (MAX_ZIP,) if action=='release_ledger_template' else (MAX_ZIP,MAX_JSON,MAX_CSV,MAX_MAPPING)
 
+
+def profile_sizes(action,options,sizes):
+    if action=="office_format_triage":
+        from app.core.office_format_triage import valid_request
+        return valid_request(options,sizes)
+    if action=="office_literal_register":
+        from app.core.office_literal_register import valid_transport
+        return valid_transport(options,sizes)
+    from app.core.office_mapping_profile import MAX_PROFILE,MAX_SELECTION,MAX_ROLES
+    from app.core.release_ledger import MAX_ZIP
+    from app.core.release_closure import MAX_BYTES
+    if not isinstance(sizes,list) or not all(type(n)==int and n>0 for n in sizes):return False
+    if action=="office_profile_candidate":return options=={} and len(sizes)==1 and sizes[0]<=MAX_ZIP
+    return (isinstance(options,dict) and set(options)=={"names","selection"} and isinstance(options["names"],list)
+            and isinstance(options["selection"],dict) and 2<=len(sizes)<=MAX_ROLES+1 and len(options["names"])==len(sizes)-1
+            and sizes[0]<=MAX_PROFILE and all(n<=MAX_BYTES for n in sizes[1:])
+            and len(json.dumps(options["selection"],ensure_ascii=False,separators=(",",":")).encode())<=MAX_SELECTION)
+
 def run(action,options,blobs):
     release=action in RELEASE_ACTIONS
     ledger=action in LEDGER_ACTIONS
     pdf_change=action in PDF_CHANGE_ACTIONS
+    profile=action in PROFILE_ACTIONS
+    if profile and (not all(isinstance(b,bytes) for b in blobs) or not profile_sizes(action,options,[len(b) for b in blobs])):
+        raise ValueError("Archivos de perfil de oficina fuera de límites.")
     if pdf_change:
         from app.core.pdf_change_proof import valid_sizes
         if not all(isinstance(b,bytes) for b in blobs) or not valid_sizes([len(b) for b in blobs],action=='pdf_change_field_inspect'):
@@ -48,19 +71,20 @@ def run(action,options,blobs):
         # return the same explicit blocked-row/invalid-file evidence as before.
         if not 1<=len(blobs)<=MAX_FILES or any(not isinstance(b,bytes) or len(b)>MAX_BYTES for b in blobs):
             raise ValueError('Archivos de cierre documental fuera del límite.')
-    elif not ledger and (not 1<=len(blobs)<=MAX_BLOBS or any(not isinstance(b,bytes) or not b or len(b)>MAX_BLOB for b in blobs) or sum(map(len,blobs))>MAX_INPUT):
+    elif not ledger and not profile and (not 1<=len(blobs)<=MAX_BLOBS or any(not isinstance(b,bytes) or not b or len(b)>MAX_BLOB for b in blobs) or sum(map(len,blobs))>MAX_INPUT):
         raise ValueError('Archivos CAD fuera del límite.')
     header=json.dumps({'action':action,'options':options,'sizes':[len(b) for b in blobs]},ensure_ascii=False,separators=(',',':')).encode()
     if len(header)>MAX_HEADER:raise ValueError('Solicitud CAD demasiado extensa.')
     if not _WORKER_SLOTS.acquire(blocking=False):
         raise ValueError('Motor CAD ocupado; vuelve a intentar cuando termine otra operación.')
-    if pdf_change:
+    if profile:limit=MAX_PROFILE_OUTPUT
+    elif pdf_change:
         from app.core.pdf_change_proof import MAX_OUTPUT as limit
     else:limit=MAX_LEDGER_OUTPUT if ledger else MAX_OUTPUT
     try:
         command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
         request=struct.pack('>I',len(header))+header+b''.join(blobs)
-        if release or ledger or pdf_change:
+        if release or ledger or pdf_change or profile:
             # Use the bounded streaming pipe transport already used by IFC:
             # actual stdout bytes are capped before allocation/JSON decoding in
             # the web process, with a fixed environment and process-group cleanup.
@@ -80,7 +104,7 @@ def run(action,options,blobs):
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
     kind,data=raw[:1],raw[1:]
     if kind==b'B':
-        if ledger or pdf_change:raise ValueError('Respuesta del motor documental inválida.')
+        if ledger or pdf_change or profile:raise ValueError('Respuesta del motor documental inválida.')
         return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc

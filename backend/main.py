@@ -2,7 +2,7 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
-from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid
+from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid, office_mapping_profile, office_format_triage
 from app.core.config import settings
 from app.core.upload_admission import DocumentAdmissionMiddleware
 
@@ -38,6 +38,8 @@ app.include_router(issue_assembly.router, prefix="/api/v1/issue-assembly", tags=
 app.include_router(project_reissue.router, prefix="/api/v1/project-reissue", tags=["project-reissue"])
 app.include_router(issue_gate.router, prefix="/api/v1/issue-gate", tags=["issue-gate"])
 app.include_router(release_closure.router, prefix="/api/v1/release-closure", tags=["release-closure"])
+app.include_router(office_mapping_profile.router, prefix="/api/v1/office-mapping-profile", tags=["office-mapping-profile"])
+app.include_router(office_format_triage.router, prefix="/api/v1/office-format-triage", tags=["office-format-triage"])
 app.include_router(release_ledger.router, prefix="/api/v1/release-ledger", tags=["release-ledger"])
 app.include_router(receipt_inspect.router, prefix="/api/v1/receipt-inspect", tags=["receipt-inspect"])
 app.include_router(ifc_products.router, prefix="/api/v1/ifc-products", tags=["ifc-products"])
