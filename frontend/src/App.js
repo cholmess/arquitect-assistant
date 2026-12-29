@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { CssBaseline, Container, AppBar, Toolbar, Typography, Box, Button } from '@mui/material';
+import { CssBaseline, Container, Box } from '@mui/material';
 import Upload from './components/Upload';
 import Coordination from './components/Coordination';
 import EditionComparison from './components/EditionComparison';
@@ -18,28 +18,34 @@ import ProjectReissue from './components/ProjectReissue';
 import IssueGate from './components/IssueGate';
 import ReleaseClosure from './components/ReleaseClosure';
 import ReleaseLedger from './components/ReleaseLedger';
+import ProjectReview from './components/ProjectReview';
 import CadNormalization from './components/CadNormalization';
 import CadAnnotations from './components/CadAnnotations';
 import IfcProductRegister from './components/IfcProductRegister';
 import IfcProductDelta from './components/IfcProductDelta';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
+import ProjectWorkspace from './components/ProjectWorkspace';
+import {ProjectReporting,PortfolioReporting} from './components/DossierReporting';
+import WorkspaceNavigation from './components/WorkspaceNavigation';
+import ReleaseCase from './components/ReleaseCase';
 import './App.css';
 
 const theme = createTheme({
   palette: {
     primary: {
-      main: '#1976d2',
+      main: '#245d7a',
     },
     secondary: {
-      main: '#388e3c',
+      main: '#287d68',
     },
     error: {
       main: '#d32f2f',
     },
     warning: {
-      main: '#f57c00',
+      main: '#b46a09',
     },
+    background: {default:'#f5f7fa',paper:'#ffffff'},
   },
   typography: {
     fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
@@ -78,34 +84,16 @@ function App() {
       <CssBaseline />
       <Router>
         <Box sx={{ flexGrow: 1 }}>
-          <AppBar position="static">
-            <Toolbar sx={{flexWrap:"wrap",py:1,gap:.5}}>
-              <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-                Arquitect Assistant
-              </Typography>
-              <Button component={Link} to="/proyecto" variant="contained" color="secondary">Proyecto</Button>
-              <Button component={Link} to="/" color="inherit">Cabidas</Button>
-              <Button component={Link} to="/coordinacion" color="inherit">Coordinación</Button>
-              <Button component={Link} to="/emisiones" color="inherit">Emisiones</Button>
-              <Button component={Link} to="/cad" color="inherit">CAD</Button>
-              <Button component={Link} to="/cuadros" color="inherit">Cuadros</Button>
-              <Button component={Link} to="/reemision" color="inherit">Reemisión</Button>
-              <Button component={Link} to="/produccion" color="inherit">Producción IFC</Button>
-              <Button component={Link} to="/productos-ifc" color="inherit">Inventario IFC</Button>
-              <Button component={Link} to="/contrato" color="inherit">Producción por contrato</Button>
-              <Button component={Link} to="/anclajes" color="inherit">Anclajes</Button>
-              <Button component={Link} to="/cad-base" color="inherit">Producción CAD</Button>
-              <Button component={Link} to="/reemitir" color="inherit">Reemisión anclada</Button>
-              <Button component={Link} to="/emision" color="inherit">Emisión completa</Button>
-              <Button component={Link} to="/control-entrega" color="inherit">Control de entrega</Button>
-              <Button component={Link} to="/cierre-cambios" color="inherit">Cierre de cambios</Button>
-              <Button component={Link} to="/expediente-cambio" color="inherit">Expediente</Button>
-            </Toolbar>
-          </AppBar>
+          <WorkspaceNavigation />
           
-          <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
+          <Container maxWidth="xl" component="main" sx={{ mt: {xs:2,md:4}, mb: 5 }}>
             <Routes>
+              <Route path="/" element={<Navigate to="/proyectos" replace />} />
+              <Route path="/proyectos" element={<ProjectWorkspace ProjectReporting={ProjectReporting} PortfolioReporting={PortfolioReporting} />} />
+              <Route path="/caso-entrega" element={<ReleaseCase />} />
+              <Route path="/flujo-entrega" element={<Navigate to="/caso-entrega" replace />} />
               <Route path="/proyecto" element={<ProjectReissue />} />
+              <Route path="/revision-proyecto" element={<ProjectReview />} />
               <Route path="/coordinacion" element={<Coordination />} />
               <Route path="/emisiones" element={<EditionComparison />} />
               <Route path="/cad" element={<CadRevision />} />
@@ -125,7 +113,7 @@ function App() {
               <Route path="/cierre-cambios" element={<ReleaseClosure />} />
               <Route path="/expediente-cambio" element={<ReleaseLedger />} />
               <Route 
-                path="/" 
+                path="/cabidas"
                 element={
                   <Box>
                     <Upload 

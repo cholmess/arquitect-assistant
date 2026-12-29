@@ -1,0 +1,154 @@
+import React,{useState} from 'react';
+import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Divider,FormControl,FormControlLabel,LinearProgress,Paper,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
+import {Link} from 'react-router-dom';
+
+// All file handoffs are explicit downloads/uploads in the relevant tool. This
+// landing tracks only user-declared preparation in memory, never approvals,
+// artifacts, filenames, hashes, or private files in browser storage.
+const TOOLS={
+  ifc:{title:'Evidencia IFC (opcional)',description:'Identifica dimensiones, tipos, relaciones y posiciones explícitas de productos o qué hechos cambiaron entre versiones.',
+    input:'Un IFC STEP, o dos versiones IFC con GUID comparables.',output:'Registro de productos o historial de diferencias ZIP con evidencia JSON y CSV.',
+    boundary:'No determina qué cambio adoptar, no sustituye revisión geométrica y no vincula automáticamente la evidencia IFC al contrato de cambio.',
+    actions:[['Inventario IFC','/productos-ifc'],['Comparar revisiones IFC','/productos-ifc-revision']]},
+  closure:{title:'Cierre de cambios tabulares',description:'Un cambio concreto, un valor anterior y uno nuevo, todas las dependencias declaradas.',
+    input:'Contrato aprobado por el profesional, archivos CSV/XLSX/DOCX y mapeos explícitos de ID, valor y unidad por rol.',output:'cierre-documental.zip: recibo y copias revisadas de los documentos.',
+    boundary:'La relectura confirma valores escalares declarados; no aprueba ingeniería, no modifica planos y no emite cierre parcial cuando hay bloqueos.',
+    actions:[['Abrir cierre de cambios','/cierre-cambios']],check:'Tengo el ZIP de cierre tabular'},
+  gate:{title:'Control de entrega externa',description:'Comprueba que código y revisión de las láminas PDF/DXF coincidan con el registro autorizado.',
+    input:'Registro de láminas actual, vínculos de páginas/layouts, PDF y DXF, campos de viñeta explícitos.',output:'control-documental.json: reporte íntegro de metadatos, incluidos pendientes.',
+    boundary:'Una coincidencia de metadatos no demuestra que el plano muestre el cambio ni que PDF y CAD sean geométricamente equivalentes.',
+    actions:[['Abrir control de entrega','/control-entrega']],check:'Tengo el reporte JSON del control'},
+  ledger:{title:'Expediente exacto del cambio',description:'Relaciona los valores tabulares emitidos con las láminas cuyo contenido debe revisarse.',
+    input:'ZIP de cierre, JSON de control, mismo registro actual y CSV que declara cambio, campo, lámina y revisión.',output:'expediente-cambio.json con hashes y revision-planos.csv con lista de decisiones.',
+    boundary:'Relee los documentos tabulares y comprueba consistencia del recibo de metadatos; no revisa de nuevo el PDF/DXF ni el contenido real de los planos.',
+    actions:[['Abrir expediente','/expediente-cambio']],check:'Tengo el expediente y la lista de revisión'},
+  human:{title:'Revisión humana de contenido',description:'El profesional comprueba el cambio en cada plano real e identifica la evidencia exacta de la decisión.',
+    input:'Lista de revisión del expediente y los planos/revisiones originales; evidencia IFC cuando corresponda.',output:'Checklist con responsable, decisión y referencia precisa de página/layout; resuelve discrepancias antes de emitir.',
+    boundary:'Siempre pendiente en esta aplicación: marcar archivos preparados no es revisión ni firma. La lista rellenada no se autentica ni se importa como aprobación.',
+    actions:[['Volver a la lista de revisión','/expediente-cambio']]},
+  internal:{title:'QA de emisión interna',description:'Prioriza omisiones, bloqueos de anclajes, procedencia y láminas afectadas en un proyecto producido por la aplicación.',
+    input:'ZIP de emisión interna compilada/anclada/ensamblada. No es el expediente de cambio externo.',output:'Cola de evidencias y checklist de revisión, con decisiones humanas y pendientes explícitos.',
+    boundary:'No valida una emisión contractual, norma ni aprobación profesional. No acepta la lista del expediente externo como emisión interna.',
+    actions:[['Abrir QA de proyecto','/revision-proyecto'],['Preparar proyecto','/proyecto']]},
+};
+const MODES=[
+  {id:'full',name:'Cambio y entrega completa',description:'De evidencia opcional a expediente y QA humana.',steps:['ifc','closure','gate','ledger','human'],required:['closure','gate','ledger']},
+  {id:'ifc',name:'Solo evidencia IFC',description:'Inventario o diferencias entre versiones.',steps:['ifc'],required:[]},
+  {id:'closure',name:'Solo registros tabulares',description:'Actualizar dependencias aprobadas.',steps:['closure'],required:['closure']},
+  {id:'gate',name:'Solo control de entrega',description:'Validar códigos y revisiones PDF/DXF.',steps:['gate'],required:['gate']},
+  {id:'ledger',name:'Ya tengo ambos recibos',description:'Unir evidencias y preparar revisión de planos.',steps:['ledger','human'],required:['ledger']},
+  {id:'internal',name:'QA de emisión interna',description:'Revisar una emisión propia del proyecto.',steps:['internal'],required:[]},
+];
+const DEMO_BASE='/examples/retail-mep-pilot/';
+const ASSET_GROUPS=[
+  {name:'1. Cierre de cambios',files:['closure-config.json','local017-equipos.xlsx','local017-boq.csv','local017-eett.docx'],
+    instruction:'Abre “Importar contrato y mapeos JSON” en Cierre de cambios, pega closure-config.json, importa, carga las tres fuentes en los roles correspondientes y reconfirma el contrato únicamente para el ejemplo. Verifica dependencias, revisa y confirma cada propuesta; guarda cierre-documental.zip.'},
+  {name:'2. Control de entrega',files:['sheet-register.csv','sheet-bindings.csv','local-017-planos.pdf','local-017-planos.dxf','gate-config.json'],
+    instruction:'Carga el registro, los vínculos y ambos archivos; introduce las cajas y etiquetas de gate-config.json en los campos de la viñeta. Verifica y guarda control-documental.json.'},
+  {name:'3. Expediente y revisión',files:['change-sheet-mapping.csv'],
+    instruction:'Carga los dos recibos que acabas de generar, el mismo sheet-register.csv y el mapeo. Descarga el expediente y su lista; vuelve al plano físico a comprobar la llamada de modelo.'},
+];
+function StageCard({id,index,marked,onMark,full}){
+  const stage=TOOLS[id], isHuman=id==='human';
+  return <Paper component="section" aria-label={stage.title} variant="outlined" sx={{p:{xs:2,sm:2.5},borderColor:isHuman?'warning.main':'divider'}}>
+    <Stack spacing={1.5}>
+      <Stack direction="row" alignItems="flex-start" spacing={1.5}>
+        <Box aria-hidden="true" sx={{minWidth:34,height:34,borderRadius:1.5,bgcolor:isHuman?'#fff0d7':'#e9f0f7',color:isHuman?'#8a5100':'#173b60',display:'grid',placeItems:'center',fontWeight:700}}>{index+1}</Box>
+        <Box sx={{flex:1}}>
+          <Typography component="h3" variant="h6">{id==='ifc'&&!full?'Evidencia IFC':stage.title}</Typography>
+          <Typography color="text.secondary" variant="body2">{stage.description}</Typography>
+        </Box>
+      </Stack>
+      <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'minmax(0,1fr) minmax(0,1fr)'},gap:1.5}}>
+        <Box sx={{p:1.5,bgcolor:'#f6f8fb',borderRadius:1}}><Typography variant="overline" color="text.secondary">Necesitas</Typography><Typography variant="body2">{stage.input}</Typography></Box>
+        <Box sx={{p:1.5,bgcolor:'#f0f6fb',borderRadius:1}}><Typography variant="overline" color="text.secondary">Resultado que guardas</Typography><Typography variant="body2">{stage.output}</Typography></Box>
+      </Box>
+      <Typography color="text.secondary" variant="body2"><strong>Alcance:</strong> {stage.boundary}</Typography>
+      <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={1}>
+        {stage.actions.map(([label,path],i)=><Button key={path} component={Link} to={path} variant={i===0&&!isHuman?'contained':'outlined'} sx={{alignSelf:{sm:'flex-start'}}}>{label}</Button>)}
+      </Stack>
+      {stage.check&&<Box sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1,borderTop:'1px solid',borderColor:'divider',pt:.5}}>
+        <FormControlLabel control={<Checkbox checked={marked} onChange={e=>onMark(id,e.target.checked)}/>} label={stage.check}/>
+        <Chip size="small" color={marked?'info':'default'} label={marked?'Preparado · declarado':'Por preparar'}/>
+      </Box>}
+      {isHuman&&<Chip color="warning" label="Contenido: revisión humana pendiente" sx={{alignSelf:'flex-start',maxWidth:'100%'}}/>}
+    </Stack>
+  </Paper>;
+}
+export default function ReleaseCase(){
+  const [mode,setMode]=useState('full'),[marked,setMarked]=useState({});
+  const selected=MODES.find(x=>x.id===mode)||MODES[0];
+  const n=selected.required.filter(id=>marked[id]).length,total=selected.required.length;
+  const next=selected.required.find(id=>!marked[id]);
+  const mark=(id,value)=>setMarked(previous=>({...previous,[id]:value}));
+  return <Stack spacing={3}>
+    <Paper sx={{p:{xs:2.5,sm:4},bgcolor:'#102b47',color:'white',borderRadius:3}}>
+      <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
+      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760}}>De un cambio aprobado a una entrega revisable</Typography>
+      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>Conserva las evidencias, cierra las dependencias declaradas, compara las láminas recibidas y deja claro qué debe verificar el profesional. Empieza donde estés, sin recorrer herramientas que no necesitas.</Typography>
+      <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2.5}}>
+        <Button component="a" href="#elegir-flujo" variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>Elegir flujo</Button>
+        <Button component="a" href="#demo-sintetica" variant="outlined" color="inherit">Ver ejemplo completo</Button>
+      </Stack>
+    </Paper>
+    <Alert severity="warning">Ningún paso aprueba una emisión profesional. Los cambios técnicos requieren autorización explícita y el contenido real de las láminas necesita revisión humana, aunque sus metadatos coincidan.</Alert>
+    <Paper component="section" id="elegir-flujo" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
+      <Typography component="h2" variant="h6">¿Qué necesitas hacer hoy?</Typography>
+      <Typography color="text.secondary" variant="body2" sx={{mb:1.5}}>Selecciona solo el alcance que corresponde a tu trabajo.</Typography>
+      <FormControl fullWidth>
+        <RadioGroup aria-label="Flujo de trabajo" name="release-case-mode" value={mode} onChange={e=>setMode(e.target.value)}
+          sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))',md:'repeat(3,minmax(0,1fr))'},gap:1}}>
+          {MODES.map(m=><Paper key={m.id} variant="outlined" sx={{borderColor:m.id===mode?'primary.main':'divider',bgcolor:m.id===mode?'#f0f6fb':'background.paper'}}>
+            <FormControlLabel value={m.id} control={<Radio />} sx={{m:0,p:.8,alignItems:'flex-start',width:'100%'}}
+              label={<Box sx={{py:.9,pr:1}}><Typography fontWeight={600}>{m.name}</Typography><Typography variant="body2" color="text.secondary">{m.description}</Typography></Box>}/>
+          </Paper>)}
+        </RadioGroup>
+      </FormControl>
+    </Paper>
+    <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.2}>
+      <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} justifyContent="space-between" spacing={1}>
+        <Typography component="h2" variant="h6">{selected.name}</Typography>
+        {total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
+      </Stack>
+      {total>0?<><Typography variant="body2" fontWeight={600}>{n} de {total} entregables marcados como preparados (declaración personal)</Typography>
+        <LinearProgress variant="determinate" value={100*n/total} aria-label="Preparación declarada de archivos"/>
+        <Typography variant="body2" color="text.secondary">{next?'Siguiente archivo por preparar: '+TOOLS[next].title+'.':'Los archivos están marcados como preparados. Verifica sus estados en las herramientas; la revisión profesional sigue pendiente.'}</Typography>
+        <Typography variant="caption" color="text.secondary">Las marcas existen solo mientras esta vista está abierta; no validan archivos, no se guardan en el navegador y no significan aprobación.</Typography>
+      </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
+    </Stack></Paper>
+    {selected.steps.map((id,index)=><StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'}/>)}
+    <Paper component="section" id="demo-sintetica" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
+      <Stack spacing={1.5}>
+        <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
+        <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
+        <Accordion disableGutters>
+          <AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Abrir archivos e instrucciones del ejemplo</Typography></AccordionSummary>
+          <AccordionDetails><Stack spacing={2}>
+            <Button component="a" href={DEMO_BASE+'retail-mep-pilot.zip'} download variant="contained" aria-label="Descargar paquete completo del ejemplo">Descargar paquete completo ZIP</Button>
+            <Typography variant="body2" color="text.secondary">Descomprime el paquete localmente, o descarga los archivos individuales.</Typography>
+            {ASSET_GROUPS.map(group=><Box key={group.name}><Typography fontWeight={700}>{group.name}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{my:1}}>{group.instruction}</Typography>
+              <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+                {group.files.map(file=><Button key={file} component="a" href={DEMO_BASE+file} download size="small" variant="outlined" aria-label={'Descargar '+file} sx={{textTransform:'none',overflowWrap:'anywhere',maxWidth:'100%'}}>{file}</Button>)}
+              </Stack>
+            </Box>)}
+            <Divider/>
+            <Typography variant="subtitle2">Datos del control de entrega</Typography>
+            <Box component="dl" sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'auto minmax(0,1fr)'},gap:1,m:0,py:1}}>
+              <Typography component="dt" variant="body2" fontWeight={600}>Caja de código PDF</Typography><Typography component="dd" variant="body2" sx={{m:0,fontFamily:'monospace'}}>[0.68, 0.79, 0.99, 0.90]</Typography>
+              <Typography component="dt" variant="body2" fontWeight={600}>Caja de revisión PDF</Typography><Typography component="dd" variant="body2" sx={{m:0,fontFamily:'monospace'}}>[0.68, 0.90, 0.99, 0.99]</Typography>
+              <Typography component="dt" variant="body2" fontWeight={600}>Prefijos PDF</Typography><Typography component="dd" variant="body2" sx={{m:0}}>SHEET / REV</Typography>
+              <Typography component="dt" variant="body2" fontWeight={600}>Bloque y tags CAD</Typography><Typography component="dd" variant="body2" sx={{m:0}}>TITLE · SHEET · REV</Typography>
+            </Box>
+            <Alert severity="info">Resultado esperado del ejemplo: cierre tabular verificado, metadatos coincidentes, expediente con revisión humana pendiente. La llamada vieja en el plano no se corrige por cambiar los registros ni por coincidir sus títulos. No es una validación comercial ni profesional.</Alert>
+            <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
+              <Button component={Link} to="/cierre-cambios" variant="contained">Empezar cierre del ejemplo</Button>
+              <Button component={Link} to="/control-entrega" variant="outlined">Ir al control del ejemplo</Button>
+              <Button component={Link} to="/expediente-cambio" variant="outlined">Ir al expediente</Button>
+            </Stack>
+          </Stack></AccordionDetails>
+        </Accordion>
+      </Stack>
+    </Paper>
+  </Stack>;
+}
