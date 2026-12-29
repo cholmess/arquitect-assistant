@@ -163,6 +163,7 @@ jobs:
           python scripts/smoke_cde_repeat_register.py
           python scripts/smoke_v1_memory_navigation.py
           python scripts/smoke_first_use.py
+          python scripts/smoke_retail_templates.py
       - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
         run: |

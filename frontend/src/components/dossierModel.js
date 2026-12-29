@@ -52,10 +52,603 @@ const CL=[
  ['additional','submission','authority','Otros antecedentes aplicables','Riesgos, patrimonio, suelo, seguridad y exigencias particulares: verificar.','conditional',true,'Formulario MINVU 2-3.1 §8'],
  ['extra_copies','pre_grant','administrative','Copias y antecedentes adicionales','Verificar documentos y copias aplicables antes de otorgamiento.','conditional',true,'OGUC 5.1.6 final'],
 ];
+// Additive, immutable retail profiles. The research JSON is a reference, not a runtime rule engine.
+const RETAIL_TEMPLATES={
+ "cl_retail_scope_contract": {
+  "label": "Retail · alcance contractual (declarado)",
+  "scope": "Inventario inicial y paquetes internos; no certifica obligación jurídica. Mandante/profesional confirma encargo, local, fase y fuentes. Confirmación profesional declarada, sin certificación legal. Fuentes consultadas 29-12-2026. Especialidades/mandante: agregar requisitos propios.",
+  "requiresRouteConfirmation": true,
+  "sources": [
+   [
+    "OGUC DS47, texto consultado 29-12-2026",
+    "https://www.bcn.cl/leychile/navegar?idNorma=8201"
+   ],
+   [
+    "MINVU DDU474 (2022)",
+    "https://www.minvu.gob.cl/wp-content/uploads/2019/06/DDU-474.pdf"
+   ],
+   [
+    "MINVU 1-1.2 §§1–8.1",
+    "https://www.minvu.gob.cl/wp-content/uploads/2019/07/1-1.2.-Solicitud-Obra-Menor-Modificacion-edificaciones-existentes-que-no-alteren-su-estructura.pdf"
+   ]
+  ],
+  "rows": [
+   [
+    "rt_scope",
+    "scope",
+    "coordination",
+    "Alcance, predio y actividad",
+    "Brief/TDR, dirección/rol/local, actividad anterior y propuesta, superficie y ocupación declaradas, responsabilidad local vs edificio.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_base",
+    "scope",
+    "architecture",
+    "Permiso, recepción y planos existentes",
+    "Copia permiso/recepción original y modificaciones aplicables, plano base y uso/destino aprobado; si no existe, documentar revisión específica.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_route",
+    "scope",
+    "authority",
+    "Determinación profesional de ruta",
+    "Informe fechado que confirma estructura, incremento/disminución de ocupación, superficie, destino/actividad, patrimonio y trámite; no cálculo automático.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_owner",
+    "scope",
+    "administrative",
+    "Autorización propietario / partes comunes",
+    "Mandato, documentación copropiedad o acuerdo asamblea cuando corresponda; manual de habilitación y permiso mandante separados. Aplicabilidad: Arrendatario, condominio, partes comunes, reglamento o contrato aplicable.",
+    "conditional",
+    true,
+    "MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_landlord",
+    "scope",
+    "authority",
+    "Manual de habilitación y aprobación mandante",
+    "Manual versionado, alcance puntos conexión, restricciones obra/horario, firma o aprobación interna. Aplicabilidad: Mandante o centro comercial lo requiere.",
+    "conditional",
+    true,
+    "MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_arch",
+    "design",
+    "architecture",
+    "Arquitectura existente/propuesta",
+    "Planos y detalles, EETT y coordinación con instalaciones según contrato.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_register",
+    "issue",
+    "coordination",
+    "Registro de láminas, EETT y cuadros",
+    "Identificadores, revisión, responsable, fuentes y estado interno; evidencia hash.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_interfaces",
+    "issue",
+    "coordination",
+    "Coordinación de cambios aprobados",
+    "Dependencias explícitas local/edificio, planos/EETT/BOQ/equipos, responsable y verificación de copias.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_boq",
+    "issue",
+    "costs",
+    "Presupuesto y cantidades",
+    "Presupuesto contractual y partidas/cubicaciones identificadas; separar presupuesto simplificado exigido por OM. Aplicabilidad: TDR solicita presupuesto detallado/BOQ.",
+    "conditional",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · MINVU DDU474 (2022)"
+   ],
+   [
+    "rt_handover",
+    "issue",
+    "coordination",
+    "Paquete de cierre y constancias",
+    "Archivos vigentes, registros, revisión profesional y constancias externas separadas; acta de mandante si exige.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · MINVU DDU474 (2022)"
+   ]
+  ]
+ },
+ "cl_retail_exempt_5121": {
+  "label": "Chile · habilitación comercial exenta 5.1.2(1) (orientativo)",
+  "scope": "Art5.1.2(1), exclusivamente obras no estructurales en edificación existente no vivienda, sin aumento superficie, variación ocupación, cambio destino ni modificación destino/actividad. Profesional confirma todos los supuestos; no confundir mantención u otra exención con este numeral. Confirmar definición OGUC1.1.2 de edificación existente (permiso y recepción definitiva o anterior a Ley4563). Confirmación profesional declarada, sin certificación legal. Fuentes consultadas 29-12-2026. Especialidades/mandante: agregar requisitos propios.",
+  "requiresRouteConfirmation": true,
+  "sources": [
+   [
+    "OGUC DS47, texto consultado 29-12-2026",
+    "https://www.bcn.cl/leychile/navegar?idNorma=8201"
+   ],
+   [
+    "MINVU DDU474 (2022)",
+    "https://www.minvu.gob.cl/wp-content/uploads/2019/06/DDU-474.pdf"
+   ]
+  ],
+  "rows": [
+   [
+    "ex_plans",
+    "issue",
+    "architecture",
+    "Planos del proyecto",
+    "Proyecto final suscrito por propietario y arquitecto.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_specs",
+    "issue",
+    "architecture",
+    "Especificaciones técnicas",
+    "EETT correspondientes a los planos finales, suscritas.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_install",
+    "issue",
+    "coordination",
+    "Planos y constancias de instalaciones",
+    "Planos de instalaciones incorporadas/modificadas y certificados de autoridad aplicables; vincular overlay sectorial. Aplicabilidad: Instalaciones incorporadas o modificadas; certificados cuando procedan.",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_arch_report",
+    "issue",
+    "architecture",
+    "Informe del arquitecto",
+    "Normas aplicables identificadas, declaración de no afectar estructura y conformidad de obras ejecutadas con proyecto; firma profesional.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_patent",
+    "issue",
+    "administrative",
+    "Patente profesional vigente del arquitecto",
+    "Comprobante de pago vigente, copia.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_mandate",
+    "issue",
+    "administrative",
+    "Mandato del propietario",
+    "Facultad para ejecutar obras y presentar expediente. Aplicabilidad: Arrendatario presenta expediente (DDU474 §8d).",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_heritage",
+    "issue",
+    "authority",
+    "Autorizaciones patrimoniales",
+    "Resolución de organismo competente y su alcance. Aplicabilidad: Inmueble o zona protegida que exige autorización.",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_condo",
+    "issue",
+    "authority",
+    "Acuerdo copropiedad",
+    "Acuerdo de asamblea/documento aplicable al recinto/local con copropiedad, confirmado según Ley21.442. Aplicabilidad: Unidad de condominio según DDU474; confirmar alcance.",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ],
+   [
+    "ex_archive",
+    "submission",
+    "authority",
+    "Expediente final presentado y constancia de archivo",
+    "Expediente final firmado y constancia/timbre archivado si disponible; si rechazado, conservar motivo y nueva presentación. Archivo no es recepción definitiva ni certificación universal.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ]
+  ]
+ },
+ "cl_retail_obra_menor_5141b": {
+  "label": "Chile · obra menor 1B (orientativo)",
+  "scope": "OGUC5.1.4(1)(B), permiso 1-1.2. No estructural con modificación de ocupación/destino/actividad cuando profesional determina trámite. Profesional/DOM confirma 1B; no tratar ampliación 1A, declaración jurada de ampliación ni alteración estructural como 1B. Confirmación profesional declarada, sin certificación legal. Fuentes consultadas 29-12-2026. Especialidades/mandante: agregar requisitos propios.",
+  "requiresRouteConfirmation": true,
+  "sources": [
+   [
+    "MINVU 1-1.2 §§1–8.1",
+    "https://www.minvu.gob.cl/wp-content/uploads/2019/07/1-1.2.-Solicitud-Obra-Menor-Modificacion-edificaciones-existentes-que-no-alteren-su-estructura.pdf"
+   ],
+   [
+    "OGUC DS47, texto consultado 29-12-2026",
+    "https://www.bcn.cl/leychile/navegar?idNorma=8201"
+   ],
+   [
+    "MINVU Grupo 1",
+    "https://www.minvu.gob.cl/elementos-tecnicos/formularios/formularios-de-permisos-de-obra-menor/"
+   ]
+  ],
+  "rows": [
+   [
+    "om_form",
+    "submission",
+    "administrative",
+    "Solicitud 1-1.2 y titular/profesionales",
+    "Formulario §§1–6, dominio/representación, firmas y patentes profesionales, descripción, ocupación y superficies declaradas.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_prev",
+    "submission",
+    "architecture",
+    "Permiso y recepción anteriores",
+    "Referencias originales y posteriores, total/parcial según §7.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_cip",
+    "submission",
+    "urbanism",
+    "CIP vigente",
+    "Copia del certificado para el predio según §8.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_declaration",
+    "design",
+    "architecture",
+    "Declaración de profesional competente",
+    "Normativa aplicable y declaración de cumplimiento, descripción, EETT asociadas y presupuesto §8.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_drawings",
+    "design",
+    "architecture",
+    "Croquis a escala y planimetría",
+    "Ubicación en edificio, planimetría suficiente según numeral 1B y formulario.",
+    "base",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_reviewer",
+    "submission",
+    "coordination",
+    "Revisor independiente / ITO",
+    "Informe favorable, inscripciones y datos cuando procedan; ITO puede individualizarse antes del inicio según formulario. Aplicabilidad: Confirmar uso público, obligación del revisor/ITO y alcance.",
+    "conditional",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_mobility",
+    "submission",
+    "mobility",
+    "Movilidad, cesión/aporte",
+    "Antecedente SEIM/IMIV, densificación, avalúo/cesión/aporte y resolución según supuesto. Aplicabilidad: Cuando proceda por ocupación/densificación; no cálculo automático.",
+    "conditional",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_studies",
+    "submission",
+    "other",
+    "Estudios específicos",
+    "Carga combustible, seguridad, evacuación, riesgos, telecomunicaciones, SEREMI/otros según §8.1. Aplicabilidad: Aplicabilidad confirmada por profesional; no imponer todos.",
+    "conditional",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_copies",
+    "submission",
+    "administrative",
+    "Copias y derechos",
+    "Confirmar modalidad actual DOM y pago/copia adicional previo otorgamiento. Aplicabilidad: Según modalidad, derechos y acto.",
+    "conditional",
+    true,
+    "MINVU 1-1.2 §§1–8.1 · OGUC DS47, texto consultado 29-12-2026"
+   ],
+   [
+    "om_permit",
+    "pre_grant",
+    "authority",
+    "Permiso obra menor otorgado",
+    "Resolución/formulario DOM 1-2.2, alcance/revisión y fecha, no confundir ingreso con otorgamiento.",
+    "base",
+    true,
+    "MINVU Grupo 1 · OGUC DS47, texto consultado 29-12-2026"
+   ]
+  ]
+ },
+ "cl_retail_housing_change_destination": {
+  "label": "Chile · vivienda a otro destino (orientativo)",
+  "scope": "Autorización art5.1.4(4) y LGUC145 para vivienda a otro destino; art4.2.2 cuando proceda. Profesional confirma destino original vivienda, destino propuesto y eventuales obras. Confirmar formulario/canal DOM; no se verificó un único formulario nacional autónomo en índice consultado. Confirmación profesional declarada, sin certificación legal. Fuentes consultadas 29-12-2026. Especialidades/mandante: agregar requisitos propios.",
+  "requiresRouteConfirmation": true,
+  "sources": [
+   [
+    "OGUC DS47, texto consultado 29-12-2026",
+    "https://www.bcn.cl/leychile/navegar?idNorma=8201"
+   ],
+   [
+    "MINVU DDU474 (2022)",
+    "https://www.minvu.gob.cl/wp-content/uploads/2019/06/DDU-474.pdf"
+   ],
+   [
+    "DOM Providencia 15-12-2026",
+    "https://transparencia.providencia.cl/Carpeta/VerTabla/24189/4"
+   ]
+  ],
+  "rows": [
+   [
+    "cd_application",
+    "submission",
+    "administrative",
+    "Solicitud cambio destino y dominio",
+    "Solicitud propietario, destino pedido y parte o totalidad del inmueble, declaración de dominio.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022) · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_cip",
+    "submission",
+    "urbanism",
+    "CIP y uso de suelo",
+    "CIP y antecedente de concordancia del nuevo destino con IPT, profesional/DOM.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022) · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_prior",
+    "submission",
+    "architecture",
+    "Antecedentes permiso, recepción y uso anterior",
+    "Referencias de inmueble y recinto; alcance del nuevo destino.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022) · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_safety",
+    "submission",
+    "architecture",
+    "Antecedentes de nuevo uso",
+    "Documentos profesionales de accesibilidad, seguridad, incendio y otros aplicables; no cálculo automático.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022) · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_works",
+    "submission",
+    "coordination",
+    "Permiso adicional si se requiere obra",
+    "Activar OM 1B si procede u otro permiso de alteración/ampliación; expediente coordinado. Aplicabilidad: Se necesitan obras de alteración/ampliación u otro trámite.",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022) · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_density",
+    "submission",
+    "mobility",
+    "Aporte espacio público",
+    "Materialización o garantía del aporte según art2.2.5 bis B. Aplicabilidad: Cambio genera crecimiento por densificación.",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022) · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_resolution",
+    "pre_grant",
+    "authority",
+    "Autorización municipal de destino",
+    "Resolución DOM, destino/parte autorizada y condiciones, fecha.",
+    "base",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · DOM Providencia 15-12-2026"
+   ],
+   [
+    "cd_safety_422",
+    "submission",
+    "fire",
+    "Informe seguridad art. 4.2.2",
+    "Informe firmado por profesional competente sobre cumplimiento de Capítulo 2 Título 4 respecto del nuevo destino; excepción específica del artículo no exime otras condiciones aplicables. Aplicabilidad: Cambio destino con carga ocupación >=30 personas según art4.2.2; confirmar carga y alcance por profesional.",
+    "conditional",
+    true,
+    "OGUC DS47, texto consultado 29-12-2026 · MINVU DDU474 (2022)"
+   ]
+  ]
+ },
+ "cl_retail_recepcion_om_1b": {
+  "label": "Chile · recepción obra menor 1B (orientativo)",
+  "scope": "Formulario MINVU 1-5.2 después de obra autorizada 1B y terminada; parcial solo si habilitable independientemente. Profesional confirma permiso recibido y régimen de recepción aplicable; distinto del archivo final exento. Confirmación profesional declarada, sin certificación legal. Fuentes consultadas 29-12-2026. Especialidades/mandante: agregar requisitos propios.",
+  "requiresRouteConfirmation": true,
+  "sources": [
+   [
+    "MINVU 1-5.2 §§5–9",
+    "https://www.minvu.gob.cl/wp-content/uploads/2019/07/1-5.2.-Solicitud-Recepcion-Definitiva-Obra-Menor-Modificacion-edificaciones-existente-que-no-alteren-su-estructura.pdf"
+   ],
+   [
+    "OGUC DS47, texto consultado 29-12-2026",
+    "https://www.bcn.cl/leychile/navegar?idNorma=8201"
+   ],
+   [
+    "LGUC DFL458, arts 143–145",
+    "https://nuevo.leychile.cl/navegar?idNorma=13560"
+   ],
+   [
+    "MINVU Grupo 1",
+    "https://www.minvu.gob.cl/elementos-tecnicos/formularios/formularios-de-permisos-de-obra-menor/"
+   ],
+   [
+    "SEC RIC DS8/2019",
+    "https://www.sec.cl/reglamento-de-seguridad-de-las-instalaciones-de-consumo-de-energia-electrica-decreto-08/"
+   ]
+  ],
+  "rows": [
+   [
+    "rd_form",
+    "submission",
+    "administrative",
+    "Solicitud 1-5.2 y permiso vigente",
+    "Formulario propietario/arquitecto, permiso y resoluciones, alcance parcial/total, declaraciones y referencias §5–7.",
+    "base",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_arch",
+    "submission",
+    "architecture",
+    "Informe arquitecto de ejecución",
+    "Informe firmado conformidad con permiso y modificaciones §8.",
+    "base",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_constructor",
+    "submission",
+    "coordination",
+    "Declaración constructor y libro de obras",
+    "Declaración medidas gestión/QC, Libro de Obras; profesional confirma norma y registro aplicable.",
+    "base",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_reviewers",
+    "submission",
+    "coordination",
+    "Informe Revisor/ITO",
+    "Informes e inscripciones vigentes si corresponde, de conformidad a normativa. Aplicabilidad: Revisor/ITO aplicable; revisor independiente obligatorio en recepción de edificios de uso público según OGUC5.2.5.",
+    "conditional",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_changes",
+    "submission",
+    "coordination",
+    "Planos y documentos actualizados",
+    "Cambios declarados; lista reemplazos/adiciones/eliminaciones; resolución según 5.2.8 cuando variación menor y procede. Aplicabilidad: Cambios entre permiso y obra; nunca decidir si son menores por software.",
+    "conditional",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_professional",
+    "submission",
+    "administrative",
+    "Patentes profesionales",
+    "Comprobantes profesionales que aportan informes o nuevos antecedentes.",
+    "base",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_services",
+    "submission",
+    "coordination",
+    "Certificados instalaciones",
+    "Dotación agua/alcantarillado, TE1/SEC, gas, HVAC eléctrico, telecom u otros según proceda; activar overlay. Aplicabilidad: Instalaciones y autoridad aplicables.",
+    "conditional",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_fire",
+    "submission",
+    "fire",
+    "Plan de evacuación Bomberos",
+    "Copia plan/plano ingresado a Cuerpo de Bomberos si aplica LGUC144. Aplicabilidad: Edificación colectiva/equipamiento/actividad productiva con carga ocupación >=100; profesional confirma si alcance local/edificio.",
+    "conditional",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_other",
+    "submission",
+    "other",
+    "Ensayes, pavimentos, movilidad y derechos",
+    "Certificados de ensaye, restitución espacio público, RPI/RIT, aportes/IMIV/IVB/EISTU, derechos cuando corresponda. Aplicabilidad: Según obra, permiso y modalidad concreta.",
+    "conditional",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_receipt",
+    "issue",
+    "authority",
+    "Recepción definitiva emitida",
+    "Certificado DOM 1-6.2, fecha/alcance; no inferir aprobación desde solicitud.",
+    "base",
+    true,
+    "MINVU Grupo 1 · LGUC DFL458, arts 143–145"
+   ],
+   [
+    "rd_gas_hvac",
+    "submission",
+    "hvac",
+    "Gas y climatización eléctrica: declaraciones aplicables",
+    "Declaración de instalación interior gas con acuso SEC, y declaración instalador instalaciones eléctricas calefacción/agua caliente/aire acondicionado cuando procede; confirmar modalidad y tipo con especialista. Aplicabilidad: Instalaciones de gas o climatización/calefacción eléctrica incorporadas o modificadas; especialidad confirma trámite.",
+    "conditional",
+    true,
+    "MINVU 1-5.2 §§5–9 · OGUC DS47, texto consultado 29-12-2026 · SEC RIC DS8/2019"
+   ]
+  ]
+ }
+};
 export const TEMPLATES={
  technical_delivery:{label:'Entrega técnica contractual',scope:'Checklist documental orientativo de diseño multidisciplinario. El contrato/TDR determina mínimos reales; no es un listado normativo.',sources:[['MOP DA · documentación técnica','https://arquitectura.mop.gob.cl/documentacion-tecnica/'],['Ejemplo contractual D05 V5','https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=54']],rows:BASE},
  application_dossier:{label:'Expediente de solicitud genérico',scope:'Inventario de preparación de un trámite. Confirma la autoridad, procedimiento y exigencias vigentes; no son requisitos legales universales.',sources:[],rows:APP},
  cl_dom_obra_nueva:{label:'Chile · DOM obra nueva ordinaria (orientativo)',scope:'Plantilla documental de referencia para permiso de obra nueva ordinaria. No cubre declaración jurada, ampliación, alteración, proyecto tipo, regímenes especiales ni recepción; confirmar vigencia, aplicabilidad y firmas con profesional y DOM. Los condicionales quedan pendientes hasta una decisión explícita.',sources:[['OGUC DS47 · art. 5.1.6 y 5.1.7','https://nuevo.leychile.cl/navegar?idNorma=8201'],['MINVU · formulario 2-3.1','https://www.minvu.gob.cl/wp-content/uploads/2019/07/FORMULARIO-2-3.1.f.pdf']],rows:CL},
+ ...RETAIL_TEMPLATES,
 };
 export const MAX_ITEMS=200,MAX_HISTORY=5000,MAX_EVIDENCE=20,MAX_FILE=50*1024*1024,MAX_IMPORT=8*1024*1024;
 const TEXT=(v,max=250,empty=false)=>typeof v==='string'&&v.length<=max&&(empty||v.trim().length>0)&&v===v.trim()&&!/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(v);
@@ -69,6 +662,10 @@ const timestamp=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\
 const now=()=>new Date().toISOString();
 const requireValue=(condition,message)=>{if(!condition)throw new Error(message);};
 const validActor=a=>TEXT(a,120);
+export const requiresRouteConfirmation=template=>own(TEMPLATES,template)&&TEMPLATES[template].requiresRouteConfirmation===true;
+const safeRouteText=(v,max)=>TEXT(v,max)&&!/data:[^\s,]{0,200},/i.test(v)&&!/[A-Za-z0-9+/_=-]{256,}/.test(v);
+const validRouteActor=v=>safeRouteText(v,120)&&v!=='Usuario local (no autenticado)';
+const validRouteConfirmation=v=>keys(v,['confirmed','professional','reference'])&&v.confirmed===true&&safeRouteText(v.professional,120)&&safeRouteText(v.reference,1000);
 const actorOrLocal=a=>validActor(a)?a:'Usuario local (no autenticado)';
 const sorted=a=>[...a].sort();
 const equal=(a,b)=>canonical(a)===canonical(b);
@@ -116,10 +713,14 @@ export function validateDossier(d){
 function replayHistory(d){
  const invalid='Historial no reproduce el estado documental o su plantilla.';
  const first=d.history[0],initial=first.details.data;
- requireValue(first.type==='created'&&first.itemId===null&&keys(initial,['id','template','name','code','owner','dueDate'])
+ const needsRoute=requiresRouteConfirmation(initial?.template);
+ const creationFields=['id','template','name','code','owner','dueDate'];
+ requireValue(first.type==='created'&&first.itemId===null&&keys(initial,needsRoute?[...creationFields,'routeConfirmation']:creationFields)
+  &&(!needsRoute||(validRouteConfirmation(initial.routeConfirmation)&&validRouteActor(first.actor)))
   &&ID(initial.id)&&own(TEMPLATES,initial.template)&&TEXT(initial.name,120)&&TEXT(initial.code,80,true)&&TEXT(initial.owner,120,true)&&validDate(initial.dueDate),invalid);
  const items=TEMPLATES[initial.template].rows.map(r=>rowItem(r));
- let state={project:{...initial,createdAt:first.at,updatedAt:first.at,archivedAt:null},
+ const projectSeed=Object.fromEntries(creationFields.map(k=>[k,initial[k]]));
+ let state={project:{...projectSeed,createdAt:first.at,updatedAt:first.at,archivedAt:null},
   activeDisciplines:[...new Set(items.map(i=>i.discipline))],items};
  const projectFields=p=>({name:p.name,code:p.code,owner:p.owner,dueDate:p.dueDate});
  const validProjectFields=p=>keys(p,['name','code','owner','dueDate'])&&TEXT(p.name,120)&&TEXT(p.code,80,true)&&TEXT(p.owner,120,true)&&validDate(p.dueDate);
@@ -178,10 +779,13 @@ function rowItem(row,custom=false){
  const [id,phase,discipline,title,description,applicability,required,sourceRef='']=row;
  return {id,title,description,phase,discipline,required,applicability,applicabilityDecision:null,sourceRef,custom,owner:'',role:'',revision:'',dueDate:'',status:'missing',evidence:[],review:null,submission:null,na:null,archived:null};
 }
-export function createDossier({template='technical_delivery',name='Proyecto sin nombre',code='',owner='',dueDate='',id=globalThis.crypto?.randomUUID?.()||('project-'+Date.now()+'-'+Math.random().toString(36).slice(2,10))}={},actor=''){
+export function createDossier({template='technical_delivery',name='Proyecto sin nombre',code='',owner='',dueDate='',routeConfirmation,id=globalThis.crypto?.randomUUID?.()||('project-'+Date.now()+'-'+Math.random().toString(36).slice(2,10))}={},actor=''){
  requireValue(own(TEMPLATES,template)&&ID(id)&&TEXT(name,120)&&TEXT(code,80,true)&&TEXT(owner,120,true)&&validDate(dueDate),'Plantilla o nombre de proyecto inválido.');
+ const needsRoute=requiresRouteConfirmation(template);
+ requireValue(needsRoute?(validRouteConfirmation(routeConfirmation)&&validRouteActor(actor)):routeConfirmation===undefined,'Confirma el alcance o la ruta con profesional identificado, referencia y nombre declarado.');
  const at=now(),items=TEMPLATES[template].rows.map(r=>rowItem(r));
- return validateDossier(event({project:{id,name,code,owner,template,dueDate,createdAt:at,updatedAt:at,archivedAt:null},activeDisciplines:[...new Set(items.map(i=>i.discipline))],items,history:[]},'created',null,'Expediente creado desde plantilla',{id,template,name,code,owner,dueDate},actor,at));
+ const createdData={id,template,name,code,owner,dueDate,...(needsRoute?{routeConfirmation:{...routeConfirmation}}:{})};
+ return validateDossier(event({project:{id,name,code,owner,template,dueDate,createdAt:at,updatedAt:at,archivedAt:null},activeDisciplines:[...new Set(items.map(i=>i.discipline))],items,history:[]},'created',null,needsRoute?'Expediente creado con alcance/ruta profesional declarada':'Expediente creado desde plantilla',createdData,actor,at));
 }
 export function editProject(d,{name,code,owner,dueDate},actor,reason){
  requireValue(!d.project.archivedAt&&TEXT(name,120)&&TEXT(code,80,true)&&TEXT(owner,120,true)&&validDate(dueDate)&&TEXT(reason,1000),'Indica nombre, datos válidos y razón del cambio.');

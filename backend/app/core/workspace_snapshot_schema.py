@@ -10,7 +10,8 @@ from pathlib import Path
 from .server_workspace import WorkspaceInputError,HASH
 
 WORKSPACE_SCHEMA='project-workspace/v1'
-TEMPLATES={'technical_delivery','application_dossier','cl_dom_obra_nueva'}
+RETAIL_TEMPLATES={'cl_retail_scope_contract','cl_retail_exempt_5121','cl_retail_obra_menor_5141b','cl_retail_housing_change_destination','cl_retail_recepcion_om_1b'}
+TEMPLATES={'technical_delivery','application_dossier','cl_dom_obra_nueva'}|RETAIL_TEMPLATES
 PHASES={'scope','design','coordination','issue','submission','pre_grant'}
 DISCIPLINES={'coordination','administrative','urbanism','architecture','structure','electricity','telecommunications','water','sewer','stormwater','hvac','fire','waste','gas','vertical_transport','mobility','costs','authority','other'}
 STATUS={'missing','received','review_required','reviewed','submitted','not_applicable'}
@@ -48,6 +49,12 @@ def text(value,max_len,empty=False):
     # No binary/data URI field; also reject long opaque encoded runs in notes.
     if DATA_URI.search(value) or OPAQUE_TEXT.search(value):return False
     return len(value.encode('utf-16-le'))//2<=max_len
+
+
+def route_text(value,max_len):
+    # Route-specific text cannot conceal a data URI behind a Unicode prefix,
+    # where Python and browser regex word-boundary semantics differ.
+    return text(value,max_len) and not re.search(r"data:[^\s,]{0,200},",value,re.I)
 
 
 def timestamp(value):
@@ -132,8 +139,14 @@ def event(entry,i,ids,project):
     if kind in ('created','project_edited','project_archived','project_restored','discipline_added'):require(item_id is None)
     else:require(identifier(item_id) and item_id in ids)
     if kind=='created':
-        require(i==0 and keys(data,PROJECT_FIELDS|{'id','template'}) and data['id']==project['id'] and data['template']==project['template'])
+        needs_route=project['template'] in RETAIL_TEMPLATES
+        expected=PROJECT_FIELDS|{'id','template'}|({'routeConfirmation'} if needs_route else set())
+        require(i==0 and keys(data,expected) and data['id']==project['id'] and data['template']==project['template'])
         project_fields({k:data[k] for k in PROJECT_FIELDS})
+        if needs_route:
+            route=data['routeConfirmation']
+            require(keys(route,('confirmed','professional','reference')) and route['confirmed'] is True and route_text(route['professional'],120) and route_text(route['reference'],1000)
+                    and route_text(entry['actor'],120) and entry['actor']!='Usuario local (no autenticado)')
     else:require(i>0)
     if kind=='created':return
     if kind=='project_edited':
@@ -200,7 +213,7 @@ def replay(value):
     """
     history=value['history'];first=history[0];seed=first['details']['data']
     template=SEEDS['templates'][seed['template']]
-    project={**seed,'createdAt':first['at'],'updatedAt':first['at'],'archivedAt':None}
+    project={**{k:v for k,v in seed.items() if k!='routeConfirmation'},'createdAt':first['at'],'updatedAt':first['at'],'archivedAt':None}
     items=copy.deepcopy(template['items'])
     active=list(template['activeDisciplines'])
     positions={row['id']:i for i,row in enumerate(items)}

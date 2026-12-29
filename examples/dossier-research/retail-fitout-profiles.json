@@ -1,0 +1,1523 @@
+{
+  "schema": "retail-fitout-profile-research/v1",
+  "checked_on": "2026-12-29",
+  "jurisdiction": "Chile",
+  "disclaimer": "Propuesta documental de apoyo. No decide el trámite, no calcula ni certifica cumplimiento, no sustituye profesional ni DOM/SEC/SEREMI. Confirmar normativa y formulario vigentes a fecha del ingreso, alcance, inmueble, municipio y aplicabilidad antes de activar.",
+  "activation_policy": {
+    "profile_activation": "Requiere declaración explícita de profesional competente: identidad/rol, fecha, fuente vigente, predio/local, ruta confirmada, justificación y versión de alcance. No inferir de nombre, superficie o etiqueta retail.",
+    "required": "Obligatorio documentalmente solo dentro del perfil confirmado; pendiente de recibir/revisar hasta evidencia actual.",
+    "conditional": "Pendiente de aplicabilidad; no omitir por defecto. Registrar decisión humana con fundamento y fecha; aplicar cambia denominador.",
+    "not_in_scope": "No se instancia en el perfil; no implica exención legal; activar otro perfil o registrar derivación a especialista.",
+    "dependencies": "Secuencia orientativa y vínculos de revisión, no reglas automáticas de autorización.",
+    "migration": "No importar a project-dossier/v1 ni cambiar plantillas históricas; usar nuevo perfil/versionado y activación explícita; preservar IDs/eventos existentes. Estados externos o metadatos no equivalen a evidencia aceptada."
+  },
+  "sources": {
+    "oguc": {
+      "url": "https://www.bcn.cl/leychile/navegar?idNorma=8201",
+      "ref": "DS47/1992 texto consolidado consultado 2026-12-29; comprende DS13 DO 28-02-2022 y modificaciones 2026. Arts 1.1.2, 1.4.1, 2.1.24, 5.1.2, 5.1.4, 5.2.5–8, 5.9.1–4"
+    },
+    "ddu474": {
+      "url": "https://www.minvu.gob.cl/wp-content/uploads/2019/06/DDU-474.pdf",
+      "ref": "Circular DDU 474, ord. 599, 2022, pp2–6; interpretación DS13/2021 DO 28-02-2022"
+    },
+    "minvu_index": {
+      "url": "https://www.minvu.gob.cl/elementos-tecnicos/formularios/formularios-de-permisos-de-obra-menor/",
+      "ref": "Índice MINVU Grupo 1 vigente al consultar"
+    },
+    "minor_form": {
+      "url": "https://www.minvu.gob.cl/wp-content/uploads/2019/07/1-1.2.-Solicitud-Obra-Menor-Modificacion-edificaciones-existentes-que-no-alteren-su-estructura.pdf",
+      "ref": "Formulario 1-1.2 S.OM-Mod 5.1.4.1B, §§1–8.1 (5 páginas), versión publicada por MINVU al consultar; contrastar texto posterior"
+    },
+    "receipt_form": {
+      "url": "https://www.minvu.gob.cl/wp-content/uploads/2019/07/1-5.2.-Solicitud-Recepcion-Definitiva-Obra-Menor-Modificacion-edificaciones-existente-que-no-alteren-su-estructura.pdf",
+      "ref": "Formulario 1-5.2 S.R.D.OM-Mod 5.1.4.1B, §§5–9 (5 páginas), versión publicada al consultar"
+    },
+    "lguc": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=13560",
+      "ref": "DFL458/1975 LGUC, arts 58,116,118,143–145 actuales al consultar"
+    },
+    "fire": {
+      "url": "https://www.bcn.cl/leychile/Navegar?idNorma=13560&idParte=9739695&idVersion=2026-06-24",
+      "ref": "LGUC art144, versión 24-06-2026; plan de evacuación"
+    },
+    "fire_ddu": {
+      "url": "https://www.bcn.cl/leychile/navegar?i=1066314",
+      "ref": "Circular DDU235 ord339 27-05-2010; criterios plan de evacuación"
+    },
+    "providencia": {
+      "url": "https://www.providencia.cl/provi/municipalidad/servicios/obras-municipales/permiso-de-edificacion",
+      "ref": "DOM Providencia, información oficial sobre permisos y exenciones"
+    },
+    "providencia_destination": {
+      "url": "https://transparencia.providencia.cl/Carpeta/VerTabla/24189/4",
+      "ref": "Providencia, procedimientos sectoriales; actualización 15-12-2026, cambio de destino"
+    },
+    "lascondes_patente": {
+      "url": "https://www.lascondes.cl/tramites/patentes-municipales/",
+      "ref": "Las Condes, trámites patentes municipales y modificaciones"
+    },
+    "sec_index": {
+      "url": "https://www.sec.cl/reglamento-de-seguridad-de-las-instalaciones-de-consumo-de-energia-electrica-decreto-08/",
+      "ref": "SEC, DS8/2019, lista de RIC y modificaciones"
+    },
+    "ric18": {
+      "url": "https://www.sec.cl/sitio-web/wp-content/uploads/2021/01/RIC-N18-Presentacion-de-Proyectos.pdf",
+      "ref": "RIC18, Resolución Exenta 33877 30-12-2020, §6.1–6.3"
+    },
+    "ric19": {
+      "url": "https://www.sec.cl/sitio-web/wp-content/uploads/2021/06/RIC-N19-Puesta-en-Servicio-080621.pdf",
+      "ref": "RIC19 PDF publicado junio 2021, §§5,9.1.1,9.2.7–12"
+    },
+    "sec_te1": {
+      "url": "https://www.sec.cl/area-instaladores/e-declarador/",
+      "ref": "SEC e-Declarador, TE1, instaladores autorizados"
+    },
+    "ridaa": {
+      "url": "https://www.bcn.cl/leychile/navegar?idNorma=207101",
+      "ref": "DS50 MOP, RIDAA, arts2(18),12–22,25,31,36"
+    },
+    "rsa": {
+      "url": "https://www.bcn.cl/leychile/navegar?idNorma=71271",
+      "ref": "DS977/1996 Reglamento sanitario alimentos, arts5–8; DS40 DO25-04-2024 sobre vigencia"
+    },
+    "food": {
+      "url": "https://www.chileatiende.gob.cl/fichas/172/1/pdf",
+      "ref": "ChileAtiende / Autoridad Sanitaria, ficha autorización alimentos actualizada 19-02-2026, pp1–2"
+    },
+    "ds594": {
+      "url": "https://www.bcn.cl/leychile/navegar?idNorma=167766",
+      "ref": "DS594 condiciones sanitarias y ambientales lugares de trabajo, arts18–20 residuos industriales; no asimilar residuos generales automáticamente"
+    },
+    "hazard": {
+      "url": "https://www.chileatiende.gob.cl/fichas/58686/1/pdf",
+      "ref": "Autoridad Sanitaria, autorización sitios almacenamiento residuos peligrosos; consultado 2026-12-29"
+    },
+    "waste_local": {
+      "url": "https://providencia.cl/provi/municipalidad/servicios/aseo/servicio-de-inspeccion-de-la-ordenanza-de-aseo",
+      "ref": "Providencia, información oficial retiro especial residuos locales comerciales; solo ejemplo comunal"
+    }
+  },
+  "profiles": [
+    {
+      "id": "cl_retail_scope_contract",
+      "label": "Retail · alcance y coordinación contractual",
+      "scope": "Inventario inicial y paquetes internos; no certifica obligación jurídica.",
+      "activation_condition": "Mandante/profesional confirma encargo, local, fase y fuentes.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "Determinación automática de licencia, geometría, ingeniería, seguridad o normativa"
+      ],
+      "items": [
+        {
+          "id": "rt_scope",
+          "title": "Alcance, predio y actividad",
+          "phase": "scope",
+          "discipline": "coordination",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Brief/TDR, dirección/rol/local, actividad anterior y propuesta, superficie y ocupación declaradas, responsabilidad local vs edificio.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": []
+        },
+        {
+          "id": "rt_base",
+          "title": "Permiso, recepción y planos existentes",
+          "phase": "scope",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Copia permiso/recepción original y modificaciones aplicables, plano base y uso/destino aprobado; si no existe, documentar revisión específica.",
+          "sources": [
+            "minor_form",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope"
+          ]
+        },
+        {
+          "id": "rt_route",
+          "title": "Determinación profesional de ruta",
+          "phase": "scope",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "decision",
+          "evidence": "Informe fechado que confirma estructura, incremento/disminución de ocupación, superficie, destino/actividad, patrimonio y trámite; no cálculo automático.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope",
+            "rt_base"
+          ]
+        },
+        {
+          "id": "rt_owner",
+          "title": "Autorización propietario / partes comunes",
+          "phase": "scope",
+          "discipline": "administrative",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Mandato, documentación copropiedad o acuerdo asamblea cuando corresponda; manual de habilitación y permiso mandante separados.",
+          "sources": [
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope"
+          ],
+          "applicability_condition": "Arrendatario, condominio, partes comunes, reglamento o contrato aplicable."
+        },
+        {
+          "id": "rt_landlord",
+          "title": "Manual de habilitación y aprobación mandante",
+          "phase": "scope",
+          "discipline": "authority",
+          "classification": "conditional",
+          "kind": "contractual",
+          "evidence": "Manual versionado, alcance puntos conexión, restricciones obra/horario, firma o aprobación interna.",
+          "sources": [
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope"
+          ],
+          "applicability_condition": "Mandante o centro comercial lo requiere."
+        },
+        {
+          "id": "rt_arch",
+          "title": "Arquitectura existente/propuesta",
+          "phase": "design",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Planos y detalles, EETT y coordinación con instalaciones según contrato.",
+          "sources": [
+            "minor_form",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope",
+            "rt_route"
+          ]
+        },
+        {
+          "id": "rt_register",
+          "title": "Registro de láminas, EETT y cuadros",
+          "phase": "issue",
+          "discipline": "coordination",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Identificadores, revisión, responsable, fuentes y estado interno; evidencia hash.",
+          "sources": [
+            "minor_form",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope",
+            "rt_route"
+          ]
+        },
+        {
+          "id": "rt_interfaces",
+          "title": "Coordinación de cambios aprobados",
+          "phase": "issue",
+          "discipline": "coordination",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Dependencias explícitas local/edificio, planos/EETT/BOQ/equipos, responsable y verificación de copias.",
+          "sources": [
+            "minor_form",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope",
+            "rt_route"
+          ]
+        },
+        {
+          "id": "rt_boq",
+          "title": "Presupuesto y cantidades",
+          "phase": "issue",
+          "discipline": "costs",
+          "classification": "conditional",
+          "kind": "contractual",
+          "evidence": "Presupuesto contractual y partidas/cubicaciones identificadas; separar presupuesto simplificado exigido por OM.",
+          "sources": [
+            "minor_form",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope",
+            "rt_route"
+          ],
+          "applicability_condition": "TDR solicita presupuesto detallado/BOQ."
+        },
+        {
+          "id": "rt_handover",
+          "title": "Paquete de cierre y constancias",
+          "phase": "issue",
+          "discipline": "coordination",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Archivos vigentes, registros, revisión profesional y constancias externas separadas; acta de mandante si exige.",
+          "sources": [
+            "minor_form",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_scope",
+            "rt_route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_exempt_5121",
+      "label": "Chile · habilitación interior exenta con expediente final",
+      "scope": "Art5.1.2(1), exclusivamente obras no estructurales en edificación existente no vivienda, sin aumento superficie, variación ocupación, cambio destino ni modificación destino/actividad.",
+      "activation_condition": "Profesional confirma todos los supuestos; no confundir mantención u otra exención con este numeral. Confirmar definición OGUC1.1.2 de edificación existente (permiso y recepción definitiva o anterior a Ley4563).",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "Permiso 1-1.2 y recepción 1-5.2 no son parte de esta ruta",
+        "Obra estructural, ampliación, modificación de actividad/ocupación: derivar",
+        "Exención de vivienda del expediente no aplica al local comercial"
+      ],
+      "items": [
+        {
+          "id": "ex_plans",
+          "title": "Planos del proyecto",
+          "phase": "issue",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Proyecto final suscrito por propietario y arquitecto.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "ex_specs",
+          "title": "Especificaciones técnicas",
+          "phase": "issue",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "EETT correspondientes a los planos finales, suscritas.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "ex_install",
+          "title": "Planos y constancias de instalaciones",
+          "phase": "issue",
+          "discipline": "coordination",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Planos de instalaciones incorporadas/modificadas y certificados de autoridad aplicables; vincular overlay sectorial.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Instalaciones incorporadas o modificadas; certificados cuando procedan."
+        },
+        {
+          "id": "ex_arch_report",
+          "title": "Informe del arquitecto",
+          "phase": "issue",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Normas aplicables identificadas, declaración de no afectar estructura y conformidad de obras ejecutadas con proyecto; firma profesional.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "ex_patent",
+          "title": "Patente profesional vigente del arquitecto",
+          "phase": "issue",
+          "discipline": "administrative",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Comprobante de pago vigente, copia.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "ex_mandate",
+          "title": "Mandato del propietario",
+          "phase": "issue",
+          "discipline": "administrative",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Facultad para ejecutar obras y presentar expediente.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Arrendatario presenta expediente (DDU474 §8d)."
+        },
+        {
+          "id": "ex_heritage",
+          "title": "Autorizaciones patrimoniales",
+          "phase": "issue",
+          "discipline": "authority",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Resolución de organismo competente y su alcance.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Inmueble o zona protegida que exige autorización."
+        },
+        {
+          "id": "ex_condo",
+          "title": "Acuerdo copropiedad",
+          "phase": "issue",
+          "discipline": "authority",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Acuerdo de asamblea/documento aplicable al recinto/local con copropiedad, confirmado según Ley21.442.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Unidad de condominio según DDU474; confirmar alcance."
+        },
+        {
+          "id": "ex_archive",
+          "title": "Expediente final presentado y constancia de archivo",
+          "phase": "submission",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Expediente final firmado y constancia/timbre archivado si disponible; si rechazado, conservar motivo y nueva presentación. Archivo no es recepción definitiva ni certificación universal.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "ex_plans",
+            "ex_specs",
+            "ex_arch_report",
+            "ex_patent",
+            "ex_install"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_obra_menor_5141b",
+      "label": "Chile · obra menor modificación sin alterar estructura",
+      "scope": "OGUC5.1.4(1)(B), permiso 1-1.2. No estructural con modificación de ocupación/destino/actividad cuando profesional determina trámite.",
+      "activation_condition": "Profesional/DOM confirma 1B; no tratar ampliación 1A, declaración jurada de ampliación ni alteración estructural como 1B.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "Ampliación hasta 100m2: formulario 1-1.1 o declaración jurada específica según supuesto vigente; fuera del perfil",
+        "Obra nueva/alteración estructural, regularizaciones y regímenes especiales"
+      ],
+      "items": [
+        {
+          "id": "om_form",
+          "title": "Solicitud 1-1.2 y titular/profesionales",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Formulario §§1–6, dominio/representación, firmas y patentes profesionales, descripción, ocupación y superficies declaradas.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "om_prev",
+          "title": "Permiso y recepción anteriores",
+          "phase": "submission",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Referencias originales y posteriores, total/parcial según §7.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "om_cip",
+          "title": "CIP vigente",
+          "phase": "submission",
+          "discipline": "urbanism",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Copia del certificado para el predio según §8.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "om_declaration",
+          "title": "Declaración de profesional competente",
+          "phase": "design",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Normativa aplicable y declaración de cumplimiento, descripción, EETT asociadas y presupuesto §8.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "om_drawings",
+          "title": "Croquis a escala y planimetría",
+          "phase": "design",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Ubicación en edificio, planimetría suficiente según numeral 1B y formulario.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "om_reviewer",
+          "title": "Revisor independiente / ITO",
+          "phase": "submission",
+          "discipline": "coordination",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Informe favorable, inscripciones y datos cuando procedan; ITO puede individualizarse antes del inicio según formulario.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Confirmar uso público, obligación del revisor/ITO y alcance."
+        },
+        {
+          "id": "om_mobility",
+          "title": "Movilidad, cesión/aporte",
+          "phase": "submission",
+          "discipline": "mobility",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Antecedente SEIM/IMIV, densificación, avalúo/cesión/aporte y resolución según supuesto.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Cuando proceda por ocupación/densificación; no cálculo automático."
+        },
+        {
+          "id": "om_studies",
+          "title": "Estudios específicos",
+          "phase": "submission",
+          "discipline": "other",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Carga combustible, seguridad, evacuación, riesgos, telecomunicaciones, SEREMI/otros según §8.1.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Aplicabilidad confirmada por profesional; no imponer todos."
+        },
+        {
+          "id": "om_copies",
+          "title": "Copias y derechos",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Confirmar modalidad actual DOM y pago/copia adicional previo otorgamiento.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Según modalidad, derechos y acto."
+        },
+        {
+          "id": "om_permit",
+          "title": "Permiso obra menor otorgado",
+          "phase": "pre_grant",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Resolución/formulario DOM 1-2.2, alcance/revisión y fecha, no confundir ingreso con otorgamiento.",
+          "sources": [
+            "minvu_index",
+            "oguc"
+          ],
+          "depends_on": [
+            "om_form",
+            "om_cip",
+            "om_declaration",
+            "om_drawings"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_housing_change_destination",
+      "label": "Chile · cambio destino vivienda a otro uso",
+      "scope": "Autorización art5.1.4(4) y LGUC145 para vivienda a otro destino; art4.2.2 cuando proceda.",
+      "activation_condition": "Profesional confirma destino original vivienda, destino propuesto y eventuales obras. Confirmar formulario/canal DOM; no se verificó un único formulario nacional autónomo en índice consultado.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No usar como atajo para cambio de actividad de local no residencial; corresponde nuevo permiso apropiado según DDU474",
+        "Permiso de alteración/ampliación cuando aplicable es otro flujo"
+      ],
+      "items": [
+        {
+          "id": "cd_application",
+          "title": "Solicitud cambio destino y dominio",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Solicitud propietario, destino pedido y parte o totalidad del inmueble, declaración de dominio.",
+          "sources": [
+            "oguc",
+            "ddu474",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "cd_cip",
+          "title": "CIP y uso de suelo",
+          "phase": "submission",
+          "discipline": "urbanism",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "CIP y antecedente de concordancia del nuevo destino con IPT, profesional/DOM.",
+          "sources": [
+            "oguc",
+            "ddu474",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "cd_prior",
+          "title": "Antecedentes permiso, recepción y uso anterior",
+          "phase": "submission",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Referencias de inmueble y recinto; alcance del nuevo destino.",
+          "sources": [
+            "oguc",
+            "ddu474",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "cd_safety",
+          "title": "Antecedentes de nuevo uso",
+          "phase": "submission",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Documentos profesionales de accesibilidad, seguridad, incendio y otros aplicables; no cálculo automático.",
+          "sources": [
+            "oguc",
+            "ddu474",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "cd_works",
+          "title": "Permiso adicional si se requiere obra",
+          "phase": "submission",
+          "discipline": "coordination",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Activar OM 1B si procede u otro permiso de alteración/ampliación; expediente coordinado.",
+          "sources": [
+            "oguc",
+            "ddu474",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Se necesitan obras de alteración/ampliación u otro trámite."
+        },
+        {
+          "id": "cd_density",
+          "title": "Aporte espacio público",
+          "phase": "submission",
+          "discipline": "mobility",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Materialización o garantía del aporte según art2.2.5 bis B.",
+          "sources": [
+            "oguc",
+            "ddu474",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Cambio genera crecimiento por densificación."
+        },
+        {
+          "id": "cd_resolution",
+          "title": "Autorización municipal de destino",
+          "phase": "pre_grant",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Resolución DOM, destino/parte autorizada y condiciones, fecha.",
+          "sources": [
+            "oguc",
+            "providencia_destination"
+          ],
+          "depends_on": [
+            "cd_application",
+            "cd_cip",
+            "cd_safety",
+            "cd_safety_422"
+          ]
+        },
+        {
+          "id": "cd_safety_422",
+          "title": "Informe seguridad art. 4.2.2",
+          "phase": "submission",
+          "discipline": "fire",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Informe firmado por profesional competente sobre cumplimiento de Capítulo 2 Título 4 respecto del nuevo destino; excepción específica del artículo no exime otras condiciones aplicables.",
+          "sources": [
+            "oguc",
+            "ddu474"
+          ],
+          "depends_on": [
+            "cd_safety"
+          ],
+          "applicability_condition": "Cambio destino con carga ocupación >=30 personas según art4.2.2; confirmar carga y alcance por profesional."
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_recepcion_om_1b",
+      "label": "Chile · recepción definitiva obra menor 1B",
+      "scope": "Formulario MINVU 1-5.2 después de obra autorizada 1B y terminada; parcial solo si habilitable independientemente.",
+      "activation_condition": "Profesional confirma permiso recibido y régimen de recepción aplicable; distinto del archivo final exento.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No usar para exención 5.1.2(1) ni términos por declaración jurada; perfiles separados"
+      ],
+      "items": [
+        {
+          "id": "rd_form",
+          "title": "Solicitud 1-5.2 y permiso vigente",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Formulario propietario/arquitecto, permiso y resoluciones, alcance parcial/total, declaraciones y referencias §5–7.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ]
+        },
+        {
+          "id": "rd_arch",
+          "title": "Informe arquitecto de ejecución",
+          "phase": "submission",
+          "discipline": "architecture",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Informe firmado conformidad con permiso y modificaciones §8.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ]
+        },
+        {
+          "id": "rd_constructor",
+          "title": "Declaración constructor y libro de obras",
+          "phase": "submission",
+          "discipline": "coordination",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Declaración medidas gestión/QC, Libro de Obras; profesional confirma norma y registro aplicable.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ]
+        },
+        {
+          "id": "rd_reviewers",
+          "title": "Informe Revisor/ITO",
+          "phase": "submission",
+          "discipline": "coordination",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Informes e inscripciones vigentes si corresponde, de conformidad a normativa.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ],
+          "applicability_condition": "Revisor/ITO aplicable; revisor independiente obligatorio en recepción de edificios de uso público según OGUC5.2.5."
+        },
+        {
+          "id": "rd_changes",
+          "title": "Planos y documentos actualizados",
+          "phase": "submission",
+          "discipline": "coordination",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Cambios declarados; lista reemplazos/adiciones/eliminaciones; resolución según 5.2.8 cuando variación menor y procede.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ],
+          "applicability_condition": "Cambios entre permiso y obra; nunca decidir si son menores por software."
+        },
+        {
+          "id": "rd_professional",
+          "title": "Patentes profesionales",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Comprobantes profesionales que aportan informes o nuevos antecedentes.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ]
+        },
+        {
+          "id": "rd_services",
+          "title": "Certificados instalaciones",
+          "phase": "submission",
+          "discipline": "coordination",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Dotación agua/alcantarillado, TE1/SEC, gas, HVAC eléctrico, telecom u otros según proceda; activar overlay.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ],
+          "applicability_condition": "Instalaciones y autoridad aplicables."
+        },
+        {
+          "id": "rd_fire",
+          "title": "Plan de evacuación Bomberos",
+          "phase": "submission",
+          "discipline": "fire",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Copia plan/plano ingresado a Cuerpo de Bomberos si aplica LGUC144.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ],
+          "applicability_condition": "Edificación colectiva/equipamiento/actividad productiva con carga ocupación >=100; profesional confirma si alcance local/edificio."
+        },
+        {
+          "id": "rd_other",
+          "title": "Ensayes, pavimentos, movilidad y derechos",
+          "phase": "submission",
+          "discipline": "other",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Certificados de ensaye, restitución espacio público, RPI/RIT, aportes/IMIV/IVB/EISTU, derechos cuando corresponda.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "lguc"
+          ],
+          "depends_on": [
+            "om_permit"
+          ],
+          "applicability_condition": "Según obra, permiso y modalidad concreta."
+        },
+        {
+          "id": "rd_receipt",
+          "title": "Recepción definitiva emitida",
+          "phase": "issue",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "statutory",
+          "evidence": "Certificado DOM 1-6.2, fecha/alcance; no inferir aprobación desde solicitud.",
+          "sources": [
+            "minvu_index",
+            "lguc"
+          ],
+          "depends_on": [
+            "rd_form",
+            "rd_arch",
+            "rd_constructor",
+            "rd_services",
+            "rd_fire"
+          ]
+        },
+        {
+          "id": "rd_gas_hvac",
+          "title": "Gas y climatización eléctrica: declaraciones aplicables",
+          "phase": "submission",
+          "discipline": "hvac",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Declaración de instalación interior gas con acuso SEC, y declaración instalador instalaciones eléctricas calefacción/agua caliente/aire acondicionado cuando procede; confirmar modalidad y tipo con especialista.",
+          "sources": [
+            "receipt_form",
+            "oguc",
+            "sec_index"
+          ],
+          "depends_on": [
+            "rd_services"
+          ],
+          "applicability_condition": "Instalaciones de gas o climatización/calefacción eléctrica incorporadas o modificadas; especialidad confirma trámite."
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_electrical_overlay",
+      "label": "Retail · instalaciones eléctricas SEC",
+      "scope": "Proyecto y puesta en servicio de instalaciones consumo nuevas/ampliadas/modificadas; no toda mantención/enchufe implica TE1.",
+      "activation_condition": "Instalador autorizado confirma alcance, RIC aplicables, intervención existente vs nueva y declaración correspondiente.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "Diseño, cálculos, pruebas, inspección y firma no realizados por software"
+      ],
+      "items": [
+        {
+          "id": "el_base",
+          "title": "Proyecto eléctrico existente/alcance",
+          "phase": "design",
+          "discipline": "electricity",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Antecedentes de instalación existente y efecto de remodelación parcial, plan de intervención firmado (RIC19 9.2.7).",
+          "sources": [
+            "ric18",
+            "ric19",
+            "sec_te1"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "el_plan",
+          "title": "Planos, diagrama unilineal y cargas",
+          "phase": "design",
+          "discipline": "electricity",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Planos especializados con cuadro cargas, simbología, unilineal, códigos de lámina, registro de láminas y componentes conforme RIC18 §6.3.",
+          "sources": [
+            "ric18",
+            "ric19",
+            "sec_te1"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "el_memory",
+          "title": "Memoria, EETT y cubicación",
+          "phase": "design",
+          "discipline": "electricity",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Memoria técnica/cálculos/EETT/cubicación y certificados de producto cuando procedan; RIC18 §6.2.",
+          "sources": [
+            "ric18",
+            "ric19",
+            "sec_te1"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Presentación obligatoria si supuestos §6.2.1 (potencia declarada >10kW, edificios/conjuntos, local reunión, ambientes explosivos, MT); confirmar instalador."
+        },
+        {
+          "id": "el_tests",
+          "title": "Verificación inicial y fotos",
+          "phase": "issue",
+          "discipline": "electricity",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Resultados ensayos/mediciones e instrumentos/calibración e informe de imágenes conforme RIC18/19, firmado.",
+          "sources": [
+            "ric18",
+            "ric19",
+            "sec_te1"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "el_te1",
+          "title": "Inscripción/declaración TE1",
+          "phase": "issue",
+          "discipline": "electricity",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Registro SEC e-Declarador y constancia/acuso; autoridad e instalador verificados; no autodeclaración IA.",
+          "sources": [
+            "ric18",
+            "ric19",
+            "sec_te1"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "el_supply",
+          "title": "Empalme/distribuidor o administración",
+          "phase": "issue",
+          "discipline": "electricity",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Capacidad disponible declarada, solicitud y constancia de conexión/aumento/conformidad cuando aplique.",
+          "sources": [
+            "ric18",
+            "ric19",
+            "sec_te1"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Nuevo suministro, aumento capacidad, o interfaz edificio/arrendador."
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_sanitary_overlay",
+      "label": "Retail · agua potable y alcantarillado",
+      "scope": "Instalaciones domiciliarias, conexiones o modificación relevante, RIDAA + OGUC5.9.1.",
+      "activation_condition": "Proyectista/empresa sanitaria confirma si obras interiores del local afectan arranque/unión/red, factibilidad y recepción aplicables.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No asumir nueva factibilidad o certificado de conexión por un artefacto cambiado",
+        "Excluye tratamiento industrial, aguas grises y sistemas particulares salvo derivación"
+      ],
+      "items": [
+        {
+          "id": "san_existing",
+          "title": "Base sanitaria y puntos de conexión",
+          "phase": "design",
+          "discipline": "water",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Plano existente, dotación, límites local/edificio y capacidad declarada; definir prestador y responsabilidad.",
+          "sources": [
+            "ridaa",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "san_feasibility",
+          "title": "Factibilidad del prestador",
+          "phase": "design",
+          "discipline": "water",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Certificado cuando trámite de proyecto/conexión lo exige, alcance y vigencia.",
+          "sources": [
+            "ridaa",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Nuevo servicio/modificación relevante según RIDAA y prestador; no automático en remodelación interior."
+        },
+        {
+          "id": "san_plans",
+          "title": "Proyecto agua y desagües",
+          "phase": "design",
+          "discipline": "sewer",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Planos, memoria, EETT y proyecto definitivo con cambios; prueba/documentos según RIDAA y profesional.",
+          "sources": [
+            "ridaa",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "san_receipt",
+          "title": "Certificado instalaciones agua/alcantarillado",
+          "phase": "issue",
+          "discipline": "sewer",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Recepción/dotación acreditada por prestador o autorización sanitaria según proceda; vincular DOM.",
+          "sources": [
+            "ridaa",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Conexión/recepción o cambio que requiere documento, alcance confirmado."
+        },
+        {
+          "id": "san_special",
+          "title": "Tratamiento, RILES y otros sistemas",
+          "phase": "design",
+          "discipline": "sewer",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Derivar a especialista; documentos de autorización aplicable y descarga; no dimensionar.",
+          "sources": [
+            "ridaa",
+            "oguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Proceso/descarga especial, tratamiento, aguas grises o sistema particular."
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_fire_overlay",
+      "label": "Retail · seguridad y evacuación",
+      "scope": "Checklist documental; no estudio ni cálculo de protección incendio o seguridad.",
+      "activation_condition": "Profesional define si alcance afecta sistemas activos/pasivos del local y edificio; carga ocupación y dominio confirmados.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No certificado universal Bomberos ni equivalencia a aprobación de plan"
+      ],
+      "items": [
+        {
+          "id": "fi_basis",
+          "title": "Criterios de seguridad y evacuación",
+          "phase": "design",
+          "discipline": "fire",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Plano vigente, alcance/carga ocupación declarada, interfaces y responsable; estudio de seguridad/evacuación/carga combustible cuando proceda.",
+          "sources": [
+            "oguc",
+            "minor_form"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "fi_study",
+          "title": "Estudios técnicos exigibles",
+          "phase": "design",
+          "discipline": "fire",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Informe de especialista correspondiente; incluir revisión de accesibilidad, protección contra incendios y evacuación según supuesto.",
+          "sources": [
+            "minor_form",
+            "oguc"
+          ],
+          "depends_on": [
+            "fi_basis"
+          ],
+          "applicability_condition": "Profesional determina estudio exigible por OGUC Título 4."
+        },
+        {
+          "id": "fi_plan",
+          "title": "Plan de evacuación con ingreso Bomberos",
+          "phase": "submission",
+          "discipline": "fire",
+          "classification": "conditional",
+          "kind": "statutory",
+          "evidence": "Plan y plano de evacuación, ficha/guía según DDU235, constancia ingreso; no aprobación automática.",
+          "sources": [
+            "fire",
+            "fire_ddu"
+          ],
+          "depends_on": [
+            "fi_basis"
+          ],
+          "applicability_condition": "Recepción colectiva/equipamiento/actividad productiva carga >=100; confirmar escala del inmueble."
+        },
+        {
+          "id": "fi_systems",
+          "title": "Sistemas incendio y entrega de pruebas",
+          "phase": "issue",
+          "discipline": "fire",
+          "classification": "conditional",
+          "kind": "contractual",
+          "evidence": "Planos/EETT, equipos/series, pruebas, recepción mandante/especialista y documentación de autoridad si procede.",
+          "sources": [
+            "oguc",
+            "receipt_form"
+          ],
+          "depends_on": [
+            "fi_basis"
+          ],
+          "applicability_condition": "Se incorpora/modifica sistema, o mandante exige."
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_waste_overlay",
+      "label": "Retail · residuos y manejo de desechos",
+      "scope": "Separar residuos ordinarios del local, escombros de habilitación, industriales/peligrosos o actividad especial regulada.",
+      "activation_condition": "Responsable y profesional clasifican actividad/residuos, municipio, edificio y terceros autorizados.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No imponer universalmente sala residuos, permiso residuos peligrosos ni proyecto REP"
+      ],
+      "items": [
+        {
+          "id": "wa_plan",
+          "title": "Plan contractual de retiro y almacenamiento",
+          "phase": "design",
+          "discipline": "waste",
+          "classification": "required",
+          "kind": "contractual",
+          "evidence": "Inventario categorías/volumen declarados, ruta y punto retiro, horario, encargado, operador y documentos mandante.",
+          "sources": [
+            "waste_local"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "wa_municipality",
+          "title": "Retiro especial / ordenanza local",
+          "phase": "issue",
+          "discipline": "waste",
+          "classification": "conditional",
+          "kind": "local",
+          "evidence": "Contrato operador o constancia municipal/permiso correspondiente; Providencia ejemplo no universal.",
+          "sources": [
+            "waste_local"
+          ],
+          "depends_on": [
+            "wa_plan"
+          ],
+          "applicability_condition": "Servicio municipal no cubre configuración/volumen/horario o contrato requiere retiro especial."
+        },
+        {
+          "id": "wa_industrial",
+          "title": "Residuos industriales",
+          "phase": "issue",
+          "discipline": "waste",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Autorizaciones/declaraciones y acreditación operador conforme DS594 arts18–20 cuando aplicable; distinguir industriales peligrosos.",
+          "sources": [
+            "ds594"
+          ],
+          "depends_on": [
+            "wa_plan"
+          ],
+          "applicability_condition": "Clasificación industrial confirmada; no inferir por ser comercio."
+        },
+        {
+          "id": "wa_hazard",
+          "title": "Almacenamiento residuos peligrosos",
+          "phase": "issue",
+          "discipline": "waste",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Autorización sanitaria/proyecto cuando aplican criterios de la autoridad; responsable verifica clasificación.",
+          "sources": [
+            "hazard"
+          ],
+          "depends_on": [
+            "wa_plan"
+          ],
+          "applicability_condition": "Residuos peligrosos y almacenamiento sujeto a autorización."
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_food_overlay",
+      "label": "Retail · autorización sanitaria alimentos",
+      "scope": "Instalaciones de elaboración, almacenamiento, distribución o expendio alimentos/aditivos; No activar a comercio no alimentario.",
+      "activation_condition": "Responsable confirma actividad alimentos y SEREMI; presentar cuando local habilitado según ficha oficial.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No reemplaza autorización municipal, patente ni recepción DOM"
+      ],
+      "items": [
+        {
+          "id": "fo_municipality",
+          "title": "Antecedente municipal",
+          "phase": "submission",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Autorización municipal compatible con plano regulador.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "fo_layout",
+          "title": "Plano planta e instalaciones sanitarias",
+          "phase": "submission",
+          "discipline": "water",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Plano/croquis a escala, agua y alcantarillado con boleta/reconocimiento red o resolución particular.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "fo_process",
+          "title": "Rubro, proceso y materias primas",
+          "phase": "submission",
+          "discipline": "other",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Descripción procesos, materias primas, tipo productos/alimentos y rubro.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "fo_control",
+          "title": "Buenas prácticas / control sanitario y residuos",
+          "phase": "submission",
+          "discipline": "waste",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Sistema control calidad sanitaria y manejo eliminación desechos.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "fo_hvac",
+          "title": "Extracción/ventilación y frío",
+          "phase": "submission",
+          "discipline": "hvac",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Croquis o memoria técnico de eliminación calor, olor/vapor y refrigeración cuando corresponda.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Según procesos, alimentos y alcance."
+        },
+        {
+          "id": "fo_mall",
+          "title": "Autorización arriendo y servicios higiénicos",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "conditional",
+          "kind": "sectoral",
+          "evidence": "Contrato/arriendo o autorización propiedad privada legalizada; carta para uso exclusivo servicios higiénicos personal dentro de distancia indicada en ficha, según corresponda.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ],
+          "applicability_condition": "Centro comercial; profesional confirma requerimientos y documentación."
+        },
+        {
+          "id": "fo_authorization",
+          "title": "Resolución sanitaria",
+          "phase": "submission",
+          "discipline": "authority",
+          "classification": "required",
+          "kind": "sectoral",
+          "evidence": "Resolución SEREMI, actividad, local, alcance, fecha/vigencia; verificar renovación/cambio condiciones.",
+          "sources": [
+            "rsa",
+            "food"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cl_retail_operating_patente",
+      "label": "Retail · patente y apertura",
+      "scope": "Flujo administrativo separado de la entrega técnica; municipio varía.",
+      "activation_condition": "Titular confirma actividad económica, dirección, régimen de patente y requisitos actuales de la comuna.",
+      "user_confirmation_required": true,
+      "not_in_scope": [
+        "No declarar negocio autorizado desde carpeta técnica, TE1 o recepción"
+      ],
+      "items": [
+        {
+          "id": "pa_use",
+          "title": "Informe de uso de suelo / actividad",
+          "phase": "scope",
+          "discipline": "urbanism",
+          "classification": "required",
+          "kind": "local",
+          "evidence": "Pronunciamiento DOM o antecedente aplicable concordante con actividad; comuna define trámite.",
+          "sources": [
+            "ddu474",
+            "lascondes_patente",
+            "lguc"
+          ],
+          "depends_on": [
+            "rt_route"
+          ]
+        },
+        {
+          "id": "pa_patente",
+          "title": "Solicitud y resolución patente",
+          "phase": "submission",
+          "discipline": "administrative",
+          "classification": "required",
+          "kind": "local",
+          "evidence": "Documentos municipales vigentes, ingreso y resolución/constancia separadas; confirmar permisos sectoriales según giro.",
+          "sources": [
+            "lascondes_patente",
+            "lguc"
+          ],
+          "depends_on": [
+            "pa_use"
+          ]
+        }
+      ]
+    }
+  ]
+}

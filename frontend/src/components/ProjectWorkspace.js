@@ -1,6 +1,6 @@
 import {useReleaseSession} from './ReleaseSession';
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControlLabel,LinearProgress,Paper,Stack,Switch,TextField,Typography} from '@mui/material';
+import {Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControlLabel,LinearProgress,Paper,Stack,Switch,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
 import DossierDashboard,{saveJSON} from './DossierDashboard';
 import ExampleProjectOnboarding from './ExampleProjectOnboarding';
@@ -9,11 +9,13 @@ import DossierDependencies from './DossierDependencies';
 import ServerWorkspaceSync from './ServerWorkspaceSync';
 import {commitRemoteWorkspace} from './workspaceLocalApply';
 import {deriveProject,localCivilDate} from './dossierReportModel';
-import {TEMPLATES,STATUS,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,createDossier,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
+import {TEMPLATES,STATUS,requiresRouteConfirmation,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,createDossier,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
 
-function ProjectDialog({project,onClose,onSave}){
+function ProjectDialog({project,actor,onClose,onSave}){
  const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:'',code:'',owner:'',dueDate:'',template:'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState('');
- const patch=(k,v)=>setDraft(d=>({...d,[k]:v}));
+ const [route,setRoute]=useState({confirmed:false,professional:'',reference:''}),[declaredActor,setDeclaredActor]=useState(actor||'');
+ const needsRoute=!project&&requiresRouteConfirmation(draft.template);
+ const patch=(k,v)=>{if(k==='template')setRoute({confirmed:false,professional:'',reference:''});else if(!project)setRoute(r=>({...r,confirmed:false}));setDraft(d=>({...d,[k]:v}));};
  return <Dialog open onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>{project?'Editar proyecto':'Crear proyecto'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
   <TextField label="Nombre del proyecto" value={draft.name} onChange={e=>patch('name',e.target.value)} fullWidth/>
   <TextField label="Código del proyecto" value={draft.code} onChange={e=>patch('code',e.target.value)}/>
@@ -21,9 +23,16 @@ function ProjectDialog({project,onClose,onSave}){
   <TextField type="date" label="Fecha objetivo del proyecto" value={draft.dueDate} onChange={e=>patch('dueDate',e.target.value)} InputLabelProps={{shrink:true}}/>
   <TextField select label="Plantilla documental inicial" value={draft.template} onChange={e=>patch('template',e.target.value)} SelectProps={{native:true}} InputLabelProps={{shrink:true}} disabled={!!project}>{Object.entries(TEMPLATES).map(([k,t])=><option key={k} value={k}>{t.label}</option>)}</TextField>
   <Alert severity="info">{TEMPLATES[draft.template].scope}</Alert>
+  {needsRoute&&<>
+   <Alert severity="warning">Esta es una plantilla documental orientativa; no determina el trámite ni acredita cumplimiento. Confirma el alcance o la ruta con un profesional competente antes de crearla.</Alert>
+   <TextField label="Profesional que confirmó el alcance o trámite" value={route.professional} onChange={e=>setRoute(r=>({...r,professional:e.target.value,confirmed:false}))} inputProps={{maxLength:120}}/>
+   <TextField label="Referencia y fundamento de confirmación" value={route.reference} onChange={e=>setRoute(r=>({...r,reference:e.target.value,confirmed:false}))} helperText="Fecha, informe, alcance y versión revisada; identidad y referencia declaradas, no verificadas." multiline inputProps={{maxLength:1000}}/>
+   <TextField label="Nombre declarado de quien registra" value={declaredActor} onChange={e=>{setDeclaredActor(e.target.value);setRoute(r=>({...r,confirmed:false}));}} inputProps={{maxLength:120}}/>
+   <FormControlLabel control={<Checkbox checked={route.confirmed} onChange={e=>setRoute(r=>({...r,confirmed:e.target.checked}))}/>} label="Confirmo que el profesional indicado determinó este alcance o trámite para este proyecto."/>
+  </>}
   {project&&<TextField label="Motivo de edición del proyecto" value={reason} onChange={e=>setReason(e.target.value)} multiline/>}
   {error&&<Alert severity="error">{error}</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancelar</Button><Button variant="contained" disabled={!draft.name.trim()||(!!project&&!reason.trim())} onClick={()=>{try{onSave(draft,reason);onClose();}catch(e){setError(e.message);}}}>{project?'Guardar proyecto':'Crear proyecto'}</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancelar</Button><Button variant="contained" disabled={!draft.name.trim()||(!!project&&!reason.trim())||(needsRoute&&(!route.confirmed||!route.professional.trim()||!route.reference.trim()||!declaredActor.trim()))} onClick={()=>{try{onSave(needsRoute?{...draft,routeConfirmation:{confirmed:true,professional:route.professional.trim(),reference:route.reference.trim()}}:draft,reason,needsRoute?declaredActor.trim():actor);onClose();}catch(e){setError(e.message);}}}>{project?'Guardar proyecto':'Crear proyecto'}</Button></DialogActions></Dialog>;
 }
 function LifeDialog({kind,project,actor,onClose,onConfirm}){
  const [text,setText]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState('');
@@ -222,7 +231,7 @@ export default function ProjectWorkspace({ProjectReporting=null,PortfolioReporti
      dependencySession.current.set(projectKey(selected),graph);
     }}/></Box>}
   </Stack>}
-  {editing&&<ProjectDialog key={editing.project?.id||'new'} project={editing.project} onClose={()=>setEditing(null)} onSave={(draft,reason)=>{if(editing.project){const d=ref.current.projects.find(x=>x.project.id===editing.project.id);update(editProject(d,{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason));}else{create(createDossier(draft,actor));setTab('checklist');}}}/>}
+  {editing&&<ProjectDialog key={editing.project?.id||'new'} project={editing.project} actor={actor} onClose={()=>setEditing(null)} onSave={(draft,reason,creationActor)=>{if(editing.project){const d=ref.current.projects.find(x=>x.project.id===editing.project.id);update(editProject(d,{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason));}else{create(createDossier(draft,creationActor));setTab('checklist');}}}/>}
   {life&&<LifeDialog key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={confirmLife}/>}
   {confirm&&<Dialog open onClose={()=>setConfirm(null)} maxWidth="sm" fullWidth><DialogTitle>Confirmar acción local</DialogTitle><DialogContent><Alert severity="warning">{confirmText[confirm.kind]}</Alert></DialogContent><DialogActions><Button onClick={()=>setConfirm(null)}>Cancelar</Button><Button variant="contained" color={confirm.kind==='clear'?'error':'primary'} onClick={finishConfirm}>Confirmar</Button></DialogActions></Dialog>}
  </Stack>;
