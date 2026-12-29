@@ -64,13 +64,14 @@ def check(root=ROOT,check_installed=False):
     require(set(services)=={'api','web'},'Pilot must contain only API and web.')
     api,web=services['api'],services['web']
     require(not api.get('ports') and web.get('ports')==['127.0.0.1:8080:8080'],'Only web loopback port 8080 may be published.')
-    require(compose.get('networks')=={'pilot_private':{'internal':True}},'Pilot network must remain internal.')
+    require(compose.get('networks')=={'pilot_private':{'internal':True},'pilot_ingress':{'driver':'bridge','driver_opts':{'com.docker.network.bridge.host_binding_ipv4':'127.0.0.1'}}},'Require private API network and loopback-default web ingress bridge.')
     require(not compose.get('volumes') and not compose.get('secrets'),'No persistent volumes or secret mounts by default.')
     for name,service in services.items():
         require(service.get('platform')=='linux/amd64',f'{name} platform must match tested lock.')
         require(service.get('user')=='10001:10001' and service.get('read_only') is True,f'{name} must be nonroot/read-only.')
         require(service.get('cap_drop')==['ALL'] and 'no-new-privileges:true' in service.get('security_opt',[]),f'{name} privilege restrictions missing.')
-        require(service.get('networks')==['pilot_private'] and not service.get('volumes') and not service.get('privileged') and not service.get('network_mode') and not service.get('env_file'),f'{name} has unexpected host/volume access.')
+        expected_networks=['pilot_private'] if name=='api' else ['pilot_private','pilot_ingress']
+        require(service.get('networks')==expected_networks and not service.get('volumes') and not service.get('privileged') and not service.get('network_mode') and not service.get('env_file'),f'{name} has unexpected host/volume access.')
         require(service.get('logging')=={'driver':'none'} and service.get('restart')=='no',f'{name} persistent logging/restart not disabled.')
         require(service.get('init') is True and service.get('pids_limit',0)>0 and service.get('ulimits',{}).get('core')=={'soft':0,'hard':0},f'{name} process/core bounds missing.')
         require(service.get('mem_limit') and service.get('memswap_limit')==service.get('mem_limit') and service.get('cpus'),f'{name} memory/CPU bounds missing.')

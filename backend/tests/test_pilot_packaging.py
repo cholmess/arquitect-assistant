@@ -35,3 +35,35 @@ def test_startup_refuses_unsafe_slot_or_remote_storage_override():
         with pytest.raises(ValueError):entry.validate_config(config,detected)
     cmd=entry.command()
     assert cmd[cmd.index('--workers')+1]=='1' and '--no-access-log' in cmd and '--no-proxy-headers' in cmd
+
+
+def test_loopback_ingress_only_for_web():
+    import json
+    compose=json.loads((ROOT/'compose.pilot.json').read_text())
+    assert compose['services']['api']['networks']==['pilot_private']
+    assert not compose['services']['api'].get('ports')
+    assert compose['services']['web']['networks']==['pilot_private','pilot_ingress']
+    assert compose['services']['web']['ports']==['127.0.0.1:8080:8080']
+    assert compose['networks']['pilot_private']=={'internal':True}
+    assert compose['networks']['pilot_ingress']['driver_opts']['com.docker.network.bridge.host_binding_ipv4']=='127.0.0.1'
+
+
+@pytest.mark.asyncio
+async def test_bounded_loopback_readiness_recovers_then_fails_closed():
+    import httpx
+    smoke=load('scripts/smoke_pilot_packaging.py','pilot_smoke')
+    responses=iter([None,503,200])
+    async def handler(request):
+        assert str(request.url)=='http://127.0.0.1:8080/health'
+        status=next(responses)
+        if status is None:
+            raise httpx.ConnectError('not ready',request=request)
+        return httpx.Response(status,json={'status':'healthy' if status==200 else 'unavailable'})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler),base_url=smoke.LOOPBACK,trust_env=False) as client:
+        result=await smoke.await_loopback_ready(client,seconds=2)
+        assert result.status_code==200
+    async def bad(request):
+        return httpx.Response(200,json={'status':'not healthy'})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(bad),base_url=smoke.LOOPBACK,trust_env=False) as client:
+        with pytest.raises(RuntimeError,match='Host loopback health not ready'):
+            await smoke.await_loopback_ready(client,seconds=.05)

@@ -40,7 +40,7 @@
       "cap_drop": ["ALL"],
       "security_opt": ["no-new-privileges:true"],
       "ports": ["127.0.0.1:8080:8080"],
-      "networks": ["pilot_private"],
+      "networks": ["pilot_private", "pilot_ingress"],
       "depends_on": { "api": { "condition": "service_healthy" } },
       "mem_limit": "512m",
       "memswap_limit": "512m",
@@ -58,6 +58,10 @@
     }
   },
   "networks": {
-    "pilot_private": { "internal": true }
+    "pilot_private": { "internal": true },
+    "pilot_ingress": {
+      "driver": "bridge",
+      "driver_opts": { "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1" }
+    }
   }
 }

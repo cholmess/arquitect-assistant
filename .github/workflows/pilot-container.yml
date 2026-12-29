@@ -44,8 +44,26 @@ jobs:
         run: docker compose -f compose.pilot.json build
       - name: Start only isolated loopback containers
         run: docker compose -f compose.pilot.json up -d --wait --wait-timeout 90
+      - name: Require loopback-only published port and private API
+        run: |
+          test "$(docker compose -f compose.pilot.json port web 8080)" = "127.0.0.1:8080"
+          api_id="$(docker compose -f compose.pilot.json ps -q api)"
+          web_id="$(docker compose -f compose.pilot.json ps -q web)"
+          # Inspect only network/port metadata, never full config/environment/logs.
+          docker inspect --format '{{json .NetworkSettings.Ports}}' "$api_id"
+          docker inspect --format '{{json .NetworkSettings.Ports}}' "$web_id"
+          test "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$api_id")" = 1
+          test "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$web_id")" = 2
+          test "$(docker inspect --format '{{range $p,$m := .NetworkSettings.Ports}}{{range $m}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' "$api_id")" = ""
+          test "$(docker inspect --format '{{range $p,$m := .NetworkSettings.Ports}}{{range $m}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' "$web_id")" = "127.0.0.1:8080"
       - name: Verify actual loopback proxy, bounds and mixed closure
         run: python scripts/smoke_pilot_packaging.py --compose
+      - name: Bounded non-sensitive network diagnostics on failure
+        if: ${{ failure() }}
+        run: |
+          docker compose -f compose.pilot.json ps || true
+          docker compose -f compose.pilot.json port web 8080 || true
+          docker network ls --filter label=com.docker.compose.project=arquitect-local-pilot || true
       - name: Stop ephemeral test containers
         if: ${{ always() }}
         run: docker compose -f compose.pilot.json down --volumes --remove-orphans
