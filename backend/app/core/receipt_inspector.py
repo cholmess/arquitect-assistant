@@ -622,6 +622,58 @@ def gate_source_reverification_receipt(r):
                   "El recibo declara replay exacto de un control estricto, que puede reproducir coincidencias o pendientes. Aquí sólo se leyó el JSON: no se recibieron PDF/DXF, registro, vínculos o recibo original; no se verificó su autoridad, vigencia, contenido del plano o aprobación. Un replay de pendientes no convierte los originales en conformes.")
 
 
+def review_archive_replay_receipt(r):
+    from app.core import release_review_archive as archive,release_review_package as package
+    fields=("schema","status","archive_sha256","archive_bytes","package_manifest_sha256","ledger_manifest_sha256",
+            "exact_archive_bytes_reproduced","counts","members","gate_originals_reread","current_project_revision_verified",
+            "authorship_authenticated","professional_approval","submission_performed","limitations","replay_sha256")
+    require(exact(r,fields) and r["schema"]=="release-review-archive-replay/v1","Formato de constancia de replay no reconocido.")
+    hashcheck(r,"replay_sha256")
+    require(all(good(r[k]) for k in ("archive_sha256","package_manifest_sha256","ledger_manifest_sha256"))
+            and count(r["archive_bytes"]) and 0<r["archive_bytes"]<=archive.MAX_ARCHIVE
+            and r["exact_archive_bytes_reproduced"] is True
+            and all(r[k] is False for k in ("gate_originals_reread","current_project_revision_verified","authorship_authenticated","professional_approval","submission_performed")),
+            "Alcance o huellas declaradas del replay incoherentes.")
+    require(r["limitations"]==["Sólo se reprodujo el paquete aportado; no se autentica al emisor ni se verifica vigencia del proyecto.",
+                             "No se aportan ni releen los PDF/DXF originales vinculados por el control. No se revisó contenido de planos.",
+                             "El estado bloqueado o pendiente se conserva; no se adjunta, aprueba ni presenta automáticamente."],
+            "Limitaciones de replay alteradas.")
+    members=r["members"];bounds=(*package.LIMITS,package.MAX_CHECKLIST,archive.MAX_MANIFEST)
+    require(isinstance(members,list) and len(members)==len(package.ALL_MEMBERS),"Inventario de replay incompleto.")
+    for m,name,limit in zip(members,package.ALL_MEMBERS,bounds):
+        require(exact(m,("name","bytes","sha256")) and m["name"]==name and good(m["sha256"])
+                and count(m["bytes"]) and 0<m["bytes"]<=limit,"Miembro declarado del ZIP inválido.")
+    # The canonical producer emits stored members with no extra/comment and
+    # one central/local header per entry. This is declared shape, not replay.
+    require(r["archive_bytes"]==22+sum(76+2*len(m["name"].encode("ascii"))+m["bytes"] for m in members),
+            "Tamaño de ZIP declarado contradictorio.")
+    c=r["counts"]
+    require(exact(c,("changes","role_checks","sheet_links","metadata_matched_links","drawing_content_reviewed","blockers"))
+            and all(count(v) for v in c.values()) and 1<=c["changes"]<=closure.MAX_CHANGES
+            and c["changes"]<=c["role_checks"]<=4*c["changes"]
+            and c["metadata_matched_links"]<=c["sheet_links"]<=ledger.MAX_EDGES
+            and c["drawing_content_reviewed"]==0 and c["blockers"]<=1+c["changes"]+c["sheet_links"],
+            "Conteos declarados de replay incoherentes.")
+    # Every unmatched linked sheet emits exactly one blocker, every
+    # change with no linked sheet emits one, and the gate contributes 0/1.
+    # The JSON has no per-change links, so only the feasible interval can
+    # be established here; never infer which change or gate was blocked.
+    unmatched=c["sheet_links"]-c["metadata_matched_links"]
+    missing_min=max(0,c["changes"]-c["sheet_links"])
+    missing_max=c["changes"]-(1 if c["sheet_links"] else 0)
+    require(unmatched+missing_min<=c["blockers"]<=unmatched+missing_max+1,
+            "Bloqueos declarados de replay contradictorios.")
+    expected="review_archive_reproduced_blocked" if c["blockers"] else "review_archive_reproduced_pending"
+    require(r["status"]==expected and (c["blockers"]>0 or c["metadata_matched_links"]==c["sheet_links"]>=c["changes"]),
+            "Estado de replay declarado contradictorio.")
+    return result("review_archive_replay","Constancia de replay de paquete archivado",r,"replay_sha256",expected,
+                  [metric("Cambios declarados",c["changes"]),metric("Vínculos declarados",c["sheet_links"]),
+                   metric("Bloqueos declarados",c["blockers"]),metric("Contenido de planos revisado",0)],
+                  [ref("ZIP declarado",r["archive_sha256"]),ref("Manifiesto de paquete declarado",r["package_manifest_sha256"]),
+                   ref("Expediente declarado",r["ledger_manifest_sha256"]),*[ref(m["name"],m["sha256"]) for m in members]],
+                  "El recibo declara reproducción previa del paquete archivado. Aquí sólo se inspeccionó el JSON y su estructura; no se recibió ni reabrió el ZIP, sus miembros ni los originales del control, no se autenticó origen, vigencia, firma o aprobación. Adjuntar conserva únicamente evidencia recibida.")
+
+
 def inspect(blob):
     try:
         r=ledger.decode(blob)
@@ -632,6 +684,7 @@ def inspect(blob):
             r=strict_decode(blob)
             out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
         elif schema=="gate-source-reverification/v1":out=gate_source_reverification_receipt(r)
+        elif schema=="release-review-archive-replay/v1":out=review_archive_replay_receipt(r)
         elif schema=="release-case-ledger/v1":out=ledger_receipt(r)
         elif schema=="ifc-product-closure-draft/v1":out=ifc_draft(r)
         elif schema=="ifc-closure-reverification/v1":out=ifc_reverification(r)

@@ -40,6 +40,9 @@ def run():
     if action=='receipt_inspect':
         from app.core import receipt_inspector
         result=receipt_inspector.inspect(b)
+    elif action=='release_review_archive_replay':
+        from app.core.release_review_archive import replay
+        result=replay(b)
     elif action=='release_ledger_review_package':
         from app.core import release_review_package
         result=release_review_package.build(*blobs)

@@ -9,7 +9,7 @@ MAX_INPUT=70*1024*1024
 MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
-LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','receipt_inspect'}
+LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','release_review_archive_replay','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
 PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register','office_literal_reverify'}
 MAX_PROFILE_OUTPUT=2*1024*1024
@@ -30,6 +30,9 @@ def ledger_limits(action):
     from app.core.release_ledger import MAX_ZIP,MAX_JSON,MAX_MAPPING
     from app.core.issue_gate import MAX_CSV
     if action=='receipt_inspect':return (MAX_JSON,)
+    if action=='release_review_archive_replay':
+        from app.core.release_review_archive import MAX_ARCHIVE
+        return (MAX_ARCHIVE,)
     if action=='release_ledger_review_package':
         from app.core.release_review_package import LIMITS
         return LIMITS

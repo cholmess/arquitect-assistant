@@ -48,6 +48,7 @@ LIMIT_PROBES={
     '/api/v1/office-format-triage/reverify':5,
     '/api/v1/issue-gate/verify':56,
     '/api/v1/issue-gate/reverify':56,
+    '/api/v1/release-ledger/review-archive-replay':43,
     '/api/v1/release-ledger/review-package':34,
     '/api/v1/release-ledger/build':30,
 }
@@ -145,16 +146,57 @@ async def review_package_workflow(client,use_proxy,asset,gate_raw,register):
         assert all(meta[k] is False for k in ('gate_source_artifact_members_added','gate_source_artifact_bytes_rechecked',
                     'drawing_content_reviewed','receipt_authorship_authenticated','professional_approval',
                     'submission_performed','impact_scope_completeness_verified'))
-        assert meta['members']==[{'name':name,'bytes':len(z.read(name)),'sha256':sha(z.read(name))}
-                                 for name in (*names,checklist_name)]
+        exact_members=[{'name':name,'bytes':len(z.read(name)),'sha256':sha(z.read(name))}
+                       for name in (*names,checklist_name,manifest_name)]
+        assert meta['members']==exact_members[:-1]
     # One byte change in supplied ledger JSON, semantic JSON still unchanged.
     mismatched=await client.post('/api/v1/release-ledger/review-package',files=[*files[:-1],
                                   (keys[-1],(names[-1],ledger_raw+b'\n'))])
     assert mismatched.status_code==422 and 'reproducción exacta' in mismatched.json()['detail']
     assert mismatched.headers.get('content-type','').startswith('application/json')
     if use_proxy:assert mismatched.headers.get('cache-control')=='no-store'
+    # Replay the actual archived ZIP alone. Do not supply current drawings or
+    # reconstruct any archived member in the smoke client.
+    replay_path='/api/v1/release-ledger/review-archive-replay'
+    replay=ok(await client.post(replay_path,files={'archive':('original-review.zip',package.content,'application/zip')}))
+    assert replay.headers['cache-control']=='no-store'
+    proof_raw=replay.content;proof=replay.json()
+    assert proof['schema']=='release-review-archive-replay/v1' and proof['status']=='review_archive_reproduced_pending'
+    assert proof['exact_archive_bytes_reproduced'] is True
+    assert proof['archive_sha256']==sha(package.content) and proof['archive_bytes']==len(package.content)
+    assert proof['package_manifest_sha256']==meta['package_manifest_sha256']
+    assert proof['ledger_manifest_sha256']==ledger['manifest_sha256']
+    assert proof['members']==exact_members and proof['counts']==ledger['counts']
+    assert proof['replay_sha256']==canonical_sha({k:v for k,v in proof.items() if k!='replay_sha256'})
+    assert all(proof[k] is False for k in ('gate_originals_reread','current_project_revision_verified',
+                     'authorship_authenticated','professional_approval','submission_performed'))
+    # Inspect the exact emitted replay receipt bytes as a separate metadata-only
+    # handoff; the inspector must not claim that it reopened the archived ZIP.
+    inspection=ok(await client.post('/api/v1/receipt-inspect/inspect',
+                                    files={'file':('replay.json',proof_raw,'application/json')})).json()
+    assert inspection['kind']=='review_archive_replay' and inspection['declared_status']==proof['status']
+    assert inspection['file_sha256']==sha(proof_raw) and inspection['bytes']==len(proof_raw)
+    assert inspection['embedded_digest']=={'field':'replay_sha256','sha256':proof['replay_sha256']}
+    assert 'no se recibió ni reabrió el ZIP' in inspection['scope']
+    assert all(inspection[k] is False for k in ('source_artifact_bytes_reread','current_project_revision_verified',
+                                                  'authorship_authenticated','professional_approval'))
+    # Trailing bytes must fail exact archive reconstruction. A coherently
+    # rehashed but falsely approved receipt must fail inspection too.
+    bad_archive=await client.post(replay_path,files={'archive':('tampered.zip',package.content+b'\n','application/zip')})
+    assert bad_archive.status_code==422 and bad_archive.headers.get('content-type','').startswith('application/json')
+    claimed={**proof,'professional_approval':True}
+    claimed['replay_sha256']=canonical_sha({k:v for k,v in claimed.items() if k!='replay_sha256'})
+    bad_proof=await client.post('/api/v1/receipt-inspect/inspect',
+                                files={'file':('forged.json',json.dumps(claimed,ensure_ascii=False).encode(),'application/json')})
+    assert bad_proof.status_code==422 and bad_proof.headers.get('content-type','').startswith('application/json')
+    if use_proxy:
+        for response in (bad_archive,bad_proof):assert response.headers.get('cache-control')=='no-store'
     return {'raw_members_exact':5,'generated_members_verified':2,'checklist_rows_unreviewed':len(rows),
-            'approval_inferred':False,'mismatched_receipt_blocked':422}
+            'approval_inferred':False,'mismatched_receipt_blocked':422,
+            'archive_replay':{'exact_members':len(exact_members),'archive_sha256':proof['archive_sha256'],
+                              'replay_receipt_sha256':inspection['file_sha256'],'status':proof['status'],
+                              'tampered_archive_blocked':422,'forged_approval_blocked':422,
+                              'current_originals_or_approval_verified':False}}
 
 
 
@@ -324,7 +366,7 @@ async def smoke(use_proxy=False):
         boundaries={}
         # Final boundary probe closes a header-only request before the full
         # body arrives; do not race it against further workflow operations.
-        for path in ('/api/v1/release-ledger/review-package','/api/v1/release-ledger/build'):
+        for path in ('/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build'):
             mib=LIMIT_PROBES[path]
             if use_proxy:boundaries[path]=proxy_accepts_declared_boundary(path,mib)
             else:

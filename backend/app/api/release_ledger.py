@@ -1,6 +1,7 @@
 """Bounded read-only release ledger endpoints."""
 import csv
 import hashlib
+import json
 import zipfile
 from fastapi import APIRouter, File, HTTPException, UploadFile, Request
 from fastapi.responses import Response
@@ -68,3 +69,17 @@ async def review_package(request: Request, closure: UploadFile = File(...), gate
         raise HTTPException(422,str(exc) or "Paquete de revisión no verificable.") from exc
     finally:
         for f in uploads:await f.close()
+
+@router.post("/review-archive-replay")
+async def review_archive_replay(request: Request, archive: UploadFile = File(...)):
+    from app.core.release_review_archive import MAX_ARCHIVE
+    try:
+        items=(await request.form()).multi_items()
+        if len(items)!=1 or items[0][0]!="archive" or items[0][1] is not archive:
+            raise HTTPException(422,"Sólo se admite un ZIP exacto.")
+        result=await run_in_threadpool(execute,"release_review_archive_replay",{},[await read(archive,MAX_ARCHIVE)])
+        return Response(json.dumps(result,ensure_ascii=False,separators=(",",":"),allow_nan=False),media_type="application/json",headers={"Cache-Control":"no-store"})
+    except HTTPException:raise
+    except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError,zipfile.BadZipFile,csv.Error) as exc:
+        raise HTTPException(422,str(exc) or "Paquete no verificable.") from exc
+    finally:await archive.close()

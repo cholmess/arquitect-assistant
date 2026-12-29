@@ -160,3 +160,33 @@ test('new receipt kind cannot claim unrelated status',async()=>{
  await screen.findByText(/La respuesta no coincide con los bytes/);
  expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });
+
+const canonical=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(canonical).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';
+function archiveFixture(blocked=false){
+ const proof={schema:'release-review-archive-replay/v1',status:blocked?'review_archive_reproduced_blocked':'review_archive_reproduced_pending',
+  archive_sha256:'1'.repeat(64),package_manifest_sha256:'2'.repeat(64),ledger_manifest_sha256:'3'.repeat(64),exact_archive_bytes_reproduced:true,
+  gate_originals_reread:false,current_project_revision_verified:false,authorship_authenticated:false,professional_approval:false,submission_performed:false,
+  members:Array.from({length:7},(_,i)=>({name:'member'+i,bytes:1,sha256:'4'.repeat(64)})),counts:{changes:1,sheet_links:1,blockers:blocked?1:0}};
+ proof.replay_sha256=SHA(canonical(proof));
+ const raw=JSON.stringify(proof),response={...body(raw),kind:'review_archive_replay',label:'Constancia de replay de paquete archivado',declared_status:proof.status,
+  embedded_digest:{field:'replay_sha256',sha256:proof.replay_sha256},metrics:[{label:'Cambios declarados',value:1},{label:'Vínculos declarados',value:1},{label:'Bloqueos declarados',value:blocked?1:0},{label:'Contenido de planos revisado',value:0}],
+  references:[{label:'ZIP declarado',sha256:proof.archive_sha256},{label:'Manifiesto de paquete declarado',sha256:proof.package_manifest_sha256},{label:'Expediente declarado',sha256:proof.ledger_manifest_sha256},...proof.members.map(m=>({label:m.name,sha256:m.sha256}))],
+  scope:'El recibo declara reproducción previa del paquete archivado. Aquí sólo se inspeccionó el JSON y su estructura; no se recibió ni reabrió el ZIP, sus miembros ni los originales del control, no se autenticó origen, vigencia, firma o aprobación. Adjuntar conserva únicamente evidencia recibida.'};
+ return {raw,response};
+}
+test.each([false,true])('archive declaration exact compact response remains received-only %s',async blocked=>{
+ const {raw,response}=archiveFixture(blocked),attach=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText('Constancia de replay de paquete archivado');expect(attach).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0].sha256).toBe(SHA(raw));
+});
+test('archive blocked declaration cannot be relabeled pending by echoed reply',async()=>{
+ const {raw,response}=archiveFixture(true);response.declared_status='review_archive_reproduced_pending';
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ const attach=jest.fn();render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(/La respuesta no coincide con la constancia exacta/);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});

@@ -18,3 +18,13 @@ El paquete `ifc-closure-reverification/v1` admite el formato operacional origina
 `gate-source-reverification/v1` distingue replay estricto con metadatos coincidentes de replay con pendientes. Ambos son recibos de una operación declarada, no una nueva ejecución del control PDF/DXF. Estado, conteos e inventario declarado deben ser coherentes y el informe declarado reproducido debe coincidir por SHA. El replay con pendientes no transforma un control inconcluso en conformidad.
 
 El inspector sólo valida la autorreferencia criptográfica y la estructura/estado declarado de estos tres JSON, no reabre originales ni otorga autenticación, aprobación, autoridad o vigencia. Se adjuntan únicamente como recibido, con la misma metadata de revisión y sin cambio de esquema del dossier. Los recibos literales se restringen además al parser de procedencia (2 MiB, profundidad y estructura acotadas).
+
+## Constancia de replay de paquete archivado
+El JSON `release-review-archive-replay/v1` se reconoce con su digest,
+inventario exacto declarado de siete miembros, tamaños y conteos coherentes,
+estado pendiente o bloqueado y límites negativos. Sólo inspecciona ese JSON;
+no recibe ni reproduce el ZIP, no lee originales ni acredita autenticación,
+vigencia, aprobación o presentación. Se adjunta exclusivamente como recibido,
+sin persistir contenido del recibo o cambiar el estado a revisado.
+
+En una constancia compacta de replay archivado, los bloqueos declarados deben poder explicarse por el número de vínculos no coincidentes, láminas/cambios sin vínculo y a lo sumo un bloqueo de control. Sin el expediente no se puede identificar qué fila se bloqueó. El navegador enlaza también el estado, digest propio, conteos, referencias y alcance mostrados al JSON seleccionado; una respuesta que reutiliza la huella correcta pero convierte un bloqueado en pendiente no permite adjuntar. Una constancia completamente inventada y coherente puede pasar sólo como declaración autocontenida no autenticada, nunca como replay independiente, revisión ni presentación.
