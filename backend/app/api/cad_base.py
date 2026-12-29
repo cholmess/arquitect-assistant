@@ -166,3 +166,22 @@ async def annotation_export(file:UploadFile=File(...),manifest:str=Form(...),rul
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     finally:await file.close()
+
+@router.post('/calibration/lines')
+async def calibration_lines(file:UploadFile=File(...),layer:str=Form(...)):
+    try:
+        name,data=await read_cad(file)
+        return await run_in_threadpool(execute,"calibration_lines",{"name":name,"layer":layer},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/calibration/preview')
+async def calibration_preview(file:UploadFile=File(...),request:str=Form(...)):
+    try:
+        if len(request)>32*1024:raise HTTPException(413,'Solicitud de calibración demasiado extensa.')
+        name,data=await read_cad(file)
+        return await run_in_threadpool(execute,"calibration_preview",{"name":name,"request":json.loads(request)},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()

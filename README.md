@@ -302,3 +302,5 @@ CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), p
 
 - **DXF con metadatos problemáticos** (`/cad-normalizar`): normalización limitada a metadatos huérfanos identificados y confirmados, comprobando preservación de entidades gráficas; conserva original y reporte. Requiere CAD nativo si se bloquea.
 - **Overlay por anotaciones** (`/cad-anotaciones`): selecciona puntos de texto CAD como referencias explícitas y emite DXF separado sin reserializar fuente, en unidades y coordenadas confirmadas. No implica recinto, ubicación válida de ingeniería ni calibración de escala real.
+
+- Overlay por anotaciones permite **calibración explícita de escala** con dos líneas y longitudes reales aportadas; rechaza referencias discordantes, informa diferencia con INSUNITS y preserva la cabecera y coordenadas crudas de la fuente. No verifica medidas reales por sí mismo.

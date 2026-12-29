@@ -9,28 +9,34 @@ from app.core.cad_base import read_document,valid_cad_name,UNITS,tag_data,cad_ov
 from app.core.draft_contract import key,text,point,number,parse_symbol_library,preview_overlay,spec_to_ir,append_draft_entities
 from app.core.plan_compiler import DISCIPLINES,PAPERS
 from app.core.cad_revision import sha,proposal_id
+from app.core.cad_scale import verify as verify_scale
 
 def annotations(name,blob,config):
-    if not valid_cad_name(name) or not isinstance(config,dict) or set(config)!={'level','unit','tag_layer','confirm_units'} or config['confirm_units'] is not True:
+    if not valid_cad_name(name) or not isinstance(config,dict) or set(config) not in ({'level','unit','tag_layer','confirm_units'},{'level','unit','tag_layer','confirm_units','calibration'}) or config['confirm_units'] is not True:
         raise ValueError('Confirma nivel, unidad y capa de anotaciones.')
     level=key(config['level']);unit=config['unit'];layer=config['tag_layer']
-    if unit not in UNITS or not isinstance(layer,str):raise ValueError('Unidad o capa inválida.')
-    doc=read_document(blob);code,factor=UNITS[unit]
-    if doc.units not in (0,code):raise ValueError('Unidad declarada contradice $INSUNITS.')
+    if not isinstance(layer,str):raise ValueError('Capa inválida.')
+    doc=read_document(blob);calibration=None
+    if unit=='calibrated':
+        calibration=verify_scale(name,blob,config.get('calibration'));code=doc.units;factor=calibration['m_per_raw_unit']
+    else:
+        if unit not in UNITS or 'calibration' in config:raise ValueError('Unidad o calibración inválida.')
+        code,factor=UNITS[unit]
+        if doc.units not in (0,code):raise ValueError('Unidad declarada contradice $INSUNITS.')
     if layer not in doc.layers:raise ValueError('Capa de anotaciones no existe.')
     digest=sha(blob);anchors=[];omitted=[]
     for e in doc.modelspace():
         if e.dxf.layer!=layer:continue
         t=tag_data(e,{'tag_mode':'text'})
         if not t:continue
-        x,y,v,_,h=t;pos=[round(float(x)*factor,6),round(float(y)*factor,6)]
+        x,y,v,_,h=t;pos=[float(x)*factor,float(y)*factor]
         try:text(v,80);point(pos)
         except ValueError:omitted.append({'handle':h,'reason':'unsupported_text_or_position'});continue
-        entry={'handle':h,'level':level,'text':v,'at_m':pos,'source_sha256':digest,'entity_type':e.dxftype()}
+        entry={'handle':h,'level':level,'text':v,'at_m':pos,'source_sha256':digest,'entity_type':e.dxftype(),'at_raw':[float(x),float(y)]}
         entry['anchor_id']=proposal_id(entry);anchors.append(entry)
         if len(anchors)>2000:raise ValueError('Demasiadas anotaciones; divide la capa.')
     anchors.sort(key=lambda a:(a['text'],a['handle']))
-    result={'status':'text_anchors_review_required','source_file':name,'source_sha256':digest,'level':level,'unit':unit,'tag_layer':layer,'insbase':list(doc.header.get('$INSBASE',(0.,0.,0.))),'anchors':anchors,'omitted':omitted,
+    result={'status':'text_anchors_review_required','source_file':name,'source_sha256':digest,'level':level,'unit':unit,'tag_layer':layer,'insbase':list(doc.header.get('$INSBASE',(0.,0.,0.))),'calibration':calibration,'anchors':anchors,'omitted':omitted,
             'limitations':['Texto CAD explícito y posición de inserción en WCS, sin inferencia de recinto, polígono o diseño. Etiquetas repetidas se distinguen por handle y fuente exacta.',
                            'Puede tratarse de cotas, notas o títulos; el usuario debe identificar y seleccionar cada anclaje apropiado.']}
     result['catalog_sha256']=proposal_id(result)
@@ -52,13 +58,13 @@ def annotation_proposal(name,blob,config,request):
     by_id={a['anchor_id']:a for a in c['anchors']};ops=[];proof=[]
     for aid in ids:
         if aid not in by_id:raise ValueError('Anotación no localizada; recalcula catálogo.')
-        a=by_id[aid];at=[round(a['at_m'][0]+offset[0],6),round(a['at_m'][1]+offset[1],6)]
+        a=by_id[aid];at=[a['at_m'][0]+offset[0],a['at_m'][1]+offset[1]]
         point(at);oid='TAG-'+aid[:20]
         ops.append({'id':oid,'level':c['level'],'discipline':r['discipline'],'kind':'symbol','symbol':r['symbol'],'at':at,'rotation_deg':r['rotation_deg'],'source_ref':f"{source} | DXF {a['handle']}"})
-        proof.append({'operation_id':oid,'anchor_id':aid,'text':a['text'],'handle':a['handle'],'anchor_m':a['at_m'],'proposed_m':at,'source_sha256':c['source_sha256']})
+        proof.append({'operation_id':oid,'anchor_id':aid,'text':a['text'],'handle':a['handle'],'anchor_m':a['at_m'],'anchor_raw':a['at_raw'],'proposed_m':at,'source_sha256':c['source_sha256']})
     spec={'schema':'draft-contract/v1','project':request['project'],'revision':request['revision'],'units':'m','paper':request['paper'],'scale':request['scale'],
           'levels':[c['level']],'symbols':request['symbols'],'operations':ops,'source_bindings':{name:c['source_sha256']}}
-    p=preview_overlay(spec);result={'status':'unbounded_annotation_overlay_review_required','catalog_sha256':c['catalog_sha256'],'source_sha256':c['source_sha256'],'source_file':name,
+    p=preview_overlay(spec);result={'status':'unbounded_annotation_overlay_review_required','catalog_sha256':c['catalog_sha256'],'source_sha256':c['source_sha256'],'source_file':name,'calibration':c['calibration'],
         'proposed':len(ops),'provenance':proof,'overlay_contract':spec,'overlay_spec_sha256':p['spec_sha256'],
         'limitations':['Posiciones derivadas de puntos de inserción de texto y offsets aportados. No se verifica interior de recinto, símbolo, colisiones, separación ni ingeniería.',
                        'Salida DXF separada, en unidades y coordenadas WCS declaradas; no incluye geometría base ni reescribe el archivo fuente. Cargar como referencia propia y verificar alineación.']}
@@ -70,7 +76,13 @@ def standalone(name,blob,unit,level,spec,confirmed_coordinates):
     result.pop('confirmation_sha256',None);result['confirmation_sha256']=proposal_id(result);return result
 
 def standalone_package(blob,unit,proposal):
-    source=read_document(blob);code,factor=UNITS[unit];spec=proposal['overlay_contract'];ir=spec_to_ir(spec,require_architecture=False)
+    source=read_document(blob);spec=proposal['overlay_contract'];ir=spec_to_ir(spec,require_architecture=False)
+    if unit=='calibrated':
+        calibration=proposal.get('calibration')
+        if not calibration or calibration['source_sha256']!=sha(blob) or calibration['source_insunits']!=source.units:
+            raise ValueError('Calibración no coincide con fuente.')
+        code=source.units;factor=calibration['m_per_raw_unit']
+    else:code,factor=UNITS[unit]
     if list(spec['source_bindings'].values())!=[sha(blob)] or source.units not in (0,code):
         raise ValueError('Contrato separado no coincide con fuente o unidad.')
     origin=tuple(source.header.get('$INSBASE',(0.,0.,0.)))
@@ -89,7 +101,7 @@ def standalone_package(blob,unit,proposal):
             if len(check.modelspace())!=count or not all(e.has_xdata('ARQUITECT_DRAFT') for e in check.modelspace()) or check.units!=code or tuple(check.header['$INSBASE'])!=origin:
                 raise ValueError('Geometría o unidades del overlay separado no verificables.')
             path=f'overlays/{disc}.dxf';z.writestr(path,data)
-            reports.append({'path':path,'sha256':sha(data),'discipline':disc,'modelspace_entities':count,'unit':unit,'insbase':origin,'dxf_version':check.dxfversion})
+            reports.append({'path':path,'sha256':sha(data),'discipline':disc,'modelspace_entities':count,'unit':unit,'source_insunits':source.units,'m_per_raw_unit':factor,'insbase':origin,'dxf_version':check.dxfversion})
         z.writestr('overlay-contract.json',json.dumps(spec,ensure_ascii=False,indent=2))
         z.writestr('overlay-review.json',json.dumps({'status':'separate_documentary_overlay_review_required','source_sha256':sha(blob),'proposal':proposal,'outputs':reports,
             'limitations':['No incluye geometría arquitectónica base. Abrir original sin guardar cambios y usar overlay como referencia/coordenadas comunes; verificar correspondencia en CAD.',
