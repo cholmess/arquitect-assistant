@@ -1,0 +1,60 @@
+{
+  "synthetic_only": true,
+  "supported_disciplines": [
+    "agua_potable",
+    "aguas_lluvias",
+    "alcantarillado",
+    "arquitectura",
+    "electricidad",
+    "estructura",
+    "hvac",
+    "incendios",
+    "otra",
+    "residuos"
+  ],
+  "initial": {
+    "sheets": 20,
+    "dxf_entities": 76,
+    "pdf_path_occurrences": 116,
+    "pdf_labels": 38,
+    "max_endpoint_error_pt": 0.0004950095350295669
+  },
+  "specialty_only_delta": {
+    "sheets": 2,
+    "dxf_entities": 8,
+    "pdf_path_occurrences": 12,
+    "pdf_labels": 4,
+    "max_endpoint_error_pt": 0.0005024587075581621,
+    "expected_changed_sheets": [
+      [
+        "L1",
+        "electricidad"
+      ],
+      [
+        "L2",
+        "residuos"
+      ]
+    ],
+    "unchanged_prior_artifact_bytes": 36
+  },
+  "architecture_L1_delta": {
+    "sheets": 10,
+    "dxf_entities": 38,
+    "pdf_path_occurrences": 58,
+    "pdf_labels": 19,
+    "max_endpoint_error_pt": 0.0005024587075581621,
+    "changed_sheets_L1": 10,
+    "unchanged_L2_artifact_bytes": 20
+  },
+  "removed_scope": {
+    "retired_review_flag": true,
+    "no_artifact_deleted": true,
+    "delta_artifacts": 0
+  },
+  "changed_frame_requires_all_sheets": true,
+  "stale_confirmation_rejected": true,
+  "duration_seconds": 0.8932603309986007,
+  "actual_api_generate_and_regenerate": true,
+  "contract_delta_only_no_integrated_assembly": true,
+  "professional_approval": false
+}

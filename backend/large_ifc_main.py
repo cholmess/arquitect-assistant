@@ -7,6 +7,7 @@ import os
 import re
 import json
 import time
+import threading
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -105,13 +106,14 @@ class FramedBody:
                 raise InputError(400, "Carga contiene bytes adicionales.")
 
 
-async def run_bounded_thread(fn, *args):
+async def run_bounded_thread(fn, *args, cancel_event=None):
     """Keep request admission until the bounded native child has been reaped,
     including external ASGI task cancellation while its thread is working."""
     task = asyncio.create_task(run_in_threadpool(fn, *args))
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
+        if cancel_event is not None:cancel_event.set()
         while not task.done():
             try:
                 await asyncio.shield(task)
@@ -169,8 +171,8 @@ def verify_immutable_source(blob, claimed):
 
 
 class BoundedResultResponse(Response):
-    def __init__(self, data, gate):
-        super().__init__(data,media_type="application/json",headers={"Cache-Control":"no-store"})
+    def __init__(self, data, gate, *, media_type="application/json", headers=None):
+        super().__init__(data,media_type=media_type,headers={"Cache-Control":"no-store",**(headers or {})})
         self.gate=gate
 
     async def __call__(self,scope,receive,send):
@@ -180,7 +182,7 @@ class BoundedResultResponse(Response):
             self.gate.release(1)
 
 
-def create_app(digest=None, *, recheck_capacity=False, enable_jobs=False):
+def create_app(digest=None, *, recheck_capacity=False, enable_jobs=False, enable_specialty=False):
     gate = WeightedAdmission(1)
     jobs=Jobs(gate,run_bounded_thread,lambda result:json_result(result).body,
               (lambda:core.capacity_check()) if recheck_capacity else None) if enable_jobs else None
@@ -188,7 +190,7 @@ def create_app(digest=None, *, recheck_capacity=False, enable_jobs=False):
     def guard(request):
         if digest is None:
             return failure(404, "Servicio IFC grande deshabilitado.")
-        if "/large-ifc/jobs/" in request.url.path and (len(request.scope["headers"])>64 or sum(len(k)+len(v) for k,v in request.scope["headers"])>16*1024):
+        if ("/large-ifc/jobs/" in request.url.path or "/large-ifc/specialty/" in request.url.path) and (len(request.scope["headers"])>64 or sum(len(k)+len(v) for k,v in request.scope["headers"])>16*1024):
             return failure(431,"Cabeceras IFC grandes exceden límites.")
         if not core.authorized(request.scope, digest):
             return failure(403, "Acceso local no autorizado.")
@@ -350,10 +352,82 @@ def create_app(digest=None, *, recheck_capacity=False, enable_jobs=False):
         jobs.cancel(job)
         return JSONResponse(job.public(),status_code=202,headers={"Cache-Control":"no-store","Retry-After":"2"})
 
+    async def specialty(request: Request):
+        from app.core import large_specialty as draft
+        denied=guard(request)
+        if denied is not None:return denied
+        try:
+            total,rows,_=job_headers(request,False)
+            name,_,expected=rows[0]
+            config=None
+            space_catalog=request.url.path.endswith("/storeys-with-spaces")
+            if space_catalog and header(request,"x-confirm-space-ancestry")!="true":raise InputError(400,"Confirma consulta explícita de ascendencia de espacios IFC.")
+            if request.url.path.endswith("/generate"):
+                def unique(pairs):
+                    out={}
+                    for k,v in pairs:
+                        if k in out:raise ValueError("Clave duplicada.")
+                        out[k]=v
+                    return out
+                def invalid(_):raise ValueError("Constante inválida.")
+                raw=header(request,"x-draft-config")
+                if len(raw)>draft.MAX_CONFIG:raise InputError(413,"Configuración demasiado extensa.")
+                config=json.loads(raw,object_pairs_hook=unique,parse_constant=invalid)
+                draft.validate_request(config)
+        except InputError as exc:return failure(exc.status,exc.message)
+        except (ValueError,TypeError,RecursionError):return failure(400,"Configuración de borrador IFC dedicada inválida.")
+        if not gate.try_acquire(1):return failure(429,"Motor IFC grande ocupado; intente más tarde.")
+        event=threading.Event();watch=None;transferred=False;blob=None
+        try:
+            stream=FramedBody(request,time.monotonic()+core.UPLOAD_WALL,total)
+            blob=await stream.source(total);await stream.finish()
+            if recheck_capacity and not core.capacity_check():return failure(503,"Capacidad dedicada IFC no verificada.")
+            async def watchdog():
+                try:
+                    while not event.is_set():
+                        await asyncio.sleep(draft.CAPACITY_POLL)
+                        if recheck_capacity and not core.capacity_check():
+                            event.set();return
+                        if await request.is_disconnected():
+                            event.set();return
+                except asyncio.CancelledError:raise
+                except Exception:event.set()
+            watch=asyncio.create_task(watchdog())
+            if space_catalog:
+                def scoped_catalog():return draft.run(name,blob,expected,None,event,space_catalog=True)
+                output=await run_bounded_thread(scoped_catalog,cancel_event=event)
+            else:output=await run_bounded_thread(draft.run,name,blob,expected,config,event,cancel_event=event)
+            blob=None
+            if event.is_set() or (recheck_capacity and not core.capacity_check()):
+                return failure(503,"Borrador IFC interrumpido o capacidad no verificada.")
+            if config is None:
+                serialized=await run_bounded_thread(json_result,output)
+                response=BoundedResultResponse(serialized.body,gate)
+            else:
+                response=BoundedResultResponse(output,gate,media_type="application/zip",
+                    headers={"Content-Disposition":'attachment; filename="specialty-draft.zip"'})
+            if event.is_set() or (recheck_capacity and not core.capacity_check()):
+                return failure(503,"Borrador IFC interrumpido o capacidad no verificada.")
+            transferred=True
+            return response
+        except InputError as exc:return failure(exc.status,exc.message)
+        except ClientDisconnect:return failure(400,"Carga interrumpida.")
+        except ValueError as exc:
+            return failure(503,"Borrador IFC interrumpido o capacidad no verificada.") if event.is_set() else failure(422,str(exc))
+        except Exception:return failure(422,"No se pudo producir borrador IFC dedicado verificable.")
+        finally:
+            blob=None
+            if watch is not None:watch.cancel()
+            if not transferred:gate.release(1)
+
+
     routes=[
         Route("/api/v1/large-ifc/inspect", handle, methods=["POST"]),
         Route("/api/v1/large-ifc/delta-preview", handle, methods=["POST"]),
     ]
+    if enable_specialty:
+        base="/api/v1/large-ifc/specialty"
+        routes.extend([Route(base+"/storeys",specialty,methods=["POST"]),Route(base+"/storeys-with-spaces",specialty,methods=["POST"]),Route(base+"/generate",specialty,methods=["POST"])])
     if jobs is not None:
         base="/api/v1/large-ifc/jobs"
         routes.extend([
@@ -377,4 +451,5 @@ def create_app(digest=None, *, recheck_capacity=False, enable_jobs=False):
 
 
 app = create_app(core.load_token_digest(), recheck_capacity=True,
-                 enable_jobs=os.environ.get("ARCHITECT_LARGE_IFC_ASYNC_JOBS")=="true")
+                 enable_jobs=os.environ.get("ARCHITECT_LARGE_IFC_ASYNC_JOBS")=="true",
+                 enable_specialty=os.environ.get("ARCHITECT_LARGE_IFC_SPECIALTY_DRAFT")=="true")

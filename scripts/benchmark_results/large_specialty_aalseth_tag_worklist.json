@@ -1,0 +1,243 @@
+{
+  "source_attribution": "Entire OpeningDesign Aalseth Residence project team",
+  "license": "CC BY-SA 4.0",
+  "source_repository": "https://github.com/OpeningDesign/Aalseth_Residence",
+  "base": "5b9b776558a69b9c037f2bc320c6be2d1410754f",
+  "synthetic": false,
+  "scope": {
+    "storey_guid": "0fnU52hGXBsOesFaOVJqr6",
+    "storey_name": "BASEMENT",
+    "storey_raw_placement_matrix": [
+      [
+        0.9991373865891984,
+        0.041526891524730124,
+        0.0,
+        0.0
+      ],
+      [
+        -0.04152689152473012,
+        0.9991373865891985,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        -7.61458333332914
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "contexts": [
+      {
+        "type": "Model",
+        "dimension": 3,
+        "wcs_matrix": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "true_north": [
+          -0.0415268915247301,
+          0.999137386589198
+        ]
+      }
+    ]
+  },
+  "comparison": {
+    "counts": {
+      "emitted_paths_exact_match": 94,
+      "only_observed_current": 117,
+      "only_observed_previous": 48,
+      "unresolved_not_emitted_both": 910,
+      "ambiguous_or_invalid_identity_records": 0,
+      "declared_membership_changed_among_emitted": 0,
+      "declared_lineage_relationship_changed_among_emitted": 0
+    },
+    "observed_only_by_state": {
+      "only_observed_previous:included": 22,
+      "only_observed_previous:unselected": 26,
+      "only_observed_current:included": 67,
+      "only_observed_current:selected_omitted": 3,
+      "only_observed_current:unselected": 47
+    },
+    "changed_emitted_by_class": {},
+    "exact_match_by_class": {
+      "IfcWallStandardCase": 19,
+      "IfcFooting": 7,
+      "IfcBeam": 4,
+      "IfcWindow": 3,
+      "IfcWall": 26,
+      "IfcFlowTerminal": 6,
+      "IfcPlate": 4,
+      "IfcFlowSegment": 3,
+      "IfcDoor": 8,
+      "IfcFurnishingElement": 2,
+      "IfcCovering": 1,
+      "IfcBuildingElementProxy": 4,
+      "IfcColumn": 5,
+      "IfcSlab": 2
+    },
+    "declared_membership_changed_among_emitted_pairs": 0,
+    "previous_only_segment_occurrences": 0,
+    "current_only_segment_occurrences": 0,
+    "cross_guid_automatic_pairings": 0,
+    "previous_artifacts_identical_to_current_and_same_source": false,
+    "professional_approval": false,
+    "comparison_sha256": "5c3ffd72c623e2b50333214f8d067a7cab46ea1f6eb69fad5b1144617cd65705"
+  },
+  "worklist": {
+    "source_report_sha256": "5df7e6fc305dac3078efbf907163f9ebb36bdd89cc32f93dcbf789088d38caad",
+    "worklist_sha256": "691fd4d53b9597c7bb633df710a76f48d26e1b687e7f32704780d57bdd4fda98",
+    "counts": {
+      "source_candidates": 6,
+      "eligible_emitted_candidates": 5,
+      "excluded_candidates": 1
+    },
+    "eligible_classes": {
+      "IfcDoor": 3,
+      "IfcWindow": 1,
+      "IfcWall": 1
+    },
+    "excluded_reasons": {
+      "not_emitted_in_both_declared_packages": 1
+    },
+    "reproduction_and_binding_seconds": 6.903184699000121,
+    "automatic_pairs": 0,
+    "source_geometry_replayed_by_bridge": false
+  },
+  "runs": [
+    {
+      "side": "A",
+      "source_sha256": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+      "source_bytes": 16368508,
+      "catalog_seconds": 5.3709432870018645,
+      "generation_seconds": 11.134071714001038,
+      "child_cpu_seconds_total": 16.334509999999998,
+      "sampled_peaks": {
+        "parent_rss_kib": 444268,
+        "worker_rss_kib": 440064,
+        "simultaneous_rss_kib": 884332
+      },
+      "worker_children": 2,
+      "unreaped": 0,
+      "coverage": {
+        "included_elements": 116,
+        "selected_omitted": 41,
+        "unselected_elements": 895,
+        "selected_elements": 157,
+        "triangles": 24800,
+        "segments": 1635,
+        "direct_selected_elements": 157,
+        "space_descendant_selected_elements": 0,
+        "direct_included_elements": 116,
+        "space_descendant_included_elements": 0,
+        "direct_selected_omitted": 41,
+        "space_descendant_selected_omitted": 0
+      },
+      "omission_reasons": {
+        "no_representation": 1,
+        "outside_declared_cut_or_band": 40
+      },
+      "unselected_reasons": {
+        "different_explicit_spatial_target": 424,
+        "missing_direct_containment": 471
+      },
+      "extent_m": [
+        200.78773,
+        42.28272,
+        243.26145,
+        68.79515
+      ],
+      "package_bytes": 79099,
+      "uncompressed_package_bytes": 687242,
+      "segment_content_sha256": "cfa155cf74fe5cdef4f4f810de669e171ebf35eca2122053859f9553f3cad277",
+      "dxf_lines_rechecked": 1635,
+      "pdf_lines_rechecked": 1635,
+      "max_pdf_endpoint_deviation_pt": 7.872477874570905e-05,
+      "source_identities_and_ancestry_rechecked": 116,
+      "source_elements_spot_checked": 3,
+      "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+      "professional_approval": false
+    },
+    {
+      "side": "B",
+      "source_sha256": "16890fd7fd4e2cbc23afebdd1b387e97d05bf189db574ceb2fb6f5c6c9d0abd3",
+      "source_bytes": 16515675,
+      "catalog_seconds": 5.138529217998439,
+      "generation_seconds": 12.985403221002343,
+      "child_cpu_seconds_total": 17.862456000000005,
+      "sampled_peaks": {
+        "parent_rss_kib": 509248,
+        "worker_rss_kib": 447068,
+        "simultaneous_rss_kib": 956316
+      },
+      "worker_children": 2,
+      "unreaped": 0,
+      "coverage": {
+        "included_elements": 161,
+        "selected_omitted": 44,
+        "unselected_elements": 916,
+        "selected_elements": 205,
+        "triangles": 29292,
+        "segments": 2812,
+        "direct_selected_elements": 205,
+        "space_descendant_selected_elements": 0,
+        "direct_included_elements": 161,
+        "space_descendant_included_elements": 0,
+        "direct_selected_omitted": 44,
+        "space_descendant_selected_omitted": 0
+      },
+      "omission_reasons": {
+        "no_representation": 1,
+        "outside_declared_cut_or_band": 43
+      },
+      "unselected_reasons": {
+        "different_explicit_spatial_target": 445,
+        "missing_direct_containment": 471
+      },
+      "extent_m": [
+        200.78773,
+        42.28272,
+        243.26145,
+        68.79515
+      ],
+      "package_bytes": 114179,
+      "uncompressed_package_bytes": 1058628,
+      "segment_content_sha256": "38bdd8e523df347d440a4cd56af5b97278d8653722f85c60d24e9c89662e80b3",
+      "dxf_lines_rechecked": 2812,
+      "pdf_lines_rechecked": 2812,
+      "max_pdf_endpoint_deviation_pt": 7.872477874570905e-05,
+      "source_identities_and_ancestry_rechecked": 161,
+      "source_elements_spot_checked": 3,
+      "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+      "professional_approval": false
+    }
+  ]
+}

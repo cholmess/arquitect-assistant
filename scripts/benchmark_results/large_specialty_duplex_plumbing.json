@@ -1,0 +1,84 @@
+{
+  "experimental_only": true,
+  "base": "163b4a64c7b13f9f887bbe28fab5db2006332fb0",
+  "source_attribution": "BSI (2020) Duplex Apartment Test Files, buildingSMART International",
+  "license": "CC BY 4.0",
+  "source_url": "https://github.com/buildingsmart-community/Community-Sample-Test-Files/tree/9246c02f479e39f928ce11545f89c9b53023a932/IFC%202.3.0.1%20%28IFC%202x3%29/Duplex%20Apartment",
+  "source_schema": "IFC2X3",
+  "level": {
+    "name": "Level 2",
+    "step": 65,
+    "guid": "0o8nNAbaT5OQLV8C9mNFlV",
+    "origin_m": [
+      0,
+      0,
+      3.1
+    ],
+    "unit": "MILLI METRE",
+    "metres_per_unit": 0.001,
+    "selected_classes": {
+      "IfcEnergyConversionDevice": 2,
+      "IfcFlowController": 10,
+      "IfcFlowFitting": 56,
+      "IfcFlowMovingDevice": 2,
+      "IfcFlowSegment": 123,
+      "IfcFlowTerminal": 8
+    }
+  },
+  "model_elements": 498,
+  "ifc_system_count": 0,
+  "ifc_rel_assigns_to_group_count": 0,
+  "result": {
+    "source_sha256": "abfaf5c0979b6b4b05182aec7ada8945374bdb414db76c763724d549b41b212b",
+    "source_bytes": 31556138,
+    "discipline": "otra",
+    "scope": "explicit direct containment; existing geometry only",
+    "catalog_seconds": 7.6883309119984915,
+    "generation_seconds": 42.01852611799768,
+    "child_cpu_seconds_total": 49.284181000000004,
+    "sampled_peaks": {
+      "parent_rss_kib": 149560,
+      "worker_rss_kib": 661924,
+      "simultaneous_rss_kib": 811176
+    },
+    "children": 2,
+    "unreaped": 0,
+    "band_m": [
+      3.1,
+      6.0
+    ],
+    "scale": 200,
+    "paper": "A2",
+    "scope_catalog_storey_guard": null,
+    "coverage": {
+      "included_elements": 144,
+      "selected_omitted": 57,
+      "unselected_elements": 297,
+      "selected_elements": 201,
+      "triangles": 130058,
+      "segments": 5918
+    },
+    "omission_reasons": {
+      "outside_declared_cut_or_band": 57
+    },
+    "unselected_reasons": {
+      "different_explicit_spatial_target": 297
+    },
+    "extent_m": [
+      2.506,
+      -12.79616,
+      6.2935,
+      -5.14468
+    ],
+    "package_bytes": 152829,
+    "uncompressed_package_bytes": 1759183,
+    "segment_content_sha256": "939105d65223b11c298eb3fe83a45452f46fdafa4043b60a4ce77db687971543",
+    "dxf_lines_rechecked": 5918,
+    "pdf_lines_rechecked": 5918,
+    "max_pdf_endpoint_deviation_pt": 6.397637798727374e-05,
+    "source_identities_and_ancestry_rechecked": 144,
+    "source_elements_spot_checked": 3,
+    "source_spot_check": "exact all emitted GUID/STEP/containment/ancestry, sampled mesh envelope only",
+    "professional_approval": false
+  }
+}
