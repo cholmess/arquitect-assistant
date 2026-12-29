@@ -11,10 +11,10 @@ def baseline_recipe(catalogue,config,proposal):
             'source_file':catalogue['source_file'],'source_sha256':catalogue['source_sha256'],
             'config':config,'rules':proposal['rules_request'],'baseline_confirmation_sha256':proposal['confirmation_sha256']}
 
-def extract(kind,name,blob,config):
+def extract(kind,name,blob,config,*,geometry_cache=None):
     if kind=='IFC':
         from app.core.anchor_drafting import catalog
-        return catalog(name,blob,config)
+        return catalog(name,blob,config,geometry_cache=geometry_cache)
     if kind=='DXF':
         from app.core.cad_base import cad_catalog
         return cad_catalog(name,blob,config)
@@ -30,11 +30,12 @@ def reconcile(old_name,old_blob,new_name,new_blob,recipe,new_config,revision,*,g
     if revision==recipe['rules']['revision']:raise ValueError('Declara una revisión distinta de la base.')
     if kind=='IFC' and recipe['config'].get('sheet_profile') is not None and (not isinstance(new_config,dict) or new_config.get('sheet_profile') is None):
         raise ValueError('No se puede retirar el registro de láminas de la emisión anterior.')
-    before=extract(kind,old_name,old_blob,recipe['config'])
+    if geometry_cache is None:geometry_cache={} # scoped to this request
+    before=extract(kind,old_name,old_blob,recipe['config'],geometry_cache=geometry_cache)
     baseline=make_overlay(before,recipe['rules'])
     if baseline['confirmation_sha256']!=recipe['baseline_confirmation_sha256']:
         raise ValueError('No se pudo reproducir la propuesta base; no se reaplican reglas.')
-    after=extract(kind,new_name,new_blob,new_config)
+    after=extract(kind,new_name,new_blob,new_config,geometry_cache=geometry_cache)
     def index(c):
         result=defaultdict(list)
         for a in c['anchors']: result[anchor_identity(a)].append(a)
@@ -93,7 +94,16 @@ def ifc_manifest(name,config,p):
     return {**config,'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
 
 def ifc_delta(old_name,old_blob,new_name,new_blob,old_config,new_config,baseline,proposal,*,geometry_cache=None):
-    from app.core.plan_compiler import compile_plans
+    from app.core.plan_compiler import compile_plans,geometry,model_geometry_config,levels_from_config
+    from app.core.ifc_runtime import prefetch_views
+    if geometry_cache is None:geometry_cache={}
+    # Two independent source generations can use separate single-threaded kernels.
+    # Do not change iterator ordering or the signed-document content hashes.
+    jobs=[]
+    for blob,config,p in ((old_blob,old_config,baseline),(new_blob,new_config,proposal)):
+        if p and p['proposed']:
+            jobs.append((blob,model_geometry_config(levels_from_config(config),'arquitectura',config.get('room_tags',True))))
+    prefetch_views(geometry,jobs,geometry_cache)
     def sheets(name,blob,config,p):
         if not p or not p['proposed']:return {}
         report=compile_plans([(name,blob)],ifc_manifest(name,config,p),p['overlay_contract'],p['overlay_spec_sha256'],preview_only=True,geometry_cache=geometry_cache)

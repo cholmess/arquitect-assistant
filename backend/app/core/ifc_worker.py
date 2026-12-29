@@ -3,12 +3,10 @@ import json
 import sys
 
 def run():
-    try:
-        import resource
-        resource.setrlimit(resource.RLIMIT_CPU,(10,10))
-        resource.setrlimit(resource.RLIMIT_AS,(2*1024**3,2*1024**3))
-    except ImportError:
-        pass
+    # Fail closed if this host cannot enforce the worker resource ceilings.
+    import resource
+    resource.setrlimit(resource.RLIMIT_CPU,(10,10))
+    resource.setrlimit(resource.RLIMIT_AS,(2*1024**3,2*1024**3))
     import ifcopenshell
     raw=sys.stdin.buffer.read(16*1024*1024+1)
     if len(raw)>16*1024*1024:

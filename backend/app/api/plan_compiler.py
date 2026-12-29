@@ -195,7 +195,9 @@ async def anchors_propose(model: UploadFile=File(...),manifest: str=Form(...),ru
 
 
 def anchor_export(name,blob,config,rules,confirmation_sha256,build):
-    proposal=anchor_proposal(name,blob,config,rules)
+    from app.core.anchor_drafting import catalog,make_overlay
+    catalogue=catalog(name,blob,config)
+    proposal=make_overlay(catalogue,rules)
     if proposal['confirmation_sha256']!=confirmation_sha256:raise ValueError('Colocaciones cambiaron o no fueron confirmadas.')
     spec=proposal['overlay_contract']
     if not build:return json.dumps(spec,ensure_ascii=False,indent=2).encode()
@@ -208,8 +210,7 @@ def anchor_export(name,blob,config,rules,confirmation_sha256,build):
         for path in old.namelist():z.writestr(path,old.read(path))
         z.writestr('anchor-review.json',json.dumps(proposal,ensure_ascii=False,indent=2))
         from app.core.anchor_revision import baseline_recipe
-        from app.core.anchor_drafting import catalog
-        z.writestr('reissue-recipe.json',json.dumps(baseline_recipe(catalog(name,blob,config),config,proposal),ensure_ascii=False,indent=2))
+        z.writestr('reissue-recipe.json',json.dumps(baseline_recipe(catalogue,config,proposal),ensure_ascii=False,indent=2))
     return buffer.getvalue()
 
 
@@ -253,7 +254,9 @@ async def anchors_schedule_propose(model: UploadFile=File(...),manifest: str=For
 
 
 def schedule_export(name,blob,config,rows,templates,confirmation_sha256):
-    proposal=schedule_proposal(name,blob,config,rows,templates)
+    from app.core.anchor_drafting import catalog,schedule_to_rules
+    catalogue=catalog(name,blob,config)
+    proposal=schedule_to_rules(catalogue,rows,templates)
     if proposal['confirmation_sha256']!=confirmation_sha256:raise ValueError('Cuadro o plantillas cambiaron; recalcula propuesta.')
     p=proposal['placement_proposal'];spec=p['overlay_contract']
     manifest={**config,'scale':spec['scale'],'paper':spec['paper'],'disciplines':{name:'arquitectura'},'confirm_common_coordinates':True}
@@ -267,8 +270,7 @@ def schedule_export(name,blob,config,rows,templates,confirmation_sha256):
         z.writestr('placement-templates.json',json.dumps(templates,ensure_ascii=False,indent=2))
         if not proposal['schedule_blockers']:
             from app.core.anchor_revision import baseline_recipe
-            from app.core.anchor_drafting import catalog
-            z.writestr('reissue-recipe.json',json.dumps(baseline_recipe(catalog(name,blob,config),config,p),ensure_ascii=False,indent=2))
+            z.writestr('reissue-recipe.json',json.dumps(baseline_recipe(catalogue,config,p),ensure_ascii=False,indent=2))
     return buffer.getvalue()
 
 

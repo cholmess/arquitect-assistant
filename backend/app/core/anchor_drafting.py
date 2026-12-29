@@ -4,19 +4,20 @@ from shapely.geometry import Polygon,Point,LineString
 from app.core.cad_revision import sha,proposal_id
 from app.core.plan_compiler import geometry,levels_from_config,valid_name,DISCIPLINES,PAPERS
 from app.core.draft_contract import key,text,point,number,parse_symbol_library,translate,preview_overlay
+from app.core.ifc_runtime import cached_views
 
 MAX_ANCHORS=2000
 MAX_RULES=100
 MAX_PLACEMENTS=2000
 SCHEMA='anchor-rules/v1'
 
-def catalog(name,blob,config):
+def catalog(name,blob,config,*,geometry_cache=None):
     if not valid_name(name):raise ValueError('Nombre IFC inválido.')
     if not isinstance(config,dict) or set(config) not in ({'levels'},{'levels','sheet_profile'}):raise ValueError('Declara niveles y cortes explícitos.')
     levels=levels_from_config(config)
     for l in levels:key(l['level'])
     views=[{'mode':'section','z':l['section_z'],'bottom':l['band_bottom'],'top':l['band_top']} for l in levels]
-    results=geometry(blob,{'views':views,'include_rooms':True,'rooms_only':True})['views']
+    results=cached_views(geometry,blob,{'views':views,'include_rooms':True,'rooms_only':True},geometry_cache)
     digest=sha(blob);anchors=[];omitted=[]
     for l,r in zip(levels,results):
         # An entity omitted from this view can still duplicate a globally
