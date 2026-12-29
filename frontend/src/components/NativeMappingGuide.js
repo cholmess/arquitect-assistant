@@ -74,7 +74,7 @@ export default function NativeMappingGuide({file,roleLabel,disabled,onUse}){
     // The explicit read action declares this locator, not any field
     // binding. Show verified choices directly in the role form; no
     // redundant generic confirmation, and no inferred field selection.
-    onUse({file:selectedFile,sourceSha:hash,locator:scope,options,format});
+    onUse({file:selectedFile,sourceSha:hash,locator:scope,options,format,formulaCount:format==='xlsx'?(data.inventory.worksheets||[]).reduce((n,s)=>n+(Number.isSafeInteger(s.formula_cells)?s.formula_cells:0),0):0});
     close();
    }
   }catch(e){if(v===version.current&&current.current===selectedFile&&!abort.signal.aborted)setError(e.message);}
@@ -92,8 +92,9 @@ export default function NativeMappingGuide({file,roleLabel,disabled,onUse}){
     {busy&&<LinearProgress/>}{error&&<Alert severity="warning">{error}</Alert>}
     {format==='csv'&&<LiteralChoice label="Separador de guía CSV" value={locator.delimiter||''} disabled={busy} onChange={e=>change({delimiter:e.target.value})}
       choices={[{value:',',label:'Coma (,)'},{value:';',label:'Punto y coma (;)'}]}/>}
+    {format==='xlsx'&&shape?.worksheets?.some(s=>s.formula_cells>0)&&<Alert severity="warning">El libro contiene fórmulas. El escritor nativo actual no admite libros dependientes. Puedes elegir encabezados para inspección, pero no autoriza editar; comprueba el mapeo de objetivo antes de cerrar.</Alert>}
     {format==='xlsx'&&shape&&<LiteralChoice label="Hoja observada de guía" value={locator.worksheet||''} disabled={busy} onChange={e=>change({worksheet:e.target.value})}
-      choices={(shape.worksheets||[]).filter(s=>typeof s.worksheet==='string'&&s.state==='visible').map(s=>({value:s.worksheet,label:s.worksheet+' · '+s.row_records+' filas'}))}/>}
+      choices={(shape.worksheets||[]).filter(s=>typeof s.worksheet==='string'&&s.state==='visible').map(s=>({value:s.worksheet,label:s.worksheet+' · '+s.row_records+' filas'+(s.formula_cells?' · '+s.formula_cells+' fórmula(s)':'')}))}/>}
     {format==='docx'&&shape&&<LiteralChoice label="Tabla directa observada de guía" value={String(locator.table_index||'')} disabled={busy} onChange={e=>change({table_index:e.target.value})}
       choices={(shape.direct_tables||[]).map(t=>({value:String(t.table_index),label:'Tabla '+t.table_index+' · '+t.row_records+' filas'}))}/>}
     {['xlsx','docx'].includes(format)&&shape&&<TextField label="Fila literal de encabezados de guía" type="number" value={locator.header_row||''} inputProps={{min:1,max:5000}} disabled={busy} onChange={e=>change({header_row:e.target.value})}/>}

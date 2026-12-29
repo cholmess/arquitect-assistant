@@ -3,7 +3,7 @@ import csv,io,json,posixpath,re,stat,struct,zipfile
 from collections import Counter
 from app.core import release_closure as closure,office_mapping_profile as profiles,cad_revision
 from app.core.release_xlsx import (xml, q, REL, PKG, CONTENT, NS, SAFE_PART, MAX_MEMBERS, MAX_UNCOMPRESSED,
-                                     MAX_PART, MAX_CENTRAL_DIRECTORY, coordinates, reference, text_items, BASE_REL_TYPES, DEPENDENCY_REL_TYPES)
+                                     MAX_PART, MAX_CENTRAL_DIRECTORY, coordinates, reference, text_items, BASE_REL_TYPES, DEPENDENCY_REL_TYPES, Workbook)
 from app.core.release_docx import WORD, WORD_REL_TYPES
 W="{"+WORD+"}"
 MAX_SELECTION=32*1024
@@ -128,8 +128,8 @@ def package_flags(z,types,rels,external,fmt):
 
 def locator_from(selection,fmt):
     if not selection:return None,None
-    require(set(selection) in ({"locator"},{"mapping"}),"Selección de triage inválida.")
-    key=next(iter(selection));v=selection[key]
+    require(set(selection) in ({"locator"},{"mapping"},{"mapping","targets"}),"Selección de triage inválida.")
+    key="mapping" if "mapping" in selection else "locator";v=selection[key]
     require(isinstance(v,dict),"Declara localizador o mapeo exacto.")
     if key=="mapping":
         mapping=v
@@ -179,7 +179,7 @@ def word_scalar(c):
     if len(ts)!=1 or any(x.tag not in (W+"tcPr",W+"p") for x in c) or any(x.tag not in (W+"pPr",W+"r") for x in ps[0]) or any(x.tag not in (W+"rPr",W+"t") for x in runs[0]):return None
     return ts[0].text
 
-def xlsx_inventory(z,types,rels,loc,mapping=None):
+def xlsx_inventory(z,types,rels,loc,mapping=None,targets=None,blob=None):
     path="xl/workbook.xml";main=rels.get("_rels/.rels",{})
     require([p for t,p in main.values() if t==OFFICE_TYPE]==[path],"Libro OOXML no admitido.")
     root=read_xml(z,path)
@@ -234,9 +234,109 @@ def xlsx_inventory(z,types,rels,loc,mapping=None):
                         value,simple=excel_scalar(cell,shared,True)
                         entries.append((reference(n,idcol),value if simple else None))
                     header["declared_id_counts"]=identity_evidence(entries)
+            if targets is not None:
+                header["target_observations"]=xlsx_targets(sh,data,s,loc,mapping,targets,cells,shared,header,blob)
     if loc:require(header is not None,"Hoja declarada no observada.")
     if dependencies or any(root.find(q(t)) is not None for t in ("workbookProtection","externalReferences","extLst")):issues.append("non_scalar_dependencies")
     return {"worksheets":rows,"defined_names":len(defs) if defs is not None else 0},header,issues
+
+def target_requests(selection,fmt,mapping):
+    if "targets" not in selection:return None
+    targets=selection["targets"]
+    require(fmt=="xlsx" and mapping is not None and isinstance(targets,list) and 1<=len(targets)<=closure.MAX_CHANGES,"Objetivos XLSX explícitos y acotados requeridos.")
+    seen=set()
+    for t in targets:
+        require(isinstance(t,dict) and set(t)=={"id","field"} and closure.token(t["id"]) and closure.token(t["field"]) and t["field"] in mapping["fields"],"ID/campo de objetivo XLSX inválido.")
+        key=(t["id"],t["field"]);require(key not in seen,"Objetivo XLSX duplicado.");seen.add(key)
+    require({t["field"] for t in targets}==set(mapping["fields"]),"Declara objetivos de todos los campos mapeados.")
+    ids={t["id"] for t in targets}|set(mapping["aliases"])
+    locals_=[mapping["aliases"].get(i,i) for i in ids]
+    require(len(set(locals_))==len(locals_),"Colisión de alias/identidades de objetivos.")
+    return targets
+
+
+def _target(t,mapping,status,coordinate=None):
+    return {"id":t["id"],"field":t["field"],"local_id":mapping["aliases"].get(t["id"],t["id"]),"status":status,"coordinate":coordinate}
+
+
+def _formula_ranges(data):
+    # Only formula marker and declared rectangle metadata; never formula text,
+    # cached results or evaluation. Shared followers require unique master.
+    ranges=[];masters={};followers=[];direct=[]
+    def inside(pos,rect):
+        a,b=rect;return a[0]<=pos[0]<=b[0] and a[1]<=pos[1]<=b[1]
+    for row in data:
+        require(all(c.tag==q("c") for c in row),"Contenido de fila ambiguo.")
+        for cell in row:
+            pos=coordinates(cell.get("r"));fs=cell.findall(q("f"));require(len(fs)<=1,"Fórmula ambigua.")
+            if not fs:continue
+            f=fs[0];kind=f.get("t","normal");require(kind in ("normal","shared","array","dataTable") and not len(f),"Tipo de fórmula ambiguo.")
+            rect=None
+            if f.get("ref") is not None:
+                refs=f.get("ref").split(":");require(len(refs) in (1,2),"Rango de fórmula inválido.")
+                a,b=coordinates(refs[0]),coordinates(refs[-1]);rect=(a,b)
+                require(a[0]<=b[0] and a[1]<=b[1] and inside(pos,rect),"Rango de fórmula ambiguo.")
+                require(not any(a[0]<=y[0] and x[0]<=b[0] and a[1]<=y[1] and x[1]<=b[1] for x,y in ranges),"Rangos de fórmula solapados.")
+                ranges.append(rect);require(len(ranges)<=1000,"Demasiados rangos de fórmula.")
+            elif kind in ("array","dataTable") or kind=="shared" and (f.text or "").strip():
+                raise ValueError("Fórmula de rango sin alcance verificable.")
+            if kind!="shared" and rect is None:direct.append(pos)
+            if kind=="shared":
+                si=f.get("si","");require(si.isascii() and si.isdecimal() and len(si)<=10,"Identidad de fórmula compartida inválida.")
+                si=int(si)
+                if rect is not None:
+                    require(si not in masters and bool((f.text or "").strip()),"Maestro de fórmula compartida ambiguo.");masters[si]=rect
+                else:followers.append((si,pos))
+    require(all(si in masters and inside(pos,masters[si]) for si,pos in followers),"Fórmula compartida sin maestro inequívoco.")
+    require(len(direct)*len(ranges)<=2000000,"Comparación de rangos de fórmula fuera de límites.")
+    require(not any(inside(pos,rect) for pos in direct for rect in ranges),"Fórmula independiente dentro de rango de otra fórmula.")
+    return lambda r,c:any(inside((r,c),rect) for rect in ranges)
+
+
+def xlsx_targets(sh,data,sheet,loc,mapping,targets,cells,shared,header,blob):
+    """Observe exact selected cell kind only after strict native readback."""
+    unknown=lambda:[_target(t,mapping,"target_scope_unverified") for t in targets]
+    counts=header.get("declared_id_counts")
+    if (sheet.get("state","visible")!="visible" or len(data)>closure.MAX_ROWS+1 or header["omitted_cells"] or header["non_literal_or_empty"] or header["duplicate_labels"]
+            or not counts or counts["missing_or_complex"] or counts["non_token"] or counts["duplicate_occurrences"]
+            or sh.find(q("mergeCells")) is not None or any(c.get("hidden","0") in ("1","true") for c in sh.iter(q("col")))
+            or any(sh.find(".//"+q(t)) is not None for t in ("tableParts","pivotTableParts","extLst","sheetProtection","dataValidations","conditionalFormatting","drawing","legacyDrawing","oleObjects"))):
+        return unknown()
+    try:
+        # Workbook parses formula markers without evaluating them and rejects
+        # ambiguous native OOXML, presentation flags and invalid shared/style cells.
+        book=Workbook(blob,loc["worksheet"],loc["header_row"])
+        governed=_formula_ranges(data)
+        by_label={c["label"]:coordinates(c["coordinate"])[1] for c in cells}
+        require(by_label==dict(zip(book.headers,book.columns)) and not book.hidden_columns and not book.merge_ranges,"Encabezado nativo distinto u oculto.")
+        needed={mapping["id_column"]}|{b["value_column"] for b in mapping["fields"].values()}|{b["unit_column"] for b in mapping["fields"].values() if "unit_column" in b}
+        require(needed<=set(by_label) and not any(governed(loc["header_row"],c) for c in by_label.values()),"Encabezado dependiente o incompleto.")
+        idcol=by_label[mapping["id_column"]];rows={}
+        for n in range(loc["header_row"]+1,loc["header_row"]+len(book.rows)):
+            c=book.cells.get((n,idcol))
+            require(c is not None and c.writable and not book.hidden(n,idcol) and not governed(n,idcol) and closure.token(c.value) and c.value not in rows,"ID nativo ambiguo, ausente u oculto.")
+            rows[c.value]=n
+        require(len(rows)==counts["records"] and all(local in rows and (canonical==local or canonical not in rows) for canonical,local in mapping["aliases"].items()),"Identidad de fila o alias ambiguo.")
+    except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,zipfile.BadZipFile,RuntimeError,struct.error,OverflowError):
+        return unknown()
+    result=[]
+    for t in targets:
+        identity=t["id"];local=mapping["aliases"].get(identity,identity)
+        if local not in rows or (local!=identity and identity in rows):
+            result.append(_target(t,mapping,"target_scope_unverified"));continue
+        n=rows[local];binding=mapping["fields"][t["field"]];col=by_label[binding["value_column"]]
+        cell=book.cells.get((n,col));coordinate=reference(n,col);unit_ok=True
+        if "unit_column" in binding:
+            u=by_label[binding["unit_column"]];unit=book.cells.get((n,u))
+            unit_ok=unit is not None and unit.writable and closure.safe_text(unit.value) and not book.hidden(n,u) and not governed(n,u)
+        if book.hidden(n,col) or not unit_ok or governed(n,col) and (cell is None or cell.kind!="formula"):
+            result.append(_target(t,mapping,"target_scope_unverified"));continue
+        if cell is not None and cell.kind=="formula":kind="formula_observed"
+        elif cell is not None and cell.writable and cell.kind in ("shared","inline","numeric") and closure.safe_text(cell.value):kind="literal_scalar_observed"
+        else:kind="nonliteral_or_empty_observed"
+        result.append(_target(t,mapping,kind,coordinate))
+    return result
+
 
 def word_grid(row):
     p=row.find(W+"trPr");before=p.find(W+"gridBefore") if p is not None else None;after=p.find(W+"gridAfter") if p is not None else None
@@ -361,14 +461,14 @@ def dxf_inventory(blob,loc,mapping=None):
 def inspect(name,blob,selection=None):
     selection={} if selection is None else selection
     require(valid_request({"name":name,"selection":selection},[len(blob)]),"Fuente fuera de límites.")
-    fmt=file_format(name);loc,mapping=locator_from(selection,fmt)
+    fmt=file_format(name);loc,mapping=locator_from(selection,fmt);targets=target_requests(selection,fmt,mapping)
     issues=[];package=None
     if not closure.FILE.fullmatch(name):issues.append("filename_not_admitted")
     try:
         if fmt in ("xlsx","docx"):
             with zip_index(blob) as z:
                 types=mime_index(z);rels,ext=rel_index(z);package,flags=package_flags(z,types,rels,ext,fmt);issues+=flags
-                shape,header,local=(xlsx_inventory if fmt=="xlsx" else word_inventory)(z,types,rels,loc,mapping)
+                shape,header,local=xlsx_inventory(z,types,rels,loc,mapping,targets,blob) if fmt=="xlsx" else word_inventory(z,types,rels,loc,mapping)
         elif fmt=="csv":shape,header,local=tabular_csv(blob,loc,mapping)
         else:shape,header,local=dxf_inventory(blob,loc,mapping)
         issues+=local
@@ -388,6 +488,11 @@ def inspect(name,blob,selection=None):
         except profiles.ProfileIssue as exc:
             check={"status":"mapped_structure_blocked","reason":str(exc)}
             issues.append("scope_not_verified")
+    target_report=None
+    if targets is not None:
+        observations=header.pop("target_observations",None) if isinstance(header,dict) else None
+        target_report={"request_sha256":closure.digest(targets),"observations":observations if observations is not None else [_target(t,mapping,"target_scope_unverified") for t in targets],"cell_kind_only":True,"formula_evaluated":False,"writeability_verified":False,"required_role_removed":False}
     result={"schema":"office-format-triage/v1","format":fmt,"source_sha256":closure.sha(blob),"source_bytes":len(blob),"package":package,"inventory":shape,"selected_locator":loc,"selected_mapping_sha256":closure.digest(mapping) if mapping is not None else None,"selected_header_or_tags":header,"selected_mapping_check":check,"issues":[{"code":k,"next_action":ACTIONS[k]} for k in sorted(set(issues))],"read_only":True,"approval_inferred":False,"role_inferred":False,"source_modified":False}
+    if target_report is not None:result["selected_target_observations"]=target_report
     require(len(json.dumps(result,ensure_ascii=False,separators=(",",":")).encode())<=MAX_OUTPUT,"Inventario supera límites de salida; reduce alcance.")
     return result
