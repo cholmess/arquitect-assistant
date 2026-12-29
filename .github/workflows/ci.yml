@@ -269,6 +269,7 @@ jobs:
           python scripts/smoke_office_format_triage.py
           python scripts/smoke_office_literal_register.py
           python scripts/smoke_office_literal_reverify.py
+          python scripts/smoke_manual_literal_operator.py
           python scripts/smoke_pdf_change_fields.py
           python scripts/smoke_pdf_field_ocr.py
 

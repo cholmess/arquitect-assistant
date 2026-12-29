@@ -47,6 +47,8 @@ LIMIT_PROBES={
     '/api/v1/office-format-triage/mapping-candidates':2,
     '/api/v1/office-format-triage/derive':2,
     '/api/v1/office-format-triage/reverify':5,
+    '/api/v1/office-format-triage/manual-instruction':4,
+    '/api/v1/office-format-triage/manual-observation':3,
     '/api/v1/issue-gate/verify':56,
     '/api/v1/issue-gate/reverify':56,
     '/api/v1/release-ledger/document-review-template':43,
@@ -328,6 +330,82 @@ async def native_mapping_candidate_workflow(client,use_proxy,cfg,docs,expected_p
             'duplicate_id_abstained':True,'stale_source_blocked':422,'mapping_auto_applied':False}
 
 
+async def manual_literal_workflow(client,use_proxy,source_name,source,proof,proof_raw):
+    """Exact selected-coordinate manual fallback, original and independently supplied revision."""
+    def ok(response):return assert_private_response(response,use_proxy)
+    instruction_path='/api/v1/office-format-triage/manual-instruction'
+    observation_path='/api/v1/office-format-triage/manual-observation'
+    src=('source',(source_name,source,'text/csv'))
+    # Explicit independent operator declaration; no file is edited by this API.
+    change={'approved_declared':True,'approved_by_declared':'SYNTH-PILOT-OPERATOR',
+            'approval_reference_declared':'SYNTH-LOCAL-42','canonical_id':'FX-01','local_id':'FX-01',
+            'field':'modelo','value_label':'Modelo','unit_binding':{'unit_label':'Unidad'},
+            'unit':'texto','old':'MX-A','new':'MX-B'}
+    change_raw=json.dumps(change,ensure_ascii=False,indent=2).encode('utf-8')+b'\n'
+    instruction_response=ok(await client.post(instruction_path,files=[
+        src,('proof',('literal-provenance.json',proof_raw,'application/json')),
+        ('change',('declared-change.json',change_raw,'application/json'))]))
+    assert instruction_response.headers['cache-control']=='no-store'
+    transport=instruction_response.json();plan=transport['instruction']
+    assert transport['schema']=='manual-literal-instruction-transport/v1'
+    assert transport['proof_file_sha256']==sha(proof_raw) and transport['change_file_sha256']==sha(change_raw)
+    assert transport['transport_sha256']==canonical_sha({k:v for k,v in transport.items() if k!='transport_sha256'})
+    assert plan['status']=='manual_edit_instruction_review_required' and plan['source_sha256']==sha(source)
+    assert plan['old_provenance_sha256']==proof['report_sha256'] and plan['old_derived_csv_sha256']==proof['derived_csv_sha256']
+    assert plan['selection']==proof['selection'] and plan['change']==change
+    assert plan['target']['source_row']==2 and plan['target']['source_coordinate']=='R2C2'
+    assert plan['target']['old_value_sha256']==sha(b'MX-A') and plan['target']['new_value_sha256']==sha(b'MX-B')
+    assert plan['selected_cells']==6 and plan['selected_controls']==5 and plan['unit_evidence']=='selected_literal_unit_checked'
+    assert plan['instruction_sha256']==canonical_sha({k:v for k,v in plan.items() if k!='instruction_sha256'})
+    assert all(plan[k] is False for k in ('source_modified','native_writeback_performed','professional_approval_authenticated','whole_source_fidelity_verified'))
+
+    sys.path.insert(0,str(ROOT/'backend'))
+    from app.core.manual_literal_operator import instruction as core_instruction,observation as core_observation
+    from app.core.office_literal_reverify import canonical
+    # JSONResponse preserves the core report's ordering, compact exact UTF-8.
+    wire=lambda value:json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
+    assert instruction_response.content==wire(core_instruction(source_name,source,proof_raw,change_raw))
+    plan_raw=canonical(plan)
+    # Independently supplied synthetic revision: only MX-B replaces MX-A in
+    # the selected scope. Quantity outside the selected columns is deliberately
+    # changed too (1→9); we must never claim full-file fidelity.
+    revised_name='demo-presupuesto-revisado.csv'
+    revised=b'ID;Modelo;Unidad;Cantidad\nFX-01;MX-B;texto;2\nFX-02;MX-A;texto;9\n'
+    def observation_files(raw_revision,raw_plan=plan_raw):
+        return [src,('revised',(revised_name,raw_revision,'text/csv')),
+                ('instruction',('instruction.json',raw_plan,'application/json'))]
+    response=ok(await client.post(observation_path,files=observation_files(revised)))
+    assert response.headers['cache-control']=='no-store'
+    observation_transport=response.json();observation=observation_transport['observation']
+    assert observation_transport['schema']=='manual-literal-observation-transport/v1'
+    assert observation_transport['instruction_file_sha256']==sha(plan_raw)
+    assert observation_transport['original_source_bytes']==len(source) and observation_transport['current_source_bytes']==len(revised)
+    assert observation_transport['transport_sha256']==canonical_sha({k:v for k,v in observation_transport.items() if k!='transport_sha256'})
+    assert observation['status']=='selected_manual_change_observed_review_required'
+    assert observation['original_source_sha256']==sha(source) and observation['current_source_sha256']==sha(revised)
+    assert observation['instruction_sha256']==plan['instruction_sha256'] and observation['target']==plan['target']
+    assert observation['selected_target_changes_observed']==1 and observation['selected_controls_exactly_unchanged']==5
+    assert observation['observation_sha256']==canonical_sha({k:v for k,v in observation.items() if k!='observation_sha256'})
+    assert all(observation[k] is False for k in ('source_modified','native_writeback_performed','professional_approval_authenticated','whole_source_fidelity_verified'))
+    assert response.content==wire(core_observation(source_name,source,revised_name,revised,plan_raw))
+    # Unchanged target, changed selected control, and a coherently rehashed
+    # false professional approval in the instruction must all fail closed.
+    forged={**plan,'professional_approval_authenticated':True}
+    forged['instruction_sha256']=canonical_sha({k:v for k,v in forged.items() if k!='instruction_sha256'})
+    cases=[('unchanged',source,plan_raw),('wrong_selected_control',revised.replace(b'FX-02;MX-A;',b'FX-02;OTHER;'),plan_raw),
+           ('forged_approval',revised,canonical(forged))]
+    failures={}
+    for case,raw_revision,raw_plan in cases:
+        bad=await client.post(observation_path,files=observation_files(raw_revision,raw_plan))
+        assert bad.status_code==422 and bad.headers.get('content-type','').startswith('application/json'),(case,bad.status_code)
+        if use_proxy:assert bad.headers.get('cache-control')=='no-store'
+        failures[case]=bad.status_code
+    return {'target_coordinate':'R2C2','selected_target_changes':1,'selected_controls_unchanged':5,
+            'instruction_raw_sha256':sha(instruction_response.content),'submitted_plan_sha256':sha(plan_raw),
+            'observation_raw_sha256':sha(response.content),'core_replay_byte_exact':True,
+            'outside_scope_deliberately_changed':True,'native_modified_or_full_fidelity_verified':False,'blocked':failures}
+
+
 async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip,expected_preview):
     # Exact profile candidate from the actual previously exported ZIP; apply
     # its structure against the bundled original roles, not inherited approval.
@@ -374,6 +452,7 @@ async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip,expected_pr
     assert replay['reverified'] is True and replay['uploaded_proof_bytes_sha256']==sha(padded_proof)
     assert replay['verified_counts']=={'selected_rows':2,'selected_columns':3,'selected_cells':6}
     assert replay['professional_approval_inferred'] is False and replay['native_writeback_performed'] is False
+    manual=await manual_literal_workflow(client,use_proxy,source_name,source,proof,proof_raw)
 
     # Verify the strict gate then replay the exact returned receipt bytes with
     # original bundled PDF/DXF and register. No generated or substituted source.
@@ -398,7 +477,7 @@ async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip,expected_pr
     assert bound['register_sha256']==sha(register) and bound['bindings_sha256']==sha(bindings)
     assert {x['filename']:x['sha256'] for x in gate_replay['input_files']}=={f[1][0]:sha(f[1][1]) for f in gate_files}
     review=await review_package_workflow(client,use_proxy,asset,gate_raw,register)
-    return {'review_package':review,'native_mapping_candidates':native_candidates,'profile_roles_reused':len(applied['mappings']),
+    return {'review_package':review,'native_mapping_candidates':native_candidates,'manual_literal':manual,'profile_roles_reused':len(applied['mappings']),
             'literal_derivative_cells_replayed':replay['verified_counts']['selected_cells'],
             'literal_replay_proof_bytes':len(padded_proof),'gate_originals_replayed':len(gate_replay['input_files']),
             'strict_gate_and_approval_boundary':True}
@@ -488,7 +567,8 @@ async def smoke(use_proxy=False):
         # body arrives; do not race it against further workflow operations.
         for path in ('/api/v1/release-ledger/document-review-template','/api/v1/release-ledger/document-review-build',
                      '/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build',
-                     '/api/v1/office-format-triage/mapping-candidates'):
+                     '/api/v1/office-format-triage/mapping-candidates',
+                     '/api/v1/office-format-triage/manual-instruction','/api/v1/office-format-triage/manual-observation'):
             mib=LIMIT_PROBES[path]
             if use_proxy:boundaries[path]=proxy_accepts_declared_boundary(path,mib)
             else:

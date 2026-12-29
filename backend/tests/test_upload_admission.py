@@ -310,3 +310,5 @@ def test_literal_origin_reverification_uses_separate_bounded_admission():
     assert _route_limit(scope(path="/api/v1/office-format-triage/reverify"),ROUTE_LIMITS)==5*MIB
     for action in ("inspect","derive"):
         assert _route_limit(scope(path="/api/v1/office-format-triage/"+action),ROUTE_LIMITS)==2*MIB
+    assert _route_limit(scope(path="/api/v1/office-format-triage/manual-instruction"),ROUTE_LIMITS)==4*MIB
+    assert _route_limit(scope(path="/api/v1/office-format-triage/manual-observation"),ROUTE_LIMITS)==3*MIB

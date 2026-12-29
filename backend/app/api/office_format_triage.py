@@ -71,3 +71,30 @@ async def mapping_candidates(request:Request, source:UploadFile=File(...),select
     except HTTPException:raise
     except (ValueError,TypeError,UnicodeError,KeyError,AttributeError,RecursionError) as exc:raise HTTPException(422,str(exc) or 'Solicitud de candidatos inválida.') from exc
     finally:await source.close()
+
+async def _manual_literal(request,action,options,uploads,limits):
+    try:
+        entries=(await request.form()).multi_items()
+        if len(entries)!=len(uploads) or any(k not in uploads or f is not uploads[k] for k,f in entries):raise HTTPException(422,'Se requieren sólo los archivos exactos, sin duplicados.')
+        blobs=[]
+        for upload,cap in zip(uploads.values(),limits):
+            blob=await upload.read(cap+1)
+            if not 0<len(blob)<=cap:raise HTTPException(413,'Archivo excede límite.')
+            blobs.append(blob)
+        result=await run_in_threadpool(execute,action,options,blobs)
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+    except HTTPException:raise
+    except (ValueError,TypeError,UnicodeError,KeyError,AttributeError,RecursionError) as exc:raise HTTPException(422,str(exc) or 'Cambio manual no verificable.') from exc
+    finally:
+        for f in uploads.values():await f.close()
+
+@router.post('/manual-instruction')
+async def manual_instruction(request:Request,source:UploadFile=File(...),proof:UploadFile=File(...),change:UploadFile=File(...)):
+    from app.core.manual_literal_operator import MAX_CHANGE
+    from app.core.office_literal_reverify import MAX_PROOF
+    return await _manual_literal(request,'manual_literal_instruction',{'source_name':source.filename},{'source':source,'proof':proof,'change':change},(MAX_BYTES,MAX_PROOF,MAX_CHANGE))
+
+@router.post('/manual-observation')
+async def manual_observation(request:Request,source:UploadFile=File(...),revised:UploadFile=File(...),instruction:UploadFile=File(...)):
+    from app.core.manual_literal_operator import MAX_PLAN
+    return await _manual_literal(request,'manual_literal_observation',{'source_name':source.filename,'revised_name':revised.filename},{'source':source,'revised':revised,'instruction':instruction},(MAX_BYTES,MAX_BYTES,MAX_PLAN))

@@ -55,6 +55,9 @@ def run():
     elif action=='office_mapping_candidates':
         from app.core.office_mapping_candidates import inspect
         result=inspect(o['name'],b,o['selection'])
+    elif action in ('manual_literal_instruction','manual_literal_observation'):
+        from app.core import manual_literal_operator as manual
+        result=manual.instruction(o['source_name'],*blobs) if action=='manual_literal_instruction' else manual.observation(o['source_name'],blobs[0],o['revised_name'],*blobs[1:])
     elif action=='office_format_triage':
         from app.core.office_format_triage import inspect
         result=inspect(o['name'],b,o['selection'])
@@ -161,6 +164,8 @@ def run():
         from app.core.pdf_field_ocr import MAX_OUTPUT as output_limit
     elif action=="office_mapping_candidates":
         from app.core.office_mapping_candidates import MAX_OUTPUT as output_limit
+    elif action in ("manual_literal_instruction","manual_literal_observation"):
+        from app.core.manual_literal_operator import MAX_OUTPUT as output_limit
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
     else:output_limit=MAX_PROFILE_OUTPUT if action in PROFILE_ACTIONS else MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT

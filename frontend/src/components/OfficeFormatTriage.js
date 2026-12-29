@@ -4,6 +4,7 @@ import {useReleaseSession} from './ReleaseSession';
 import {TRIAGE_MAX_BYTES,parseTriageMapping,boundedTriageResponse,verifyTriage} from './officeTriageSource';
 import OfficeLiteralRegisterExport from './OfficeLiteralRegisterExport';
 import OfficeLiteralRegisterReverify from './OfficeLiteralRegisterReverify';
+import ManualLiteralOperator from './ManualLiteralOperator';
 import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 const format=f=>f?.name.split('.').pop().toLowerCase();
@@ -102,6 +103,7 @@ export default function OfficeFormatTriage({disabled=false}){
   </Stack>}
   <OfficeLiteralRegisterExport key={sourceKey} file={file} shape={shape} disabled={locked}/>
   <OfficeLiteralRegisterReverify key={scopeKey} disabled={locked}/>
+  <ManualLiteralOperator key={'manual-'+scopeKey} disabled={locked}/>
   {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
   {report&&<Stack spacing={1}>
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA fuente: {report.source_sha256} · {report.source_bytes} B</Typography>
