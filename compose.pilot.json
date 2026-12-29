@@ -13,6 +13,7 @@
         "ARCHITECT_MAX_DOCUMENT_REQUESTS": "${ARCHITECT_MAX_DOCUMENT_REQUESTS:-1}",
         "ARCHITECT_IFC_MAX_KERNELS": "${ARCHITECT_IFC_MAX_KERNELS:-1}",
         "ARCHITECT_WORKSPACE_SERVER_ENABLED": "false",
+        "ARCHITECT_WORKSPACE_V2_SERVER_ENABLED": "false",
         "DEBUG": "false",
         "DATABASE_URL": "sqlite:////tmp/arquitect-pilot.sqlite"
       },

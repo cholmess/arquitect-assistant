@@ -233,6 +233,9 @@ def credentials_from_file(path):
 
 class SnapshotStore:
     """Transactionally stores the latest private JSON snapshot for one workspace."""
+    schema_version=SCHEMA_VERSION
+    schema_ddl=DDL
+
     def __init__(self,path,validator):
         self.path=Path(path)
         self.validator=validator
@@ -277,8 +280,9 @@ class SnapshotStore:
             if self._ready:
                 version=conn.execute('PRAGMA user_version').fetchone()[0]
                 objects=conn.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
-                if version!=SCHEMA_VERSION or objects!=[('table','workspaces',DDL)]:
+                if version!=self.schema_version or objects!=[('table','workspaces',self.schema_ddl)]:
                     raise WorkspaceStorageError('Esquema de almacenamiento no compatible.')
+            self._connection_policy(conn)
             yield conn
         except (sqlite3.Error,WorkspaceConfigError,OSError) as exc:
             raise WorkspaceStorageError('Almacenamiento de espacios no disponible o inválido.') from exc
@@ -293,13 +297,19 @@ class SnapshotStore:
             version=conn.execute('PRAGMA user_version').fetchone()[0]
             objects=conn.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
             if version==0 and not objects:
-                conn.execute(DDL)
-                conn.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
-            elif version!=SCHEMA_VERSION or objects!=[('table','workspaces',DDL)]:
+                conn.execute(self.schema_ddl)
+                conn.execute(f'PRAGMA user_version={self.schema_version}')
+            elif version!=self.schema_version or objects!=[('table','workspaces',self.schema_ddl)]:
                 raise WorkspaceStorageError('Esquema de almacenamiento no compatible.')
             if conn.execute('PRAGMA quick_check(1)').fetchone()!=('ok',):
                 raise WorkspaceStorageError('Integridad del almacenamiento no verificable.')
             conn.commit()
+
+    def _connection_policy(self,conn):
+        pass
+
+    def _before_write(self,conn,existing,snapshot):
+        pass
 
     def _encoded(self,snapshot):
         self.validator(snapshot)
@@ -348,6 +358,7 @@ class SnapshotStore:
             existing=self._row(workspace_id,self._select(conn,workspace_id))
             current=existing['version'] if existing else 0
             if current!=expected_version:raise WorkspaceConflict(current)
+            self._before_write(conn,existing,snapshot)
             version=current+1
             updated=datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
             record_hash=_record_hash(workspace_id,version,digest,updated)

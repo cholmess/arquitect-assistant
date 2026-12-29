@@ -79,7 +79,7 @@ def check(root=ROOT,check_installed=False):
         require(service.get('healthcheck',{}).get('test'),f'{name} health check missing.')
     require(api['environment']=={'ARCHITECT_MAX_DOCUMENT_REQUESTS':'${ARCHITECT_MAX_DOCUMENT_REQUESTS:-1}',
                                  'ARCHITECT_IFC_MAX_KERNELS':'${ARCHITECT_IFC_MAX_KERNELS:-1}',
-                                 'ARCHITECT_WORKSPACE_SERVER_ENABLED':'false','DEBUG':'false',
+                                 'ARCHITECT_WORKSPACE_SERVER_ENABLED':'false','ARCHITECT_WORKSPACE_V2_SERVER_ENABLED':'false','DEBUG':'false',
                                  'DATABASE_URL':'sqlite:////tmp/arquitect-pilot.sqlite'},'Unexpected API environment/remote workspace configuration.')
     require(api['mem_limit']=='${ARCHITECT_API_MEMORY:-8g}' and api['cpus']=='${ARCHITECT_API_CPUS:-2.0}','Review documented API resource defaults.')
     require(web['depends_on']=={'api':{'condition':'service_healthy'}},'Proxy must wait for API health.')

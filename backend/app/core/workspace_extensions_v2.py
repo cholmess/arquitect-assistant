@@ -516,6 +516,12 @@ def import_workspace_v2(raw,*,enabled=False):
 def assert_workspace_v2_forward(current,next_body):
     """No silently discarded project or extension history."""
     validate_workspace_v2(current);validated=validate_workspace_v2(next_body)
+    assert_workspace_v2_forward_validated(current,next_body)
+    return validated
+
+
+def assert_workspace_v2_forward_validated(current,next_body):
+    """Internal prefix check, only after both snapshots independently replayed."""
     projects={d['project']['id']:d for d in next_body['workspace']['projects']}
     for d in current['workspace']['projects']:
         target=projects.get(d['project']['id'])
@@ -524,7 +530,6 @@ def assert_workspace_v2_forward(current,next_body):
     for e in current['extensions']:
         target=next((x for x in next_body['extensions'] if x['project']==e['project']),None)
         require(target is not None and len(target['events'])>=len(e['events']) and _equal(target['events'][:len(e['events'])],e['events']))
-    return validated
 
 
 def delete_workspace_v2_project(body,project_id,typed_name,updated_at):

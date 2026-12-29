@@ -50,6 +50,9 @@ app.include_router(project_review.router, prefix="/api/v1/project-review", tags=
 # Default unmounted. Operator must opt in explicitly and configure TLS/private credentials.
 from app.api.server_workspace import mount_if_enabled as mount_optional_workspace
 mount_optional_workspace(app)
+# Independent opt-in metadata-only V2 namespace; disabled unless operator explicitly enables it.
+from app.api.server_workspace_v2 import mount_if_enabled as mount_optional_workspace_v2
+mount_optional_workspace_v2(app)
 
 @app.get("/")
 async def root():
