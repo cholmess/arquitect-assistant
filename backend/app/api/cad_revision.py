@@ -107,3 +107,55 @@ async def schedule_apply(baseline: UploadFile=File(...),current: UploadFile=File
     from app.core.schedule_revision import apply_schedule
     data=await schedule_run(baseline,current,files,manifest,apply_schedule)
     return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="copias-dxf-cuadro.zip"','Cache-Control':'no-store'})
+
+
+@router.post('/reissue/inspect')
+async def reissue_inspect(archive: UploadFile=File(...)):
+    from app.core.reissue import MAX_ARCHIVE_BYTES,inspect_archive
+    try:
+        data=await archive.read(MAX_ARCHIVE_BYTES+1)
+        return await run_in_threadpool(inspect_archive,data)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+    finally:
+        await archive.close()
+
+
+async def reissue_run(archive,files,manifest,action):
+    from app.core.reissue import MAX_ARCHIVE_BYTES,MAX_PDF_BYTES
+    try:
+        if not 1<=len(files)<=MAX_FILES:
+            raise ValueError("Máximo 12 PDF.")
+        data=await archive.read(MAX_ARCHIVE_BYTES+1)
+        config=json.loads(manifest)
+        docs=[];size=0
+        for f in files:
+            name=PurePath(f.filename or '').name
+            pdf=await f.read(MAX_PDF_BYTES+1)
+            size+=len(pdf)
+            if size>MAX_PDF_BYTES:
+                raise HTTPException(413,"Máximo 50 MB de PDF.")
+            docs.append((name,pdf))
+        return await run_in_threadpool(action,data,docs,config)
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(422,"No se pudo verificar el paquete.") from exc
+    finally:
+        for f in [archive,*files]:
+            await f.close()
+
+
+@router.post('/reissue/verify')
+async def reissue_verify(archive: UploadFile=File(...),files: list[UploadFile]=File(...),manifest: str=Form(...)):
+    from app.core.reissue import verify_reissue
+    return await reissue_run(archive,files,manifest,verify_reissue)
+
+
+@router.post('/reissue/package')
+async def reissue_package(archive: UploadFile=File(...),files: list[UploadFile]=File(...),manifest: str=Form(...)):
+    from app.core.reissue import package_reissue
+    data=await reissue_run(archive,files,manifest,package_reissue)
+    return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="reemision-para-revision.zip"','Cache-Control':'no-store'})
