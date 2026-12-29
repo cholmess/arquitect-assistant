@@ -183,7 +183,19 @@ def documentary_pdf(elements,extent,config,meta):
     return result
 
 
-def extract(model,options,step_entity_count):
+def verify_partial_stamp(dxf,pdf,meta):
+    """Read both generated native declarations; not rendered/CAD-print proof."""
+    import ezdxf,fitz
+    doc=ezdxf.read(io.StringIO(dxf.decode("utf-8")))
+    texts=[e.dxf.text for e in doc.layouts.get("LAMINA").query("TEXT")]
+    with fitz.open(stream=pdf,filetype="pdf") as page:
+        require(len(page)==1,"Partial draft PDF page count differs.")
+        pdf_text=page[0].get_text()
+    require(all(any(label in text for text in texts) and label in pdf_text
+                for label in (meta["title"],meta["purpose"])),"Partial scope declaration missing from native artifact.")
+
+
+def extract(model,options,step_entity_count,*,partial=None):
     elems,rels,storeys,counts,unit,guids=inventory(model)
     config=options["config"]
     binding={"filename":options["name"],"sha256":options["source_sha256"]}
@@ -213,6 +225,14 @@ def extract(model,options,step_entity_count):
     if expanded:
         require(chosen["terminal_storey_guard"]["status"]=="unique_terminal_storey_boundary",
                 "Límite de nivel IFC con ascendencia competidora, cíclica o no verificable; alcance ampliado rechazado.")
+    if partial is not None:
+        require(expanded and partial["target_steps"] and partial["member_steps"],
+                "Partial draft requires validated explicit space members.")
+        require(all(partial["model_scope"][k]==counts[k] for k in ("model_elements","model_ifc_elements_total",
+                    "excluded_opening_elements","model_roots","relation_edges")),"Partial source population differs from worklist.")
+        # The full-storey legacy model_scope stays unchanged; partial output
+        # uses the exact replayed worklist counters including malformed targets.
+        base["model_scope"]=partial["model_scope"]
     selected=[];unselected=[];omitted=[];selection={}
     for k,e in sorted(elems.items()):
         rs=rels[k];info=element_info(e)
@@ -245,6 +265,10 @@ def extract(model,options,step_entity_count):
                                    "target_step_id":target.id(),"ancestor_storey":resolution["storey"]})
                 continue
             scope="explicit_space_descendant";chain=resolution["aggregation_chain"]
+        if partial is not None and target.id() not in partial["target_steps"]:
+            unselected.append({**info,"reason":"not_explicitly_selected_space",
+                               "containment_relation_step_id":relation_step,"target_step_id":target.id()})
+            continue
         info={**info,"containment_relation_step_id":relation_step}
         if expanded:
             info.update(selection_scope=scope,containment_target=identity(target),
@@ -255,6 +279,8 @@ def extract(model,options,step_entity_count):
         elif not e.Representation:
             omitted.append({**info,"reason":"no_representation"})
         else:selected.append(e)
+    if partial is not None:
+        require(set(selection)==partial["member_steps"],"Selected membership differs from exact source worklist.")
     require(len(selected)+len(omitted)<=MAX_SELECTED,"Nivel explícito excede límite de elementos seleccionados.")
     require(bool(selected),"Nivel sin geometría elegible de contención directa.")
     import ifcopenshell.geom
@@ -297,6 +323,9 @@ def extract(model,options,step_entity_count):
         if e.id() not in seen:omitted.append({**selection[e.id()],"reason":"kernel_no_output"})
     require(len(elements)+len(omitted)+len(unselected)==counts["model_elements"],"Cobertura IFC no contabilizada.")
     require(bool(elements) and segments>0,"Nivel y banda explícitos sin trayectorias documentales.")
+    if partial is not None:
+        require({e["containment_target"]["step_id"] for e in provenance}==partial["target_steps"],
+                "At least one explicitly selected space has no emitted paths in the declared band.")
     ex=bounds(elements);pw,ph=PAPERS[config["paper"]]
     require((ex[2]-ex[0])*1000/config["scale"]<=pw-30 and (ex[3]-ex[1])*1000/config["scale"]<=ph-72,"Geometría no cabe en papel/escala explícitos.")
     # Derived generic draft title only, never a fabricated office project
@@ -306,9 +335,14 @@ def extract(model,options,step_entity_count):
           "project_code":"LOCAL-OPERATOR","project_title":f"IFC STEP {sid} / SHA {options['source_sha256'][:12]}","office":"No office attribution",
           "discipline":config["discipline"],"level":actual_level,"date":"NOT DECLARED","purpose":"DIRECT + EXPLICIT SPACES" if expanded else "DIRECT STOREY ONLY",
           "prepared_by":"Local operator draft, not professional"}
+    if partial is not None:
+        meta.update(title="PARTIAL SPACES STEP "+",".join(str(k) for k in sorted(partial["target_steps"])),
+                    purpose="PARTIAL MEMBERS ONLY - NO ROOM COVERAGE")
     dxf=generate_dxf(elements,ex,config["level"],config["discipline"],config["scale"],config["paper"],sheet_meta=meta)
     pdf=documentary_pdf(elements,ex,config,meta)
     require(len(dxf)+len(pdf)<=api.MAX_PACKAGE,"Artefactos exceden límite del paquete local.")
+    if partial is not None:
+        verify_partial_stamp(dxf,pdf,meta)
     hashes={"specialty.dxf":hashlib.sha256(dxf).hexdigest(),"specialty.pdf":hashlib.sha256(pdf).hexdigest()}
     report={**base,"schema":"large-specialty-space-documentary-draft/v1" if expanded else "large-specialty-documentary-draft/v1","status":"documentary_draft_review_required",
             "config":config,"storey":chosen,"operator_level_alias":config["level"],"displayed_ifc_level":actual_level,"extent_m":ex,
@@ -330,6 +364,10 @@ def extract(model,options,step_entity_count):
             "space_descendant_included_elements":sum(e["selection_scope"]=="explicit_space_descendant" for e in provenance),
             "direct_selected_omitted":sum(e["selection_scope"]=="direct_storey" for e in omitted),
             "space_descendant_selected_omitted":sum(e["selection_scope"]=="explicit_space_descendant" for e in omitted)})
+    if partial is not None:
+        report["schema"]="large-specialty-selected-space-documentary-draft/v1"
+        report["partial_scope"]=partial["scope"]
+        report["limitations"][0]="PARTIAL: only directly contained elements of explicitly selected IfcSpace identities; no surrounding context selection, implicit nested spaces, direct-storey members or whole room/level coverage. Unresolved containment targeted at a selected space is refused, not silently skipped."
     report["manifest_sha256"]=proposal_id(report)
     manifest_bytes=json.dumps(report,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode("utf-8")
     require(len(dxf)+len(pdf)+len(manifest_bytes)<=api.MAX_PACKAGE,
