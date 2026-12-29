@@ -102,7 +102,7 @@ class IFCWorkerError(Exception):
     """Internal process, transport or JSON failure; never includes input/logs."""
 
 
-def _capture_worker(command,payload,wall,max_output):
+def _capture_worker(command,payload,wall,max_output,*,env=None):
     """POSIX pipe multiplexing: bounded response, absolute wall-clock deadline.
 
     No files, inherited environment, buffered stderr or communicate() with
@@ -114,7 +114,7 @@ def _capture_worker(command,payload,wall,max_output):
     deadline=time.monotonic()+wall
     try:
         with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL,env=IFC_ENV,
+                              stderr=subprocess.DEVNULL,env=IFC_ENV if env is None else env,
                               start_new_session=True,close_fds=True) as child:
             succeeded=False
             try:

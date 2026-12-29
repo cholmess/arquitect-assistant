@@ -7,6 +7,7 @@ import math,re
 from app.core.cad_base import read_document,UNITS,valid_cad_name
 from app.core.cad_revision import sha,proposal_id
 from app.core.draft_contract import text
+from app.core.cad_source_analysis import read_source
 
 MAX_LINES=1000
 MAX_FACTOR=1000
@@ -22,9 +23,9 @@ def line_record(e):
     if length<=1e-8:return None
     return {'handle':e.dxf.handle,'layer':e.dxf.layer,'start_raw':a[:2],'end_raw':b[:2],'length_raw':length}
 
-def lines(name,blob,layer):
+def lines(name,blob,layer,source_analysis=None):
     if not valid_cad_name(name) or not isinstance(layer,str):raise ValueError('Nombre o capa inválidos.')
-    d=read_document(blob)
+    d,report=read_source(name,blob,source_analysis) if source_analysis is not None else (read_document(blob),None)
     if layer not in d.layers:raise ValueError('Capa de líneas no existe.')
     records=[];total=0
     for e in d.modelspace():
@@ -33,15 +34,18 @@ def lines(name,blob,layer):
         if q:
             total+=1
             if len(records)<MAX_LINES:records.append(q)
-    return {'source_file':name,'source_sha256':sha(blob),'insunits':d.units,'layer':layer,'lines':records,'total_lines':total,'truncated':total>len(records),
+    result={'source_file':name,'source_sha256':sha(blob),'insunits':d.units,'layer':layer,'lines':records,'total_lines':total,'truncated':total>len(records),
             'limitations':['Líneas WCS planas, no se infiere longitud real ni escala; selecciona dos referencias no paralelas cuya longitud real conozcas independientemente.']}
+    if report is not None:result['source_analysis']=report
+    return result
 
 def calibrate(name,blob,request):
-    if not valid_cad_name(name) or not isinstance(request,dict) or set(request)!={'schema','source_sha256','references'} or request['schema']!='cad-scale/v1' or request['source_sha256']!=sha(blob):
+    if not valid_cad_name(name) or not isinstance(request,dict) or set(request)-{'source_analysis'}!={'schema','source_sha256','references'} or request['schema']!='cad-scale/v1' or request['source_sha256']!=sha(blob):
         raise ValueError('Solicitud de calibración no coincide con DXF.')
     refs=request['references']
     if not isinstance(refs,list) or len(refs)!=2:raise ValueError('Declara exactamente dos referencias independientes.')
-    d=read_document(blob);by_handle={}
+    d,report=read_source(name,blob,request['source_analysis']) if 'source_analysis' in request else (read_document(blob),None)
+    by_handle={}
     for e in d.modelspace():
         q=line_record(e)
         if q:by_handle[q['handle'].upper()]=q
@@ -70,6 +74,7 @@ def calibrate(name,blob,request):
             'limitations':['La tolerancia del 1% y separación angular de 60° son controles de consistencia del producto, no requisitos normativos.',
                          'Las longitudes reales provienen del usuario; dos referencias no garantizan escala de todas las zonas ni precisión topográfica.',
                          'No cambia el archivo ni INSUNITS. El overlay conserva el encabezado y coordenadas crudas de la base; revisar alineación en CAD.']}
+    if report is not None:result['source_analysis']=report
     result['confirmation_sha256']=proposal_id(result);return result
 
 def verify(name,blob,certificate):

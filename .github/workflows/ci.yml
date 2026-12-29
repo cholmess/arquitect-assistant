@@ -61,3 +61,5 @@ jobs:
         run: |
           python scripts/smoke_project_review.py
           python scripts/smoke_project_workspace.py
+      - name: Original-source CAD analysis browser smoke
+        run: python scripts/smoke_original_source_analysis.py

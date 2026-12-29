@@ -1,18 +1,18 @@
 import React,{useEffect,useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
-export default function CadCalibration({file,inventory,onConfirmed}){
+export default function CadCalibration({file,inventory,onConfirmed,sourceAnalysis=null}){
   const [layer,setLayer]=useState(''),[lines,setLines]=useState(null),[filter,setFilter]=useState(''),[refs,setRefs]=useState([{handle:'',length_m:'',source_ref:''},{handle:'',length_m:'',source_ref:''}]),
         [proposal,setProposal]=useState(null),[request,setRequest]=useState(null),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   function reset(){setProposal(null);setRequest(null);setConfirmed(false);setError('');onConfirmed(null);}
-  useEffect(()=>{setLayer('');setLines(null);setRefs([{handle:'',length_m:'',source_ref:''},{handle:'',length_m:'',source_ref:''}]);setProposal(null);setConfirmed(false);setRequest(null);setError('');},[file,inventory]);
+  useEffect(()=>{setLayer('');setLines(null);setRefs([{handle:'',length_m:'',source_ref:''},{handle:'',length_m:'',source_ref:''}]);setProposal(null);setConfirmed(false);setRequest(null);setError('');},[file,inventory,sourceAnalysis]);
   const layers=inventory?.layers.filter(l=>l.entities.LINE)||[];
   const canMeasure=refs.every(r=>r.handle.trim()&&r.length_m.trim()&&Number.isFinite(Number(r.length_m))&&Number(r.length_m)>0&&r.source_ref.trim());
   function edit(i,k,v){setRefs(old=>old.map((r,n)=>n===i?{...r,[k]:v}:r));reset();}
   async function loadLines(){
     setBusy(true);setError('');
     try{
-      const f=new FormData();f.append('file',file);f.append('layer',layer);
+      const f=new FormData();f.append('file',file);f.append('layer',layer);if(sourceAnalysis)f.append('source_analysis',JSON.stringify(sourceAnalysis));
       const r=await fetch('/api/v1/cad-base/calibration/lines',{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo listar líneas.');}
       setLines(await r.json());
@@ -21,7 +21,7 @@ export default function CadCalibration({file,inventory,onConfirmed}){
   async function preview(){
     reset();setBusy(true);
     try{
-      const req={schema:'cad-scale/v1',source_sha256:inventory.sha256,references:refs.map(r=>({...r,length_m:Number(r.length_m)}))};
+      const req={schema:'cad-scale/v1',source_sha256:inventory.sha256,references:refs.map(r=>({...r,length_m:Number(r.length_m)})),...(sourceAnalysis?{source_analysis:sourceAnalysis}:{})};
       const f=new FormData();f.append('file',file);f.append('request',JSON.stringify(req));
       const r=await fetch('/api/v1/cad-base/calibration/preview',{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo comprobar escala.');}
@@ -31,6 +31,7 @@ export default function CadCalibration({file,inventory,onConfirmed}){
   return <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
     <Typography variant="h6">Calibración explícita de escala</Typography>
     <Alert severity="info">El encabezado DXF puede indicar una unidad incorrecta. Usa dos líneas planas de direcciones diferentes y sus longitudes reales obtenidas de medición o documento autorizado. No deduzcas una longitud a partir del propio encabezado.</Alert>
+    {sourceAnalysis&&<Alert severity="warning">Calibración en lectura original confirmada; las advertencias de metadatos siguen vigentes. No certifica la escala.</Alert>}
     <TextField select label="Capa de líneas de control" value={layer} disabled={busy} onChange={e=>{setLayer(e.target.value);setLines(null);}}>{layers.map(l=><MenuItem key={l.name} value={l.name}>{l.name} ({l.entities.LINE})</MenuItem>)}</TextField>
     <Button disabled={!layer||busy} onClick={loadLines}>Listar líneas de referencia</Button>
     {lines&&<>

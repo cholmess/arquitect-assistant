@@ -4,12 +4,16 @@ from fastapi.responses import JSONResponse
 import uvicorn
 from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review
 from app.core.config import settings
+from app.core.upload_admission import DocumentAdmissionMiddleware
 
 app = FastAPI(
     title="Arquitect Assistant API",
     description="Sistema automatizado de cálculo de cabidas OGUC",
     version="1.0.0"
 )
+
+# Limitar cargas documentales antes de parsear multipart; CORS queda por fuera.
+app.add_middleware(DocumentAdmissionMiddleware)
 
 # Configurar CORS
 app.add_middleware(
