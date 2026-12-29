@@ -197,6 +197,7 @@ jobs:
           python scripts/smoke_ifc_cross_guid.py
           python scripts/smoke_specialty_portable_receipt.py
           python scripts/smoke_full_contract_operator_receipt.py
+          python scripts/smoke_decision_source_binding.py
       - name: Exact browser gate to native Office release ledger
         if: matrix.group == 'release-cad'
         env:
