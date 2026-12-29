@@ -2,6 +2,8 @@
 import os
 import sys
 
+LOCAL_DB = "sqlite:////tmp/arquitect-pilot.sqlite"
+
 
 def validate_config(env,detected_slots):
     document=env.get('ARCHITECT_MAX_DOCUMENT_REQUESTS','1')
@@ -14,8 +16,14 @@ def validate_config(env,detected_slots):
         raise ValueError('Two pilot slots require visible >=8 GiB memory and >=2 CPU. Use 1/1 or increase the provisioned budget.')
     if env.get('ARCHITECT_WORKSPACE_SERVER_ENABLED')!='false' or env.get('ARCHITECT_WORKSPACE_CREDENTIALS_FILE') or env.get('ARCHITECT_WORKSPACE_DB_PATH'):
         raise ValueError('Optional server workspace storage must remain disabled and unconfigured in this pilot.')
-    if env.get('ARCHITECT_WORKSPACE_V2_SERVER_ENABLED','false')!='false' or env.get('ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE') or env.get('ARCHITECT_WORKSPACE_V2_DB_PATH'):
+    if (env.get('ARCHITECT_WORKSPACE_V2_SERVER_ENABLED','false')!='false' or env.get('ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE')
+            or env.get('ARCHITECT_WORKSPACE_V2_DB_PATH') or env.get('ARCHITECT_WORKSPACE_V2_PRINCIPAL_MODE','false')!='false'):
         raise ValueError('Optional V2 server workspace storage must remain disabled and unconfigured in this pilot.')
+    if (env.get('ARCHITECT_LARGE_IFC_DEDICATED_HOST') or env.get('ARCHITECT_LARGE_IFC_TOKEN_SHA256')
+            or any(env.get(key,'false')!='false' for key in ('ARCHITECT_LARGE_IFC_ASYNC_JOBS','ARCHITECT_LARGE_IFC_SPECIALTY_DRAFT'))):
+        raise ValueError('Dedicated large IFC configuration is not permitted in the local pilot.')
+    if env.get('DATABASE_URL',LOCAL_DB)!=LOCAL_DB or env.get('DEBUG','false')!='false':
+        raise ValueError('Pilot requires ephemeral local SQLite and debug disabled.')
     return int(document),int(kernels)
 
 
@@ -35,6 +43,8 @@ def main():
     # of allowing its hardware auto-detection to unexpectedly choose two.
     os.environ['ARCHITECT_MAX_DOCUMENT_REQUESTS']=str(document)
     os.environ['ARCHITECT_IFC_MAX_KERNELS']=str(kernels)
+    os.environ['DATABASE_URL']=LOCAL_DB
+    os.environ['DEBUG']='false'
     if sys.argv[1:]==['--check']:
         print(f'Local pilot config valid: document={document}, IFC={kernels}, workspace disabled.');return 0
     if len(sys.argv)!=1:

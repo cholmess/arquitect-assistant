@@ -511,11 +511,16 @@ async def smoke(use_proxy=False):
     async with client:
         health=await await_loopback_ready(client) if use_proxy else await client.get('/health')
         assert health.status_code==200 and health.json()['status']=='healthy'
-        private_paths=['/api/v1/server-workspaces','/api/v1/server-workspaces/pilot',
-                       '/api/v2/server-workspaces','/api/v2/server-workspaces/pilot',
-                       '/api/v1/large-ifc','/api/v1/large-ifc/jobs/placeholder']
-        for path in private_paths:
-            remote=await client.get(path,headers={'Authorization':'Bearer SYNTHETIC_TEST_ONLY','Cookie':'pilot_test=synthetic'})
+        private_paths=[('GET','/api/v1/server-workspaces'),('GET','/api/v1/server-workspaces/pilot'),
+                       ('PUT','/api/v1/server-workspaces/pilot'),('GET','/api/v1/server-workspaces/pilot/export'),
+                       ('GET','/api/v2/server-workspaces'),('GET','/api/v2/server-workspaces/pilot'),
+                       ('PUT','/api/v2/server-workspaces/pilot'),('GET','/api/v2/server-workspaces/pilot/export'),
+                       ('GET','/api/v1/large-ifc'),('GET','/api/v1/large-ifc/jobs/placeholder'),
+                       ('GET','/api/v1/large-ifc/jobs/placeholder/result'),('POST','/api/v1/large-ifc/inspect'),
+                       ('POST','/api/v1/large-ifc/delta-preview'),('POST','/api/v1/large-ifc/specialty/storeys-with-spaces'),
+                       ('POST','/api/v1/large-ifc/specialty/generate'),('POST','/api/v1/large-ifc/jobs/inspect')]
+        for method,path in private_paths:
+            remote=await client.request(method,path,headers={'Authorization':'Bearer SYNTHETIC_TEST_ONLY','Cookie':'pilot_test=synthetic'})
             assert remote.status_code==404,(path,remote.status_code)
             if use_proxy:assert remote.headers.get('cache-control')=='no-store' and 'location' not in remote.headers
         if use_proxy:

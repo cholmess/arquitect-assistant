@@ -88,6 +88,10 @@ def check(root=ROOT,check_installed=False):
     require('python-requirements.lock' in api_docker and '--no-deps --only-binary=:all:' in api_docker and 'pip check' in api_docker,'Python exact lock installation missing.')
     require('tesseract-ocr-spa' in api_docker and 'grep -qx spa' in api_docker,'Spanish OCR language missing.')
     require('npm ci' in web_docker and 'package-lock.json' in web_docker and 'INLINE_RUNTIME_CHUNK=false' in web_docker,'NPM lock/CSP build configuration missing.')
+    require('REACT_APP_ENABLE_SERVER_WORKSPACE=false' in web_docker and 'REACT_APP_ENABLE_SERVER_WORKSPACE_V2=false' in web_docker,
+            'Private workspace panels must remain disabled in the pilot build.')
+    require('COPY backend/main.py' in api_docker and 'large_ifc_main.py' not in api_docker,
+            'Dedicated large IFC server must not be packaged in the pilot API entrypoint.')
     require(all('LABEL org.opencontainers.image.revision=${ARCHITECT_PILOT_REVISION}' in d for d in (api_docker,web_docker)),'Missing operator revision labels.')
     require('ENTRYPOINT ["nginx"]' in web_docker and 'ENTRYPOINT ["python", "pilot_entrypoint.py"]' in api_docker,'Unexpected image entrypoint.')
     ignore=(root/'.dockerignore').read_text().splitlines()
