@@ -3,6 +3,7 @@ import json,os,socket,threading,time
 import uvicorn
 from playwright.sync_api import sync_playwright
 from smoke_receipt_inspector import app
+from smoke_exact_response import ControlledResponse
 from app.core import release_review_archive as archive,release_review_package as package,release_ledger as ledger,release_closure as closure
 from tests.test_release_review_package import inputs
 
@@ -10,7 +11,8 @@ def run():
     blobs,_=inputs();proof=archive.replay(package.build(*blobs))
     raw=json.dumps(proof,ensure_ascii=False,separators=(",",":")).encode()
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level="warning"));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    controlled=ControlledResponse(app,"/api/v1/receipt-inspect/inspect")
+    server=uvicorn.Server(uvicorn.Config(controlled,log_level="warning"));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(120):
             if server.started:break
@@ -59,15 +61,16 @@ def run():
             base=(*blobs[:3],blobs[3].replace(b"A101,B",b"A101,A"))
             blocked=archive.replay(package.build(*base,ledger.build(*base)["manifest_json"].encode()))
             blocked_raw=json.dumps(blocked,ensure_ascii=False).encode()
-            def altered_response(route):
-                res=route.fetch();assert res.status==200
-                body=res.json();body["declared_status"]="review_archive_reproduced_pending"
-                route.fulfill(response=res,json=body)
-            page.route("**/api/v1/receipt-inspect/inspect",altered_response)
+            def altered_response(actual,headers):
+                body=json.loads(actual)
+                assert body["file_sha256"]==closure.sha(blocked_raw) and body["declared_status"]=="review_archive_reproduced_blocked"
+                body["declared_status"]="review_archive_reproduced_pending"
+                return json.dumps(body,ensure_ascii=False).encode(),headers
+            ticket=controlled.arm(altered_response)
             d=inspect(blocked_raw);d.get_by_text("La respuesta no coincide con la constancia exacta de replay seleccionada.",exact=True).wait_for(timeout=20000)
+            assert json.loads(ticket.exact())["declared_status"]=="review_archive_reproduced_blocked"
             assert d.get_by_role("button",name="Adjuntar como recibido").is_disabled()
             d.get_by_role("button",name="Cancelar").click()
-            page.unroute("**/api/v1/receipt-inspect/inspect")
             d=inspect(blocked_raw);d.get_by_text("Replay de paquete declarado; sigue bloqueado · no autenticado, no aprobado",exact=True).wait_for(timeout=20000)
             assert not d.get_by_role("button",name="Adjuntar como recibido").is_disabled()
             browser.close()

@@ -161,6 +161,14 @@ test('new receipt kind cannot claim unrelated status',async()=>{
  expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });
 
+test('human declaration receipt cannot be promoted or cross-labeled',async()=>{
+ const attach=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...body(),kind:'document_review_declarations',declared_status:'document_metadata_verified'})}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(/La respuesta no coincide con los bytes/);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
 const canonical=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(canonical).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';
 function archiveFixture(blocked=false){
  const proof={schema:'release-review-archive-replay/v1',status:blocked?'review_archive_reproduced_blocked':'review_archive_reproduced_pending',
@@ -188,5 +196,28 @@ test('archive blocked declaration cannot be relabeled pending by echoed reply',a
  const attach=jest.fn();render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
  select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
  await screen.findByText(/La respuesta no coincide con la constancia exacta/);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
+
+function humanFixture(){
+ const proof={schema:'document-review-declaration-receipt/v1',status:'received_only_human_declarations',
+ baseline:{ledger_file_sha256:'1'.repeat(64),ledger_manifest_sha256:'2'.repeat(64),ledger_source_bindings:{closure_archive_sha256:'3'.repeat(64)}},declaration_file_sha256:'4'.repeat(64),
+ rows:[{decision:'pending'}],counts:{pending:1},ledger_exactly_reproduced:true,gate_original_source_bytes_reread:false,drawing_content_independently_verified:false,reviewer_identity_authenticated:false,professional_approval:false,submission_performed:false,project_review_status_changed:false,impact_scope_complete_verified:false};
+ proof.receipt_sha256=SHA(canonical(proof));const raw=JSON.stringify(proof),response={...body(raw),kind:'document_review_declarations',label:'Declaraciones humanas por lámina',declared_status:proof.status,
+ embedded_digest:{field:'receipt_sha256',sha256:proof.receipt_sha256},metrics:[{label:'Láminas con declaración',value:1},{label:'Contenido revisado según declaración',value:0},{label:'Corrección requerida declarada',value:0},{label:'Pendientes declarados',value:1}],
+ references:[{label:'Expediente original declarado',sha256:proof.baseline.ledger_file_sha256},{label:'Manifiesto de expediente declarado',sha256:proof.baseline.ledger_manifest_sha256},{label:'Declaraciones originales declaradas',sha256:proof.declaration_file_sha256},{label:'closure_archive_sha256',sha256:proof.baseline.ledger_source_bindings.closure_archive_sha256}],
+ scope:'Sólo se inspeccionó el JSON autocontenido y su estructura. No se recibió ni reprodujo el ZIP, expediente, declaraciones originales o PDF/DXF; no se comprueba que la persona revisó el contenido ni se autentica su identidad, vigencia o aprobación. Adjuntar conserva evidencia recibida, no revisión o presentación.'};
+ return {raw,response};
+}
+test('human declaration exact display remains received-only',async()=>{
+ const {raw,response}=humanFixture(),attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Declaraciones humanas por lámina');
+ expect(attach).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0].sha256).toBe(SHA(raw));
+});
+test.each([r=>{r.metrics[1].value=1;r.metrics[3].value=0;},r=>{r.references[0].sha256='f'.repeat(64);},r=>{r.scope='Review authenticated';},r=>{r.embedded_digest.sha256='f'.repeat(64);},r=>{r.kind='release_ledger';r.declared_status='human_drawing_review_required';}])('human declaration rejects altered inspection display for exact raw hash',async mutate=>{
+ const {raw,response}=humanFixture();mutate(response);global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con las declaraciones humanas exactas/);
  expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });

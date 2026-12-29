@@ -40,6 +40,9 @@ def run():
     if action=='receipt_inspect':
         from app.core import receipt_inspector
         result=receipt_inspector.inspect(b)
+    elif action in ('document_review_template','document_review_build'):
+        from app.core import document_review_declarations as declarations
+        result=declarations.archive_template(b) if action=='document_review_template' else declarations.archive_build(*blobs)
     elif action=='release_review_archive_replay':
         from app.core.release_review_archive import replay
         result=replay(b)
@@ -146,6 +149,8 @@ def run():
         from app.core.gate_binding_candidates import MAX_OUTPUT as output_limit
     elif action=='issue_gate_reverify':
         from app.core.gate_source_reverification import MAX_OUTPUT as output_limit
+    elif action in ('document_review_template','document_review_build'):
+        from app.core.document_review_declarations import MAX_DECLARATIONS as output_limit
     elif action in PDF_CHANGE_ACTIONS:
         from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
     else:output_limit=MAX_PROFILE_OUTPUT if action in PROFILE_ACTIONS else MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT

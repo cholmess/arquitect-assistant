@@ -3,12 +3,14 @@ import csv,io,json,os,socket,threading,time,zipfile
 import uvicorn
 from playwright.sync_api import sync_playwright
 from smoke_release_session import app,DEMO,sha,ExactResponseCapture
+from smoke_exact_response import ControlledResponse
 from app.core import release_review_package as package,release_ledger as ledger
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export")
-    server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
+    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export","/api/v1/release-ledger/build","/api/v1/release-ledger/review-package")
+    controlled=ControlledResponse(capture,"/api/v1/release-ledger/review-package")
+    server=uvicorn.Server(uvicorn.Config(controlled,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(120):
@@ -45,7 +47,7 @@ def run():
             page.get_by_text("Mapeo exacto conservado en esta sesión;",exact=False).wait_for(timeout=10000)
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/build")) as e:click("Preparar y conservar expediente exacto en sesión")
             assert e.value.status==200
-            output=e.value.json();manifest=output["manifest"]
+            output=json.loads(capture.take("/api/v1/release-ledger/build",e.value));manifest=output["manifest"]
             page.get_by_text("Recibo original conservado solo en la memoria de esta sesión.",exact=False).wait_for(timeout=10000)
             assert len(posts)==4 and not downloads and not pickers
             # Revisit without selecting any local files; one explicit package download.
@@ -56,6 +58,7 @@ def run():
                 click("Descargar paquete de revisión de esta sesión")
             assert event.value.status==200 and len(downloads)==1 and not pickers
             raw=dl.value.path().read_bytes()
+            assert raw==capture.take("/api/v1/release-ledger/review-package",event.value)
             assert event.value.headers["x-review-package-sha256"]==sha(raw)
             ledger_bytes=output["manifest_json"].encode()
             expected=[closure,gate,(DEMO/"sheet-register.csv").read_bytes(),(DEMO/"change-sheet-mapping.csv").read_bytes(),ledger_bytes]
@@ -77,9 +80,9 @@ def run():
             # internally rehashed synthetic alternatives with the exact
             # retained ledger still present. One substitutes a raw register;
             # the other inserts an unauthorized human decision in checklist.
-            def poisoned_response(route,kind):
-                actual=route.fetch();assert actual.status==200
-                with zipfile.ZipFile(io.BytesIO(actual.body())) as original:
+            def poisoned_response(actual,headers,kind):
+                assert actual==raw
+                with zipfile.ZipFile(io.BytesIO(actual)) as original:
                     parts={n:original.read(n) for n in original.namelist()}
                 if kind=="source":
                     parts["registro-laminas.csv"]+=b"\n% synthetic unexpected source byte change"
@@ -98,29 +101,27 @@ def run():
                         info=zipfile.ZipInfo(n,date_time=(1980,1,1,0,0,0));info.external_attr=0o100644<<16
                         z.writestr(info,parts[n])
                 changed=buf.getvalue()
-                headers={**actual.headers,"x-review-package-sha256":sha(changed),"content-length":str(len(changed))}
-                route.fulfill(status=200,headers=headers,body=changed)
+                headers[b"x-review-package-sha256"]=sha(changed).encode()
+                return changed,headers
             for kind in ("source","decision"):
-                def poison(route):poisoned_response(route,kind)
-                page.route("**/api/v1/release-ledger/review-package",poison)
-                click("Descargar paquete de revisión de esta sesión")
+                ticket=controlled.arm(lambda actual,headers,kind=kind:poisoned_response(actual,headers,kind))
+                with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/review-package")) as poisoned:
+                    click("Descargar paquete de revisión de esta sesión")
+                assert ticket.exact()==raw
+                assert capture.take("/api/v1/release-ledger/review-package",poisoned.value)==raw
                 page.get_by_text("El inventario, las huellas o la declaración del paquete no coinciden",exact=False).wait_for(timeout=15000)
                 assert len(downloads)==1
-                page.unroute("**/api/v1/release-ledger/review-package",poison)
-            # Hold an actual HTTP response, clear transient session, then
-            # fulfill its stale original bytes. The browser must not download.
-            routes=[]
-            page.route("**/api/v1/release-ledger/review-package",lambda route:routes.append(route))
-            click("Descargar paquete de revisión de esta sesión")
-            for _ in range(100):
-                if routes:break
-                page.wait_for_timeout(30)
-            assert len(routes)==1
-            actual=routes[0].fetch()
-            assert actual.status==200
-            click("Cerrar sesión y borrar archivos")
-            routes[0].fulfill(response=actual)
-            page.get_by_text("Sin sesión de entrega.",exact=False).wait_for(timeout=10000)
+            # Hold a genuine successful response on the server, clear the
+            # transient scope, then send the exact original bytes.
+            ticket=controlled.arm(hold=True)
+            try:
+                with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/review-package")) as delayed:
+                    click("Descargar paquete de revisión de esta sesión")
+                assert delayed.value.status==200 and ticket.exact()==raw
+                assert capture.take("/api/v1/release-ledger/review-package",delayed.value)==raw
+                click("Cerrar sesión y borrar archivos")
+                page.get_by_text("Sin sesión de entrega.",exact=False).wait_for(timeout=10000)
+            finally:ticket.release.set()
             page.wait_for_timeout(1000)
             assert len(downloads)==1 and page.get_by_role("button",name="Descargar paquete de revisión de esta sesión").count()==0
             assert page.evaluate("Object.keys(localStorage).length===0 && Object.keys(sessionStorage).length===0")

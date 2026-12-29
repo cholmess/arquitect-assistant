@@ -48,6 +48,8 @@ LIMIT_PROBES={
     '/api/v1/office-format-triage/reverify':5,
     '/api/v1/issue-gate/verify':56,
     '/api/v1/issue-gate/reverify':56,
+    '/api/v1/release-ledger/document-review-template':43,
+    '/api/v1/release-ledger/document-review-build':45,
     '/api/v1/release-ledger/review-archive-replay':43,
     '/api/v1/release-ledger/review-package':34,
     '/api/v1/release-ledger/build':30,
@@ -191,7 +193,68 @@ async def review_package_workflow(client,use_proxy,asset,gate_raw,register):
     assert bad_proof.status_code==422 and bad_proof.headers.get('content-type','').startswith('application/json')
     if use_proxy:
         for response in (bad_archive,bad_proof):assert response.headers.get('cache-control')=='no-store'
-    return {'raw_members_exact':5,'generated_members_verified':2,'checklist_rows_unreviewed':len(rows),
+    # Explicit received-only human declarations from the exact archived
+    # seven-member review ZIP. No current original drawings or project mutation.
+    declaration_template_path='/api/v1/release-ledger/document-review-template'
+    declaration_build_path='/api/v1/release-ledger/document-review-build'
+    archive_file=('archive',('original-review.zip',package.content,'application/zip'))
+    declaration_template_response=ok(await client.post(declaration_template_path,files=[archive_file]))
+    assert declaration_template_response.headers['cache-control']=='no-store'
+    declared=declaration_template_response.json()
+    assert declared['schema']=='document-review-declarations/v1'
+    assert declared['baseline']=={'ledger_file_sha256':sha(ledger_raw),
+             'ledger_manifest_sha256':ledger['manifest_sha256'],'ledger_source_bindings':ledger['source_bindings'],
+             'review_archive':{'archive_sha256':sha(package.content),'archive_bytes':len(package.content),
+                               'package_manifest_sha256':meta['package_manifest_sha256']}}
+    assert len(declared['rows'])==2 and all(r['source_locators'] and r['affected_changes'] for r in declared['rows'])
+    assert all(not any(r[k] for k in ('reviewer_declared','date_declared','decision','note','evidence_ref_declared','evidence_locators_declared')) for r in declared['rows'])
+    for index,row in enumerate(declared['rows']):
+        row.update(reviewer_declared='Operador DEMO sintético',date_declared='2026-12-29',
+                   decision='reviewed_content_declared' if index==0 else 'pending',
+                   note='Declaración sintética; no aprobación profesional.',
+                   evidence_ref_declared='Cuaderno de prueba DEMO, fila '+str(index+1),
+                   evidence_locators_declared=row['source_locators'][:1])
+    # Deliberately use the exact submitted bytes, not a normalized reserialization
+    # when checking the declaration-file binding in the returned receipt.
+    declaration_raw=json.dumps(declared,ensure_ascii=False,indent=2).encode('utf-8')+b'\n'
+    declaration_receipt_response=ok(await client.post(declaration_build_path,files=[archive_file,
+                    ('declarations',('submitted.json',declaration_raw,'application/json'))]))
+    assert declaration_receipt_response.headers['cache-control']=='no-store'
+    declaration_receipt_raw=declaration_receipt_response.content
+    declaration_receipt=declaration_receipt_response.json()
+    assert declaration_receipt['schema']=='document-review-declaration-receipt/v1'
+    assert declaration_receipt['status']=='received_only_human_declarations'
+    assert declaration_receipt['baseline']==declared['baseline']
+    assert declaration_receipt['declaration_file_sha256']==sha(declaration_raw)
+    assert declaration_receipt['counts']=={'reviewed_content_declared':1,'pending':1}
+    assert declaration_receipt['rows']==sorted(declared['rows'],key=lambda r:r['row_id'])
+    assert declaration_receipt['ledger_exactly_reproduced'] is True
+    assert all(declaration_receipt[k] is False for k in ('gate_original_source_bytes_reread','drawing_content_independently_verified',
+                    'reviewer_identity_authenticated','professional_approval','submission_performed','project_review_status_changed','impact_scope_complete_verified'))
+    assert declaration_receipt['receipt_sha256']==canonical_sha({k:v for k,v in declaration_receipt.items() if k!='receipt_sha256'})
+    # Independently replay via the pure core with the same exact archive and
+    # submitted JSON bytes on the test host; compare actual HTTP receipt bytes.
+    sys.path.insert(0,str(ROOT/'backend'))
+    from app.core.document_review_declarations import archive_build,canonical
+    assert declaration_receipt_raw==canonical(archive_build(package.content,declaration_raw))
+    # A false approval decision or stale archived binding cannot promote a row.
+    false_declaration=json.loads(declaration_raw)
+    false_declaration['rows'][0]['decision']='approved'
+    false_result=await client.post(declaration_build_path,files=[archive_file,
+                     ('declarations',('false.json',json.dumps(false_declaration).encode(),'application/json'))])
+    assert false_result.status_code==422 and false_result.headers.get('content-type','').startswith('application/json')
+    stale_declaration=json.loads(declaration_raw)
+    stale_declaration['baseline']['review_archive']['archive_sha256']='0'*64
+    stale_result=await client.post(declaration_build_path,files=[archive_file,
+                     ('declarations',('stale.json',json.dumps(stale_declaration).encode(),'application/json'))])
+    assert stale_result.status_code==422 and stale_result.headers.get('content-type','').startswith('application/json')
+    if use_proxy:
+        for response in (false_result,stale_result):assert response.headers.get('cache-control')=='no-store'
+    return {'document_review_declarations':{'rows':2,'status':declaration_receipt['status'],
+                'submitted_json_sha256':sha(declaration_raw),'exact_receipt_sha256':sha(declaration_receipt_raw),
+                'core_replay_byte_exact':True,'false_promotion_blocked':422,'stale_archive_binding_blocked':422,
+                'current_originals_approval_or_project_status_verified':False},
+            'raw_members_exact':5,'generated_members_verified':2,'checklist_rows_unreviewed':len(rows),
             'approval_inferred':False,'mismatched_receipt_blocked':422,
             'archive_replay':{'exact_members':len(exact_members),'archive_sha256':proof['archive_sha256'],
                               'replay_receipt_sha256':inspection['file_sha256'],'status':proof['status'],
@@ -366,7 +429,8 @@ async def smoke(use_proxy=False):
         boundaries={}
         # Final boundary probe closes a header-only request before the full
         # body arrives; do not race it against further workflow operations.
-        for path in ('/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build'):
+        for path in ('/api/v1/release-ledger/document-review-template','/api/v1/release-ledger/document-review-build',
+                     '/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build'):
             mib=LIMIT_PROBES[path]
             if use_proxy:boundaries[path]=proxy_accepts_declared_boundary(path,mib)
             else:

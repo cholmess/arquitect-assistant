@@ -6,6 +6,7 @@ import GuidedChangeSheet from './GuidedChangeSheet';
 import {sourceProof,validateGuide,sameProof} from './guidedChangeSheetModel';
 import {readFile} from './dossierModel';
 import ReviewArchiveReplay from './ReviewArchiveReplay';
+import DocumentReviewDeclarations from './DocumentReviewDeclarations';
 import {parseReleaseJSON} from './releaseConfigJSON';
 import {exactReviewEntries,requestReviewPackage} from './reviewPackageSource';
 
@@ -179,6 +180,7 @@ export default function ReleaseLedger(){
     </Paper>
     <ReleaseSessionBanner/>
     <ReviewArchiveReplay/>
+    <DocumentReviewDeclarations/>
     {packageEntries&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
       <Typography fontWeight={700}>Paquete de revisión de esta sesión</Typography>
       <Typography variant="body2">Una descarga exacta reúne el ZIP de cierre original, control, registro, vínculos y expediente JSON, más la lista CSV de revisión humana sin completar. No incluye ni relee los planos originales del control de entrega; conserva el cierre anidado sin cambios. No es una emisión ni una aprobación.</Typography>
