@@ -1,7 +1,7 @@
 """Actual default browser V1 and opt-in V2 onboarding, ordering, keyboard and safe copy controls."""
 import functools,http.server,os,threading
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 BUILD=Path(__file__).resolve().parents[1]/'frontend/build'
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -26,6 +26,7 @@ def activate(page):
     d.get_by_role('checkbox',name='Conservo el respaldo y elijo activar v2; entiendo que no se modifica la copia v1.').check()
     d.get_by_role('button',name='Activar v2 sin modificar v1').click()
     page.get_by_text('Guardado local v2 · no servidor',exact=True).wait_for(timeout=15000)
+    d.wait_for(state='detached',timeout=15000)
     page.evaluate('scrollTo(0,0)')
 
 def create(page,button,name):
@@ -57,10 +58,16 @@ def run():
                     assert page.get_by_role('button',name='Cartera de proyectos',exact=True).count()==0
                     # Keyboard import opens actual native selector, and cancelling never edits metadata.
                     before=page.evaluate('JSON.stringify(localStorage)')
-                    imp.focus()
-                    with page.expect_file_chooser() as chooser:page.keyboard.press('Space')
-                    chooser.value.set_files([])
-                    assert page.evaluate('JSON.stringify(localStorage)')==before
+                    expect(imp).to_be_enabled()
+                    for key in ('Space','Enter'):
+                        imp.focus()
+                        expect(imp).to_be_focused()
+                        # Locator.press focuses the real native button immediately
+                        # before the trusted keyboard event, not a stale page focus.
+                        with page.expect_file_chooser() as chooser:imp.press(key)
+                        chooser.value.set_files([])
+                        assert page.evaluate('JSON.stringify(localStorage)')==before
+                    print(f'PASS: V{version} {width}×{height} keyboard Space and Enter native chooser',flush=True)
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                     if os.environ.get('PORTFOLIO_SCREENSHOTS'):page.screenshot(path=f'/tmp/portfolio-empty-v{version}-{width}.png')
                     create(page,'Crear primer proyecto','Oficina A')

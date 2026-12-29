@@ -88,7 +88,7 @@ def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     assert 'V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py' in text
     assert "LEDGER_NATIVE: '1'" in text and "LEDGER_GATE_BROWSER: '1'" in text
     assert 'fail-fast: false' in text and 'name: backend, frontend and browser' in text and 'if: ${{ always() }}' in text
-    assert 'needs: [backend, frontend, browser, verify-server-workspace]' in text and 'needs.browser.result' in text
+    assert 'needs: [backend, frontend-tests, frontend, browser, verify-server-workspace]' in text and 'needs.browser.result' in text
     assert "needs['verify-server-workspace'].result" in text and 'test "$SERVER_WORKSPACE_RESULT" = success' in text
     assert 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' in text
     assert 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093' in text
@@ -100,3 +100,47 @@ def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     assert actions and all(re.fullmatch(r'actions/[a-z-]+@[0-9a-f]{40}',action) for action in actions)
     assert text.count('persist-credentials: false')==text.count('uses: actions/checkout@')
     assert text.count('ref: ${{ github.sha }}')==text.count('uses: actions/checkout@')
+
+
+def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    # The job IDs are stable integration boundaries: the artifact producer
+    # retains frontend, while independent full Jest remains required.
+    jobs={name:body for name,body in re.findall(r'^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
+    assert set(jobs)=={'backend','frontend-tests','frontend','browser','verify-server-workspace','verify'}
+    assert 'python -m pytest -q' in jobs['backend']
+    assert 'npm test -- --watchAll=false --runInBand' in jobs['frontend-tests']
+    assert text.count('npm test -- --watchAll=false --runInBand')==1
+    for name in ('frontend-tests','frontend','verify-server-workspace'):
+        assert 'npm ci --no-audit --no-fund' in jobs[name]
+        assert "node-version: '24'" in jobs[name]
+    for name in ('backend','frontend-tests','frontend','verify-server-workspace'):
+        assert not re.search(r'^    needs:',jobs[name],re.M)
+        assert not re.search(r'^    if:',jobs[name],re.M)
+    assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['frontend-tests']
+    assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['frontend']
+    assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'true'" in jobs['verify-server-workspace']
+    assert 'npm run build' in jobs['frontend'] and 'npm run build' in jobs['verify-server-workspace']
+    assert 'npm run build' not in jobs['frontend-tests']
+    assert 'needs: frontend' in jobs['browser']
+    assert 'max-parallel: 5' in jobs['browser']
+    assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in jobs['browser']
+    assert 'sudo apt-get update' not in jobs['browser']
+    assert 'playwright==1.62.0' in (ROOT/'scripts/requirements-smoke.txt').read_text()
+    assert 'python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt' in jobs['browser']
+    assert jobs['browser'].index('python -m playwright install --with-deps chromium') < jobs['browser'].index('sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa')
+    for lang in ('eng','spa'):
+        assert f'tesseract --list-langs | grep -Fx {lang}' in jobs['browser']
+    assert 'sudo apt-get update' in jobs['backend']
+    assert "needs['frontend-tests'].result" in jobs['verify']
+    for name in ('BACKEND_RESULT','FRONTEND_TESTS_RESULT','FRONTEND_RESULT','BROWSER_RESULT','SERVER_WORKSPACE_RESULT'):
+        assert f'test "${name}" = success' in jobs['verify']
+    assert 'expected-commit "$GITHUB_SHA"' in jobs['frontend']
+    assert 'expected-commit "$GITHUB_SHA"' in jobs['browser']
+    assert 'expected-digest "$EXPECTED_ARCHIVE_SHA256"' in jobs['browser']
+    assert 'artifact-ids: ${{ needs.frontend.outputs.artifact_id }}' in jobs['browser']
+    assert 'uses: actions/upload-artifact@' not in jobs['frontend-tests']
+    assert 'uses: actions/upload-artifact@' not in jobs['verify-server-workspace']
+    # No conditionally skipped mandatory check or checkout credential expansion.
+    assert 'permissions:\n  contents: read' in text
+    assert 'cache:' not in text and 'restore-keys:' not in text
