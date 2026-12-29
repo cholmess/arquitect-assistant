@@ -12,13 +12,16 @@ import zipfile
 import unicodedata
 from collections import defaultdict
 
+from app.core.release_xlsx import Workbook
+from app.core.release_docx import DocxTable
+
 MAX_FILES = 12
 MAX_BYTES = 1024 * 1024
 MAX_ROWS = 5000
 MAX_COLUMNS = 100
 MAX_CHANGES = 100
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}")
-FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.csv", re.I)
+FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx)", re.I)
 ROLES = {"schedule", "boq", "spec_register"}
 
 
@@ -126,13 +129,13 @@ def parse_csv(data, delimiter):
 
 
 def validate(files, contract, mappings):
-    if not 1 <= len(files) <= MAX_FILES or sum(len(b) for _, b in files) > MAX_FILES * MAX_BYTES:
+    if not 1 <= len(files) <= MAX_FILES or any(len(b) > MAX_BYTES for _, b in files):
         raise ValueError("Cantidad o tamaño de archivos excedido.")
     names = [n for n, _ in files]
     if (not all(isinstance(n, str) and FILE.fullmatch(n) for n in names)
             or len({n.casefold() for n in names}) != len(names)
             or not isinstance(mappings, dict) or set(mappings) != set(names)):
-        raise ValueError("Nombres CSV simples y únicos; declara un esquema por archivo.")
+        raise ValueError("Nombres CSV/XLSX/DOCX simples y únicos; declara un esquema por archivo.")
     if (not exact_keys(contract, ("approved", "approved_by", "approval_ref", "changes"))
             or contract["approved"] is not True or not safe_text(contract["approved_by"])
             or not safe_text(contract["approval_ref"])):
@@ -157,9 +160,19 @@ def validate(files, contract, mappings):
         seen.add(key)
     byrole = {}
     for name, m in mappings.items():
-        if (not exact_keys(m, ("role", "delimiter", "id_column", "fields", "aliases"))
+        xlsx = name.lower().endswith(".xlsx")
+        docx = name.lower().endswith(".docx")
+        keys = (("role", "worksheet", "header_row", "id_column", "fields", "aliases") if xlsx else
+                ("role", "table_index", "header_row", "id_column", "fields", "aliases") if docx else
+                ("role", "delimiter", "id_column", "fields", "aliases"))
+        if (not exact_keys(m, keys)
                 or not isinstance(m["role"], str) or m["role"] not in ROLES
-                or m["role"] in byrole or m["delimiter"] not in (",", ";")
+                or m["role"] in byrole
+                or (xlsx and (not safe_text(m["worksheet"], 31) or type(m["header_row"]) is not int
+                              or not 1 <= m["header_row"] <= MAX_ROWS))
+                or (docx and (type(m["table_index"]) is not int or not 1 <= m["table_index"] <= 100
+                              or type(m["header_row"]) is not int or not 1 <= m["header_row"] <= MAX_ROWS))
+                or (not xlsx and not docx and m["delimiter"] not in (",", ";"))
                 or not safe_text(m["id_column"]) or not isinstance(m["fields"], dict)
                 or not m["fields"] or len(m["fields"]) > MAX_COLUMNS
                 or not isinstance(m["aliases"], dict) or len(m["aliases"]) > MAX_ROWS):
@@ -205,7 +218,27 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
                                  "canonical_ids": identities})
         sources[name] = {"sha256": sha(data), "mapping_sha256": digest(mapping), "role": mapping["role"]}
         try:
-            text, rows, spans = parse_csv(data, mapping["delimiter"])
+            book = None
+            if name.lower().endswith(".xlsx"):
+                book = Workbook(data, mapping["worksheet"], mapping["header_row"])
+                text, rows, spans = "", book.rows, []
+                if any(not safe_text(h) for h in rows[0]) or len({h.casefold() for h in rows[0]}) != len(rows[0]):
+                    raise ValueError("Encabezados XLSX vacíos o duplicados.")
+                sources[name].update(format="xlsx", worksheet=book.worksheet, header_row=book.header_row)
+                if book.formulas:
+                    blockers.append({"file": name, "reason": "xlsx_formula_workbook_read_only",
+                                     "detail": "Hay fórmulas, protecciones, validaciones o estructuras con dependencias no resueltas en el libro. Los cambios escalares son instrucciones, no una copia modificable."})
+            elif name.lower().endswith(".docx"):
+                book = DocxTable(data, mapping["table_index"], mapping["header_row"])
+                text, rows, spans = "", book.rows, []
+                if any(not safe_text(h) for h in rows[0]) or len({h.casefold() for h in rows[0]}) != len(rows[0]):
+                    raise ValueError("Encabezados DOCX vacíos o duplicados.")
+                sources[name].update(format="docx", table_index=book.table_index, header_row=book.header_row)
+                if book.read_only_reasons:
+                    blockers.append({"file": name, "reason": "docx_document_read_only",
+                                     "detail": "Campos, revisiones o protecciones Word no modificables: " + ", ".join(sorted(book.read_only_reasons))})
+            else:
+                text, rows, spans = parse_csv(data, mapping["delimiter"])
             columns = {h: i for i, h in enumerate(rows[0])}
             needed = {mapping["id_column"]}
             for b in mapping["fields"].values():
@@ -216,15 +249,21 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
                 raise ValueError("Faltan columnas declaradas: " + ", ".join(sorted(needed - set(columns))))
             ids = defaultdict(list)
             for i, row in enumerate(rows[1:], 1):
-                ids[row[columns[mapping["id_column"]]]].append(i)
-            tables[name] = (text, rows, spans, columns, ids)
+                id_col = columns[mapping["id_column"]]
+                if book:
+                    identity = book.cell(i, id_col)
+                    if (identity.kind != "blank" and not identity.writable) or identity.reason == "merged_cell":
+                        raise ValueError("ID tabular ambiguo en " + identity.ref)
+                ids[row[id_col]].append(i)
+            tables[name] = (text, rows, spans, columns, ids, book)
             unsafe = [(i + 1, rows[0][j]) for i, row in enumerate(rows[1:], 1)
                       for j, value in enumerate(row) if formula_like(value)]
             if unsafe:
                 warnings.append({"file": name, "reason": "original_spreadsheet_formula_like_cells",
                                  "count": len(unsafe), "examples": [{"record": i, "column": col} for i, col in unsafe[:20]]})
         except (ValueError, UnicodeError, csv.Error) as exc:
-            blockers.append({"file": name, "reason": "invalid_csv_or_schema", "detail": str(exc)})
+            blockers.append({"file": name, "reason": ("invalid_xlsx_or_schema" if name.lower().endswith(".xlsx") else
+                              "invalid_docx_or_schema" if name.lower().endswith(".docx") else "invalid_csv_or_schema"), "detail": str(exc)})
     for source_hash, names in sorted(source_hashes.items()):
         if require_distinct_sources and len(names) > 1:
             blockers.append({"reason": "identical_source_artifacts", "files": names, "sha256": source_hash})
@@ -246,7 +285,7 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
             mapping = mappings[name]
             if name not in tables:
                 add(entry, "invalid_artifact"); continue
-            text, rows, spans, columns, ids = tables[name]
+            text, rows, spans, columns, ids, book = tables[name]
             binding = mapping["fields"].get(c["field"])
             if not binding:
                 add(entry, "missing_field_mapping"); continue
@@ -273,12 +312,46 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
                     if "unit_column" in binding else binding["fixed_unit"])
             entry.update(record=i + 1, column=binding["value_column"], observed=observed,
                          observed_unit=unit, unit_source=binding.get("unit_column", "declared_fixed_unit"))
+            if isinstance(book, DocxTable):
+                target = book.cell(i, j)
+                entry.update(table_index=book.table_index, table_row=book.header_row + i,
+                             cell_column=j + 1, cell_reference=target.ref, value_kind=target.kind)
+                if "unit_column" in binding:
+                    unit_cell = book.cell(i, columns[binding["unit_column"]])
+                    if not unit_cell.writable:
+                        add(entry, "docx_ambiguous_unit_cell", {"cell_reason": unit_cell.reason, "unit_cell_reference": unit_cell.ref}); continue
+                if not target.writable:
+                    if target.manual_safe and observed == c["old"] and unit == c["unit"]:
+                        add(entry, "docx_read_only_instruction", {"cell_reason": target.reason})
+                    else:
+                        add(entry, "docx_ambiguous_target_cell", {"cell_reason": target.reason})
+                    continue
+            elif book:
+                target = book.cell(i, j)
+                entry.update(worksheet=book.worksheet, worksheet_row=book.header_row + i,
+                             cell_reference=target.ref, value_kind=target.kind)
+                if "unit_column" in binding:
+                    unit_cell = book.cell(i, columns[binding["unit_column"]])
+                    if not unit_cell.writable:
+                        add(entry, "xlsx_ambiguous_unit_cell", {"cell_reason": unit_cell.reason, "unit_cell_reference": unit_cell.ref}); continue
+                if not target.writable:
+                    add(entry, "xlsx_ambiguous_target_cell", {"cell_reason": target.reason}); continue
             if unit != c["unit"]:
                 add(entry, "unit_mismatch"); continue
             if observed == c["new"]:
                 add(entry, "already_current"); continue
             if observed != c["old"]:
                 add(entry, "conflicting_value"); continue
+            if isinstance(book, DocxTable):
+                reason = book.edit_reason(i, j, c["new"])
+                if reason:
+                    add(entry, "docx_read_only_instruction", {"cell_reason": reason})
+                    continue
+            elif book:
+                reason = book.edit_reason(i, j, c["new"])
+                if reason or book.formulas:
+                    add(entry, "xlsx_read_only_instruction", {"cell_reason": reason or "formula_workbook"})
+                    continue
             p = {**entry, "contract_sha256": contract_sha}
             p["proposal_id"] = digest(p)
             proposals.append(p)
@@ -291,7 +364,7 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
               "sources": sources, "proposals": proposals, "blockers": blockers, "coverage": coverage, "warnings": warnings,
               "approval": {"declared_by": contract["approved_by"], "reference": contract["approval_ref"],
                            "identity_verified": False},
-              "limitations": ["CSV UTF-8 only; one artifact per role. No XLSX formulas, CAD/BIM geometry or calculations.",
+              "limitations": ["CSV UTF-8, bounded XLSX scalar cells, and DOCX direct table scalar text only; one artifact per role. Non-verifiable workbook/document features are read-only; no free-text inference, CAD/BIM geometry or calculations.",
                               "Exact user-declared IDs/aliases, roles, units and field mappings only. No unit conversion.",
                               "Receipt is documentary closure within this declared scope; not engineering approval."]}
     report["preview_sha256"] = digest(report)
@@ -322,15 +395,26 @@ def export(files, contract, mappings, confirmation):
         raise ValueError("Confirma la revisión exacta y todas sus propuestas para cerrar la emisión.")
     outputs = {}
     for name, data in sorted(files):
-        text, rows, spans, columns, _ = tables[name]
+        text, rows, spans, columns, _, book = tables[name]
         selected = [p for p in report["proposals"] if p["file"] == name]
         expected = [r.copy() for r in rows]
         edits = []
         for p in selected:
             i, j = p["record"] - 1, columns[p["column"]]
-            a, b = spans[i][j]
             expected[i][j] = p["new"]
-            edits.append((a, b, replacement(p["new"], mappings[name]["delimiter"], text[a:b])))
+            if book:
+                edits.append((i, j, p["new"]))
+            else:
+                a, b = spans[i][j]
+                edits.append((a, b, replacement(p["new"], mappings[name]["delimiter"], text[a:b])))
+        if book:
+            output = book.patch(edits) if edits else data
+            reread = (DocxTable(output, book.table_index, book.header_row) if isinstance(book, DocxTable) else
+                      Workbook(output, book.worksheet, book.header_row))
+            if reread.rows != expected:
+                raise ValueError("La relectura nativa no confirma la conservación de las celdas.")
+            outputs[name] = output
+            continue
         out = text
         for a, b, v in sorted(edits, reverse=True):
             out = out[:a] + v + out[b:]

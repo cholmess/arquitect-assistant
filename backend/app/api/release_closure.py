@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
 from app.core import release_closure
+from app.core.cad_execution import run as execute
 
 router = APIRouter()
 MAX_CONFIG = 256 * 1024
@@ -33,7 +34,7 @@ async def read_files(files):
     for f in files:
         blob = await f.read(release_closure.MAX_BYTES + 1)
         if len(blob) > release_closure.MAX_BYTES:
-            raise HTTPException(413, "Máximo 1 MB por CSV.")
+            raise HTTPException(413, "Máximo 1 MB por CSV, XLSX o DOCX.")
         result.append((f.filename, blob))
     return result
 
@@ -41,7 +42,9 @@ async def read_files(files):
 @router.post("/preview")
 async def preview(files: list[UploadFile] = File(...), contract: str = Form(...), mappings: str = Form(...)):
     try:
-        return await run_in_threadpool(release_closure.preview, await read_files(files), decode(contract), decode(mappings))
+        docs = await read_files(files)
+        options = {"names": [n for n, _ in docs], "contract": decode(contract), "mappings": decode(mappings)}
+        return await run_in_threadpool(execute, "release_closure_preview", options, [b for _, b in docs])
     except HTTPException:
         raise
     except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
@@ -55,8 +58,10 @@ async def preview(files: list[UploadFile] = File(...), contract: str = Form(...)
 async def export(files: list[UploadFile] = File(...), contract: str = Form(...), mappings: str = Form(...),
                  confirmation: str = Form(...)):
     try:
-        blob = await run_in_threadpool(release_closure.export, await read_files(files),
-                                       decode(contract), decode(mappings), decode(confirmation))
+        docs = await read_files(files)
+        options = {"names": [n for n, _ in docs], "contract": decode(contract), "mappings": decode(mappings),
+                   "confirmation": decode(confirmation)}
+        blob = await run_in_threadpool(execute, "release_closure_export", options, [b for _, b in docs])
         return Response(blob, media_type="application/zip", headers={
             "Content-Disposition": 'attachment; filename="cierre-documental.zip"', "Cache-Control": "no-store"})
     except HTTPException:

@@ -48,3 +48,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Browser end-to-end smoke
         run: python scripts/smoke_coordination.py
+      - name: Exact browser gate to native Office release ledger
+        env:
+          LEDGER_NATIVE: '1'
+          LEDGER_GATE_BROWSER: '1'
+        run: python scripts/smoke_release_ledger.py

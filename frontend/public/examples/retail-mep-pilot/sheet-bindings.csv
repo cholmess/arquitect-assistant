@@ -1,0 +1,3 @@
+sheet_id,pdf_file,pdf_page,dxf_file,dxf_layout
+SAN-101,local-017-planos.pdf,1,local-017-planos.dxf,PLANTA
+SAN-601,local-017-planos.pdf,2,local-017-planos.dxf,DETALLE
