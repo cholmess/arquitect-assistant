@@ -4,6 +4,7 @@ import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { CssBaseline, Container, AppBar, Toolbar, Typography, Box, Button } from '@mui/material';
 import Upload from './components/Upload';
 import Coordination from './components/Coordination';
+import EditionComparison from './components/EditionComparison';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -67,12 +68,14 @@ function App() {
               </Typography>
               <Button component={Link} to="/" color="inherit">Cabidas</Button>
               <Button component={Link} to="/coordinacion" color="inherit">Coordinación</Button>
+              <Button component={Link} to="/emisiones" color="inherit">Emisiones</Button>
             </Toolbar>
           </AppBar>
           
           <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
             <Routes>
               <Route path="/coordinacion" element={<Coordination />} />
+              <Route path="/emisiones" element={<EditionComparison />} />
               <Route 
                 path="/" 
                 element={

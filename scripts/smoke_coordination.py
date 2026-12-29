@@ -22,15 +22,18 @@ from main import app
 BUILD=ROOT/'frontend'/'build'
 app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
 @app.get('/coordinacion')
+@app.get('/emisiones')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
 
-def pdf(path, code, offset):
+def pdf(path, code, offset, reference=None):
     with fitz.open() as doc:
         p=doc.new_page(width=400,height=400)
         p.insert_text((15,25),f'PLANO: {code}')
         p.insert_text((15,45),'REV: A')
+        if reference:
+            p.insert_text((15,60),f'VER PLANO {reference}')
         p.draw_rect(fitz.Rect(70+offset,70,250+offset,250),width=2)
         p.draw_line(fitz.Point(70+offset,70),fitz.Point(250+offset,250),width=2)
         doc.save(path)
@@ -73,7 +76,25 @@ def run():
             overlay=page.get_by_role('img',name='Superposición visual de plano base azul y especialidad naranja')
             overlay.wait_for(timeout=15000)
             assert overlay.get_attribute('src').startswith('data:image/png;base64,')
+            revised=Path(temp)/'arq-nuevo.pdf'; pdf(revised,'ARQ-101',20)
+            consultant=Path(temp)/'ele-ref.pdf'; pdf(consultant,'ELE-101',0,'ARQ-101')
+            page.get_by_role('link',name='Emisiones').click()
+            page.get_by_label('Emisión base',exact=True).set_input_files([str(a),str(consultant)])
+            page.get_by_label('Emisión nueva',exact=True).set_input_files([str(revised),str(consultant)])
+            for label, discipline in [('Especialidad Emisión base 1','Arquitectura'),('Especialidad Emisión base 2','Electricidad'),('Especialidad Emisión nueva 1','Arquitectura'),('Especialidad Emisión nueva 2','Electricidad')]:
+                page.get_by_role('combobox',name=label).click()
+                page.get_by_role('option',name=discipline).click()
+            page.get_by_role('button',name='Comparar paquetes').click()
+            page.get_by_text('ELE-101 → ARQ-101',exact=True).wait_for(timeout=15000)
+            page.get_by_text('Evidencia: VER PLANO ARQ-101',exact=True).wait_for()
+            with page.expect_download() as download:
+                page.get_by_role('button',name='Exportar comparación JSON').click()
+            import json
+            exported=json.loads(Path(download.value.path()).read_text())
+            assert len(exported['reference_review_queue'])==1
+            assert exported['changes'][0]['status']=='difference_detected'
             browser.close()
+            print('PASS: two actual PDF packages → revision compare → evidenced reference queue → JSON download')
             print('PASS: synthetic PDFs → actual preflight API → page previews → 3 anchors → real alignment overlay in Chromium')
     finally:
         server.should_exit=True;thread.join(timeout=5)
