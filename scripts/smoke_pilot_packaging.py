@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 import sys
+import time
 import zipfile
 
 import httpx
@@ -44,6 +45,24 @@ def proxy_declared_oversize():
     return 413
 
 
+async def await_loopback_ready(client, seconds=20):
+    """Allow bounded host port publication readiness, not skipped HTTP checks."""
+    deadline=time.monotonic()+seconds
+    last='no attempt'
+    while True:
+        remaining=deadline-time.monotonic()
+        if remaining<=0:
+            raise RuntimeError(f'Host loopback health not ready at {LOOPBACK} after {seconds}s ({last}).')
+        try:
+            r=await asyncio.wait_for(client.get('/health',timeout=min(2,remaining)),timeout=min(2,remaining))
+            if r.status_code==200 and r.json().get('status')=='healthy':
+                return r
+            last=f'HTTP {r.status_code} without healthy status'
+        except (httpx.TransportError,asyncio.TimeoutError,ValueError,AttributeError) as exc:
+            last=type(exc).__name__
+        await asyncio.sleep(min(.5,max(0,deadline-time.monotonic())))
+
+
 async def smoke(use_proxy=False):
     if use_proxy:
         client=httpx.AsyncClient(base_url=LOOPBACK,trust_env=False,timeout=30,follow_redirects=False)
@@ -52,7 +71,8 @@ async def smoke(use_proxy=False):
         from main import app
         client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://asgi-local-pilot',trust_env=False,timeout=30)
     async with client:
-        health=await client.get('/health');assert health.status_code==200 and health.json()['status']=='healthy'
+        health=await await_loopback_ready(client) if use_proxy else await client.get('/health')
+        assert health.status_code==200 and health.json()['status']=='healthy'
         remote=await client.get('/api/v1/server-workspaces/pilot');assert remote.status_code==404
         if use_proxy:
             home=await client.get('/');deep=await client.get('/proyectos')
