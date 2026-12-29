@@ -68,3 +68,28 @@ test('select IFC fact, declare all mapping details, then download only a reverif
   expect(screen.queryByRole('button',{name:/Descargar borrador JSON/})).toBeNull();
   expect(verify.disabled).toBe(true);
 });
+
+test('opt-in classified metadata delta has no coordinate or closure controls and filters exact class',async()=>{
+  const scope={included_occurrences:2,observed_ifc_elements:3};
+  const row=(guid,cls)=>({guid,status:'matched_changed',before:{name:'Old',ifc_class:cls,identity_status:'unique'},after:{name:'New',ifc_class:cls,identity_status:'unique'},
+    changes:[{field:'name',kind:'metadata',status:'explicit_metadata_changed',before:'Old',after:'New'}],unresolved:[]});
+  const report={scope_profile:'authored_elements',changed_facts:2,coverage:{matched_changed:2},unresolved_comparisons:0,
+    baseline:{source_file:'A.ifc',source_sha256:'old',scope_coverage:scope},current:{source_file:'B.ifc',source_sha256:'new',scope_coverage:scope},
+    products:[row('W','IfcWall'),row('M','IfcMember')],limitations:['Metadata only'],confirmation_sha256:'scoped'};
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>report,blob:async()=>new Blob(['zip'])}));
+  render(<IfcProductDelta/>);
+  fireEvent.change(screen.getByLabelText('IFC anterior de productos'),{target:{files:[new File(['a'],'A.ifc')]}});
+  fireEvent.change(screen.getByLabelText('IFC actual de productos'),{target:{files:[new File(['b'],'B.ifc')]}});
+  fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo mismo marco/}));
+  fireEvent.mouseDown(screen.getByRole('combobox',{name:'Alcance IFC de comparación'}));
+  fireEvent.click(screen.getByRole('option',{name:/Elementos clasificados arquitectura/}));
+  expect(screen.queryByRole('checkbox',{name:/Confirmo mismo marco/})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Comparar registros de productos'}));
+  await screen.findByText(/Perfil clasificado: 2\/3 anteriores/);
+  expect(global.fetch.mock.calls[0][1].body.get('scope_profile')).toBe('authored_elements');
+  expect(global.fetch.mock.calls[0][1].body.get('confirm_common_coordinates')).toBe('false');
+  fireEvent.mouseDown(screen.getByRole('combobox',{name:'Clase exacta IFC'}));fireEvent.click(screen.getByRole('option',{name:'IfcMember'}));
+  expect(screen.getByText('1 resultados')).toBeTruthy();expect(screen.queryByText('W')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Ver evidencia'}));
+  expect(screen.queryByRole('button',{name:'Mapear al cierre'})).toBeNull();
+});

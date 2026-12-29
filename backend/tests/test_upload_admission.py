@@ -297,3 +297,10 @@ def test_ifc_closure_reread_has_exclusive_admission_and_full_body_cap():
     from app.core.upload_admission import _heavy_route
     path='/api/v1/ifc-closure-verification/verify'
     assert _route_limit(scope(path=path),ROUTE_LIMITS)==54*MIB and _heavy_route(scope(path=path))
+
+
+def test_cross_guid_source_reread_is_bounded_and_exclusive():
+    from app.core.upload_admission import _heavy_route
+    for route in ('candidates','declare'):
+        path='/api/v1/ifc-cross-guid/'+route
+        assert _route_limit(scope(path=path),ROUTE_LIMITS)==40*MIB and _heavy_route(scope(path=path))

@@ -12,6 +12,8 @@ export default function IfcProductRegister(){
     [rotationMode,setRotationMode]=useState('source'),[rotation,setRotation]=useState('0'),[rotationRef,setRotationRef]=useState(''),
     [project,setProject]=useState('Proyecto'),[revision,setRevision]=useState('A'),[scale,setScale]=useState(100),[paper,setPaper]=useState('A3'),
     [coordinates,setCoordinates]=useState(false),[preview,setPreview]=useState(null),[approved,setApproved]=useState(false),[savedRequest,setSavedRequest]=useState(null);
+  const [scope,setScope]=useState("products");
+  const metadataOnly=scope==="authored_elements";
   const resetProposal=()=>{setPreview(null);setApproved(false);setSavedRequest(null);};
   const resetSource=()=>{setReport(null);setAccepted(false);setSelected([]);setAssignments({});setLevels({});setCoordinates(false);setPage(0);resetProposal();};
   const products=report?.products||[];
@@ -26,7 +28,7 @@ export default function IfcProductRegister(){
   async function call(path,extra={},downloadName=null){
     setBusy(true);setError('');
     try{
-      const f=new FormData();f.append('file',file);Object.entries(extra).forEach(([k,v])=>f.append(k,v));
+      const f=new FormData();f.append('file',file);if(path==='inspect'||path==='export')f.append('scope_profile',scope);Object.entries(extra).forEach(([k,v])=>f.append(k,v));
       const r=await fetch('/api/v1/ifc-products/'+path,{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo procesar IFC.');}
       if(downloadName){const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download=downloadName;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);return null;}
@@ -55,6 +57,11 @@ export default function IfcProductRegister(){
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" disabled={busy}>Seleccionar IFC STEP<input aria-label="IFC de productos" hidden type="file" accept=".ifc" onChange={e=>{setFile(e.target.files[0]||null);resetSource();setError('');}}/></Button>
       {file&&<Typography>{file.name}</Typography>}
+      <TextField select label="Alcance IFC del inventario" value={scope} disabled={busy} onChange={e=>{setScope(e.target.value);setClassFilter('');setQuery('');resetSource();setError('');}}>
+        <MenuItem value="products">Productos y equipos (alcance habitual)</MenuItem>
+        <MenuItem value="authored_elements">Elementos clasificados arquitectura/estructura/MEP (sólo metadatos)</MenuItem>
+      </TextField>
+      {metadataOnly&&<Alert severity="info">Perfil ampliado: lista de familias IFC autorizadas, sin proxies, aperturas ni ensamblajes. No extrae colocación, no genera cantidades agrupadas ni marcadores.</Alert>}
       <Button variant="contained" disabled={!file||busy} onClick={async()=>{resetSource();const r=await call('inspect');if(r)setReport(r);}}>Extraer registro de productos</Button>
     </Stack></Paper>
     {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
@@ -63,41 +70,42 @@ export default function IfcProductRegister(){
         <Typography variant="h6">{report.coverage.products} productos · {report.ifc_schema}</Typography>
         <Typography>{report.coverage.unique_product_identities} identidades únicas · {report.coverage.explicit_type_assignments} tipos explícitos · {report.coverage.products_with_explicit_length_facts} productos con hechos de longitud · {report.coverage.direct_room_associations} recintos por contención directa</Typography>
         {report.coverage.named_dimension_facts!==undefined&&<Typography>{report.coverage.named_dimension_facts} hechos de dimensión con nombres reconocidos · {report.coverage.other_typed_length_facts} otras medidas de longitud tipadas (sin inferir que sean tamaños)</Typography>}
-        <Typography>{report.coverage.storey_associations} vínculos de nivel · {report.coverage.explicit_local_placements} orígenes locales · {report.coverage.upright_placements} orientaciones XY sin reflexión</Typography>
+        <Typography>{report.coverage.storey_associations} vínculos de nivel {metadataOnly?'· orígenes no solicitados':<>· {report.coverage.explicit_local_placements} orígenes locales · {report.coverage.upright_placements} orientaciones XY sin reflexión</>}</Typography>
+        {report.scope_coverage&&<Alert severity="info">Objetos IfcElement observados en fuente: {report.scope_coverage.observed_ifc_elements}; incluidos en perfil: {report.scope_coverage.included_occurrences}; excluidos: {report.scope_coverage.excluded_occurrences}. Clases fuera de alcance: {Object.entries(report.scope_coverage.excluded_classes).slice(0,20).map(([c,n])=>c+': '+n).join(', ')}. Lista completa en JSON. No son cantidades de materiales.</Alert>}
         <Typography variant="body2">Unidad de proyecto: {report.length_unit.status==='explicit'?report.length_unit.metres_per_unit+' m por unidad':report.length_unit.status}</Typography>
         <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA de fuente: {report.source_sha256}</Typography>
         <Alert severity="info">{report.limitations.join(' ')}</Alert>
         <Typography variant="caption">En Excel importa desde texto/CSV y selecciona tipo Texto para GUID, SHA, códigos y Tag; abrir directamente puede perder ceros o precisión.</Typography>
         <FormControlLabel control={<Checkbox checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>} label="He revisado el alcance y quiero exportar las tablas editables y evidencia."/>
-        <Button variant="contained" disabled={!accepted||busy} onClick={()=>call('export',{confirmation_sha256:report.register_sha256},'ifc-product-register.zip')}>Descargar producto, dimensiones, relaciones y cantidades existentes (CSV + JSON)</Button>
+        <Button variant="contained" disabled={!accepted||busy} onClick={()=>call('export',{confirmation_sha256:report.register_sha256},'ifc-product-register.zip')}>{metadataOnly?"Descargar elementos, dimensiones y relaciones (CSV + JSON)":"Descargar producto, dimensiones, relaciones y cantidades existentes (CSV + JSON)"}</Button>
       </Stack></Paper>
       <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
-        <Typography variant="h6">Explorar productos y seleccionar instancias</Typography>
+        <Typography variant="h6">{metadataOnly?"Explorar elementos clasificados":"Explorar productos y seleccionar instancias"}</Typography>
         <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
           <TextField fullWidth disabled={busy} label="Buscar nombre, tipo, recinto, nivel o GUID" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
           <TextField select label="Clase IFC" sx={{minWidth:160}} value={classFilter} disabled={busy} onChange={e=>{setClassFilter(e.target.value);setPage(0);}}>
             <MenuItem value="">Todas</MenuItem>{Object.keys(report.coverage.classes).map(c=><MenuItem key={c} value={c}>{c}</MenuItem>)}
           </TextField>
         </Stack>
-        <Typography>{filtered.length} resultados · {selected.length} seleccionados · {placements.length} asignados a símbolo</Typography>
-        <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
+        <Typography>{filtered.length} resultados {!metadataOnly&&<>· {selected.length} seleccionados · {placements.length} asignados a símbolo</>}</Typography>
+        {!metadataOnly&&<Stack direction={{xs:'column',sm:'row'}} spacing={1}>
           <Button disabled={busy||!selectable.length||new Set([...selected,...selectable]).size>2000} onClick={()=>setSelected([...new Set([...selected,...selectable])])}>Seleccionar todos los resultados con GUID único</Button>
           <Button disabled={busy||!selected.length} onClick={()=>setSelected([])}>Limpiar selección</Button>
-        </Stack>
-        <TableContainer><Table size="small"><TableHead><TableRow>{['Sel.','Clase / identidad','Tipo explícito','Nivel / recinto directo','Medidas','Origen / giro'].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead><TableBody>
+        </Stack>}
+        <TableContainer><Table size="small"><TableHead><TableRow>{[...(!metadataOnly?['Sel.'] : []),'Clase / identidad','Tipo explícito','Nivel / recinto directo','Medidas',...(!metadataOnly?['Origen / giro']:[])].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead><TableBody>
           {filtered.slice(page*PAGE,(page+1)*PAGE).map(p=><TableRow key={p.step_id}>
-            <TableCell><Checkbox inputProps={{'aria-label':'Seleccionar producto '+p.step_id}} disabled={busy||p.identity_status!=='unique'} checked={selected.includes(p.guid)}
-                onChange={e=>setSelected(e.target.checked?[...selected,p.guid]:selected.filter(g=>g!==p.guid))}/></TableCell>
+            {!metadataOnly&&<TableCell><Checkbox inputProps={{'aria-label':'Seleccionar producto '+p.step_id}} disabled={busy||p.identity_status!=='unique'} checked={selected.includes(p.guid)}
+                onChange={e=>setSelected(e.target.checked?[...selected,p.guid]:selected.filter(g=>g!==p.guid))}/></TableCell>}
             <TableCell><Typography variant="body2">{p.ifc_class} · {cell(p.name)}</Typography><Typography variant="caption">#{p.step_id} · {cell(p.tag)} · {cell(p.guid)}</Typography>{assignments[p.guid]&&<Typography color="primary" variant="caption" display="block">Símbolo: {assignments[p.guid].symbol}</Typography>}</TableCell>
             <TableCell>{p.type_status==='explicit'?cell(p.type_assignments[0]?.target.name):p.type_status}</TableCell>
             <TableCell>{cell(p.spatial.storey?.name)} / {cell(p.spatial.room?.name)}{p.spatial.space_boundaries.length>0&&<Typography variant="caption" display="block">{p.spatial.space_boundaries.length} límites (candidatos)</Typography>}</TableCell>
             <TableCell>{p.dimensions.length||'—'}</TableCell>
-            <TableCell>{p.placement.origin_m?p.placement.origin_m.map(n=>n.toFixed(3)).join(', ')+' m':p.placement.status}<Typography variant="caption" display="block">{p.placement.upright_xy?p.placement.rotation_deg.toFixed(1)+'°':'Giro XY no reutilizable'}</Typography></TableCell>
+            {!metadataOnly&&<TableCell>{p.placement.origin_m?p.placement.origin_m.map(n=>n.toFixed(3)).join(', ')+' m':p.placement.status}<Typography variant="caption" display="block">{p.placement.upright_xy?p.placement.rotation_deg.toFixed(1)+'°':'Giro XY no reutilizable'}</Typography></TableCell>}
           </TableRow>)}
         </TableBody></Table></TableContainer>
         <Stack direction="row"><Button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</Button><Typography sx={{alignSelf:'center'}}>Página {page+1} / {Math.max(1,Math.ceil(filtered.length/PAGE))}</Typography><Button disabled={(page+1)*PAGE>=filtered.length||busy} onClick={()=>setPage(p=>p+1)}>Siguiente</Button></Stack>
       </Stack></Paper>
-      <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
+      {!metadataOnly&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
         <Typography variant="h6">Propuesta de símbolos en orígenes existentes</Typography>
         <Typography variant="body2">Selecciona un grupo arriba y asigna un símbolo explícito por ocurrencia, incluso si su tipo no se resuelve; no es mapeo automático tipo a símbolo. Puedes repetir para diferentes tipos. El contrato se exporta para revisión y composición IFC, no modifica la fuente.</Typography>
         <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
@@ -126,7 +134,7 @@ export default function IfcProductRegister(){
           <FormControlLabel control={<Checkbox checked={approved} disabled={busy||preview.blocked.length>0||!preview.proposed} onChange={e=>setApproved(e.target.checked)}/>} label="Confirmo estas propuestas documentales; validaré el resultado en CAD/BIM."/>
           <Button variant="contained" disabled={!approved||busy||preview.blocked.length>0||!preview.proposed} onClick={()=>call('overlay/export',{request:JSON.stringify(savedRequest),confirmation_sha256:preview.confirmation_sha256},'ifc-product-overlay.zip')}>Exportar contrato trazable</Button>
         </>}
-      </Stack></Paper>
+      </Stack></Paper>}
     </>}
   </Stack>;
 }

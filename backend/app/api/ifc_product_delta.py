@@ -6,6 +6,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.ifc_products import MAX_BYTES
 from app.core.ifc_product_delta import compare,export
 from app.core.ifc_product_closure import draft
+from app.core.ifc_product_scope import DEFAULT_PROFILE
 
 router=APIRouter()
 
@@ -24,12 +25,12 @@ async def _call(a,b,fn,*params):
         await a.close();await b.close()
 
 @router.post("/preview")
-async def revision_preview(baseline:UploadFile=File(...),current:UploadFile=File(...),confirm_common_coordinates:bool=Form(False)):
-    return await _call(baseline,current,compare,confirm_common_coordinates)
+async def revision_preview(baseline:UploadFile=File(...),current:UploadFile=File(...),confirm_common_coordinates:bool=Form(False),scope_profile:str=Form(DEFAULT_PROFILE)):
+    return await _call(baseline,current,compare,confirm_common_coordinates,scope_profile)
 
 @router.post("/export")
-async def revision_export(baseline:UploadFile=File(...),current:UploadFile=File(...),confirm_common_coordinates:bool=Form(False),confirmation_sha256:str=Form(...)):
-    data=await _call(baseline,current,export,confirm_common_coordinates,confirmation_sha256)
+async def revision_export(baseline:UploadFile=File(...),current:UploadFile=File(...),confirm_common_coordinates:bool=Form(False),confirmation_sha256:str=Form(...),scope_profile:str=Form(DEFAULT_PROFILE)):
+    data=await _call(baseline,current,export,confirm_common_coordinates,confirmation_sha256,scope_profile)
     return Response(data,media_type="application/zip",headers={"Content-Disposition":'attachment; filename="ifc-product-revision.zip"', "Cache-Control":"no-store"})
 
 

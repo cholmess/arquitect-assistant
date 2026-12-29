@@ -4,7 +4,8 @@ import math
 from collections import Counter,defaultdict
 
 from app.core.cad_revision import proposal_id
-from app.core.ifc_products import inspect,_csv,_zip
+from app.core.ifc_products import inspect,_csv,_zip,MAX_SCOPED_EXPORT
+from app.core.ifc_product_scope import DEFAULT_PROFILE,AUTHORED_PROFILE,classes_for
 
 MAX_CHANGES=20000
 DIM_EPS_M=1e-9
@@ -118,7 +119,7 @@ def _placement_delta(a,b,compare_coordinates):
     return changes,blocked
 
 
-def _match(a,b,compare_coordinates):
+def _match(a,b,compare_coordinates,metadata_only=False):
     changes=[];blocked=[]
     if a["ifc_class"]!=b["ifc_class"]:
         return [_change("ifc_class","identity","same_guid_different_class",a["ifc_class"],b["ifc_class"])],[{"field":"other_fields","reason":"product_class_changed_under_same_guid"}]
@@ -141,13 +142,29 @@ def _match(a,b,compare_coordinates):
             changes.append(_change(field,"nonexclusive_spatial_candidate","candidate_evidence_target_set_changed",
                                    a["spatial"][field],b["spatial"][field]))
     d,b1=_dimension_delta(a,b);changes+=d;blocked+=b1
-    d,b2=_placement_delta(a,b,compare_coordinates);changes+=d;blocked+=b2
+    if not metadata_only:
+        d,b2=_placement_delta(a,b,compare_coordinates);changes+=d;blocked+=b2
     return changes,blocked
 
 
-def compare(before_name,before,current_name,current,confirm_common_coordinates=False):
+def compare(before_name,before,current_name,current,confirm_common_coordinates=False,scope_profile=DEFAULT_PROFILE):
+    classes_for(scope_profile)
+    metadata_only=scope_profile==AUTHORED_PROFILE
     if type(confirm_common_coordinates)!=bool:raise ValueError("Confirma coordenadas comunes de forma explícita.")
-    a,b=inspect(before_name,before),inspect(current_name,current)
+    if metadata_only and confirm_common_coordinates:raise ValueError("El perfil de elementos clasificados sólo compara metadatos; no compara coordenadas.")
+    a,b=inspect(before_name,before,scope_profile),inspect(current_name,current,scope_profile)
+    return compare_registers(a,b,confirm_common_coordinates,scope_profile)
+
+
+def compare_registers(a,b,confirm_common_coordinates=False,scope_profile=DEFAULT_PROFILE):
+    """Build the exact legacy ledger from already verified register payloads."""
+    classes_for(scope_profile)
+    metadata_only=scope_profile==AUTHORED_PROFILE
+    if type(confirm_common_coordinates)!=bool:raise ValueError("Confirma coordenadas comunes de forma explícita.")
+    if metadata_only and confirm_common_coordinates:raise ValueError("El perfil de elementos clasificados sólo compara metadatos; no compara coordenadas.")
+    if a.get("scope_profile",DEFAULT_PROFILE)!=scope_profile or b.get("scope_profile",DEFAULT_PROFILE)!=scope_profile:
+        raise ValueError("Los registros IFC no corresponden al mismo perfil.")
+    before_name,current_name=a["source_file"],b["source_file"]
     if a["ifc_schema"]!=b["ifc_schema"]:raise ValueError("Compara versiones del mismo esquema IFC; migración entre esquemas requiere revisión independiente.")
     def index(report):
         all_guids=defaultdict(list);invalid=[]
@@ -168,7 +185,7 @@ def compare(before_name,before,current_name,current,confirm_common_coordinates=F
             row={"guid":guid,"status":"observed_only_before" if p else "observed_only_after","before":_summary(p),"after":_summary(q),
                  "changes":[],"unresolved":[{"field":"identity","reason":"counterpart_not_observed_in_supported_product_scope_not_deletion_or_creation_proof"}]}
         else:
-            changes,blocked=_match(p,q,confirm_common_coordinates)
+            changes,blocked=_match(p,q,confirm_common_coordinates,metadata_only)
             row={"guid":guid,"status":"matched_changed" if changes else "matched_no_detected_changes",
                  "before":_summary(p),"after":_summary(q),"changes":changes,"unresolved":blocked}
         n+=len(row["changes"]);block_count+=len(row["unresolved"])
@@ -191,6 +208,15 @@ def compare(before_name,before,current_name,current,confirm_common_coordinates=F
                            "Longitudes explícitamente tipadas por clave ámbito/tipo de hecho/nombre de set/nombre de medida única; se distinguen nombres de dimensión y otras longitudes con signo sin inferir significado geométrico. No se colapsa instancia/tipo ni se decide entre duplicados. Comparación de metros con tolerancia absoluta 1e-9 m; valores/unidades irresueltos nunca son cambio físico probado.",
                            "Origen y giro sólo si confirmas mismo marco de coordenadas y ambas cadenas locales válidas; tolerancia 1e-6 m para distancia y 1e-6 grados para giro XY, no georreferenciación ni requisitos normativos.",
                            "Sin diferencias detectadas no significa mismo producto/modelo o lámina; no compara geometría, redes, materiales, propiedades no incluidas, compatibilidad, ingeniería ni normativa. Revisión profesional." ]}
+    if metadata_only:
+        report["scope_profile"]=scope_profile
+        report["baseline"]["scope_coverage"]=a["scope_coverage"]
+        report["current"]["scope_coverage"]=b["scope_coverage"]
+        report["product_classes"]=a["product_classes"]
+        report["limitations"][3]="Perfil de metadatos: no se solicitan orígenes, giro ni geometría; no se contabilizan como pendientes de coordenadas."
+        report["limitations"].append("Sólo compara metadatos, longitudes tipadas y relaciones IFC explícitas de clases autorizadas; excluye proxies genéricos, aperturas, ensamblajes y otras clases. No alimenta contratos ni propuestas de marcadores.")
+    if metadata_only and len(json.dumps(report,ensure_ascii=False,separators=(",",":")).encode())>MAX_SCOPED_EXPORT:
+        raise ValueError("Comparación de metadatos supera 32 MB; divide las fuentes.")
     report["confirmation_sha256"]=proposal_id(report)
     return report
 
@@ -201,11 +227,11 @@ def encoded_cell(value):
     return raw if len(raw)<=30000 else json.dumps({"status":"read_full_evidence_in_json","characters":len(raw),"evidence_sha256":proposal_id(value)},separators=(",",":"))
 
 
-def export(before_name,before,current_name,current,confirm_coordinates,confirmed):
-    r=compare(before_name,before,current_name,current,confirm_coordinates)
+def export(before_name,before,current_name,current,confirm_coordinates,confirmed,scope_profile=DEFAULT_PROFILE):
+    r=compare(before_name,before,current_name,current,confirm_coordinates,scope_profile)
     if r["confirmation_sha256"]!=confirmed:raise ValueError("Comparación cambió; vuelve a revisar las dos fuentes.")
     identities=[];facts=[];pending=[]
-    common={"baseline_sha256":r["baseline"]["source_sha256"],"current_sha256":r["current"]["source_sha256"]}
+    common={"baseline_sha256":r["baseline"]["source_sha256"],"current_sha256":r["current"]["source_sha256"],**({"scope_profile":AUTHORED_PROFILE} if scope_profile==AUTHORED_PROFILE else {})}
     encoded=encoded_cell
     for p in r["products"]:
         base={**common,"guid":p["guid"],"status":p["status"]}
@@ -216,12 +242,15 @@ def export(before_name,before,current_name,current,confirm_coordinates,confirmed
                           "distance_m":c.get("distance_m"),"delta_deg":c.get("delta_deg")})
         for u in p["unresolved"]:
             pending.append({**base,"field":u["field"],"reason":u["reason"],"before":encoded(u.get("before")),"after":encoded(u.get("after"))})
-    cols="baseline_sha256 current_sha256 guid status "
-    return _zip({
+    cols=("scope_profile " if scope_profile==AUTHORED_PROFILE else "")+"baseline_sha256 current_sha256 guid status "
+    payload=_zip({
        "product-revisions.csv":_csv((cols+"before after changed_facts unresolved").split(),identities),
        "change-ledger.csv":_csv((cols+"field kind change_status before after delta_m delta_xyz_m distance_m delta_deg").split(),facts),
        "unresolved-evidence.csv":_csv((cols+"field reason before after").split(),pending),
        "product-revision-review.json":json.dumps(r,ensure_ascii=False,indent=2).encode(),
        "README.txt":("Importa los CSV en Excel mediante Datos > Desde texto/CSV; selecciona tipo Texto para GUID, SHA, códigos e identificadores.\n"
                      "No abrir directamente: puede eliminar ceros y redondear identificadores largos. El JSON contiene evidencia fuente.\n"
-                     "No se demuestra igualdad geométrica, creación/eliminación ni movimiento real. Revisión profesional.\n").encode("utf-8-sig")})
+                     "No se demuestra igualdad geométrica, creación/eliminación ni movimiento real. Revisión profesional.\n"+
+                     ("Perfil elementos clasificados sólo metadatos; clases excluidas y alcance en JSON.\n" if scope_profile==AUTHORED_PROFILE else "")).encode("utf-8-sig")})
+    if scope_profile==AUTHORED_PROFILE and len(payload)>MAX_SCOPED_EXPORT:raise ValueError("Exportación de comparación supera 32 MB; divide las fuentes.")
+    return payload

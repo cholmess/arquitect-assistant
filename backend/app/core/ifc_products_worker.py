@@ -5,6 +5,10 @@ import re
 import sys
 from decimal import Decimal,localcontext
 from collections import Counter, defaultdict
+if __package__:
+    from .ifc_product_scope import BASE_CLASSES,DEFAULT_PROFILE,AUTHORED_PROFILE,classes_for
+else:
+    from ifc_product_scope import BASE_CLASSES,DEFAULT_PROFILE,AUTHORED_PROFILE,classes_for
 
 MAX_BYTES = 16 * 1024 * 1024
 MAX_PRODUCTS = 3000
@@ -19,8 +23,6 @@ SI_PREFIX = {"EXA": 1e18, "PETA": 1e15, "TERA": 1e12, "GIGA": 1e9, "MEGA": 1e6,
              "KILO": 1e3, "HECTO": 1e2, "DECA": 10, None: 1., "DECI": .1, "CENTI": .01,
              "MILLI": .001, "MICRO": 1e-6, "NANO": 1e-9, "PICO": 1e-12,
              "FEMTO": 1e-15, "ATTO": 1e-18}
-BASE_CLASSES = ("IfcDoor", "IfcWindow", "IfcFurnishingElement", "IfcDistributionElement",
-                "IfcTransportElement")
 SPATIAL = ("IfcSpace", "IfcBuildingStorey", "IfcBuilding", "IfcSite")
 
 
@@ -265,13 +267,15 @@ def placement(product, factor):
         return {"status": "unsupported_or_invalid_placement"}
 
 
-def extract(model):
+def extract(model,profile=DEFAULT_PROFILE):
+    classes=classes_for(profile)
+    metadata_only=profile==AUTHORED_PROFILE
     roots = by_type(model, "IfcRoot")
     if len(roots) > MAX_ROOTS:
         raise ProductInputError("Modelo demasiado complejo para registro de productos.")
     counts = Counter(getattr(r, "GlobalId", None) for r in roots)
     candidates = {}
-    for cls in BASE_CLASSES:
+    for cls in classes:
         for product in by_type(model, cls):
             candidates[product.id()] = product
             if len(candidates) > MAX_PRODUCTS:
@@ -380,13 +384,49 @@ def extract(model):
                          "storey_ancestry": ancestry,
                          "space_boundaries": relationship_rows(boundaries.get(step,[])),
                          "spatial_references": relationship_rows(refs.get(step,[]))},
-             "placement": placement(product, factor)}
+             "placement": {"status":"not_requested_metadata_scope"} if metadata_only else placement(product, factor)}
         rows.append(p)
-    return {"ifc_schema":model.schema, "length_unit":unit_report, "product_classes":list(BASE_CLASSES),
+    report={"ifc_schema":model.schema, "length_unit":unit_report, "product_classes":list(classes),
             "products":rows}
+    if metadata_only:
+        observed=by_type(model,"IfcElement")
+        excluded=Counter(e.is_a() for e in observed if e.id() not in candidates)
+        report.update(scope_profile=profile,scope_coverage={"observed_ifc_elements":len(observed),"included_occurrences":len(candidates),
+                      "excluded_occurrences":sum(excluded.values()),"excluded_classes":dict(sorted(excluded.items())),
+                      "placement_extraction_requested":False})
+    return report
 
 
-def main():
+def stable_tag(value):
+    # Exact parsed Tag only; no case-folding, normalization, trimming or
+    # alias inference. Abstain on whitespace-edge/empty or unsupported text.
+    return value if safe_str(value) and value.strip()==value and bool(value) else None
+
+
+def global_tag_index(model,register):
+    """Count occurrence Tags across all IfcProduct, including IfcProxy.
+
+    IfcTypeProduct.Tag belongs to the separate type namespace.
+    """
+    wanted={stable_tag(p["tag"]) for p in register["products"]}
+    wanted.discard(None)
+    index={tag:{"count":0,"examples":[]} for tag in sorted(wanted)}
+    products=by_type(model,"IfcProduct")
+    if len(products)>MAX_ROOTS:raise ProductInputError("Límite de ocurrencias para índice Tag excedido.")
+    for e in sorted(products,key=lambda x:x.id()):
+        tag=stable_tag(getattr(e,"Tag",None))
+        if tag not in index:continue
+        entry=index[tag];entry["count"]+=1
+        if len(entry["examples"])<4:
+            entry["examples"].append({**entity_ref(e),"in_scope":False})
+    included={p["step_id"] for p in register["products"]}
+    for value in index.values():
+        value["examples"].sort(key=lambda r:r["step_id"])
+        for row in value["examples"]:row["in_scope"]=row["step_id"] in included
+    return {"ifc_elements_scanned":sum(e.is_a("IfcElement") for e in products),"ifc_products_scanned":len(products),"tags":index}
+
+
+def main(profile=DEFAULT_PROFILE,identity_index=False):
     try:
         import resource
         resource.setrlimit(resource.RLIMIT_CPU,(30,30))
@@ -400,16 +440,22 @@ def main():
     source=raw.decode("utf-8-sig")
     if not source.lstrip().startswith("ISO-10303-21;") or not source.rstrip().endswith("END-ISO-10303-21;"):
         raise ProductInputError("Solo IFC STEP de texto.")
-    result=extract(ifcopenshell.file.from_string(source))
+    model=ifcopenshell.file.from_string(source)
+    result=extract(model,profile)
+    if identity_index:result={"register":result,"identity_index":global_tag_index(model,result)}
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
     if len(payload)>40*1024*1024:
         raise ProductInputError("Registro de productos supera el límite de salida.")
     sys.stdout.buffer.write(payload)
 
-if __name__ == "__main__":
+def run_worker(profile=DEFAULT_PROFILE,identity_index=False):
     try:
-        main()
+        main(profile,identity_index)
     except ProductInputError as exc:
         print(json.dumps({"error":str(exc)}, ensure_ascii=False))
     except Exception:
         print(json.dumps({"error":"IFC STEP inválido o extracción de productos no compatible."}))
+
+
+if __name__ == "__main__":
+    run_worker()
