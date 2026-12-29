@@ -305,3 +305,35 @@ def test_nonnumeric_inherited_style_blocks_numeric_patch():
     source=edit_archive(fixture(),{"xl/styles.xml":change_style})
     files,contract,mappings=inputs(source,field="quantity",old="2",new="3",unit="u")
     assert any(b.get("cell_reason")=="unsupported_numeric_style_or_value" for b in preview(files,contract,mappings)["blockers"])
+
+@pytest.mark.parametrize("case",["target_row_zero","target_column_zero","id_column_zero","default_zero_height","default_zero_width","invalid_hidden","overlapping_columns"])
+def test_zero_or_ambiguous_layout_blocks_ordinary_native_closure(case):
+    def mutate(b):
+        if case=="target_row_zero":
+            return b.replace(b'<row r="3">',b'<row r="3" ht="0" customHeight="1">')
+        if case in ("target_column_zero","id_column_zero"):
+            col=b"2" if case=="target_column_zero" else b"1"
+            return b.replace(b"<cols>",b'<cols><col min="'+col+b'" max="'+col+b'" width="0" customWidth="1"/>')
+        if case=="default_zero_height":return b.replace(b"<sheetFormatPr ",b'<sheetFormatPr zeroHeight="1" ')
+        if case=="default_zero_width":return b.replace(b"<sheetFormatPr ",b'<sheetFormatPr defaultColWidth="0" ')
+        if case=="invalid_hidden":return b.replace(b'<row r="3">',b'<row r="3" hidden="maybe">')
+        return b.replace(b"<cols>",b'<cols><col min="4" max="5" width="0" customWidth="1"/>')
+    original=fixture();changed=edit_archive(original,{"xl/worksheets/sheet1.xml":mutate})
+    assert parts(changed)["xl/worksheets/sheet1.xml"]!=parts(original)["xl/worksheets/sheet1.xml"]
+    if case=="target_row_zero":assert load_workbook(io.BytesIO(changed))["Equipos"].row_dimensions[3].height==0
+    if case=="target_column_zero":assert load_workbook(io.BytesIO(changed))["Equipos"].column_dimensions["B"].width==0
+    if case=="id_column_zero":assert load_workbook(io.BytesIO(changed))["Equipos"].column_dimensions["A"].width==0
+    files,contract,mappings=inputs(changed);p=preview(files,contract,mappings)
+    assert p["blockers"],case
+    with pytest.raises(ValueError,match="bloqueada"):export(files,contract,mappings,confirmation(p))
+
+
+def test_zero_dimension_outside_declared_id_value_unit_preserved():
+    def mutate(b):
+        return b.replace(b'<row r="1">',b'<row r="1" ht="0" customHeight="1">').replace(b'</cols>',b'<col min="6" max="6" width="0" customWidth="1"/></cols>')
+    original=fixture();changed=edit_archive(original,{"xl/worksheets/sheet1.xml":mutate})
+    ws=load_workbook(io.BytesIO(changed))["Equipos"]
+    assert ws.column_dimensions["F"].width==0 and ws.row_dimensions[1].height==0
+    files,contract,mappings=inputs(changed);_,result,_=extract_result(files,contract,mappings)
+    out=load_workbook(io.BytesIO(result))["Equipos"]
+    assert out["B3"].value=="MX-B" and out.column_dimensions["F"].width==0 and out.row_dimensions[1].height==0
