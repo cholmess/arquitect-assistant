@@ -11,6 +11,7 @@ import time
 import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from smoke_exact_response import ExactResponseCapture
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -34,7 +35,8 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level="warning"))
+    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export")
+    server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
         if server.started:break
@@ -78,7 +80,7 @@ def run():
             page.get_by_role("checkbox",name="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.").click()
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/export")) as event:
                 page.get_by_role("button",name="Usar ZIP verificado en expediente (sin descargar)").click()
-            assert event.value.status==200;closure_raw=event.value.body()
+            assert event.value.status==200;closure_raw=capture.take("/api/v1/release-closure/export",event.value)
             page.get_by_role("link",name="Siguiente: control de entrega").click()
             page.get_by_label("Registro externo de láminas").set_input_files(str(DEMO/"sheet-register.csv"))
             page.get_by_label("Vínculos de páginas y layouts").set_input_files(str(DEMO/"sheet-bindings.csv"))
@@ -88,7 +90,7 @@ def run():
                 v=config[key];page.get_by_label(label).fill(json.dumps(v) if isinstance(v,list) else v)
             with page.expect_response(lambda r:r.url.endswith("/api/v1/issue-gate/verify")) as event:
                 page.get_by_role("button",name="Verificar coherencia de código y revisión").click()
-            assert event.value.status==200;gate_raw=event.value.body()
+            assert event.value.status==200;gate_raw=capture.take("/api/v1/issue-gate/verify",event.value)
             assert json.loads(gate_raw)["pdf_identity_policy"]=="strict-native-literal/v2"
             page.get_by_role("button",name="Usar control y registro exactos en expediente").click()
             page.get_by_role("link",name="Siguiente: expediente de cambio").click()

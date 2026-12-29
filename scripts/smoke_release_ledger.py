@@ -13,6 +13,7 @@ from pathlib import Path
 import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from smoke_exact_response import ExactResponseCapture
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -32,7 +33,8 @@ def frontend():
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level="warning"))
+    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify")
+    server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True)
     thread.start()
     for _ in range(120):
@@ -64,12 +66,16 @@ def run():
                 page.get_by_label("Tag de revisión CAD").fill(CFG["dxf_revision_tag"])
                 with page.expect_response(lambda r:r.url.endswith("/api/v1/issue-gate/verify")) as response:
                     page.get_by_role("button",name="Verificar coherencia de código y revisión").click()
-                raw=response.value.body()
+                raw=capture.take("/api/v1/issue-gate/verify",response.value)
                 page.get_by_text("1 coincidencias",exact=True).wait_for(timeout=15000)
                 with page.expect_download() as exported:
                     page.get_by_role("button",name="Descargar reporte con evidencia y hashes").click()
-                exported.value.save_as(paths[1])
-                assert paths[1].read_bytes()==raw
+                browser_gate=Path(temp)/"gate-browser.json"
+                exported.value.save_as(browser_gate)
+                downloaded=browser_gate.read_bytes()
+                assert downloaded==raw, (f"Downloaded gate differs from emitted bytes: "
+                    f"downloaded length={len(downloaded)}, emitted length={len(raw)}")
+                paths[1]=browser_gate
                 gate=json.loads(raw);checked_hash(gate,"report_sha256")
                 assert len(gate["artifact_inventory"])==2 and gate["status"]=="document_metadata_verified" and gate["pdf_identity_policy"]=="strict-native-literal/v2"
             page.goto(f"http://127.0.0.1:{port}/expediente-cambio")

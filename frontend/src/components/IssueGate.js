@@ -5,7 +5,7 @@ import {Link} from 'react-router-dom';
 import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
 function download(data,name,mime='text/csv'){
-  const u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  const u=URL.createObjectURL((data instanceof Blob?data:new Blob([data],{type:mime}))),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
 const IDENTITY_POLICY='strict-native-literal/v2';
 const STRICT_VISIBILITY='strict_native_literal_glyph_font_paint_raster_checks_not_render_proof';

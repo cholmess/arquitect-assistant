@@ -14,6 +14,7 @@ import time
 import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from smoke_exact_response import ExactResponseCapture
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -37,7 +38,8 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level="warning"))
+    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export")
+    server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
         if server.started:break
@@ -70,14 +72,14 @@ def run():
             click("Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.","checkbox")
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/export")) as event:
                 click("Usar ZIP verificado en expediente (sin descargar)")
-            assert event.value.status==200;closure=event.value.body()
+            assert event.value.status==200;closure=capture.take("/api/v1/release-closure/export",event.value)
             page.get_by_text("ZIP exacto conservado en esta sesión.",exact=False).wait_for(timeout=15000)
             click("Siguiente: control de entrega","link")
             click("Cargar planos, registro y viñeta del ejemplo de esta sesión")
             assert len(posts)==2
             with page.expect_response(lambda r:r.url.endswith("/api/v1/issue-gate/verify")) as event:
                 click("Verificar coherencia de código y revisión")
-            assert event.value.status==200;gate=event.value.body()
+            assert event.value.status==200;gate=capture.take("/api/v1/issue-gate/verify",event.value)
             page.get_by_text("Paquete: campos documentales coinciden",exact=True).wait_for(timeout=15000)
             click("Usar control y registro exactos en expediente")
             page.get_by_text("Control y registro exactos conservados en sesión.",exact=False).wait_for(timeout=15000)

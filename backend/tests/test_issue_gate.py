@@ -69,6 +69,8 @@ async def test_external_acceptance_api_process_isolated():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as c:
         r=await c.post('/api/v1/issue-gate/verify',files=files,data={'config':json.dumps(CFG)})
         assert r.status_code==200,r.text
+        assert r.headers['content-type']=='application/json; charset=utf-8'
+        assert r.content==json.dumps(r.json(),ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
         assert r.json()['status']=='document_metadata_verified'
 
 def test_hidden_cad_titleblock_blocks_not_passes():
