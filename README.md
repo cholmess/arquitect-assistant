@@ -247,3 +247,9 @@ MIT License - ver archivo LICENSE
 ---
 
 **Desarrollado con ❤️ para arquitectos chilenos**
+
+## Coordinación de especialidades (prototipo en desarrollo)
+
+En `/coordinacion`, selecciona las especialidades esperadas y sube los PDFs de un paquete. Cada archivo lleva una especialidad declarada por el usuario. Se revisan rótulos textuales explícitos (`PLANO: A-101`, `REV: A`), referencias (`VER PLANO E-101`), códigos repetidos, discrepancias entre revisiones y especialidades no recibidas. Las observaciones incluyen archivo, página, texto y coordenadas del PDF cuando están disponibles. Exportación JSON. Endpoint `POST /api/v1/coordination/review`: multipart `files` y `manifest` JSON con `disciplines` (una por archivo, mismo orden) y `expected` (alcance).
+
+No se realiza OCR en este módulo ni se comprueban geometría, interferencias, normativa o seguridad. Los resultados son preliminares y no constituyen aprobación. Ejecutar `cd backend && python -m pytest tests/test_coordination.py` para las pruebas sintéticas. Ver [dirección de producto](PRODUCT_DIRECTION.md).
