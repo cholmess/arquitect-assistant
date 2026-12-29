@@ -20,6 +20,7 @@ from demo_foodservice_substitution import generate_inputs, run as benchmark
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend'))
 from main import app
+from smoke_exact_response import ExactResponseCapture
 BUILD=ROOT/'frontend'/'build'
 app.mount('/static',StaticFiles(directory=BUILD/'static'),name='guided-mapping-static')
 @app.get('/expediente-cambio')
@@ -29,7 +30,8 @@ def sha(b):return hashlib.sha256(b).hexdigest()
 
 def run():
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    capture=ExactResponseCapture(app,'/api/v1/release-ledger/build')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
         if server.started:break
@@ -49,10 +51,10 @@ def run():
             guide.click();page.get_by_text('Vinculación guiada · selección explícita').wait_for();assert use.is_disabled() and build.is_disabled()
             choose(1,1,'0');page.get_by_role('button',name='Añadir otra lámina al cambio 1').click();choose(1,2,'1');choose(2,1,'pending');ack.click();use.click();build.wait_for();page.wait_for_function("!Array.from(document.querySelectorAll('button')).find(x=>x.textContent==='Preparar expediente de cambio').disabled")
             with page.expect_response(lambda r:r.url.endswith('/release-ledger/build')) as e:build.click()
-            m=e.value.json()['manifest'];assert m['status']=='blocked' and m['counts']['sheet_links']==2 and any(x['reason']=='missing_sheet_mapping' and x['canonical_id']=='SYNTH-FS-B' for x in m['blockers'])
+            m=json.loads(capture.take('/api/v1/release-ledger/build',e.value))['manifest'];assert m['status']=='blocked' and m['counts']['sheet_links']==2 and any(x['reason']=='missing_sheet_mapping' and x['canonical_id']=='SYNTH-FS-B' for x in m['blockers'])
             choose(2,1,'1');assert use.is_disabled() and build.is_disabled();page.get_by_role('button',name='Quitar vínculo 1.2').click();ack.click();use.click();page.wait_for_function("!Array.from(document.querySelectorAll('button')).find(x=>x.textContent==='Preparar expediente de cambio').disabled")
             with page.expect_response(lambda r:r.url.endswith('/release-ledger/build')) as e:build.click()
-            m=e.value.json()['manifest'];assert m['status']=='human_drawing_review_required' and not m['professional_approval'] and m['counts']['drawing_content_reviewed']==0
+            m=json.loads(capture.take('/api/v1/release-ledger/build',e.value))['manifest'];assert m['status']=='human_drawing_review_required' and not m['professional_approval'] and m['counts']['drawing_content_reviewed']==0
             assert m['source_bindings']['mapping_csv_sha256']==sha((inputs/'change-links.csv').read_bytes())
             # Changing the current register invalidates guide, prior generated mapping and result.
             stale=root/'stale.csv';stale.write_bytes((inputs/'sheet-register.csv').read_bytes().replace(b',R2,',b',R0,'));page.get_by_label('Registro actual de láminas',exact=True).set_input_files(str(stale))

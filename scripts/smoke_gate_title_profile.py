@@ -8,6 +8,7 @@ import uvicorn
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'backend'),str(ROOT/'backend/tests')]
 from main import app
+from smoke_exact_response import ExactResponseCapture
 from test_issue_gate import pdf,dxf,reg,CFG
 BUILD=ROOT/'frontend/build'
 
@@ -68,11 +69,11 @@ def use_profile(page,path,tampered=None):
     expect(btn).to_be_disabled()
     panel.get_by_role('checkbox').check();btn.click()
     panel.get_by_text('Se copiaron únicamente los siete campos de viñeta.',exact=False).wait_for()
-def verify(page,positive=True):
+def verify(page,capture,positive=True):
     with page.expect_response(lambda r:r.url.endswith('/api/v1/issue-gate/verify')) as event:
         page.get_by_role('button',name='Verificar coherencia de código y revisión').click()
     assert event.value.status==200
-    result=event.value.json()
+    result=json.loads(capture.take('/api/v1/issue-gate/verify',event.value))
     page.get_by_text('Paquete: campos documentales coinciden' if positive else 'Paquete: revisión requerida',exact=True).wait_for(timeout=15000)
     assert result['status']==('document_metadata_verified' if positive else 'document_metadata_review_required')
     return result
@@ -81,7 +82,8 @@ def run():
     @app.get('/control-entrega')
     def spa():return FileResponse(BUILD/'index.html')
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    capture=ExactResponseCapture(app,'/api/v1/issue-gate/verify')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(100):
             if server.started:break
@@ -94,7 +96,7 @@ def run():
             b=p.chromium.launch(**opts);page=b.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
             url=f'http://127.0.0.1:{port}/control-entrega';page.goto(url)
             upload(page,first,True);visual_fields(page,'A101','B')
-            old=verify(page)
+            old=verify(page,capture)
             with page.expect_download() as dl:page.get_by_role('button',name='Descargar sólo perfil de viñeta para otra emisión').click()
             path=d/'perfil-vineta.json';dl.value.save_as(path);raw=path.read_text();profile=json.loads(raw)
             assert set(profile)=={'schema','config','pdf_identity_policy','sha256'} and set(profile['config'])==set(CFG)
@@ -107,7 +109,7 @@ def run():
             expect(page.get_by_role('button',name='Verificar coherencia de código y revisión')).to_be_disabled()
             expect(page.get_by_text('Paquete: campos documentales coinciden',exact=True)).to_have_count(0)
             guide(page,second,'C202')
-            new=verify(page)
+            new=verify(page,capture)
             assert new['config']==old['config'] and new['sheets'][0]['expected']['sheet_id']=='C202' and new['sheets'][0]['expected']['revision']=='R3'
             assert new['sheets'][0]['evidence']['pdf']['file_sha256']==hashlib.sha256(second[1].read_bytes()).hexdigest()
             # Re-select same-named, changed source bytes; imported config is cleared,
@@ -118,7 +120,7 @@ def run():
             expect(page.get_by_role('button',name='Verificar coherencia de código y revisión')).to_be_disabled()
             expect(page.get_by_text('Paquete: campos documentales coinciden',exact=True)).to_have_count(0)
             use_profile(page,path);guide(page,second,'C202')
-            failed=verify(page,False)
+            failed=verify(page,capture,False)
             assert any(i['reason']=='revision_mismatch' for i in failed['sheets'][0]['issues'])
             expect(page.get_by_role('button',name='Descargar sólo perfil de viñeta para otra emisión')).to_have_count(0)
             page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

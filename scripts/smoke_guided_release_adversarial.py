@@ -23,6 +23,7 @@ from demo_foodservice_substitution import generate_inputs,run as benchmark,PDF,D
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend'))
 from main import app
+from smoke_exact_response import ExactResponseCapture
 BUILD=ROOT/'frontend/build'
 V2='arquitect-assistant:project-workspace:v2'
 app.mount('/static',StaticFiles(directory=BUILD/'static'),name='guided-qa-static')
@@ -34,7 +35,8 @@ def frontend():return FileResponse(BUILD/'index.html')
 
 def run():
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    capture=ExactResponseCapture(app,'/api/v1/issue-gate/verify', '/api/v1/release-ledger/build')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
         if server.started:break
@@ -77,7 +79,7 @@ def run():
                 page.get_by_label(label).fill(json.dumps(CFG[key]) if isinstance(CFG[key],list) else CFG[key])
             verify=page.get_by_role('button',name='Verificar coherencia de código y revisión')
             with page.expect_response(lambda r:r.url.endswith('/issue-gate/verify')) as response:verify.click()
-            report=response.value.json();assert report['status']=='document_metadata_verified'
+            report=json.loads(capture.take('/api/v1/issue-gate/verify',response.value));assert report['status']=='document_metadata_verified'
             assert base64.b64decode(report['bindings_source_base64'])==(inputs/'sheet-bindings.csv').read_bytes()
             page.get_by_role('button',name='Usar control y registro exactos en expediente').click()
             page.get_by_text('Control y registro exactos conservados en sesión.',exact=False).wait_for()
@@ -96,6 +98,8 @@ def run():
             raw=page.evaluate('(k)=>localStorage.getItem(k)',V2)
             def delay_until_scope_changes(route):
                 response=route.fetch()
+                delayed=json.loads(capture.take('/api/v1/issue-gate/verify',response))
+                assert delayed['status']=='document_metadata_verified'
                 other.evaluate('([k,raw])=>localStorage.setItem(k,raw+" ")',[V2,raw])
                 route.fulfill(response=response)
             page.route('**/api/v1/issue-gate/verify',delay_until_scope_changes)
@@ -116,11 +120,13 @@ def run():
             build=page.get_by_role('button',name='Preparar expediente de cambio',exact=True)
             with page.expect_response(lambda r:r.url.endswith('/release-ledger/build')) as response:build.click()
             assert response.value.status==422
+            rejected=json.loads(capture.take('/api/v1/release-ledger/build',response.value,expected_status=422))
+            assert 'Vínculo pendiente duplicado o contradictorio' in json.dumps(rejected,ensure_ascii=False)
             page.get_by_text('Vínculo pendiente duplicado o contradictorio',exact=False).wait_for()
             expect(page.get_by_role('button',name='Descargar expediente JSON')).to_have_count(0)
             page.get_by_label('Vínculos cambio a lámina').set_input_files(inputs/'change-links.csv')
             with page.expect_response(lambda r:r.url.endswith('/release-ledger/build')) as response:build.click()
-            m=response.value.json()['manifest']
+            m=json.loads(capture.take('/api/v1/release-ledger/build',response.value))['manifest']
             assert m['status']=='human_drawing_review_required' and not m['professional_approval'] and m['counts']['drawing_content_reviewed']==0
             # Full duplicate alias import is rejected before a UI object
             # can silently choose the final key.

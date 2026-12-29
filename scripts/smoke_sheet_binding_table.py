@@ -8,6 +8,7 @@ import uvicorn
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend'))
 from main import app
+from smoke_exact_response import ExactResponseCapture
 BUILD=ROOT/'frontend/build'
 SOURCES=ROOT/'frontend/public/examples/retail-mep-pilot'
 
@@ -17,7 +18,8 @@ def run():
     @app.get('/control-entrega')
     def spa():return FileResponse(BUILD/'index.html')
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    capture=ExactResponseCapture(app,'/api/v1/issue-gate/verify')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
     t=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);t.start()
     try:
         for _ in range(100):
@@ -58,7 +60,10 @@ def run():
             for label,key in [('Caja de código PDF [x0,y0,x1,y1]','pdf_code_box'),('Caja de revisión PDF [x0,y0,x1,y1]','pdf_revision_box'),('Nombre exacto de bloque CAD','dxf_block'),('Tag de código CAD','dxf_code_tag'),('Tag de revisión CAD','dxf_revision_tag')]:
                 page.get_by_label(label).fill(json.dumps(cfg[key]) if isinstance(cfg[key],list) else cfg[key])
             verify=page.get_by_role('button',name='Verificar coherencia de código y revisión')
-            verify.click();page.get_by_text('Paquete: revisión requerida').wait_for(timeout=15000)
+            with page.expect_response(lambda r:r.url.endswith('/api/v1/issue-gate/verify')) as pending:verify.click()
+            incomplete=json.loads(capture.take('/api/v1/issue-gate/verify',pending.value))
+            assert incomplete['status']=='document_metadata_review_required'
+            page.get_by_text('Paquete: revisión requerida').wait_for(timeout=15000)
             page.get_by_text('1 láminas pendientes',exact=True).wait_for()
             # Completing the table revokes previous active CSV/report and requires explicit confirmation.
             select('PDF SAN-601',pdf.name);guide.get_by_label('Página PDF SAN-601').fill('1')
@@ -73,7 +78,7 @@ def run():
             for f in (pdf,dxf):guide.get_by_text(f.name+' · SHA-256 '+hashlib.sha256(f.read_bytes()).hexdigest(),exact=True).wait_for()
             with page.expect_response(lambda r:r.url.endswith('/api/v1/issue-gate/verify')) as event:verify.click()
             assert event.value.status==200
-            report=event.value.json();page.get_by_text('2 coincidencias',exact=True).wait_for(timeout=15000)
+            report=json.loads(capture.take('/api/v1/issue-gate/verify',event.value));page.get_by_text('2 coincidencias',exact=True).wait_for(timeout=15000)
             expected=(SOURCES/'sheet-bindings.csv').read_bytes()
             assert base64.b64decode(report['bindings_source_base64'])==expected
             assert report['bindings_sha256']==hashlib.sha256(expected).hexdigest()

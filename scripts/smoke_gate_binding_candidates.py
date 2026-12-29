@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'backend'),str(ROOT/'backend/tests')]
 from main import app
+from smoke_exact_response import ExactResponseCapture
 from test_issue_gate import pdf
 BUILD=ROOT/'frontend/build'
 SOURCES=ROOT/'frontend/public/examples/retail-mep-pilot'
@@ -24,7 +25,8 @@ def run():
     @app.get('/control-entrega')
     def spa():return FileResponse(BUILD/'index.html')
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    capture=ExactResponseCapture(app,'/api/v1/issue-gate/binding-candidates', '/api/v1/issue-gate/verify')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(100):
             if server.started:break
@@ -51,7 +53,7 @@ def run():
                 started=time.monotonic()
                 with page.expect_response(lambda r:r.url.endswith('/api/v1/issue-gate/binding-candidates')) as e:scan.click()
                 assert e.value.status==200
-                result=e.value.json();assert result['unique_pairs']==pairs and result['gate_verification_performed'] is False
+                result=json.loads(capture.take('/api/v1/issue-gate/binding-candidates',e.value));assert result['unique_pairs']==pairs and result['gate_verification_performed'] is False
                 candidates.get_by_text(f'{pairs} de 2 parejas literales únicas',exact=False).wait_for(timeout=20000)
                 expect(verify).to_be_disabled()
                 scan_times.append(round(time.monotonic()-started,3))
@@ -75,7 +77,7 @@ def run():
             guide.get_by_role('button',name='Usar tabla guiada en el control').click()
             guide.get_by_text('CSV generado activo.',exact=False).wait_for()
             with page.expect_response(lambda r:r.url.endswith('/api/v1/issue-gate/verify')) as e:verify.click()
-            assert e.value.status==200;actual=e.value.json()
+            assert e.value.status==200;actual=json.loads(capture.take('/api/v1/issue-gate/verify',e.value))
             page.get_by_text('2 coincidencias',exact=True).wait_for()
             assert base64.b64decode(actual['bindings_source_base64'])==(SOURCES/'sheet-bindings.csv').read_bytes()
             # A config change must discard candidate-derived active bindings; cannot just verify old draft.
@@ -92,7 +94,7 @@ def run():
             candidates.get_by_text('PDF: Revisión observada distinta de la esperada',exact=True).wait_for()
             copy_and_confirm()
             with page.expect_response(lambda r:r.url.endswith('/api/v1/issue-gate/verify')) as e:verify.click()
-            actual=e.value.json();page.get_by_text('Paquete: revisión requerida',exact=True).wait_for()
+            actual=json.loads(capture.take('/api/v1/issue-gate/verify',e.value));page.get_by_text('Paquete: revisión requerida',exact=True).wait_for()
             assert any(x['reason']=='revision_mismatch' for x in actual['sheets'][0]['issues'])
             # Duplicate literal code is not proposed, despite exact code visibility.
             changed.write_bytes(merged(pdf('SAN-101','C'),pdf('SAN-101','C')));files.set_input_files([changed,dxf])

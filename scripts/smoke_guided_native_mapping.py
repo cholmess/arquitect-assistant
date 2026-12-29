@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"backend"))
 from main import app
+from smoke_exact_response import ExactResponseCapture
 from demo_foodservice_substitution import generate_inputs,check_copies
 BUILD=ROOT/"frontend"/"build"
 app.mount("/static",StaticFiles(directory=BUILD/"static"),name="guided-static")
@@ -21,7 +22,7 @@ ROLE_ROWS=[
     ("Presupuesto / cubicación","dealer-quote-export.csv","Vendor position","Offer model",["Q-OLD-7","Q-OLD-9"]),
     ("Registro de especificaciones","specifier-table.docx","Spec label","Specified token",["SP-REF-M","SP-REF-N"]),
 ]
-def exercise(browser,url,d,mode):
+def exercise(browser,url,d,mode,capture):
     page=browser.new_page(viewport={"width":1440,"height":1000},accept_downloads=True)
     page.set_default_timeout(20000)
     actions=[];requests=[];phase="contract"
@@ -75,7 +76,7 @@ def exercise(browser,url,d,mode):
     phase="approval"
     click("Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).",role="checkbox")
     with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as ev:click("Verificar dependencias")
-    assert ev.value.status==200;review=ev.value.json()
+    assert ev.value.status==200;review=json.loads(capture.take('/api/v1/release-closure/preview',ev.value))
     assert len(review["proposals"])==5 and not review["blockers"],review
     page.get_by_text("5 cambios propuestos",exact=True).wait_for()
     click("Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.",role="checkbox")
@@ -93,7 +94,7 @@ def exercise(browser,url,d,mode):
         with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as collision:
             page.get_by_role("button",name="Verificar dependencias",exact=True).click()
         assert collision.value.status==200
-        bad=collision.value.json()
+        bad=json.loads(capture.take('/api/v1/release-closure/preview',collision.value))
         assert bad["blockers"] and any(x.get("reason")=="alias_collision" for x in bad["blockers"]),bad
         assert page.get_by_role("button",name="Descargar copias verificadas y evidencia",exact=True).is_disabled()
         result["duplicate_alias_blocked"]=True
@@ -110,7 +111,8 @@ def exercise(browser,url,d,mode):
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level="warning"))
+    capture=ExactResponseCapture(app,'/api/v1/release-closure/preview')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(120):
@@ -122,7 +124,7 @@ def run():
             opts={"headless":True}
             if os.environ.get("CHROMIUM_PATH"):opts["executable_path"]=os.environ["CHROMIUM_PATH"]
             browser=p.chromium.launch(**opts)
-            result=[exercise(browser,f"http://127.0.0.1:{port}/cierre-cambios",d,mode) for mode in ("manual","guided","guided-common")]
+            result=[exercise(browser,f"http://127.0.0.1:{port}/cierre-cambios",d,mode,capture) for mode in ("manual","guided","guided-common")]
             assert result[0]["contract_sha256"]==result[1]["contract_sha256"]
             assert result[0]["preview_sha256"]==result[1]["preview_sha256"]
             assert result[0]["source_mappings"]==result[1]["source_mappings"]

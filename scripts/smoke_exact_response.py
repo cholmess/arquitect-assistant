@@ -41,8 +41,8 @@ class ExactResponseCapture:
 
         await self.app(scope, receive, capture)
 
-    def take(self, path, response):
-        assert response.status == 200
+    def take(self, path, response, *, expected_status=200):
+        assert response.status == expected_status
         # expect_response fires on headers. Wait for the independent server
         # capture without calling the unreliable DevTools response.body().
         # The smoke must still prove actual browser download/retention equals
@@ -51,5 +51,5 @@ class ExactResponseCapture:
             assert self._condition.wait_for(lambda: path in self._responses, timeout=30), (
                 f"Timed out waiting for emitted ASGI response at {path}")
             status, exact = self._responses.pop(path)
-        assert status == 200 and exact
+        assert status == expected_status and exact
         return exact
