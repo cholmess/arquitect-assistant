@@ -52,7 +52,7 @@ def run():
                     first=page.get_by_role('button',name='Crear primer proyecto',exact=True)
                     imp=page.get_by_role('button',name='Importar proyecto o cartera' if version==1 else 'Importar cartera o proyecto JSON',exact=True)
                     sample=page.get_by_role('button',name='Crear proyecto de ejemplo')
-                    for el in (first,imp,sample):in_view(el,height)
+                    for el in (first,imp,sample):in_view(el,height-40 if width==390 else height)
                     assert page.get_by_role('button',name='Nuevo proyecto',exact=True).count()==0
                     assert page.get_by_role('button',name='Cartera de proyectos',exact=True).count()==0
                     # Keyboard import opens actual native selector, and cancelling never edits metadata.
