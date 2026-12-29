@@ -209,6 +209,13 @@ jobs:
         run: |
           python scripts/smoke_ledger_dossier.py
           LEDGER_DOSSIER_V2=1 python scripts/smoke_ledger_dossier.py
+          LEDGER_DOSSIER_BOUNDED_CHANGE=1 python scripts/smoke_ledger_dossier.py
+          LEDGER_DOSSIER_BOUNDED_CHANGE=1 LEDGER_DOSSIER_V2=1 python scripts/smoke_ledger_dossier.py
+          python scripts/smoke_sheet_binding_table.py
+          python scripts/smoke_guided_change_sheet.py
+          python scripts/smoke_guided_release_adversarial.py
+          python scripts/smoke_gate_title_profile.py
+          python scripts/smoke_gate_binding_candidates.py
       - name: Original-source CAD analysis and receipt intake browser
         if: matrix.group == 'release-cad'
         run: |
@@ -247,6 +254,7 @@ jobs:
         run: |
           python scripts/smoke_native_office_reissue.py
           python scripts/smoke_office_profile_closure.py
+          python scripts/smoke_guided_native_mapping.py
           python scripts/smoke_office_format_triage.py
           python scripts/smoke_office_literal_register.py
           python scripts/smoke_office_literal_reverify.py

@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import ReleaseClosure from './ReleaseClosure';
+import ReleaseClosure,{commonUnitCandidates} from './ReleaseClosure';
 
 const reviewed = {
   status: 'review_required', preview_sha256: 'preview-hash', contract_sha256: 'contract-hash',
@@ -203,4 +203,30 @@ test('Office plus native DXF demo explicitly maps attributes and reconfirms appr
   expect(screen.getByText(/fuente DXF original se incluye/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Tag ATTRIB valor modelo'),{target:{value:'OTHER'}});
   expect(screen.queryByText(/Layout Model · INSERT 31/)).toBeNull();
+});
+
+test('explicit common declared unit fills only empty fixed mappings and clears prior preview', async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>reviewed}));
+ render(<ReleaseClosure/>);example();approve();fireEvent.click(checkButton());await screen.findByText('1 cambios propuestos');
+ const unit=screen.getByLabelText('Unidad fija modelo · Cuadro de equipos / artefactos');
+ fireEvent.change(unit,{target:{value:''}});
+ expect(screen.queryByText('1 cambios propuestos')).toBeNull();
+ const button=screen.getByRole('button',{name:'Confirmar y aplicar unidad «texto» a 1 rol · modelo'});
+ expect(unit.value).toBe('');fireEvent.click(button);expect(unit.value).toBe('texto');
+ expect(screen.queryByRole('button',{name:/Confirmar y aplicar unidad/})).toBeNull();
+ fireEvent.click(checkButton());await screen.findByText('1 cambios propuestos');
+ const mappings=JSON.parse(global.fetch.mock.calls[1][1].body.get('mappings'));
+ expect(mappings['demo-presupuesto.csv'].fields.modelo).toEqual({value_column:'Descripcion',unit_column:'Unidad'});
+ expect(mappings['demo-especificaciones.csv'].fields.modelo).toEqual({value_column:'Modelo',unit_column:'Unidad'});
+});
+
+test('common unit candidates abstain on mixed/blank contract units and preserve explicit tag, column and nonempty fixed values',()=>{
+ const file=new File(['a'],'x.csv');const roles=['schedule','boq','spec_register','native_dxf'];
+ const row={field:'modelo',unit:'texto',required_roles:roles};
+ const artifact=b=>({file,fields:{modelo:b}});
+ const a={schedule:artifact({value_column:'Modelo',fixed_unit:''}),boq:artifact({value_column:'Desc',unit_column:''}),spec_register:artifact({value_column:'Model',fixed_unit:' '}),native_dxf:artifact({attribute_tag:'MODEL',unit_tag:''})};
+ expect(commonUnitCandidates([row],a)).toEqual([{field:'modelo',unit:'texto',roles:['schedule']}]);
+ for(const unit of ['',' ','TEXT','texto '])expect(commonUnitCandidates([row,{...row,unit}],a)).toEqual([]);
+ expect(commonUnitCandidates([row],{...a,schedule:{...a.schedule,file:null}})).toEqual([]);
+ expect(commonUnitCandidates([row],{...a,schedule:artifact({value_column:'Modelo',fixed_unit:'mm'})})).toEqual([]);
 });

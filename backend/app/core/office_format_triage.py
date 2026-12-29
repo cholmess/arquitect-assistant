@@ -388,6 +388,6 @@ def inspect(name,blob,selection=None):
         except profiles.ProfileIssue as exc:
             check={"status":"mapped_structure_blocked","reason":str(exc)}
             issues.append("scope_not_verified")
-    result={"schema":"office-format-triage/v1","format":fmt,"source_sha256":closure.sha(blob),"source_bytes":len(blob),"package":package,"inventory":shape,"selected_header_or_tags":header,"selected_mapping_check":check,"issues":[{"code":k,"next_action":ACTIONS[k]} for k in sorted(set(issues))],"read_only":True,"approval_inferred":False,"role_inferred":False,"source_modified":False}
+    result={"schema":"office-format-triage/v1","format":fmt,"source_sha256":closure.sha(blob),"source_bytes":len(blob),"package":package,"inventory":shape,"selected_locator":loc,"selected_header_or_tags":header,"selected_mapping_check":check,"issues":[{"code":k,"next_action":ACTIONS[k]} for k in sorted(set(issues))],"read_only":True,"approval_inferred":False,"role_inferred":False,"source_modified":False}
     require(len(json.dumps(result,ensure_ascii=False,separators=(",",":")).encode())<=MAX_OUTPUT,"Inventario supera límites de salida; reduce alcance.")
     return result

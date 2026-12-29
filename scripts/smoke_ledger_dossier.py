@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import sys
@@ -12,7 +13,7 @@ import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from smoke_exact_response import ExactResponseCapture
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"backend"))
@@ -49,6 +50,11 @@ def run():
             opts={"headless":True}
             if os.environ.get("CHROMIUM_PATH"):opts["executable_path"]=os.environ["CHROMIUM_PATH"]
             browser=p.chromium.launch(**opts);context=browser.new_context(viewport={"width":1440,"height":1000},accept_downloads=True);page=context.new_page()
+            bounded=os.environ.get("LEDGER_DOSSIER_BOUNDED_CHANGE")=="1"
+            target_title="Expediente exacto del cambio" if bounded else "Registro de documentos y láminas"
+            target_id="change_dossier" if bounded else "register"
+            second="Alcance y autorización del cambio" if bounded else "Alcance y requisitos de encargo"
+            second_id="change_scope" if bounded else "scope"
             downloads=[];pickers=[];posts=[];tail=[]
             page.on("download",lambda d:downloads.append(d));page.on("filechooser",lambda f:pickers.append(f))
             page.on("response",lambda r:posts.append((r.url,r.status)) if "/api/v1/" in r.url and r.request.method=="POST" else None)
@@ -57,16 +63,16 @@ def run():
             dlg=page.get_by_role("dialog")
             dlg.get_by_label("Nombre del proyecto").fill("Proyecto sintético de prueba")
             dlg.get_by_label("Responsable del proyecto").fill("Ana DEMO")
+            if bounded:dlg.get_by_label("Plantilla documental inicial").select_option("bounded_change")
             dlg.get_by_role("button",name="Crear proyecto",exact=True).click()
             page.get_by_role("heading",name="Proyecto sintético de prueba").wait_for()
             page.get_by_label("Tu nombre declarado").fill("Ana DEMO")
-            item=page.get_by_role("region",name="Registro de documentos y láminas")
+            item=page.get_by_role("region",name=target_title)
             item.get_by_role("button",name="Editar requisito").click()
             dlg=page.get_by_role("dialog");dlg.get_by_label("Responsable del requisito").fill("Ana DEMO")
             dlg.get_by_label("Revisión esperada").fill("B");dlg.get_by_label("Motivo de edición").fill("Revisión explícita de prueba")
             dlg.get_by_role("button",name="Guardar requisito").click()
             v2=os.environ.get("LEDGER_DOSSIER_V2")=="1"
-            second="Alcance y requisitos de encargo"
             if v2:
                 # A second eligible requirement tests stale CAS after first successful receipt.
                 second_item=page.get_by_role("region",name=second)
@@ -151,7 +157,7 @@ def run():
             click(page.get_by_role("link",name="Ir al proyecto y elegir requisito para adjuntar"))
             page.get_by_role("heading",name="Proyecto sintético de prueba").wait_for()
             page.get_by_label("Tu nombre declarado").fill("Ana DEMO");tail.append("declared actor")
-            item=page.get_by_role("region",name="Registro de documentos y láminas")
+            item=page.get_by_role("region",name=target_title)
             click(item.get_by_role("button",name="Inspeccionar recibo JSON"))
             assert not any(url.endswith("/receipt-inspect/inspect") for url,_ in posts)
             with page.expect_response(lambda r:r.url.endswith("/api/v1/receipt-inspect/inspect")) as event:
@@ -174,8 +180,13 @@ def run():
                 page.evaluate("window.qaLedgerRelease()")
             page.get_by_text("Recibo adjuntado como recibido.",exact=False).wait_for(timeout=15000)
             saved=stored()
-            target=next(i for i in saved["items"] if i["id"]=="register")
+            target=next(i for i in saved["items"] if i["id"]==target_id)
             assert target["status"]=="received" and target["review"] is None and target["submission"] is None
+            if bounded:
+                assert saved["project"]["template"]=="bounded_change" and len(saved["items"])==6
+                assert target["applicabilityDecision"] is None
+                human=next(i for i in saved["items"] if i["id"]=="content_review")
+                assert human["status"]=="missing" and not human["evidence"] and human["review"] is None
             assert len(target["evidence"])==1 and target["evidence"][0]["sha256"]==receipt_sha and target["evidence"][0]["revision"]=="B"
             assert len(saved["history"])==len(before["history"])+1 and saved["history"][-1]["type"]=="evidence_attached"
             assert set(target["evidence"][0])=={"name","sha256","bytes","mime","revision","at"}
@@ -214,16 +225,61 @@ def run():
                 page.evaluate("window.qaLedgerRelease()")
                 competing.wait_for_function("([k,r])=>localStorage.getItem(k)!==r",arg=[V2,initial_raw],timeout=20000)
                 page.get_by_text("Conflicto: sólo lectura",exact=True).wait_for(timeout=20000)
-                final=stored(competing);target2=next(i for i in final["items"] if i["id"]=="scope")
+                final=stored(competing);target2=next(i for i in final["items"] if i["id"]==second_id)
                 assert target2["revision"]=="C" and target2["evidence"]==[]
                 assert len(final["history"])==len(prior["history"])+1
-                assert next(i for i in final["items"] if i["id"]=="register")["evidence"]==target["evidence"]
+                assert next(i for i in final["items"] if i["id"]==target_id)["evidence"]==target["evidence"]
                 assert page.get_by_text("Recibo adjuntado como recibido.",exact=False).count()==0
                 assert page.evaluate("(k)=>localStorage.getItem(k)",KEY)==legacy_raw
                 competing.close()
             page.reload()
-            page.get_by_role("region",name="Registro de documentos y láminas").get_by_text("Recibido · sin revisar",exact=True).wait_for()
+            page.get_by_role("region",name=target_title).get_by_text("Recibido · sin revisar",exact=True).wait_for()
             assert page.get_by_text("Expediente exacto disponible en la sesión",exact=False).count()==0
+            if bounded:
+                def metrics(p,pending):
+                    p.get_by_role("button",name="Tablero, calendario e informes").click()
+                    for label,value in (("Documentos requeridos","6"),("Con evidencia vigente","1"),("Revisión documental vigente","0"),("Aplicabilidad pendiente",str(pending))):
+                        metric=p.locator("span.MuiTypography-caption").filter(has_text=re.compile("^"+re.escape(label)+"$"))
+                        metric.wait_for()
+                        assert metric.locator("..").inner_text().splitlines()[0]==value
+                    p.get_by_role("button",name="Checklist y evidencias").click()
+                metrics(page,3)
+                # Applicability is a separate named decision, never evidence review.
+                page.get_by_label("Tu nombre declarado").fill("Ana DEMO")
+                item=page.get_by_role("region",name=target_title)
+                item.get_by_role("button",name="Registrar estado").click()
+                dlg=page.get_by_role("dialog");dlg.get_by_label("Justificación de aplicabilidad").fill("El cambio sintético vincula registros y láminas.")
+                dlg.get_by_role("button",name="Confirmar registro").click()
+                item.get_by_text("Aplicabilidad declarada",exact=True).wait_for()
+                item.get_by_text("Recibido · sin revisar",exact=True).wait_for()
+                metrics(page,2)
+                page.get_by_role("button",name="Archivar",exact=True).click()
+                dlg=page.get_by_role("dialog");dlg.get_by_label("Motivo de archivo").fill("Archivo sintético al cerrar el ejercicio.")
+                dlg.get_by_role("button",name="Confirmar archivo").click()
+                page.get_by_text("Proyecto archivado. Restaura desde la cartera para editar.",exact=True).wait_for()
+                archived=stored();assert archived["project"]["archivedAt"]
+                fresh=browser.new_context(viewport={"width":390,"height":844},accept_downloads=True)
+                restored=fresh.new_page();restored.goto(f"http://127.0.0.1:{port}/proyectos")
+                if v2:
+                    with page.expect_download() as event:page.get_by_role("button",name="Exportar cartera v2 JSON",exact=True).click()
+                    path=Path(event.value.path());raw=path.read_text()
+                    restored.get_by_role("button",name="Restaurar respaldo v2",exact=True).click()
+                    dialog=restored.get_by_role("dialog");dialog.get_by_label("Seleccionar respaldo v2 JSON").set_input_files(str(path))
+                    dialog.get_by_text("SHA-256 del respaldo v2: "+json.loads(raw)["sha256"],exact=True).wait_for()
+                    dialog.get_by_role("checkbox",name="Confirmo restaurar exactamente la versión v2 seleccionada, sin combinar otros historiales.").check()
+                    dialog.get_by_role("button",name="Restaurar versión seleccionada").click()
+                    restored.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for()
+                    assert restored.evaluate("(k)=>localStorage.getItem(k)",V2)==raw and restored.evaluate("(k)=>localStorage.getItem(k)",KEY) is None
+                else:
+                    with page.expect_download() as event:page.get_by_role("button",name="Exportar proyecto JSON",exact=True).click()
+                    path=Path(event.value.path());envelope=json.loads(path.read_bytes());assert envelope["dossier"]==archived
+                    restored.get_by_label("Importar proyecto o cartera").set_input_files(str(path))
+                    restored.get_by_role("dialog").get_by_role("button",name="Confirmar",exact=True).click()
+                restored.get_by_role("region",name=target_title).get_by_text("Recibido · sin revisar",exact=True).wait_for()
+                assert stored(restored)==archived
+                assert restored.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                metrics(restored,2)
+                fresh.close()
             browser.close()
             print(json.dumps({"post_ledger_controls":len(tail),"post_ledger_file_pickers":0,"intermediate_downloads":0,
                "optional_original_download_verified":True,"actual_http_posts":len(posts),"receipt_file_sha256":receipt_sha,

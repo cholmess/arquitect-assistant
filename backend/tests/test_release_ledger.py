@@ -58,6 +58,8 @@ def test_mapping_template_and_missing_or_stale_links():
     c,g,r,m=fixture()
     t=ledger.template(c)
     assert t["changes"]==1
+    assert t["closure_archive_sha256"]==closure.sha(c)
+    assert t["change_rows"]==[{"canonical_id":"P-01","field":"material","old":"PVC","new":'HDPE "A"',"unit":"texto"}]
     result=ledger.build(c,g,r,t["mapping_template_csv"].encode())["manifest"]
     assert result["status"]=="blocked"
     assert {"reason":"missing_sheet_mapping","canonical_id":"P-01","field":"material"} in result["blockers"]

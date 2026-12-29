@@ -502,21 +502,29 @@ def mapping_rows(raw, changes):
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
     if reader.fieldnames != list(FIELDS):
         fail("CSV requiere encabezados exactos canonical_id,field,sheet_id,sheet_revision.")
-    rows, seen = [], set()
-    for row in reader:
-        if len(rows) >= MAX_EDGES or None in row or any(not isinstance(v, str) or v != v.strip() for v in row.values()):
+    rows, seen, pending, linked = [], set(), set(), set()
+    for row_number, row in enumerate(reader, 1):
+        if row_number > MAX_EDGES or None in row or any(not isinstance(v, str) or v != v.strip() for v in row.values()):
             fail("Fila de vínculo inválida o más de 1000 vínculos.")
         key = (row["canonical_id"], row["field"])
         if key not in changes:
             fail("Vínculo contiene cambio no declarado.")
         if not row["sheet_id"] and not row["sheet_revision"]:
-            continue  # template rows intentionally unlinked
+            # A blank template row declares this change still pending. It may
+            # be supplied once, but never coexist with an explicit link: the
+            # operator must replace the placeholder rather than silently drop it.
+            if key in pending or key in linked:
+                fail("Vínculo pendiente duplicado o contradictorio con láminas declaradas.")
+            pending.add(key)
+            continue
+        if key in pending:
+            fail("Vínculo pendiente contradictorio con láminas declaradas.")
         if not gate.token(row["sheet_id"]) or not gate.token(row["sheet_revision"]):
             fail("Identificador o revisión de lámina inválido en vínculo.")
         link = (*key, row["sheet_id"].casefold())
         if link in seen:
             fail("Vínculo duplicado o revisiones conflictivas para el mismo cambio/lámina.")
-        seen.add(link); rows.append(row)
+        seen.add(link); linked.add(key); rows.append(row)
     return rows
 
 
@@ -540,6 +548,8 @@ def csv_text(columns, rows):
 def template(blob):
     receipt, _ = closure_contents(blob)
     return {"changes": len(receipt["contract"]["changes"]), "receipt_sha256": receipt["receipt_sha256"],
+            "closure_archive_sha256": closure.sha(blob),
+            "change_rows": [{"canonical_id": c["id"], "field": c["field"], "old": c["old"], "new": c["new"], "unit": c["unit"]} for c in receipt["contract"]["changes"]],
             "mapping_template_csv": csv_text(FIELDS, [{"canonical_id": c["id"], "field": c["field"]} for c in receipt["contract"]["changes"]])}
 
 

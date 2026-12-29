@@ -75,6 +75,8 @@ test('download preserves exact backend JSON numeric lexemes and digest payload',
   fireEvent.click(screen.getByRole('button',{name:'Descargar reporte con evidencia y hashes'}));
   const downloaded=await new Promise(resolve=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.readAsText(captured);});
   expect(downloaded).toBe(raw);expect(downloaded).toContain('"marker":400.0');
+  // Keep the URL revocation mock until the scheduled real timer has fired.
+  await new Promise(r=>setTimeout(r,1050));
  }finally{click.mockRestore();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
 });
 
@@ -89,4 +91,34 @@ test('legacy or marker-only response cannot show a current match',async()=>{
  fireEvent.click(button);
  await screen.findByText(/Control de identidad PDF anterior o incompleto/);
  expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
+});
+
+test('same-name source replacement during guided register hashing cannot activate stale generated CSV',async()=>{
+ const {TextEncoder}=require('util');const oldEncoder=globalThis.TextEncoder,cryptoDescriptor=Object.getOwnPropertyDescriptor(globalThis,'crypto');
+ Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:TextEncoder});
+ let resolveHash;const digest=jest.fn(()=>new Promise(r=>{resolveHash=r;}));
+ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest}}});
+ try{
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({register_sha256:'a'.repeat(64),sheets:[{sheet_id:'A101',revision:'B',discipline:'arquitectura'}],binding_template_csv:'unused'})}));
+  render(<MemoryRouter><IssueGate/></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Registro externo de láminas'),{target:{files:[new File(['registry'],'reg.csv')]}});
+  fireEvent.click(screen.getByRole('button',{name:'Leer códigos esperados'}));
+  await screen.findByText(/1 láminas esperadas/);
+  const source=screen.getByLabelText('Planos externos PDF DXF');
+  fireEvent.change(source,{target:{files:[new File(['first'],'a.pdf'),new File(['cad'],'a.dxf')]}});
+  fireEvent.click(screen.getByRole('button',{name:'Abrir tabla guiada de vínculos'}));
+  fireEvent.click(screen.getByRole('checkbox',{name:'Confirmo estos vínculos explícitos, incluidos los pendientes. No es revisión del contenido.'}));
+  fireEvent.click(screen.getByRole('button',{name:'Usar tabla guiada en el control'}));
+  await waitFor(()=>expect(digest).toHaveBeenCalledTimes(1));
+  expect(source.disabled).toBe(true);
+  fireEvent.change(source,{target:{files:[new File(['different'],'a.pdf'),new File(['cad'],'a.dxf')]}});
+  resolveHash(new Uint8Array(32).fill(0xaa).buffer);
+  await waitFor(()=>expect(source.disabled).toBe(false));
+  expect(screen.queryByText(/CSV generado activo/)).toBeNull();
+  expect(screen.queryByText('vinculos-laminas-guiados.csv')).toBeNull();
+  expect(screen.getByRole('button',{name:'Verificar coherencia de código y revisión'}).disabled).toBe(true);
+ }finally{
+  Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:oldEncoder});
+  if(cryptoDescriptor)Object.defineProperty(globalThis,'crypto',cryptoDescriptor);else delete globalThis.crypto;
+ }
 });

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {Link} from 'react-router-dom';
 import {readFile,sha256Bytes} from './dossierModel';
 import OfficeMappingProfile from './OfficeMappingProfile';
+import NativeMappingGuide,{RoleAliases,ObservedField,parseAliasesText} from './NativeMappingGuide';
+import {parseReleaseJSON} from './releaseConfigJSON';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox,
@@ -42,6 +44,23 @@ const emptyChange = () => ({ id: '', field: '', old: '', new: '', unit: '', requ
 const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', worksheet: '', layout:'', block:'', id_tag:'', table_index: 1, header_row: 1, aliasesText: '{}', fields: {} });
 const blankBinding = role => role==='native_dxf'?({attribute_tag:'',fixed_unit:''}):({ value_column: '', fixed_unit: '' });
 const emptyArtifacts = () => Object.fromEntries(Object.keys(ROLES).map(role => [role, emptyArtifact()]));
+
+// Contract units are declarations, never inferred from file contents. An
+// absent default binding is fixed-unit mode; existing column/tag or nonempty
+// fixed values are never eligible, including intentionally entered whitespace.
+export function commonUnitCandidates(changes, artifacts) {
+  return [...new Set(changes.map(ch=>ch.field).filter(f=>typeof f==='string'&&f.trim()))].flatMap(field=>{
+    const rows=changes.filter(ch=>ch.field===field), units=[...new Set(rows.map(ch=>ch.unit))];
+    if(units.length!==1||typeof units[0]!=='string'||!units[0].trim())return [];
+    const roles=Object.keys(ROLES).filter(role=>{
+      if(!artifacts[role]?.file||!rows.some(ch=>ch.required_roles.includes(role)))return false;
+      const b=artifacts[role].fields[field]??blankBinding(role);
+      return !Object.hasOwn(b,'unit_column')&&!Object.hasOwn(b,'unit_tag')&&b.fixed_unit==='';
+    });
+    return roles.length?[{field,unit:units[0],roles}]:[];
+  });
+}
+
 
 const example = {
   contract: {
@@ -158,7 +177,11 @@ export default function ReleaseClosure() {
       setProfileBinding(p=>({...p,stale:true}));
       setContract(c=>({...c,approved:false}));
     }
-    setArtifacts(a => ({ ...a, [role]: { ...(bound&&Object.prototype.hasOwnProperty.call(patch,'file')?emptyArtifact():a[role]), ...patch } }));
+    setArtifacts(a => {
+      const old=a[role],replaced=Object.hasOwn(patch,'file'),locatorChanged=['worksheet','header_row','delimiter','table_index','layout','block'].some(k=>Object.hasOwn(patch,k));
+      const base=(replaced&&(bound||old.guide))?emptyArtifact():old;
+      return {...a,[role]:{...base,...((replaced||locatorChanged)&&!Object.hasOwn(patch,'guide')?{guide:null}:{}),...patch}};
+    });
     clear();
   }
   function closeProfile(){profileEpoch.current++;setProfileOpen(false);}
@@ -191,6 +214,26 @@ export default function ReleaseClosure() {
     setProfileBinding({profileSha:report.profile_sha256,proposalSha:report.mapping_proposal_sha256,roles:rolesBound,stale:false});
     return true;
   }
+  function applyCommonUnit(candidate) {
+    if(busy)return;
+    // Recompute eligibility immediately at explicit click, not from stored
+    // proposals. Apply just this field to currently empty fixed-unit bindings.
+    const current=commonUnitCandidates(contract.changes,artifacts).find(x=>x.field===candidate.field&&x.unit===candidate.unit);
+    if(!current||current.roles.join()!==candidate.roles.join())return;
+    if(profileBinding?.roles.some(role=>current.roles.includes(role))){
+      setProfileBinding(p=>({...p,stale:true}));setContract(c=>({...c,approved:false}));
+    }
+    setArtifacts(a=>{
+      const next={...a};
+      for(const role of current.roles){
+        const old=a[role],b=old.fields[current.field]??blankBinding(role);
+        if(old.file===artifacts[role].file&&!Object.hasOwn(b,'unit_column')&&!Object.hasOwn(b,'unit_tag')&&b.fixed_unit==='')
+          next[role]={...old,fields:{...old.fields,[current.field]:{...b,fixed_unit:current.unit}}};
+      }
+      return next;
+    });
+    clear();
+  }
   function editBinding(role, field, patch) {
     const binding = artifacts[role].fields[field] || blankBinding(role);
     editArtifact(role, { fields: { ...artifacts[role].fields, [field]: { ...binding, ...patch } } });
@@ -198,7 +241,7 @@ export default function ReleaseClosure() {
   function loadImport(text, synthetic = false) {
     clear();
     try {
-      const parsed = fromImported(JSON.parse(text), synthetic);
+      const parsed = fromImported(parseReleaseJSON(text), synthetic);
       setProfileBinding(null);setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);setSourceClass(synthetic?'synthetic':'manual');
     } catch (e) { setError(e.message); }
   }
@@ -231,7 +274,7 @@ export default function ReleaseClosure() {
     clear();setBusy('demo');
     const epoch=sourceEpoch.current;
     try{
-      const parsed=fromImported(JSON.parse(await readFile(files['closure-config.json'],true)),false);
+      const parsed=fromImported(parseReleaseJSON(await readFile(files['closure-config.json'],true)),false);
       for(const a of Object.values(parsed.artifacts))if(a.expectedName){
         if(!Object.hasOwn(files,a.expectedName))throw new Error('Archivo del ejemplo no reconocido.');
         a.file=files[a.expectedName];
@@ -261,8 +304,7 @@ export default function ReleaseClosure() {
     for (const role of roles) {
       const a = artifacts[role];
       if (Object.hasOwn(mappings, a.file.name)) throw new Error('Cada archivo debe tener un nombre distinto.');
-      const aliases = JSON.parse(a.aliasesText);
-      if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) throw new Error('Alias: utiliza un objeto JSON.');
+      const aliases = parseAliasesText(a.aliasesText);
       mappings[a.file.name] = role==='native_dxf'?{role,layout:a.layout,block:a.block,id_tag:a.id_tag,aliases,fields:Object.fromEntries(required[role].map(f=>[f,a.fields[f]]))}:{ role, ...(isXlsx(a) ? { worksheet: a.worksheet, header_row: Number(a.header_row) } :
         isDocx(a) ? { table_index: Number(a.table_index), header_row: Number(a.header_row) } : { delimiter: a.delimiter }),
         id_column: a.id_column, aliases, fields: Object.fromEntries(required[role].map(f => [f, a.fields[f]])) };
@@ -403,56 +445,67 @@ export default function ReleaseClosure() {
     </Stack></Paper>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">2. Carga y mapea cada registro</Typography>
-      <Typography color="text.secondary">No se adivinan encabezados, alias ni unidades. Escribe las columnas exactamente como aparecen en cada registro; las fuentes pueden tener esquemas distintos.</Typography>
+      <Typography color="text.secondary">Usa la guía de cada archivo para elegir encabezados o tags, o escribe las etiquetas exactas si ya las conoces. No se infieren mapeos.</Typography>
+      <Typography variant="body2" color="text.secondary">Ejemplo: campo del contrato «modelo» → columna local «Descripción»; ID FX-01 → alias local P-01. Si no hay columna de unidad y corresponde al registro, declara la unidad exacta del contrato («texto»). Es sólo un ejemplo de mapeo, no una aprobación.</Typography>
+      {commonUnitCandidates(contract.changes,artifacts).map(c=><Box key={c.field}>
+        <Typography variant="caption" display="block">{c.field}: unidad declarada «{c.unit}» · sólo campos de unidad fija vacíos en {c.roles.map(r=>ROLES[r]).join('; ')}. Confirma únicamente si corresponde a cada registro.</Typography>
+        <Button variant="outlined" disabled={!!busy} onClick={()=>applyCommonUnit(c)}>Confirmar y aplicar unidad «{c.unit}» a {c.roles.length} {c.roles.length===1?'rol':'roles'} · {c.field}</Button>
+      </Box>)}
       {!roles.length && <Typography color="text.secondary">Completa un campo y selecciona sus roles en el paso anterior.</Typography>}
       {roles.map(role => {
         const a = artifacts[role];
         return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
           <Typography variant="subtitle1">{ROLES[role]}</Typography>
+          {role==='boq'&&<Typography variant="caption" color="text.secondary">Incluye presupuesto, cubicación o registro tabular de cotización/orden del proveedor si cumple el rol declarado por el contrato.</Typography>}
           <Button variant="outlined" component="label" disabled={!!busy}>{role==='native_dxf'?'Cargar DXF de equipo':'Cargar CSV, XLSX o DOCX'}
             <input hidden type="file" accept={role==='native_dxf'?'.dxf':'.csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} aria-label={'Archivo ' + ROLES[role]}
               onChange={e => { const file = e.target.files[0] || null; if(sourceClass!=='manual')setSourceClass('mixed'); editArtifact(role, { file, expectedName: '' }); }} />
           </Button>
           {a.file ? <Typography variant="body2">{a.file.name}</Typography> : a.expectedName && <Typography variant="body2">Archivo del mapeo importado: {a.expectedName}</Typography>}
+          <NativeMappingGuide file={a.file} roleLabel={ROLES[role]} disabled={!!busy} onUse={guide=>{
+            if(guide.file!==a.file)return;
+            editArtifact(role,{...guide.locator,id_column:'',id_tag:'',fields:{},aliasesText:'{}',guide});
+          }}/>
+          {a.guide&&<Alert severity="info">Etiquetas observadas de los bytes seleccionados. Elige ID, valor y unidad.<Typography variant="caption" display="block" sx={{overflowWrap:'anywhere'}}>SHA-256 fuente: {a.guide.sourceSha}</Typography> <Button size="small" onClick={()=>editArtifact(role,{guide:null})} disabled={!!busy}>Volver a mapeo manual</Button></Alert>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
             {role==='native_dxf'?<>
-              <TextField fullWidth label="Layout DXF exacto" value={a.layout} disabled={!!busy} onChange={e=>editArtifact(role,{layout:e.target.value})}/>
-              <TextField fullWidth label="Nombre exacto del bloque DXF" value={a.block} disabled={!!busy} onChange={e=>editArtifact(role,{block:e.target.value})}/>
-              <TextField fullWidth label="Tag de ID estable DXF" value={a.id_tag} disabled={!!busy} onChange={e=>editArtifact(role,{id_tag:e.target.value})}/>
+              <TextField fullWidth label="Layout DXF exacto" value={a.layout} disabled={!!busy||!!a.guide} onChange={e=>editArtifact(role,{layout:e.target.value})}/>
+              <TextField fullWidth label="Nombre exacto del bloque DXF" value={a.block} disabled={!!busy||!!a.guide} onChange={e=>editArtifact(role,{block:e.target.value})}/>
+              <ObservedField guide={a.guide} fullWidth label="Tag de ID estable DXF" value={a.id_tag} disabled={!!busy} onChange={e=>editArtifact(role,{id_tag:e.target.value})}/>
             </>:isXlsx(a) ? <>
-              <TextField fullWidth label={'Hoja XLSX · ' + ROLES[role]} value={a.worksheet} disabled={!!busy}
+              <TextField fullWidth label={'Hoja XLSX · ' + ROLES[role]} value={a.worksheet} disabled={!!busy||!!a.guide}
                 onChange={e => editArtifact(role, { worksheet: e.target.value })} />
               <TextField type="number" label={'Fila de encabezados · ' + ROLES[role]} value={a.header_row}
-                inputProps={{ min: 1, max: 5000 }} disabled={!!busy} onChange={e => editArtifact(role, { header_row: e.target.value })} />
+                inputProps={{ min: 1, max: 5000 }} disabled={!!busy||!!a.guide} onChange={e => editArtifact(role, { header_row: e.target.value })} />
             </> : isDocx(a) ? <>
               <TextField type="number" label={'Tabla directa DOCX · ' + ROLES[role]} value={a.table_index}
-                inputProps={{ min: 1, max: 100 }} disabled={!!busy}
+                inputProps={{ min: 1, max: 100 }} disabled={!!busy||!!a.guide}
                 helperText="Cuenta sólo tablas directas en el cuerpo Word, desde 1."
                 onChange={e => editArtifact(role, { table_index: e.target.value })} />
               <TextField type="number" label={'Fila de encabezados · ' + ROLES[role]} value={a.header_row}
-                inputProps={{ min: 1, max: 5000 }} disabled={!!busy}
+                inputProps={{ min: 1, max: 5000 }} disabled={!!busy||!!a.guide}
                 onChange={e => editArtifact(role, { header_row: e.target.value })} />
-            </> : <TextField select label={'Separador · ' + ROLES[role]} value={a.delimiter} disabled={!!busy}
+            </> : <TextField select label={'Separador · ' + ROLES[role]} value={a.delimiter} disabled={!!busy||!!a.guide}
               onChange={e => editArtifact(role, { delimiter: e.target.value })}>
               <MenuItem value=",">Coma (,)</MenuItem><MenuItem value=";">Punto y coma (;)</MenuItem>
             </TextField>}
-            {role!=='native_dxf'&&<TextField fullWidth label={'Columna ID · ' + ROLES[role]} value={a.id_column} disabled={!!busy}
+            {role!=='native_dxf'&&<ObservedField guide={a.guide} fullWidth label={'Columna ID · ' + ROLES[role]} value={a.id_column} disabled={!!busy}
               onChange={e => editArtifact(role, { id_column: e.target.value })} />}
           </Stack>
           {required[role].map(field => {
             const b = a.fields[field] || blankBinding(role);
             if(role==='native_dxf'){const mode=Object.hasOwn(b,'unit_tag')?'tag':'fixed';return <Stack key={field} spacing={1}>
               <Typography variant="subtitle2">Campo: {field}</Typography>
-              <TextField label={'Tag ATTRIB valor '+field} value={b.attribute_tag} disabled={!!busy} onChange={e=>editBinding(role,field,{attribute_tag:e.target.value})}/>
+              <ObservedField guide={a.guide} label={'Tag ATTRIB valor '+field} value={b.attribute_tag} disabled={!!busy} onChange={e=>editBinding(role,field,{attribute_tag:e.target.value})}/>
               <TextField select label={'Tipo unidad DXF '+field} value={mode} disabled={!!busy} onChange={e=>editArtifact(role,{fields:{...a.fields,[field]:{attribute_tag:b.attribute_tag,...(e.target.value==='tag'?{unit_tag:''}:{fixed_unit:''})}}})}>
                 <MenuItem value="fixed">Unidad fija declarada</MenuItem><MenuItem value="tag">Tag ATTRIB de unidad</MenuItem>
               </TextField>
-              <TextField label={(mode==='tag'?'Tag ATTRIB unidad ':'Unidad fija DXF ')+field} value={mode==='tag'?b.unit_tag:b.fixed_unit} disabled={!!busy} onChange={e=>editBinding(role,field,mode==='tag'?{unit_tag:e.target.value}:{fixed_unit:e.target.value})}/>
+              <ObservedField guide={mode==='tag'?a.guide:null} label={(mode==='tag'?'Tag ATTRIB unidad ':'Unidad fija DXF ')+field} value={mode==='tag'?b.unit_tag:b.fixed_unit} disabled={!!busy} onChange={e=>editBinding(role,field,mode==='tag'?{unit_tag:e.target.value}:{fixed_unit:e.target.value})}/>
             </Stack>;}
             const mode = Object.hasOwn(b, 'unit_column') ? 'column' : 'fixed';
             return <Stack key={field} spacing={1}>
               <Typography variant="subtitle2">Campo: {field}</Typography>
-              <TextField label={'Columna valor ' + field + ' · ' + ROLES[role]} value={b.value_column} disabled={!!busy}
+              <ObservedField guide={a.guide} label={'Columna valor ' + field + ' · ' + ROLES[role]} value={b.value_column} disabled={!!busy}
                 onChange={e => editBinding(role, field, { value_column: e.target.value })} />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                 <TextField select label={'Tipo unidad ' + field + ' · ' + ROLES[role]} value={mode} disabled={!!busy}
@@ -460,15 +513,14 @@ export default function ReleaseClosure() {
                     ...(e.target.value === 'column' ? { unit_column: '' } : { fixed_unit: '' }) } } })}>
                   <MenuItem value="fixed">Unidad fija declarada</MenuItem><MenuItem value="column">Columna de unidad</MenuItem>
                 </TextField>
-                <TextField fullWidth label={(mode === 'column' ? 'Columna unidad ' : 'Unidad fija ') + field + ' · ' + ROLES[role]}
+                <ObservedField guide={mode==='column'?a.guide:null} fullWidth label={(mode === 'column' ? 'Columna unidad ' : 'Unidad fija ') + field + ' · ' + ROLES[role]}
                   value={mode === 'column' ? b.unit_column : b.fixed_unit} disabled={!!busy}
                   onChange={e => editBinding(role, field, mode === 'column' ? { unit_column: e.target.value } : { fixed_unit: e.target.value })} />
               </Stack>
             </Stack>;
           })}
-          <TextField multiline minRows={2} maxRows={6} label={'Alias JSON · ' + ROLES[role]} value={a.aliasesText} disabled={!!busy}
-            helperText='Opcional: {"ID-canónico":"ID-local"}. Usa {} si son iguales.'
-            onChange={e => editArtifact(role, { aliasesText: e.target.value })}/>
+          <RoleAliases ids={contract.changes.filter(ch=>ch.required_roles.includes(role)).map(ch=>ch.id)} roleLabel={ROLES[role]}
+            value={a.aliasesText} disabled={!!busy} onChange={aliasesText=>editArtifact(role,{aliasesText})}/>
         </Stack></Paper>;
       })}
       <Button variant="contained" disabled={!ready || !!busy} onClick={() => run('preview')}>Verificar dependencias</Button>

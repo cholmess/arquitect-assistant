@@ -11,7 +11,7 @@ from .server_workspace import WorkspaceInputError,HASH
 
 WORKSPACE_SCHEMA='project-workspace/v1'
 RETAIL_TEMPLATES={'cl_retail_scope_contract','cl_retail_exempt_5121','cl_retail_obra_menor_5141b','cl_retail_housing_change_destination','cl_retail_recepcion_om_1b'}
-TEMPLATES={'technical_delivery','application_dossier','cl_dom_obra_nueva'}|RETAIL_TEMPLATES
+TEMPLATES={'technical_delivery','application_dossier','cl_dom_obra_nueva','bounded_change'}|RETAIL_TEMPLATES
 PHASES={'scope','design','coordination','issue','submission','pre_grant'}
 DISCIPLINES={'coordination','administrative','urbanism','architecture','structure','electricity','telecommunications','water','sewer','stormwater','hvac','fire','waste','gas','vertical_transport','mobility','costs','authority','other'}
 STATUS={'missing','received','review_required','reviewed','submitted','not_applicable'}
