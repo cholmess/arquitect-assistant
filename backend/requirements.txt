@@ -18,3 +18,4 @@ pytest-asyncio==0.21.1
 httpx==0.25.2
 
 ezdxf==1.4.5
+ifcopenshell==0.8.5

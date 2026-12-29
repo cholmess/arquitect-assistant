@@ -51,15 +51,21 @@ async def apply_changes(files: list[UploadFile]=File(...), manifest: str=Form(..
 
 async def schedule_run(baseline,current,files,manifest,action):
     from app.core.schedule_revision import MAX_CSV_BYTES
+    from app.core.ifc_source import MAX_IFC_BYTES, prepare_ifc
     try:
         if not 1<=len(files)<=MAX_FILES:
             raise ValueError("Máximo 12 archivos DXF.")
-        if not all((f.filename or '').lower().endswith('.csv') for f in (baseline,current)):
-            raise ValueError("Los cuadros deben ser CSV.")
-        before=await baseline.read(MAX_CSV_BYTES+1)
-        after=await current.read(MAX_CSV_BYTES+1)
-        if max(len(before),len(after))>MAX_CSV_BYTES:
-            raise HTTPException(413,"Máximo 512 KB por CSV.")
+        extensions=[PurePath(f.filename or '').suffix.lower() for f in (baseline,current)]
+        if extensions not in (['.csv','.csv'],['.ifc','.ifc']):
+            raise ValueError("Carga dos versiones del mismo formato: CSV o IFC STEP.")
+        limit=MAX_IFC_BYTES if extensions[0]=='.ifc' else MAX_CSV_BYTES
+        before=await baseline.read(limit+1)
+        after=await current.read(limit+1)
+        if max(len(before),len(after))>limit:
+            raise HTTPException(413,"Máximo 16 MB por IFC o 512 KB por CSV.")
+        source_context=None
+        if extensions[0]=='.ifc':
+            before,after,source_context=await run_in_threadpool(prepare_ifc,before,after)
         config=json.loads(manifest)
         docs=[]
         size=0
@@ -72,7 +78,7 @@ async def schedule_run(baseline,current,files,manifest,action):
             if size>MAX_BYTES:
                 raise HTTPException(413,"Máximo 15 MB totales de DXF.")
             docs.append((name,blob))
-        return await run_in_threadpool(action,before,after,docs,config)
+        return await run_in_threadpool(action,before,after,docs,config,source_context)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -87,7 +93,7 @@ async def schedule_run(baseline,current,files,manifest,action):
 @router.post('/schedule/discover')
 async def discover_schedule(baseline: UploadFile=File(...),current: UploadFile=File(...),files: list[UploadFile]=File(...)):
     from app.core.schedule_revision import discover
-    return await schedule_run(baseline,current,files,'{}',lambda b,c,f,_:discover(b,c,f))
+    return await schedule_run(baseline,current,files,'{}',lambda b,c,f,_,ctx:discover(b,c,f,ctx))
 
 
 @router.post('/schedule/preview')

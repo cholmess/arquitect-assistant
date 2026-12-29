@@ -76,3 +76,13 @@ async def test_schedule_api():
         r=await client.post('/api/v1/cad-revision/schedule/apply',files=files,data={'manifest':json.dumps(dict(config,approved_ids=[p['proposal_id']]))})
         assert r.status_code==200,r.text
         assert zipfile.ZipFile(io.BytesIO(r.content)).read('copies/01.dxf')
+
+def test_explicit_prefix_rule_reusable_and_collision_guard():
+    files=[('san.dxf',drawing('RECINTO','COD','NOMBRE',[('SAN-01','Bodega'),('SAN-02','Sala')]))]
+    config={'mappings':{'san.dxf':{**M,'prefix':{'from':'R-','to':'SAN-'}}}}
+    r=preview_schedule(A,B,files,config)
+    assert len(r['proposals'])==1 and r['proposals'][0]['local_id']=='SAN-01'
+    assert r['proposals'][0]['canonical_id']=='R-01'
+    # An unchanged source room already claims the transformed ID: cannot edit.
+    r=preview_schedule(A+b'SAN-01,Bodega\n',B+b'SAN-01,Bodega\n',files,config)
+    assert not r['proposals'] and r['blockers'][0]['reason']=='alias_collision'

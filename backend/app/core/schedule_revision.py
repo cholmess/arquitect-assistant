@@ -38,7 +38,7 @@ def table(blob):
     return rows
 
 
-def delta(before,after):
+def delta(before,after,source_context=None):
     a,b=table(before),table(after)
     added=sorted(b.keys()-a.keys())
     removed=sorted(a.keys()-b.keys())
@@ -47,9 +47,15 @@ def delta(before,after):
              for k in sorted(a.keys()&b.keys()) if a[k]['label']!=b[k]['label']]
     if len(changes)>MAX_CHANGES:
         raise ValueError("Más de 100 cambios de etiqueta; divide la emisión.")
-    return {'baseline_sha256':sha(before),'current_sha256':sha(after),
+    result={'baseline_sha256':sha(before),'current_sha256':sha(after),
             'changes':changes,'added_ids':added,'removed_ids':removed,
             'baseline_count':len(a),'current_count':len(b)}
+    if source_context:
+        result['derived_csv_sha256']={'baseline':result['baseline_sha256'],'current':result['current_sha256']}
+        result.update({k:v for k,v in source_context.items() if k!='identities'})
+        for c in changes:
+            c['ifc_identity']=source_context['identities'][c['id']]
+    return result
 
 
 def validate_files(files):
@@ -59,9 +65,9 @@ def validate_files(files):
         raise ValueError("Nombres de archivo repetidos.")
 
 
-def discover(before,after,files):
+def discover(before,after,files,source_context=None):
     validate_files(files)
-    source=delta(before,after)
+    source=delta(before,after,source_context)
     baseline=table(before)
     result=[]
     for name,blob in files:
@@ -94,19 +100,23 @@ def discover(before,after,files):
     return {'source':source,'files':result,'warning':'Coincidencias exactas de texto, no prueba de significado. Confirma cada esquema manualmente.'}
 
 
-def schedule_scan(before,after,files,config):
+def schedule_scan(before,after,files,config,source_context=None):
     validate_files(files)
-    source=delta(before,after)
+    source=delta(before,after,source_context)
+    if source_context and (not isinstance(config,dict) or config.get('confirm_ifc_metadata') is not True):
+        raise ValueError('Confirma explícitamente el uso de Name y LongName del IFC.')
     baseline=table(before)
     current=table(after)
     source_ids=set(baseline)|set(current)
+    if source_context:
+        source_ids.update(source_context['all_source_ids'])
     mappings=config.get('mappings') if isinstance(config,dict) else None
     if not isinstance(mappings,dict) or set(mappings)!={name for name,_ in files}:
         raise ValueError("Declara un esquema por archivo DXF.")
     all_proposals,all_blockers,all_coverage,parsed=[],[],[],{}
     for name,blob in files:
         mapping=mappings[name]
-        if not isinstance(mapping,dict) or set(mapping)-{'block','id_tag','label_tag','aliases'}:
+        if not isinstance(mapping,dict) or set(mapping)-{'block','id_tag','label_tag','aliases','prefix'}:
             raise ValueError("Esquema inválido.")
         if not all(isinstance(mapping.get(k),str) and TOKEN.fullmatch(mapping[k]) for k in ('block','id_tag','label_tag')) or mapping['id_tag'].upper()==mapping['label_tag'].upper():
             raise ValueError("Esquema de atributos inválido.")
@@ -115,9 +125,19 @@ def schedule_scan(before,after,files,config):
             k in source_ids and isinstance(v,str) and TOKEN.fullmatch(v) for k,v in aliases.items()
         ):
             raise ValueError("Alias de ID inválido o no presente en la fuente.")
+        rule=mapping.get('prefix')
+        if rule is not None and (not isinstance(rule,dict) or set(rule)!={'from','to'}
+            or not all(isinstance(rule[k],str) and 1<=len(rule[k])<=32 and TOKEN.fullmatch(rule[k]) for k in ('from','to'))):
+            raise ValueError("Regla de prefijo inválida; declara dos prefijos explícitos.")
+        def local_id(k):
+            if k in aliases:
+                return aliases[k]
+            if rule and k.startswith(rule['from']) and len(k)>len(rule['from']):
+                return rule['to']+k[len(rule['from']):]
+            return k
         local_ids=defaultdict(list)
         for k in source_ids:
-            local_ids[aliases.get(k,k)].append(k)
+            local_ids[local_id(k)].append(k)
         ambiguous={k for ids in local_ids.values() if len(ids)>1 for k in ids}
         local_changes=[]
         original_by_local={}
@@ -126,7 +146,10 @@ def schedule_scan(before,after,files,config):
             if key in ambiguous:
                 all_blockers.append({'file':name,'id':key,'reason':'alias_collision'})
                 continue
-            local=aliases.get(key,key)
+            local=local_id(key)
+            if not TOKEN.fullmatch(local):
+                all_blockers.append({'file':name,'id':key,'reason':'invalid_transformed_id'})
+                continue
             local_changes.append({'id':local,'before':c['before'],'after':c['after']})
             original_by_local[local]=c
         if not local_changes:
@@ -150,15 +173,15 @@ def schedule_scan(before,after,files,config):
             all_proposals.append(p)
     return {'status':'review_required','source_delta':source,'proposals':all_proposals,
             'blockers':all_blockers,'coverage':all_coverage,
-            'limitations':['Los cuadros CSV son declarados por el usuario como fuente. Altas y bajas solo se enumeran; no se crean ni eliminan recintos.',
-                           'Esquemas y alias requieren confirmación semántica humana; coincidencia exacta no prueba identidad espacial.',
+            'limitations':['La fuente es declarada por el usuario. Altas y bajas solo se enumeran; no se crean ni eliminan recintos.',
+                           'Esquemas, alias y sustitución explícita de prefijos requieren confirmación semántica humana; coincidencia exacta no prueba identidad espacial.',
                            'Solo etiquetas simples de DXF con ID único y valor anterior exacto. No se modifican geometría ni instalaciones.']},parsed
 
 
-def preview_schedule(before,after,files,config):
-    return schedule_scan(before,after,files,config)[0]
+def preview_schedule(before,after,files,config,source_context=None):
+    return schedule_scan(before,after,files,config,source_context)[0]
 
 
-def apply_schedule(before,after,files,config):
-    report,parsed=schedule_scan(before,after,files,config)
+def apply_schedule(before,after,files,config,source_context=None):
+    report,parsed=schedule_scan(before,after,files,config,source_context)
     return apply_selected(report,parsed,config.get('approved_ids'))
