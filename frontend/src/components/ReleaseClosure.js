@@ -249,7 +249,13 @@ export default function ReleaseClosure() {
     try {
       const parsed = fromImported(parseReleaseJSON(text), synthetic);
       setProfileBinding(null);setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);setSourceClass(synthetic?'synthetic':'manual');
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      // A rejected replacement is not permission to continue submitting
+      // the previously approved draft. Keep its editable values, but require
+      // explicit reconfirmation after any failed import.
+      setContract(c=>({...c,approved:false}));
+      setError(e.message);
+    }
   }
   async function loadOfficeDemo(includeDxf=false) {
     clear(); setBusy('demo');

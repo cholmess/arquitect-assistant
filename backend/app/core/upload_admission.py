@@ -40,6 +40,8 @@ ROUTE_LIMITS = {
     '/api/v1/office-format-triage': 2*MIB,
     '/api/v1/office-format-triage/mapping-candidates': 2*MIB,
     '/api/v1/office-format-triage/reverify': 5*MIB,
+    '/api/v1/office-format-triage/manual-instruction': 4*MIB,
+    '/api/v1/office-format-triage/manual-observation': 3*MIB,
     '/api/v1/release-ledger': 30*MIB,
     '/api/v1/release-ledger/review-package': 34*MIB,
     '/api/v1/release-ledger/review-archive-replay': 43*MIB,
