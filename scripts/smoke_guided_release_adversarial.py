@@ -152,13 +152,63 @@ def run():
             if duplicate==original:
                 duplicate=original.replace('"SYNTH-FS-A": "Q-OLD-7"','"SYNTH-FS-A": "Q-OLD-7","\\u0053YNTH-FS-A":"Q-OLD-9"')
             assert duplicate!=original
-            page.get_by_label('JSON de contrato y mapeos').fill(duplicate)
-            page.get_by_role('button',name='Importar configuración').click()
-            page.get_by_text('Clave JSON duplicada',exact=False).wait_for()
+            # Independently prove the escaped literal decodes to exactly the
+            # duplicate alias intended in this adversarial synthetic fixture.
+            duplicates=[]
+            def record_pairs(pairs):
+                seen=set()
+                for key,_ in pairs:
+                    if key in seen:duplicates.append(key)
+                    seen.add(key)
+                return dict(pairs)
+            json.loads(duplicate,object_pairs_hook=record_pairs)
+            assert duplicates==['SYNTH-FS-A']
+            posts=[]
+            page.on('request',lambda req:posts.append(req.url) if req.method=='POST' and '/api/v1/release-closure/' in req.url else None)
+            textarea=page.get_by_label('JSON de contrato y mapeos')
+            textarea.fill(duplicate)
+            expect(textarea).to_have_value(duplicate)
+            submit=page.get_by_role('button',name='Importar configuración',exact=True)
+            expect(submit).to_be_enabled()
+            # A multiline auto-sizing field and accordion can reposition a
+            # pointer target after paste. Explicit accessible keyboard
+            # activation tests the identical user-facing import handler
+            # without any coordinate/timing dependency or retries.
+            submit.focus();expect(submit).to_be_focused()
+            submit.press('Enter')
+            try:
+                page.get_by_text('Clave JSON duplicada',exact=False).wait_for()
+            except Exception as exc:
+                raise AssertionError('Duplicate alias import missing rejection; exact textarea='+
+                    str(textarea.input_value()==duplicate)+'; visible alerts='+str(page.get_by_role('alert').all_inner_texts())) from exc
             assert not page.get_by_label('Profesional responsable',exact=True).input_value()
             assert not page.get_by_label('Declaro que estos cambios',exact=False).is_checked()
+            preview=page.get_by_role('button',name='Verificar dependencias')
+            expect(preview).to_be_disabled()
+            assert not posts
+            # Repeat on an already approved, successfully verified draft.
+            # A rejected replacement must not leave the old authorization
+            # or exact review active, even while preserving editable values.
+            page.get_by_role('button',name='Cargar ejemplo sintético completo').click()
+            approval=page.get_by_role('checkbox',name='Declaro que estos cambios',exact=False)
+            approval.check()
+            with page.expect_response(lambda r:r.url.endswith('/release-closure/preview')) as previous:
+                preview.click()
+            assert previous.value.status==200
+            page.get_by_text('3. Revisa la cobertura y confirma',exact=True).wait_for()
+            assert approval.is_checked()
+            prior_posts=len(posts)
+            textarea.fill(duplicate);expect(textarea).to_have_value(duplicate)
+            expect(submit).to_be_enabled();submit.focus();expect(submit).to_be_focused();submit.press('Enter')
+            page.get_by_text('Clave JSON duplicada',exact=False).wait_for()
+            expect(approval).not_to_be_checked()
+            expect(preview).to_be_disabled()
+            expect(page.get_by_text('3. Revisa la cobertura y confirma',exact=True)).to_have_count(0)
+            expect(page.get_by_label('Profesional responsable',exact=True)).to_have_value('Profesional DEMO')
+            expect(page.get_by_label('ID de equipo 1',exact=True)).to_have_value('FX-01')
+            assert len(posts)==prior_posts
             browser.close()
-            print('PASS: actual foodservice guided gate revocation clears session receipt; V2 scope change blocks delayed report/no resurrection; pending+link HTTP422; exact valid ledger remains human review; duplicate imported alias refused.')
+            print('PASS: actual foodservice guided gate revocation clears session receipt; V2 scope change blocks delayed report/no resurrection; pending+link HTTP422; exact valid ledger remains human review; duplicate imported alias refused and prior draft authorization revoked.')
     finally:
         server.should_exit=True;thread.join(timeout=5)
 

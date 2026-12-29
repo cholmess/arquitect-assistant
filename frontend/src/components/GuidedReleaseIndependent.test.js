@@ -30,6 +30,25 @@ test('import full configuration may not collapse duplicate escaped alias keys',(
  expect(global.fetch).not.toHaveBeenCalled();
 });
 
+test('a rejected duplicate import revokes the prior contract approval without submitting',()=>{
+ global.fetch=jest.fn();
+ render(<MemoryRouter><ReleaseClosure/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Cargar ejemplo sintético completo'}));
+ const confirm=screen.getByLabelText(/Declaro que estos cambios/),preview=screen.getByRole('button',{name:'Verificar dependencias'});
+ fireEvent.click(confirm);expect(confirm.checked).toBe(true);expect(preview.disabled).toBe(false);
+ fireEvent.click(screen.getByText('Importar contrato y mapeos JSON'));
+ fireEvent.click(screen.getByRole('button',{name:'Rellenar JSON de ejemplo'}));
+ const input=screen.getByLabelText('JSON de contrato y mapeos');
+ const duplicate=input.value.replace('"FX-01": "P-01"','"FX-01": "P-01", "\\u0046X-01": "P-02"');
+ expect(duplicate).not.toBe(input.value);
+ fireEvent.change(input,{target:{value:duplicate}});
+ fireEvent.click(screen.getByRole('button',{name:'Importar configuración'}));
+ expect(screen.getByText(/Clave JSON duplicada/)).toBeTruthy();
+ expect(confirm.checked).toBe(false);expect(preview.disabled).toBe(true);
+ expect(screen.getByLabelText('Profesional responsable').value).toBe('Profesional DEMO');
+ expect(global.fetch).not.toHaveBeenCalled();
+});
+
 test('revoking explicit generated sheet binding confirmation removes active CSV and stale verification',async()=>{
  const registry='registry';
  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({register_sha256:sha(registry),sheets:[{sheet_id:'A101',revision:'B',discipline:'arquitectura'}],binding_template_csv:'unused'})}));
