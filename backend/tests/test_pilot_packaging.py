@@ -29,6 +29,9 @@ def test_startup_refuses_unsafe_slot_or_remote_storage_override():
         ({**base,'ARCHITECT_IFC_MAX_KERNELS':'3'},2),
         ({**base,'ARCHITECT_WORKSPACE_SERVER_ENABLED':'true'},2),
         ({**base,'ARCHITECT_WORKSPACE_CREDENTIALS_FILE':'/fake/credential.json'},2),
+        ({**base,'ARCHITECT_WORKSPACE_V2_SERVER_ENABLED':'true'},2),
+        ({**base,'ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE':'/fake/v2.json'},2),
+        ({**base,'ARCHITECT_WORKSPACE_V2_DB_PATH':'/fake/v2.sqlite'},2),
         ({**base,'ARCHITECT_WORKSPACE_DB_PATH':'/fake/data.sqlite'},2),
         ({},2),
     ]:

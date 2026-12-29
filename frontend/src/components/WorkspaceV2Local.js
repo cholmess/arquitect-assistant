@@ -9,6 +9,8 @@ import WorkspaceV2RestoreDialog from './WorkspaceV2RestoreDialog';
 import WorkspaceV2Readiness from './WorkspaceV2Readiness';
 import ExampleProjectOnboarding from './ExampleProjectOnboarding';
 import WorkspaceImportButton from './WorkspaceImportButton';
+import ServerWorkspaceV2Sync from './ServerWorkspaceV2Sync';
+import {saveRemoteFromLocal,assertLocalRemoteBasis} from './workspaceV2RemoteModel';
 import {deriveProject,localCivilDate} from './dossierReportModel';
 import {LOCAL_KEY,SCHEMA,TEMPLATES,createDossier,editProject,setProjectArchived,saveProject,selectProject,exportWorkspace,importEnvelope,readFile} from './dossierModel';
 import {V2_LOCAL_KEY,appendWorkspaceExtension,updateWorkspaceV2Base,deleteWorkspaceV2Project,assertWorkspaceV2Forward,importWorkspaceVersioned,exportWorkspaceV2,MAX_V2_BYTES} from './workspaceExtensionsModel';
@@ -47,7 +49,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
  }
  useEffect(()=>{if(!initialSnapshot)reload();else if(globalThis.localStorage.getItem(V2_LOCAL_KEY)!==initialSnapshot.raw){conflictRef.current=true;setConflict(true);setError('La cartera v2 cambió antes de abrirse; recarga la copia guardada.');}
  },[]);
- async function transact(build,{deletedProject=null,expectedDossier=null,beforeCommit=null}={}){
+ async function transact(build,{deletedProject=null,expectedDossier=null,beforeCommit=null,beforeLockedWrite=null,signal}={}){
   if(running.current||conflictRef.current||!hasWorkspaceLock()||!mounted.current||!source.current)throw new Error('La cartera v2 está ocupada, sin bloqueo seguro o desactualizada.');
   const expected=source.current,d=expectedDossier;
   if(d&&expected.body.workspace.projects.find(p=>key(p)===key(d))!==d)throw new Error('El expediente cambió durante la operación.');
@@ -55,7 +57,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   running.current=true;setBusy(true);setError('');
   try{
    const body=await build(expected.body);
-   const saved=await saveLocalV2(body,expected.raw,{deletedProject,beforeWrite:()=>{
+   const saved=await saveLocalV2(body,expected.raw,{deletedProject,beforeLockedWrite,signal,beforeWrite:()=>{
     if(!mounted.current||source.current!==expected||conflictRef.current)throw new Error('La cartera cambió durante el guardado; no se escribió.');
     if(beforeCommit)beforeCommit();
    }});
@@ -87,6 +89,22 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   const result=saved.derived.find(x=>x.project.id===expected.project.id&&x.project.createdAt===expected.project.createdAt);
   if(!result?.[type])throw new Error('No se obtuvo estado derivado de la extensión. Recarga.');
   return result[type];
+ }
+ // Opt-in server V2 is manual, separate from V1, and never changes local
+ // storage during a remote PUT. Hold the existing local lock until that exact
+ // request settles; no unrelated same-tab V2 transaction can start.
+ async function remoteSave(expected,remote,put,alive,signal){
+  if(running.current||conflictRef.current||!mounted.current||!hasWorkspaceLock()||source.current!==expected)throw new Error('La cartera v2 cambió.');
+  running.current=true;setBusy(true);
+  try{return await saveRemoteFromLocal(expected,remote,{current:()=>source.current,allowed:()=>mounted.current&&!conflictRef.current&&alive(),put,signal});}
+  finally{running.current=false;if(mounted.current)setBusy(false);}
+ }
+ async function remoteLoad(remote,expected,recheck,alive,signal){
+  const check=()=>assertLocalRemoteBasis(expected,{current:()=>source.current,allowed:()=>mounted.current&&!conflictRef.current&&alive()});
+  check();
+  const saved=await transact(async body=>assertWorkspaceV2Forward(body,remote.snapshot),{beforeCommit:check,beforeLockedWrite:recheck,signal});
+  if(mounted.current){setGeneration(v=>v+1);setViewOverride(undefined);setTab('checklist');}
+  return saved;
  }
  async function exportV2(){
   const current=source.current;if(!current)return;
@@ -178,6 +196,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
     <Button variant="outlined" disabled={busy} onClick={exportV2}>Exportar cartera v2 JSON</Button>
     <Button disabled={busy} onClick={()=>setRollback(true)}>Exportar base v1 (rollback)</Button><Button disabled={busy} onClick={reload}>Recargar copia v2</Button>
    </Stack>
+   {process.env.REACT_APP_ENABLE_SERVER_WORKSPACE_V2==='true'&&<ServerWorkspaceV2Sync snapshot={snapshot} blocked={blocked||viewOverride!==undefined} onSave={remoteSave} onLoad={remoteLoad}/>}
   </Stack></Paper>
   {editing&&<ProjectDialog key={editing.id||'new'} project={editing.id?editing:null} actor={actor} onClose={()=>setEditing(null)} onSave={async(draft,reason,creationActor)=>{await applyBase(base=>editing.id?saveProject(base,editProject(base.projects.find(d=>d.project.id===editing.id),{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason)):saveProject(base,createDossier(draft,creationActor)));setTab('checklist');}}/>}
   {life&&<LifeDialog durable key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={lifeAction}/>}

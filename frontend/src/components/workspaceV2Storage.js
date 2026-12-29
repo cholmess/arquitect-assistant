@@ -9,15 +9,22 @@ const equal=(a,b)=>canonical(a)===canonical(b);
 const key=d=>d.project.id+'|'+d.project.createdAt;
 const now=()=>new Date().toISOString();
 export function hasWorkspaceLock(locks=globalThis.navigator?.locks){return typeof locks?.request==='function';}
-async function locked(locks,fn){req(hasWorkspaceLock(locks),'Este navegador no ofrece Web Locks. La cartera v2 permanece de sólo lectura.');return locks.request(V2_LOCK,{mode:'exclusive'},fn);}
+async function locked(locks,fn,signal){req(hasWorkspaceLock(locks),'Este navegador no ofrece Web Locks. La cartera v2 permanece de sólo lectura.');return locks.request(V2_LOCK,signal?{mode:'exclusive',signal}:{mode:'exclusive'},fn);}
 export async function readLocalV2(storage=globalThis.localStorage){
  const raw=storage.getItem(V2_LOCAL_KEY);req(raw!==null,'No existe una cartera v2 guardada.');
  const v=await importWorkspaceVersioned(raw,{enableV2:true});req(v.version===2,'La clave v2 no contiene una cartera v2.');
  return {raw,body:v.body,derived:v.derived};
 }
-export async function saveLocalV2(body,expectedRaw,{storage=globalThis.localStorage,locks=globalThis.navigator?.locks,beforeWrite,deletedProject}={}){
+export async function saveLocalV2(body,expectedRaw,{storage=globalThis.localStorage,locks=globalThis.navigator?.locks,beforeWrite,deletedProject,beforeLockedWrite,signal}={}){
  const {derived}=await validateWorkspaceV2(body);
- const raw=await locked(locks,()=>writeWorkspaceV2(body,storage,expectedRaw,{deletedProject,beforeWrite}));
+ const raw=await locked(locks,async()=>{
+  if(beforeLockedWrite){
+   req(storage.getItem(V2_LOCAL_KEY)===expectedRaw,'La cartera v2 cambió; no se sobrescribe.');
+   if(beforeWrite)beforeWrite();
+   await beforeLockedWrite();
+  }
+  return writeWorkspaceV2(body,storage,expectedRaw,{deletedProject,beforeWrite});
+ },signal);
  return {raw,body,derived};
 }
 export async function activateLocalV2(body,expectedV1Raw,{storage=globalThis.localStorage,locks=globalThis.navigator?.locks,beforeWrite}={}){

@@ -14,6 +14,8 @@ def validate_config(env,detected_slots):
         raise ValueError('Two pilot slots require visible >=8 GiB memory and >=2 CPU. Use 1/1 or increase the provisioned budget.')
     if env.get('ARCHITECT_WORKSPACE_SERVER_ENABLED')!='false' or env.get('ARCHITECT_WORKSPACE_CREDENTIALS_FILE') or env.get('ARCHITECT_WORKSPACE_DB_PATH'):
         raise ValueError('Optional server workspace storage must remain disabled and unconfigured in this pilot.')
+    if env.get('ARCHITECT_WORKSPACE_V2_SERVER_ENABLED','false')!='false' or env.get('ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE') or env.get('ARCHITECT_WORKSPACE_V2_DB_PATH'):
+        raise ValueError('Optional V2 server workspace storage must remain disabled and unconfigured in this pilot.')
     return int(document),int(kernels)
 
 

@@ -12,7 +12,8 @@ from urllib.parse import urlsplit
 from dataclasses import dataclass
 from threading import BoundedSemaphore,Lock
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
@@ -25,6 +26,7 @@ from app.core.workspace_snapshot_schema import validate_workspace_snapshot, WORK
 
 MAX_REQUEST_BYTES=MAX_SNAPSHOT_BYTES+64*1024
 BODY_TIMEOUT_SECONDS=45
+RESPONSE_TIMEOUT_SECONDS=45
 PRIVATE_HEADERS={'Cache-Control':'no-store','Vary':'Authorization','X-Content-Type-Options':'nosniff'}
 
 
@@ -85,7 +87,7 @@ def _request_origin_allowed(request):
     return not origins or len(origins)==1 and _https_origin(origins[0])==authority
 
 
-async def _authorized(request,workspace_id,provider,write=False):
+async def _authorized(request,workspace_id,provider,write=False,thread_runner=run_in_threadpool):
     # No header value is echoed or logged. Duplicate Authorization is rejected.
     # HTTPS must be established by trusted ASGI configuration; never infer it
     # from an untrusted forwarding header here.
@@ -98,7 +100,7 @@ async def _authorized(request,workspace_id,provider,write=False):
     if len(authorization)!=1:raise _not_found()
     parts=authorization[0].split(' ')
     if len(parts)!=2 or parts[0].lower()!='bearer' or not valid_bearer(parts[1]):raise _not_found()
-    try:service=await run_in_threadpool(provider)
+    try:service=await thread_runner(provider)
     except (WorkspaceConfigError,WorkspaceStorageError):raise _not_found()
     if service is None:raise _not_found()
     role=authorization_role(service.credentials,workspace_id,parts[1])
@@ -107,7 +109,7 @@ async def _authorized(request,workspace_id,provider,write=False):
     return service
 
 
-async def _bounded_json(request):
+async def _bounded_json(request,thread_runner=run_in_threadpool):
     # Auth has already succeeded. This endpoint accepts JSON only and reads
     # at most MAX_REQUEST_BYTES, including wrappers and version.
     content_types=request.headers.getlist('content-type')
@@ -138,68 +140,100 @@ async def _bounded_json(request):
     except TimeoutError as exc:raise _http(408,'Tiempo de carga de metadatos excedido.') from exc
     except ClientDisconnect as exc:raise _http(400,'Carga de metadatos interrumpida.') from exc
     if declared is not None and len(raw)!=declared:raise _http(400,'Tamaño recibido no coincide con Content-Length.')
-    try:result=await run_in_threadpool(strict_json,raw)
+    try:result=await thread_runner(strict_json,raw)
     except WorkspaceInputError as exc:raise _http(400,str(exc)) from exc
     if not isinstance(result,dict) or set(result)!={'expected_version','snapshot'}:
         raise _http(422,'Se requiere expected_version e instantánea de metadatos.')
     return result
 
 
-def create_router(provider=service_from_env):
-    router=APIRouter(prefix='/api/v1/server-workspaces',tags=['optional-server-workspaces'])
+def _v1_export(snapshot):return {'schema':WORKSPACE_SCHEMA,'workspace':snapshot}
+
+
+def create_router(provider=service_from_env,*,prefix='/api/v1/server-workspaces',
+                  tag='optional-server-workspaces',export_body=_v1_export,slots=2,canonical_export=False,
+                  hold_response=False,thread_runner=run_in_threadpool):
     # Bound authorized body reads / JSON parsing / SQLite operations even if
     # the general document middleware is not mounted with this optional router.
-    gate=BoundedSemaphore(2)
+    gate=BoundedSemaphore(slots)
+    admission_key='architect_private_workspace_admission'
 
-    def acquire():
+    class BoundedResponseRoute(APIRoute):
+        # V2 only. FastAPI wraps handler construction and send in handle().
+        # Release even on client disconnect/timeout/exception, but not before
+        # the body has finished transferring or a shielded thread has returned.
+        async def handle(self,scope,receive,send):
+            async def bounded_send(message):
+                if scope.get(admission_key):
+                    async with asyncio.timeout(RESPONSE_TIMEOUT_SECONDS):
+                        await send(message)
+                else:
+                    await send(message)
+            try:
+                await super().handle(scope,receive,bounded_send)
+            finally:
+                if scope.pop(admission_key,False):gate.release()
+
+    router=APIRouter(prefix=prefix,tags=[tag],route_class=BoundedResponseRoute if hold_response else APIRoute)
+
+    def acquire(request):
         if not gate.acquire(blocking=False):
             raise HTTPException(429,'Almacenamiento ocupado; vuelve a intentar.',headers={**PRIVATE_HEADERS,'Retry-After':'5'})
+        if hold_response:request.scope[admission_key]=True
+
+    def release():
+        if not hold_response:gate.release()
 
     async def get_snapshot(service,workspace_id):
         try:
-            store=await run_in_threadpool(service.store_factory)
-            result=await run_in_threadpool(store.get,workspace_id)
+            store=await thread_runner(service.store_factory)
+            result=await thread_runner(store.get,workspace_id)
         except (WorkspaceConfigError,WorkspaceStorageError):raise _http(503,'Almacenamiento de espacios no disponible.')
         if result is None:raise _not_found()
         return result
 
     @router.get('/{workspace_id}')
     async def read(request:Request,workspace_id:str):
-        service=await _authorized(request,workspace_id,provider)
-        acquire()
+        service=await _authorized(request,workspace_id,provider,thread_runner=thread_runner)
+        acquire(request)
         try:return _response(await get_snapshot(service,workspace_id))
-        finally:gate.release()
+        finally:release()
 
     @router.put('/{workspace_id}')
     async def write(request:Request,workspace_id:str):
-        service=await _authorized(request,workspace_id,provider,write=True)
-        acquire()
+        service=await _authorized(request,workspace_id,provider,write=True,thread_runner=thread_runner)
+        acquire(request)
         try:
-            value=await _bounded_json(request)
+            value=await _bounded_json(request,thread_runner=thread_runner)
             try:
-                store=await run_in_threadpool(service.store_factory)
-                result=await run_in_threadpool(store.put,workspace_id,value['expected_version'],value['snapshot'])
+                store=await thread_runner(service.store_factory)
+                result=await thread_runner(store.put,workspace_id,value['expected_version'],value['snapshot'])
             except WorkspaceInputError as exc:raise _http(422,str(exc)) from exc
             except WorkspaceConflict as exc:raise _http(409,{'message':str(exc),'current_version':exc.current_version}) from exc
             except (WorkspaceConfigError,WorkspaceStorageError):raise _http(503,'Almacenamiento de espacios no disponible.')
             return _response(result)
-        finally:gate.release()
+        finally:release()
 
     @router.get('/{workspace_id}/export')
     async def export(request:Request,workspace_id:str):
-        service=await _authorized(request,workspace_id,provider)
-        acquire()
+        service=await _authorized(request,workspace_id,provider,thread_runner=thread_runner)
+        acquire(request)
         try:
             result=await get_snapshot(service,workspace_id)
             # Exact portable local-workspace envelope: version is a server CAS
             # property, deliberately absent from the client importable JSON body.
-            body={'schema':WORKSPACE_SCHEMA,'workspace':result['snapshot']}
+            body=export_body(result['snapshot'])
             digest=hashlib.sha256(canonical_json(body)).hexdigest()
-            return _response({**body,'sha256':digest},{
+            envelope={**body,'sha256':digest}
+            headers={
                 'Content-Disposition':f'attachment; filename="workspace-{workspace_id}.json"',
                 'X-Workspace-Version':str(result['version']),
-            })
-        finally:gate.release()
+            }
+            if canonical_export:
+                return Response(canonical_json(envelope),media_type='application/json; charset=utf-8',
+                                headers={**PRIVATE_HEADERS,**headers})
+            return _response(envelope,headers)
+        finally:release()
     return router
 
 

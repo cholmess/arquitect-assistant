@@ -80,7 +80,7 @@ def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     required=['coordination','release_ledger','release_session','release_session_adversarial','ledger_dossier','sheet_binding_table','guided_change_sheet','guided_release_adversarial','release_review_package','review_archive_replay','review_archive_receipt','document_review_declarations','document_review_receipt','gate_title_profile','gate_binding_candidates','ifc_products','ifc_product_delta',
               'project_review','project_workspace','original_source_analysis','native_office_reissue','office_profile_closure','guided_native_mapping','office_format_triage','office_literal_register','office_literal_reverify','pdf_change_fields','pdf_field_ocr',
               'ifc_closure_verification','ifc_authored_scope','ifc_cross_guid','receipt_inspector','gate_source_reverification','literal_receipt_inspector','example_onboarding','contract_milestones','dossier_dependencies',
-              'cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https','workspace_v2_local','workspace_v2_restore','workspace_v2_release_scope',
+              'cde_repeat_register','v1_memory_navigation','first_use','retail_templates','server_workspace_https','server_workspace_v2_https','workspace_v2_local','workspace_v2_restore','workspace_v2_release_scope',
               'workspace_v2_adversarial','workspace_v2_master_readiness','portfolio_first_use']
     for name in required:assert text.count(f'python scripts/smoke_{name}.py')==(4 if name == 'ledger_dossier' else 2 if name in {'cde_repeat_register', 'workspace_v2_adversarial'} else 1),name
     assert 'LEDGER_DOSSIER_V2=1 python scripts/smoke_ledger_dossier.py' in text
@@ -95,7 +95,7 @@ def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     assert 'V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py' in text
     assert "LEDGER_NATIVE: '1'" in text and "LEDGER_GATE_BROWSER: '1'" in text
     assert 'fail-fast: false' in text and 'name: backend, frontend and browser' in text and 'if: ${{ always() }}' in text
-    assert 'needs: [backend, backend-remaining, frontend-tests, frontend, browser, verify-server-workspace]' in text and 'needs.browser.result' in text
+    assert 'needs: [backend, backend-remaining, frontend-tests, frontend, browser, verify-server-workspace, verify-server-workspace-v2]' in text and 'needs.browser.result' in text
     assert "needs['verify-server-workspace'].result" in text and 'test "$SERVER_WORKSPACE_RESULT" = success' in text
     assert 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' in text
     assert 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093' in text
@@ -113,18 +113,18 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
     # The job IDs are stable integration boundaries: the artifact producer
     # retains frontend, while independent full Jest remains required.
-    jobs={name:body for name,body in re.findall(r'^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
-    assert set(jobs)=={'backend','backend-remaining','frontend-tests','frontend','browser','verify-server-workspace','verify'}
+    jobs={name:body for name,body in re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
+    assert set(jobs)=={'backend','backend-remaining','frontend-tests','frontend','browser','verify-server-workspace','verify-server-workspace-v2','verify'}
     assert 'python ../scripts/run_backend_shard.py --shard 0' in jobs['backend']
     assert 'python ../scripts/run_backend_shard.py --shard 1' in jobs['backend-remaining']
     assert 'BACKEND_A_DIGEST' in jobs['verify'] and 'BACKEND_B_DIGEST' in jobs['verify']
     assert 'test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED))" = "$BACKEND_A_TOTAL"' in jobs['verify']
     assert 'npm test -- --watchAll=false --runInBand' in jobs['frontend-tests']
     assert text.count('npm test -- --watchAll=false --runInBand')==1
-    for name in ('frontend-tests','frontend','verify-server-workspace'):
+    for name in ('frontend-tests','frontend','verify-server-workspace','verify-server-workspace-v2'):
         assert 'npm ci --no-audit --no-fund' in jobs[name]
         assert "node-version: '24'" in jobs[name]
-    for name in ('backend','backend-remaining','frontend-tests','frontend','verify-server-workspace'):
+    for name in ('backend','backend-remaining','frontend-tests','frontend','verify-server-workspace','verify-server-workspace-v2'):
         assert not re.search(r'^    needs:',jobs[name],re.M)
         assert not re.search(r'^    if:',jobs[name],re.M)
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['frontend-tests']
@@ -146,7 +146,7 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
         assert 'tesseract --list-langs | grep -Fx spa' in jobs[name]
         assert 'tesseract --list-langs | grep -Fx eng' in jobs[name]
     assert "needs['frontend-tests'].result" in jobs['verify']
-    for name in ('BACKEND_RESULT','BACKEND_REMAINING_RESULT','FRONTEND_TESTS_RESULT','FRONTEND_RESULT','BROWSER_RESULT','SERVER_WORKSPACE_RESULT'):
+    for name in ('BACKEND_RESULT','BACKEND_REMAINING_RESULT','FRONTEND_TESTS_RESULT','FRONTEND_RESULT','BROWSER_RESULT','SERVER_WORKSPACE_RESULT','SERVER_WORKSPACE_V2_RESULT'):
         assert f'test "${name}" = success' in jobs['verify']
     assert 'expected-commit "$GITHUB_SHA"' in jobs['frontend']
     assert 'expected-commit "$GITHUB_SHA"' in jobs['browser']
@@ -177,3 +177,15 @@ def test_archived_review_receipts_remain_required_on_workspace_shard():
                      r"          python scripts/smoke_gate_source_reverification.py",text)
     assert 'max-parallel: 5' in text
     assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in text
+
+
+def test_optional_v2_remote_runs_only_separately_opted_in_https():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    jobs={name:body for name,body in re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
+    for name in ('frontend-tests','frontend','verify-server-workspace'):
+        assert "REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'" in jobs[name]
+    assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['verify-server-workspace-v2']
+    assert "REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'true'" in jobs['verify-server-workspace-v2']
+    assert 'python scripts/smoke_server_workspace_v2_https.py' in jobs['verify-server-workspace-v2']
+    assert "needs['verify-server-workspace-v2'].result" in jobs['verify']
+    assert 'test "$SERVER_WORKSPACE_V2_RESULT" = success' in jobs['verify']
