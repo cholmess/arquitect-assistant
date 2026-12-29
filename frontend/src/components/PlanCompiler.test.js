@@ -1,0 +1,21 @@
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import PlanCompiler from './PlanCompiler';
+test('requires explicit coordinate confirmation and posts levels for editable package',async()=>{
+  global.fetch=jest.fn(async()=>({ok:true,blob:async()=>new Blob(['x'])}));
+  URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();
+  jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  render(<PlanCompiler/>);
+  fireEvent.change(screen.getByLabelText('Modelos IFC para planos'),{target:{files:[new File(['a'],'a.ifc')]}});
+  const button=screen.getByRole('button',{name:'Generar paquete de planos PDF + DXF'});
+  fireEvent.mouseDown(screen.getByRole('combobox',{name:'Especialidad a.ifc'}));
+  fireEvent.click(await screen.findByRole('option',{name:'arquitectura'}));
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo que los IFC/}));
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+  const req=JSON.parse(global.fetch.mock.calls[0][1].body.get('manifest'));
+  expect(req.levels).toEqual([{level:'Nivel 1',section_z:1.2,band_bottom:0,band_top:3}]);
+  expect(req.disciplines).toEqual({'a.ifc':'arquitectura'});
+  await screen.findByText(/ZIP generado/);
+});

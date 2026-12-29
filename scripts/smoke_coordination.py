@@ -26,6 +26,7 @@ app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-static')
 @app.get('/cad')
 @app.get('/cuadros')
 @app.get('/reemision')
+@app.get('/produccion')
 def frontend():
     return FileResponse(BUILD/'index.html')
 
@@ -185,6 +186,26 @@ def run():
                 assert review['status']=='human_review_required'
             print('PASS: verified CAD archive + independent PDF inputs → stale text pair flagged → human-review package')
             print('PASS: IFC STEP revisions → two specialties with distinct conventions → explicit identity confirmation → exact editable copies')
+            from test_plan_compiler import inputs
+            plan_inputs,_=inputs()
+            plan_paths=[]
+            for name,blob in plan_inputs:
+                model=Path(temp)/name;model.write_bytes(blob);plan_paths.append(str(model))
+            page.get_by_role('link',name='Producción').click()
+            page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths)
+            for name,discipline in [('arq.ifc','arquitectura'),('san.ifc','alcantarillado')]:
+                page.get_by_role('combobox',name='Especialidad '+name).click()
+                page.get_by_role('option',name=discipline,exact=True).click()
+            page.get_by_role('checkbox',name='Confirmo que los IFC comparten las coordenadas del proyecto y que puedo usar su geometría.').check()
+            page.get_by_role('combobox',name='Escala').click()
+            page.get_by_role('option',name='1:50',exact=True).click()
+            with page.expect_download(timeout=30000) as plan_download:
+                page.get_by_role('button',name='Generar paquete de planos PDF + DXF').click()
+            with zipfile.ZipFile(plan_download.value.path()) as z:
+                result=json.loads(z.read('manifest.json'))
+                assert len(result['sheets'])==2 and result['status']=='documentary_draft_review_required'
+                assert 'planos/alcantarillado.dxf' in z.namelist() and 'planos/arquitectura.pdf' in z.namelist()
+            print('PASS: actual IFC geometry → architecture section + specialty projection → layered DXF, PDF and provenance package')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')

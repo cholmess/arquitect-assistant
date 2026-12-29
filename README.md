@@ -279,3 +279,7 @@ En `/reemision` carga el ZIP descargado de CAD o Cuadros y las impresiones PDF g
 ### Verificación reproducible
 
 CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), pruebas frontend, build y smoke Chromium. Local: instala `backend/requirements.txt` en un entorno limpio, ejecuta `python -m pytest -q` desde backend, `npm ci`, `CI=true npm test -- --watchAll=false --runInBand` y `CI=true npm run build` desde frontend. Para el smoke instala `scripts/requirements-smoke.txt` y Chromium con `python -m playwright install chromium` y ejecuta `python scripts/smoke_coordination.py` desde raíz. No usa cuentas, secretos ni despliegue.
+
+### Producción de láminas desde geometría IFC
+
+`/produccion` compila un paquete de borradores documentales desde hasta seis IFC con coordenadas comunes confirmadas. Define hasta ocho niveles (corte horizontal y banda vertical), escala y papel A3/A2/A1. Cada especialidad se combina con la sección arquitectónica; estructura seccionada, otras geometrías proyectadas en banda sin visibilidad ni simbología técnica inferida. DXF contiene líneas, capas por clase/especialidad, etiquetas de recintos cuando caben dentro del polígono y un layout nominal; PDF vectorial a escala nominal. El manifiesto registra los objetos fuente, SHA, STEP IDs, elementos/etiquetas omitidos y advertencias. No genera diseño técnico, no valida registro geométrico ni DWG nativo, y no autoriza planos.

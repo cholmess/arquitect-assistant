@@ -8,6 +8,7 @@ import EditionComparison from './components/EditionComparison';
 import CadRevision from './components/CadRevision';
 import ScheduleRevision from './components/ScheduleRevision';
 import ReissueReview from './components/ReissueReview';
+import PlanCompiler from './components/PlanCompiler';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -75,6 +76,7 @@ function App() {
               <Button component={Link} to="/cad" color="inherit">CAD</Button>
               <Button component={Link} to="/cuadros" color="inherit">Cuadros</Button>
               <Button component={Link} to="/reemision" color="inherit">Reemisión</Button>
+              <Button component={Link} to="/produccion" color="inherit">Producción</Button>
             </Toolbar>
           </AppBar>
           
@@ -85,6 +87,7 @@ function App() {
               <Route path="/cad" element={<CadRevision />} />
               <Route path="/cuadros" element={<ScheduleRevision />} />
               <Route path="/reemision" element={<ReissueReview />} />
+              <Route path="/produccion" element={<PlanCompiler />} />
               <Route 
                 path="/" 
                 element={
