@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { CssBaseline, Container, AppBar, Toolbar, Typography, Box } from '@mui/material';
+import { CssBaseline, Container, AppBar, Toolbar, Typography, Box, Button } from '@mui/material';
 import Upload from './components/Upload';
+import Coordination from './components/Coordination';
 import Results from './components/Results';
 import Parameters from './components/Parameters';
 import './App.css';
@@ -62,13 +63,16 @@ function App() {
           <AppBar position="static">
             <Toolbar>
               <Typography variant="h6" component="div" sx={{ flexGrow: 1 }}>
-                🏗️ Arquitect Assistant - Cálculo de Cabidas OGUC
+                Arquitect Assistant
               </Typography>
+              <Button component={Link} to="/" color="inherit">Cabidas</Button>
+              <Button component={Link} to="/coordinacion" color="inherit">Coordinación</Button>
             </Toolbar>
           </AppBar>
           
           <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
             <Routes>
+              <Route path="/coordinacion" element={<Coordination />} />
               <Route 
                 path="/" 
                 element={
