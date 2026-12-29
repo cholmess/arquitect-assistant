@@ -4,6 +4,7 @@ Explicit guide revocation, contradictory import, V2 off-route invalidation
 during response, and contradictory pending+linked map cannot yield an active
 receipt. No original/private documents or service deployment.
 """
+import asyncio
 import base64
 import json
 import os
@@ -36,7 +37,20 @@ def frontend():return FileResponse(BUILD/'index.html')
 def run():
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     capture=ExactResponseCapture(app,'/api/v1/issue-gate/verify', '/api/v1/release-ledger/build')
-    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
+    hold_next=threading.Event();response_ready=threading.Event();release_response=threading.Event()
+    async def delayed_app(scope,receive,send):
+        # Delay the actual browser's multipart request at the ASGI response
+        # boundary; route.fetch() can reconstruct multipart bodies incorrectly.
+        if scope['type']!='http' or scope.get('path')!='/api/v1/issue-gate/verify' or not hold_next.is_set():
+            return await capture(scope,receive,send)
+        hold_next.clear()
+        async def delay_final(message):
+            if message['type']=='http.response.body' and not message.get('more_body',False):
+                response_ready.set()
+                assert await asyncio.to_thread(release_response.wait,30),'Timed out holding actual gate response'
+            await send(message)
+        await capture(scope,receive,delay_final)
+    server=uvicorn.Server(uvicorn.Config(delayed_app,log_level='warning'))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
         if server.started:break
@@ -96,15 +110,16 @@ def run():
             # repopulate a project-scoped gate or its generated CSV.
             other=context.new_page();other.goto(base+'/proyectos')
             raw=page.evaluate('(k)=>localStorage.getItem(k)',V2)
-            def delay_until_scope_changes(route):
-                response=route.fetch()
-                delayed=json.loads(capture.take('/api/v1/issue-gate/verify',response))
-                assert delayed['status']=='document_metadata_verified'
-                other.evaluate('([k,raw])=>localStorage.setItem(k,raw+" ")',[V2,raw])
-                route.fulfill(response=response)
-            page.route('**/api/v1/issue-gate/verify',delay_until_scope_changes)
-            verify.click();page.get_by_text('Sin sesión de entrega.',exact=False).wait_for(timeout=15000)
-            page.unroute('**/api/v1/issue-gate/verify',delay_until_scope_changes)
+            hold_next.set()
+            with page.expect_response(lambda r:r.url.endswith('/issue-gate/verify')) as delayed_event:
+                verify.click()
+                assert response_ready.wait(30),'Actual gate response was not produced'
+                try:
+                    other.evaluate('([k,raw])=>localStorage.setItem(k,raw+" ")',[V2,raw])
+                    page.get_by_text('Sin sesión de entrega.',exact=False).wait_for(timeout=15000)
+                finally:release_response.set()
+            delayed=json.loads(capture.take('/api/v1/issue-gate/verify',delayed_event.value))
+            assert delayed['status']=='document_metadata_verified'
             expect(page.get_by_text('CSV generado activo.',exact=False)).to_have_count(0)
             expect(page.get_by_text('Paquete: campos documentales coinciden')).to_have_count(0)
             expect(page.get_by_role('button',name='Usar control y registro exactos en expediente')).to_have_count(0)
