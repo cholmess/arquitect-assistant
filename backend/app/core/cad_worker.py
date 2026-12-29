@@ -40,6 +40,9 @@ def run():
     if action=='receipt_inspect':
         from app.core import receipt_inspector
         result=receipt_inspector.inspect(b)
+    elif action=='release_ledger_review_package':
+        from app.core import release_review_package
+        result=release_review_package.build(*blobs)
     elif action in LEDGER_ACTIONS:
         from app.core import release_ledger
         result=release_ledger.template(b) if action=='release_ledger_template' else release_ledger.build(*blobs)
@@ -130,7 +133,10 @@ def run():
         result=anchor_revision.reconcile(*args) if action=='revision_preview' else anchor_revision.reissue(*args,o['confirmed'])
     else:raise ValueError('Operación CAD no disponible.')
     if isinstance(result,bytes):
-        if len(result)>MAX_OUTPUT:raise ValueError('Salida CAD supera el máximo; divide el alcance.')
+        limit=MAX_OUTPUT
+        if action=='release_ledger_review_package':
+            from app.core.release_review_package import MAX_PACKAGE as limit
+        if len(result)>limit:raise ValueError('Salida CAD supera el máximo; divide el alcance.')
         return b'B'+result
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()
     if action=='issue_gate_binding_candidates':

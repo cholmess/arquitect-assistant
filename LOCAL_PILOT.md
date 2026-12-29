@@ -1,6 +1,6 @@
 # Local-only native Office/IFC pilot package
 
-**No production deployment, public binding, remote workspace storage, or customer-source persistence.** This package wraps the PR25/native-template application snapshot (`f6bb4d3`) in an optional local Docker Compose pilot. It does not change the application API, frontend or current document/geometry semantics. Use synthetic/authorized project examples only. The application remains an unauthenticated local tool: anyone able to access the same local host/service can use it. It is not a hardened public SaaS, enterprise IAM, or certified engineering approval.
+**No production deployment, public binding, remote workspace storage, or customer-source persistence.** This package wraps the **current checked-out revision** in an optional local Docker Compose pilot. The native-template implementation originated in PR25; do not use the historical commit as today’s version. It does not change the application API, frontend or current document/geometry semantics. Use synthetic/authorized project examples only. The application remains an unauthenticated local tool: anyone able to access the same local host/service can use it. It is not a hardened public SaaS, enterprise IAM, or certified engineering approval.
 
 ## Requirements and build lock
 
@@ -11,19 +11,22 @@
 
 ## Local operator commands (do not run on a public server)
 
-The manifest is JSON (valid Compose configuration), deliberately not combined with a production deployment file. Check first:
+The manifest is JSON (valid Compose configuration), deliberately not combined with a production deployment file. From a newly cloned authorized repo, check out the exact reviewed full Git commit supplied by the pilot owner (not a moving branch); keep the working tree clean. Use Git, Python 3.10+ and local Docker Engine 28+/Compose v2. The read-only verifier needs only Python standard library, Git and Docker; no host Node or Python project packages for preflight. Do not use remote Docker contexts, remote sockets forwarded to the machine, root `.env`, or custom Compose routing overrides. Run from the repository root and review the reported engine memory/CPU (recommendation 10+ GiB/3+ CPU; lower capacity not qualified).
 
 ```bash
 python scripts/check_pilot_packaging.py
-docker compose -f compose.pilot.json config --quiet
-docker compose -f compose.pilot.json build
+python scripts/verify_pilot_install.py
+# Copy the printed build_command: it includes the exact reviewed 40-char commit.
+# Example (replace FULL_COMMIT with the printed revision):
+docker compose -f compose.pilot.json build --build-arg ARCHITECT_PILOT_REVISION=FULL_COMMIT
 ```
 
 Start explicitly only on your local computer after review:
 
 ```bash
 # Safe defaults: one admitted document request, one native IFC kernel.
-docker compose -f compose.pilot.json up
+docker compose -f compose.pilot.json up -d --wait --wait-timeout 90
+python scripts/verify_pilot_install.py --running
 # Open http://127.0.0.1:8080 in your local browser, not a public tunnel.
 ```
 
@@ -47,7 +50,7 @@ The entrypoint refuses malformed slot values, document slots exceeding IFC slots
 | API container | 8 GiB default memory limit and equal memory+swap cap; 2.0 CPU quota; 128 PIDs; bounded noexec/nosuid/nodev `/tmp` tmpfs 512 MiB, no persistent volumes, no core dumps; nonroot with all Linux capabilities dropped and no-new-privileges. |
 | Web proxy | Nonroot UID/GID 10001, one Nginx worker, 128 worker connections, 12 simultaneous connections per address (429), 512 MiB memory / 0.5 CPU / 64 PIDs, read-only root and bounded ephemeral `/tmp` 256 MiB, no persistent access/request logs. |
 | Network | API internal-only network; web joins internal network and dedicated ingress bridge with loopback-default binding; fixed same-origin proxy and explicit 127.0.0.1:8080 host publish only. Block nonlocal Host, cross-origin Origin or Sec-Fetch-Site; strip legacy permissive CORS, Authorization and Cookie on upstream requests, and Set-Cookie/CORS responses. Optional server workspace endpoints explicitly 404 at proxy and remain disabled in API. |
-| Ingress | Proxy per-route body ceilings exactly mirror current API `ROUTE_LIMITS` (19 entries); native reissue preview/export 192 MiB incl entire multipart wrapper, inspect 52 MiB, generate/hybrid 84 MiB, project reissue 84 MiB, issue assembly 100 MiB, and others 14–72 MiB. Fallback API 100 MiB. API still enforces per-file/count/manifest and streaming aggregate validation; proxy guards do not grant larger file limits. Static SPA requests limited to lightweight GET/HEAD. |
+| Ingress | Proxy per-route body ceilings exactly mirror current API `ROUTE_LIMITS` (25 entries); native reissue preview/export 192 MiB incl entire multipart wrapper, inspect 52 MiB, generate/hybrid 84 MiB, project reissue 84 MiB, issue assembly 100 MiB, and others 14–72 MiB. Fallback API 100 MiB. API still enforces per-file/count/manifest and streaming aggregate validation; proxy guards do not grant larger file limits. Static SPA requests limited to lightweight GET/HEAD. |
 | Time and buffers | 10s header receive inactivity, 60s body receive inactivity, 5s upstream connect, 120s upstream send inactivity, **600s upstream read inactivity** for long native jobs, 60s response send inactivity. Request buffering disabled with HTTP/1.1 upstream; response buffering/cache and proxy retry disabled. Existing IFC/CAD/PDF/OCR native worker wall/CPU/address-space limits remain independent. |
 
 These are cgroup/container configuration bounds, not proof the engine enforces them on your particular host. Check runtime inspection and actual pilot behavior before trying large models. Native RLIMIT_AS ceilings (e.g., two IFC workers at up to 3 GiB each) are *address space*, not actual reserved RSS; temporary data, decoded ZIP/XML, render objects and web process also consume memory. API tmpfs counts toward the container budget and can reject processing when full. Proxy timeouts are inactivity deadlines, **not absolute end-to-end job cancellation**; an upstream process can continue briefly after client disconnect/timeout. Weighted admission returns 429 before parsing the rejected upload; Uvicorn or proxy outer caps can return 503/429 earlier under bigger bursts. There is no tenant quota, durable shared queue, production ingress authentication, aggregate multi-worker resource reservation or guaranteed throughput. Read-only mounts, nonroot/capability drop, no-new-privileges and internal-only API network improve the local boundary; they are **not a validated OS sandbox for arbitrary native parser inputs**. Do not weaken file/resource/engineering validation to increase capacity.
@@ -58,11 +61,21 @@ The API receives source bytes to process requests; Starlette multipart and OCR/C
 
 Stopping/removing containers discards their tmpfs scratch; this is not cryptographic erasure or an encrypted-at-rest guarantee. Engine/host memory/swap/crash artifacts and downloaded files have separate lifecycle. Do not use this packaging for regulated/sensitive customer files without an appropriate deployment and privacy/security review.
 
+## First-use checklist and backup/restart
+
+1. After the running verifier succeeds, open **http://127.0.0.1:8080/caso-entrega** and choose the synthetic example with files in memory. The exact retail synthetic ZIP is also available at **http://127.0.0.1:8080/examples/retail-mep-pilot/retail-mep-pilot.zip**. It contains no customer files. Verify the example before bringing any authorized project; follow each explicit source review step and never interpret a demo match as professional approval.
+2. In **http://127.0.0.1:8080/proyectos**, regularly use **Exportar cartera JSON** (V1) or **Exportar cartera v2 JSON** (opt-in V2). Save these metadata backups in the office's authorized protected storage; the application does not back up your source files, original receipts or downloads. V1 dependencies/hitos session records require separate export before navigation/closing/upgrade; preserve the entire migration backup when opting into V2. V2 maintains its own local metadata key with Web Locks; the old V1 copy is historical, not synced. V2 restore can be verified in a *separate browser profile* on the same exact loopback URL using **Restaurar respaldo v2**, not by overwriting your working copy to test it. V1 rollback export excludes V2 extensions; never use it as the only backup.
+3. Wait for active native jobs and explicit artifact downloads to finish. Export metadata and necessary exact original receipts separately. Use `docker compose -f compose.pilot.json down` without `--volumes` or system prune. This stops the pilot and clears ephemeral server scratch, not browser data/downloads. Reloading/closing the app clears transient release-session files; it does not preserve working source files or auto-resume operations.
+4. To restart the same reviewed version, use the same clean repository and Docker context, rerun preflight, then `docker compose -f compose.pilot.json up -d --wait --wait-timeout 90` and `python scripts/verify_pilot_install.py --running`. Use the same browser profile and exact origin `http://127.0.0.1:8080` (not localhost, a different host/port, or private browsing) to retrieve browser-local metadata. For version changes, first make backups, use a fresh reviewed checkout, rebuild with its commit label, verify, then test restore separately. If image labels, health, OCR, network/port or demo byte verification fails, do not use customer data or change the network bind to work around it.
+
+The operator verifier checks clean checkout, local Unix/named-pipe Docker context (not SSH/TCP; operator must ensure the socket itself is not forwarded), Linux amd64 engine, Compose config, exact image revision labels/IDs of both running services, health, port/network counts, English/Spanish OCR and served synthetic ZIP byte identity. Revision labels are build-time declarations, not cryptographic attestations or signed artifacts; they do not prove the registry tags or dependencies are immutable. Container-runtime verification is only established by an actual successful operator/hosted run.
+
 ## Verify the local running package and stop
 
 Once running, from the host (fixed loopback only):
 
 ```bash
+python scripts/verify_pilot_install.py --running
 docker compose -f compose.pilot.json ps
 docker compose -f compose.pilot.json port web 8080
 # Must be 127.0.0.1:8080; `port api 8000` must show no published port.
@@ -74,7 +87,7 @@ python scripts/smoke_pilot_packaging.py --compose
 docker compose -f compose.pilot.json down
 ```
 
-The smoke never starts a server. `--compose` explicitly checks the fixed loopback URL, same-origin SPA/deep links, Host and cross-origin blocking, no permissive upstream CORS, early one-byte-over-cap rejection for eight mounted routes (192/56/20/5/2 MiB; headers only, no large-body transfer), V1/V2 private workspace and dedicated large IFC namespaces disabled, and an actual synthetic CSV/XLSX/DOCX/DXF closure plus exact output hashes. The expanded smoke reuses the real exported ZIP to create/apply a four-role profile without approval inheritance, derives/replays six literal CSV cells with exact source/derivative and proof hashes (a valid 2 MiB proof forces aggregate upload above the 2 MiB triage ceiling, exercising the 5 MiB replay override), and verifies/replays the strict PDF/DXF gate using the exact bundled originals and returned receipt bytes. Proxy-mode checks include no-store, no external redirects/CORS, and spoofed forwarding headers; the static checker and isolated container network policy establish the fixed private upstream and credential/forwarded-header stripping. The in-process smoke does not prove Nginx runtime behavior. Never supply another host or public URL. Default script mode uses in-process ASGI (no socket): `python scripts/smoke_pilot_packaging.py --check-build` after a local build. For the API process health/slot check without binding: `ARCHITECT_WORKSPACE_SERVER_ENABLED=false PYTHONPATH=backend python deploy/pilot/api_entrypoint.py --check`. Static packaging drift test: `cd backend && python -m pytest -q tests/test_pilot_packaging.py tests/test_upload_admission.py`.
+The smoke never starts a server. `--compose` explicitly checks the fixed loopback URL, same-origin SPA/deep links, Host and cross-origin blocking, no permissive upstream CORS, early one-byte-over-cap rejection for ten mounted routes (192/56/34/30/20/5/2 MiB; headers only, no large-body transfer), V1/V2 private workspace and dedicated large IFC namespaces disabled, and an actual synthetic CSV/XLSX/DOCX/DXF closure plus exact output hashes. The expanded smoke reuses the real exported ZIP to create/apply a four-role profile without approval inheritance, derives/replays six literal CSV cells with exact source/derivative and proof hashes (a valid 2 MiB proof forces aggregate upload above the 2 MiB triage ceiling, exercising the 5 MiB replay override), and verifies/replays the strict PDF/DXF gate using the exact bundled originals and returned receipt bytes. From the same synthetic retail scope it creates the exact ledger and review ZIP, verifies all five original byte-identical members and two generated members including untouched human decisions/no approval, and rejects a one-byte mismatched receipt. Header-only probes at 34 MiB for the review-package endpoint and 30 MiB for the ledger family require HTTP 100 Continue through Nginx; one byte above each requires 413, without sending those large bodies. This tests ingress declaration boundaries, not successful maximum-size document processing. Proxy-mode checks include no-store, no external redirects/CORS, and spoofed forwarding headers; the static checker and isolated container network policy establish the fixed private upstream and credential/forwarded-header stripping. The in-process smoke does not prove Nginx runtime behavior. Never supply another host or public URL. Default script mode uses in-process ASGI (no socket): `python scripts/smoke_pilot_packaging.py --check-build` after a local build. For the API process health/slot check without binding: `ARCHITECT_WORKSPACE_SERVER_ENABLED=false PYTHONPATH=backend python deploy/pilot/api_entrypoint.py --check`. Static packaging drift test: `cd backend && python -m pytest -q tests/test_pilot_packaging.py tests/test_upload_admission.py`.
 
 ## Verification performed for this increment
 

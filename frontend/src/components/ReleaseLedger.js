@@ -6,6 +6,7 @@ import GuidedChangeSheet from './GuidedChangeSheet';
 import {sourceProof,validateGuide,sameProof} from './guidedChangeSheetModel';
 import {readFile} from './dossierModel';
 import {parseReleaseJSON} from './releaseConfigJSON';
+import {exactReviewEntries,requestReviewPackage} from './reviewPackageSource';
 
 const paths={closure:'/cierre-cambios',gate:'/control-entrega'};
 const labels={
@@ -43,8 +44,8 @@ export default function ReleaseLedger(){
   const [guide,setGuide]=useState(null);const guideSerial=useRef(0);
   const [files,setFiles]=useState({closure:null,gate:null,register:null,mapping:null});
   const [report,setReport]=useState(null),[template,setTemplate]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
-  const epoch=useRef(0);
-  useEffect(()=>()=>{epoch.current++;},[]);
+  const epoch=useRef(0),reviewAbort=useRef(null);
+  useEffect(()=>()=>{epoch.current++;reviewAbort.current?.abort();},[]);
   const change=(key,value)=>{
     epoch.current++;setFiles(f=>({...f,[key]:value,...(key!=='mapping'?{mapping:null}: {})}));
     setReport(null);setError('');setNotice('');
@@ -148,6 +149,23 @@ export default function ReleaseLedger(){
     try{await release.storeLedger(report,files,ticket);if(version===epoch.current&&sessionValid())setNotice('Expediente original exacto conservado en sesión, sin aprobar contenido.');}
     catch(e){if(version===epoch.current)setError(e.message);}finally{setBusy('');}
   }
+  async function downloadReviewPackage(){
+    if(busy||!release||!sessionValid())return;
+    const entries=exactReviewEntries(release.current()),ticket=release.capture(),version=epoch.current;
+    if(!entries||!release.matches(ticket))return;
+    const abort=new AbortController();reviewAbort.current?.abort();reviewAbort.current=abort;
+    const isCurrent=()=>version===epoch.current&&release.matches(ticket)&&sessionValid()&&
+      Object.entries(entries).every(([k,e])=>release.current().entries[k]===e);
+    setBusy('review-package');setError('');setNotice('');
+    try{
+      const blob=await requestReviewPackage(entries,isCurrent,abort.signal);
+      if(!isCurrent())throw new Error('La sesión o sus fuentes cambiaron. No se descargó el paquete de revisión.');
+      download(blob,'paquete-revision-documental.zip','application/zip');
+      setNotice('Paquete exacto descargado para revisión humana. No es una emisión ni una aprobación.');
+    }catch(e){if(version===epoch.current&&!abort.signal.aborted)setError(e.message);}
+    finally{if(reviewAbort.current===abort){reviewAbort.current=null;setBusy('');}}
+  }
+  const packageEntries=exactReviewEntries(release?.current());
   const m=report?.manifest,retained=release?.current().entries.ledger;
   const canRetain=!!release?.hasLedgerFiles(files);
   const retainedReport=!!retained&&retained.manifestSha256===m?.manifest_sha256;
@@ -159,6 +177,12 @@ export default function ReleaseLedger(){
       <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}><Button color="inherit" variant="outlined" component={Link} to={paths.closure}>1. Cierre tabular</Button><Button color="inherit" variant="outlined" component={Link} to={paths.gate}>2. Control de entrega</Button></Stack>
     </Paper>
     <ReleaseSessionBanner/>
+    {packageEntries&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
+      <Typography fontWeight={700}>Paquete de revisión de esta sesión</Typography>
+      <Typography variant="body2">Una descarga exacta reúne el ZIP de cierre original, control, registro, vínculos y expediente JSON, más la lista CSV de revisión humana sin completar. No incluye ni relee los planos originales del control de entrega; conserva el cierre anidado sin cambios. No es una emisión ni una aprobación.</Typography>
+      {packageEntries.ledger.declaredStatus==='blocked'&&<Alert severity="warning">El expediente sigue bloqueado: el paquete conserva los pendientes.</Alert>}
+      <Button variant="contained" disabled={!!busy||!sessionValid()} onClick={downloadReviewPackage}>Descargar paquete de revisión de esta sesión</Button>
+    </Stack></Paper>}
     <Alert severity="warning">El registro reúne evidencia, no aprueba una emisión. Relee las copias tabulares y los ATTRIB del DXF de cierre (original y copia) mediante adaptadores validados; comprueba hashes y consistencia del recibo PDF/DXF contra el registro actual, sin volver a abrir los planos vinculados por el control de entrega. Los hashes de recibos no autentican su origen. El contenido real de cada lámina afectada requiere revisión humana.</Alert>
     <Paper variant="outlined" sx={{p:{xs:1.5,sm:2}}}><Stack spacing={1.5}>
       <Typography variant="h6">1. Evidencias y alcance declarado</Typography>

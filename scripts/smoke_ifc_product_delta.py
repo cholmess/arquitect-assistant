@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'backend'),str(ROOT/'backend'/'tests')]
 from main import app
+from smoke_exact_response import ExactResponseCapture
 from test_ifc_products import fixture,g
 from test_ifc_product_delta import edit
 from app.core.cad_revision import proposal_id
@@ -20,7 +21,8 @@ def frontend():return FileResponse(BUILD/'index.html')
 
 def run():
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    capture=ExactResponseCapture(app,'/api/v1/ifc-product-delta/closure-draft')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
     worker=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);worker.start()
     for _ in range(100):
         if server.started:break
@@ -66,7 +68,7 @@ def run():
             page.get_by_text('Borrador verificado contra los dos IFC; sin aprobación.',exact=True).wait_for(timeout=30000)
             with page.expect_download(timeout=20000) as dl:
                 page.get_by_role('button',name='Descargar borrador JSON para Cierre de cambios').click()
-            raw=Path(dl.value.path()).read_bytes(); assert raw==draft_response.value.body()
+            raw=Path(dl.value.path()).read_bytes(); assert raw==capture.take('/api/v1/ifc-product-delta/closure-draft',draft_response.value)
             envelope=json.loads(raw)
             assert envelope['evidence_sha256']==proposal_id({k:v for k,v in envelope.items() if k!='evidence_sha256'})
             assert not envelope['contract']['approved'] and envelope['mappings']=={}

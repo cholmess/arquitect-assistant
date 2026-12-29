@@ -38,7 +38,7 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export")
+    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export","/api/v1/release-ledger/build","/api/v1/receipt-inspect/inspect")
     server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
@@ -139,7 +139,7 @@ def run():
             page.get_by_text("Mapeo exacto conservado en esta sesión;",exact=False).wait_for()
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/build")) as event:
                 page.get_by_role("button",name="Preparar y conservar expediente exacto en sesión").click()
-            assert event.value.status==200;response=event.value.json()
+            assert event.value.status==200;response=json.loads(capture.take("/api/v1/release-ledger/build",event.value))
             manifest=response["manifest"];checked_hash(manifest,"manifest_sha256")
             original=response["manifest_json"].encode("utf-8");receipt_sha=sha(original)
             bindings=manifest["source_bindings"]
@@ -162,7 +162,7 @@ def run():
             assert not any(url.endswith("/receipt-inspect/inspect") for url,_ in posts)
             with page.expect_response(lambda r:r.url.endswith("/api/v1/receipt-inspect/inspect")) as event:
                 click(page.get_by_role("button",name="Inspeccionar expediente de esta sesión"))
-            assert event.value.status==200;inspection=event.value.json()
+            assert event.value.status==200;inspection=json.loads(capture.take("/api/v1/receipt-inspect/inspect",event.value))
             assert inspection["file_sha256"]==receipt_sha and inspection["bytes"]==len(original)
             assert inspection["professional_approval"] is False and inspection["embedded_digest"]["sha256"]==manifest["manifest_sha256"]
             unchanged=stored()
@@ -208,7 +208,7 @@ def run():
                 page.get_by_role("region",name=second).get_by_role("button",name="Inspeccionar recibo JSON").click()
                 with page.expect_response(lambda r:r.url.endswith("/api/v1/receipt-inspect/inspect")) as event:
                     page.get_by_role("button",name="Inspeccionar expediente de esta sesión").click()
-                assert event.value.status==200 and event.value.json()["file_sha256"]==receipt_sha
+                assert event.value.status==200 and json.loads(capture.take("/api/v1/receipt-inspect/inspect",event.value))["file_sha256"]==receipt_sha
                 page.get_by_text("Hash y estructura coherentes",exact=True).wait_for(timeout=15000)
                 competing=page.context.new_page();competing.goto(f"http://127.0.0.1:{port}/proyectos")
                 competing.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for(timeout=20000)

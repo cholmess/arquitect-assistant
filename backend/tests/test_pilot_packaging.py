@@ -99,3 +99,67 @@ def test_proxy_oversize_probe_sends_headers_only_and_checks_fragmented_response(
     assert len(sent)==1 and sent[0].endswith(b'\r\n\r\n')
     assert b'Content-Length: 5242881\r\n' in sent[0]
     assert sent[0].count(b'\r\n\r\n')==1
+
+
+def test_review_package_exact_ingress_boundaries_keep_ledger_family(monkeypatch):
+    smoke=load('scripts/smoke_pilot_packaging.py','pilot_smoke')
+    paths={'/api/v1/release-ledger/review-package':34,'/api/v1/release-ledger/build':30}
+    assert all(smoke.LIMIT_PROBES[k]==v for k,v in paths.items())
+    sent=[]
+    def connection(addr,timeout):
+        assert addr==('127.0.0.1',8080) and timeout==5
+        chunks=iter([b'HTTP/1.1 100 Cont',b'inue\r\n\r\n'])
+        class Socket:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def sendall(self,data):sent.append(data)
+            def recv(self,n):return next(chunks)
+        return Socket()
+    monkeypatch.setattr(smoke.socket,'create_connection',connection)
+    for path,mib in paths.items():
+        assert smoke.proxy_accepts_declared_boundary(path,mib)==100
+    assert len(sent)==2
+    for data,(path,mib) in zip(sent,paths.items()):
+        assert data.startswith(f'POST {path} HTTP/1.1\r\n'.encode())
+        assert f'Content-Length: {mib*smoke.MIB}\r\n'.encode() in data
+        assert data.endswith(b'Expect: 100-continue\r\n\r\n')
+        assert data.count(b'\r\n\r\n')==1
+
+
+def test_operator_preflight_rejects_remote_context(monkeypatch):
+    verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
+    for key in ('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROJECT_NAME','COMPOSE_PROFILES','COMPOSE_ENV_FILES'):
+        monkeypatch.delenv(key,raising=False)
+    def command(*args,**kwargs):
+        if args[1:]==('context','show'):return 'remote'
+        if args[1:3]==('context','inspect'):return 'ssh://example.invalid'
+        raise AssertionError('must not access remote engine')
+    monkeypatch.setattr(verify,'run',command)
+    with pytest.raises(RuntimeError,match='not a local socket'):verify.local_docker()
+    monkeypatch.setenv('DOCKER_HOST','tcp://example.invalid:2375')
+    with pytest.raises(RuntimeError,match='routing overrides'):verify.local_docker()
+
+
+def test_operator_running_revision_mismatch_stops_before_serving(monkeypatch):
+    verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
+    docker=('docker','--context','default')
+    compose=(*docker,'compose','-f','compose.pilot.json')
+    responses=iter(['127.0.0.1:8080','ab'*32,'sha256:'+'ef'*32,'0'*40])
+    monkeypatch.setattr(verify,'run',lambda *args,**kwargs:next(responses))
+    monkeypatch.setattr(verify,'get_loopback',lambda *args:pytest.fail('must not contact unverified running service'))
+    with pytest.raises(RuntimeError,match='revision label does not match'):verify.verify_running(docker,compose,'1'*40)
+
+
+def test_operator_running_checks_exact_demo_and_languages(monkeypatch):
+    import hashlib
+    verify=load('scripts/verify_pilot_install.py','pilot_install_verify')
+    docker=('docker','--context','default');compose=(*docker,'compose','-f','compose.pilot.json')
+    revision='1'*40
+    responses=iter(['127.0.0.1:8080','ab'*32,'sha256:'+'ef'*32,revision,'healthy','1','',
+                    'cd'*32,'sha256:'+'12'*32,revision,'healthy','2','127.0.0.1:8080','List of available languages\neng\nspa'])
+    demo=(ROOT/verify.DEMO).read_bytes()
+    monkeypatch.setattr(verify,'run',lambda *args,**kwargs:next(responses))
+    monkeypatch.setattr(verify,'get_loopback',lambda path,cap:b'{"status":"healthy"}' if path=='/health' else demo)
+    result=verify.verify_running(docker,compose,revision)
+    assert result['running_revision_labels_match'] and result['synthetic_demo_sha256']==hashlib.sha256(demo).hexdigest()
+    assert result['ocr_languages']==['eng','spa']

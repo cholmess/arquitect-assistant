@@ -7,6 +7,7 @@ on:
       - 'deploy/pilot/**'
       - 'scripts/check_pilot_packaging.py'
       - 'scripts/smoke_pilot_packaging.py'
+      - 'scripts/verify_pilot_install.py'
       - 'backend/requirements.txt'
       - 'frontend/package-lock.json'
       - '.github/workflows/pilot-container.yml'
@@ -41,7 +42,7 @@ jobs:
           python scripts/check_pilot_packaging.py
           docker compose -f compose.pilot.json config -q
       - name: Build local images without publishing
-        run: docker compose -f compose.pilot.json build
+        run: docker compose -f compose.pilot.json build --build-arg ARCHITECT_PILOT_REVISION="$GITHUB_SHA"
       - name: Start only isolated loopback containers
         run: docker compose -f compose.pilot.json up -d --wait --wait-timeout 90
       - name: Require loopback-only published port and private API
@@ -56,6 +57,8 @@ jobs:
           test "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$web_id")" = 2
           test "$(docker inspect --format '{{range $p,$m := .NetworkSettings.Ports}}{{range $m}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' "$api_id")" = ""
           test "$(docker inspect --format '{{range $p,$m := .NetworkSettings.Ports}}{{range $m}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' "$web_id")" = "127.0.0.1:8080"
+      - name: Verify running image revisions and operator readiness
+        run: python scripts/verify_pilot_install.py --running
       - name: Verify actual loopback proxy, bounds and mixed closure
         run: python scripts/smoke_pilot_packaging.py --compose
       - name: Bounded non-sensitive network diagnostics on failure
