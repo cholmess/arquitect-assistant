@@ -9,7 +9,7 @@ def run():
         resource.setrlimit(resource.RLIMIT_CPU,(90,90))
         resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
     except ImportError:pass
-    from app.core.cad_execution import MAX_HEADER,MAX_OUTPUT,MAX_INPUT,MAX_BLOB,MAX_BLOBS,RELEASE_ACTIONS,LEDGER_ACTIONS,MAX_LEDGER_OUTPUT,ledger_limits
+    from app.core.cad_execution import MAX_HEADER,MAX_OUTPUT,MAX_INPUT,MAX_BLOB,MAX_BLOBS,RELEASE_ACTIONS,LEDGER_ACTIONS,MAX_LEDGER_OUTPUT,PDF_CHANGE_ACTIONS,ledger_limits
     from app.core import cad_base,anchor_revision,cad_normalization,cad_annotations,cad_scale,cad_source_analysis,cad_revision,schedule_revision,reissue,issue_gate
     from app.core.anchor_drafting import make_overlay
     size=struct.unpack('>I',sys.stdin.buffer.read(4))[0]
@@ -19,6 +19,9 @@ def run():
         limits=ledger_limits(action)
         if header['options']!={} or len(sizes)!=len(limits) or any(type(n)!=int or not 0<=n<=limit for n,limit in zip(sizes,limits)):
             raise ValueError('Archivos de expediente documental fuera del límite.')
+    elif action in PDF_CHANGE_ACTIONS:
+        from app.core.pdf_change_proof import valid_sizes
+        if not valid_sizes(sizes,action=='pdf_change_field_inspect'):raise ValueError('Archivos PDF de cierre fuera de límites.')
     elif action in RELEASE_ACTIONS:
         from app.core.release_closure import MAX_BYTES,MAX_FILES
         if not 1<=len(sizes)<=MAX_FILES or any(type(n)!=int or not 0<=n<=MAX_BYTES for n in sizes):raise ValueError('Archivos de cierre documental fuera del límite.')
@@ -38,6 +41,14 @@ def run():
         docs=list(zip(o['names'],blobs))
         if action=='release_closure_preview':result=release_closure.preview(docs,o['contract'],o['mappings'])
         else:result=release_closure.export(docs,o['contract'],o['mappings'],o['confirmation'])
+    elif action in PDF_CHANGE_ACTIONS:
+        from app.core import pdf_change_proof
+        if action=='pdf_change_field_inspect':
+            if o!={}:raise ValueError('Inspección de cierre inválida.')
+            result=pdf_change_proof.inspect_closure(b)
+        else:
+            if len(o['names'])!=len(blobs)-1:raise ValueError('Nombres PDF no coinciden.')
+            result=pdf_change_proof.verify(b,list(zip(o['names'],blobs[1:])),o['request'])
     elif action=='native_prior_issue_verify':
         from app.core.native_reissue import verify_prior_artifacts
         result=verify_prior_artifacts(b,blobs[1],o['components'])
@@ -93,7 +104,10 @@ def run():
         if len(result)>MAX_OUTPUT:raise ValueError('Salida CAD supera el máximo; divide el alcance.')
         return b'B'+result
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()
-    if len(payload)>(MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT):raise ValueError('Salida documental supera el máximo; divide el alcance.')
+    if action in PDF_CHANGE_ACTIONS:
+        from app.core.pdf_change_proof import MAX_OUTPUT as output_limit
+    else:output_limit=MAX_LEDGER_OUTPUT if action in LEDGER_ACTIONS else MAX_OUTPUT
+    if len(payload)>output_limit:raise ValueError('Salida documental supera el máximo; divide el alcance.')
     return b'J'+payload
 
 if __name__=='__main__':

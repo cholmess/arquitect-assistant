@@ -121,6 +121,9 @@ export default function ReleaseCase(){
       <Typography variant="subtitle1" fontWeight={700}>¿El cambio proviene de un IFC?</Typography>
       <Typography variant="body2" color="text.secondary">Si conservaste el borrador IFC, vuelve a cargar ambas fuentes y el ZIP de cierre para reproducir sus hechos y comprobar las copias emitidas, incluidos atributos DXF declarados. No sustituye la revisión profesional.</Typography>
       <Button component={Link} to="/verificar-cierre-ifc" variant="outlined" sx={{alignSelf:'flex-start'}}>Reverificar origen IFC y copias</Button>
+      <Typography variant="subtitle1" fontWeight={700}>¿Reemitiste las láminas PDF?</Typography>
+      <Typography variant="body2" color="text.secondary">Vincula un campo de cambio a una caja explícita de una página y contrasta texto nativo con la versión aprobada. Si la evidencia gráfica es ambigua u oculta, queda revisión humana. No se valida el resto del plano.</Typography>
+      <Button component={Link} to="/verificacion-campos-pdf" variant="outlined" sx={{alignSelf:'flex-start'}}>Contrastar campos de PDF</Button>
     </Stack></Paper>
     <Paper component="section" id="demo-sintetica" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Stack spacing={1.5}>

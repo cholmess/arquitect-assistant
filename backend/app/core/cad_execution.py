@@ -10,6 +10,7 @@ MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
 LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','receipt_inspect'}
+PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
 MAX_LEDGER_OUTPUT=16*1024*1024
 # Each decoder can use substantial RAM even on a small upload. This is a
 # per-process cap, not a substitute for deployment-wide quotas. Reject rather
@@ -32,6 +33,11 @@ def ledger_limits(action):
 def run(action,options,blobs):
     release=action in RELEASE_ACTIONS
     ledger=action in LEDGER_ACTIONS
+    pdf_change=action in PDF_CHANGE_ACTIONS
+    if pdf_change:
+        from app.core.pdf_change_proof import valid_sizes
+        if not all(isinstance(b,bytes) for b in blobs) or not valid_sizes([len(b) for b in blobs],action=='pdf_change_field_inspect'):
+            raise ValueError('Archivos PDF de cierre fuera de límites.')
     if ledger:
         limits=ledger_limits(action)
         if options!={} or len(blobs)!=len(limits) or any(not isinstance(b,bytes) or len(b)>limit for b,limit in zip(blobs,limits)):
@@ -48,11 +54,13 @@ def run(action,options,blobs):
     if len(header)>MAX_HEADER:raise ValueError('Solicitud CAD demasiado extensa.')
     if not _WORKER_SLOTS.acquire(blocking=False):
         raise ValueError('Motor CAD ocupado; vuelve a intentar cuando termine otra operación.')
-    limit=MAX_LEDGER_OUTPUT if ledger else MAX_OUTPUT
+    if pdf_change:
+        from app.core.pdf_change_proof import MAX_OUTPUT as limit
+    else:limit=MAX_LEDGER_OUTPUT if ledger else MAX_OUTPUT
     try:
         command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
         request=struct.pack('>I',len(header))+header+b''.join(blobs)
-        if release or ledger:
+        if release or ledger or pdf_change:
             # Use the bounded streaming pipe transport already used by IFC:
             # actual stdout bytes are capped before allocation/JSON decoding in
             # the web process, with a fixed environment and process-group cleanup.
@@ -72,7 +80,7 @@ def run(action,options,blobs):
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
     kind,data=raw[:1],raw[1:]
     if kind==b'B':
-        if ledger:raise ValueError('Respuesta del motor documental inválida.')
+        if ledger or pdf_change:raise ValueError('Respuesta del motor documental inválida.')
         return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc

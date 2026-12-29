@@ -21,7 +21,7 @@ export const TOOL_GROUPS = [
   ]},
   {label:'Emitir y cerrar', links:[
     ['Proyecto','/proyecto'], ['Reemisión','/reemision'], ['Reemisión anclada','/reemitir'],
-    ['Emisión completa','/emision'], ['Control de entrega','/control-entrega'],
+    ['Emisión completa','/emision'], ['Control de entrega','/control-entrega'], ['Verificar campos PDF','/verificacion-campos-pdf'],
     ['Cierre de cambios','/cierre-cambios'], ['Reverificar origen IFC','/verificar-cierre-ifc'], ['Expediente de cambio','/expediente-cambio'],
   ]},
 ];
