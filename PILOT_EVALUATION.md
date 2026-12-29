@@ -59,11 +59,21 @@ Por oficina, define H = horas netas ahorradas al mes (incluye QA y configuració
 
 Un ticket enterprise de USD 3.000/mes exige un ahorro económico que supere USD 9.000/mes con este criterio. No afirmar que el gasto de construcción o el presupuesto de honorarios es TAM del software. Comparar además costo de compute, almacenamiento (si se autoriza), soporte/implantación y licencias CAD, y verificar margen bruto con episodios reales. Si la oficina compra principalmente una vez y no repite, reconsiderar suscripción.
 
+## Preparar un piloto, no una demo comercial sin evidencia
+
+1. **Autorizar alcance y datos.** El responsable de la oficina y, cuando corresponda, el titular de los diseños autorizan por escrito el episodio A/B, formatos, acceso, confidencialidad, uso sólo para evaluación, almacenamiento y eliminación. No usar datos de empleador o terceros por conveniencia; si no hay autorización, ejecutar únicamente el ejemplo sintético o fuentes públicas con licencia y atribución. No enviar a modelos externos por defecto.
+2. **Instalar entorno controlado.** `LOCAL_PILOT.md` documenta loopback Compose verificado por CI real y límites. Para fuentes IFC grandes, `docs/LARGE_IFC_LOCAL.md` describe sólo operador dedicado y capacidad declarada; no aumentar límites del navegador ni proxy. Exportar copias a área de ensayo distinta de fuentes.
+3. **Congelar verdad-terreno profesional.** Lista de cambio explícito, registro de láminas y referencias de contrato, archivos originales A/B hash, requisitos aplicables, criterio de aceptación y error crítico. Separar lo ineligible antes de comparar. No usar la propia salida del producto como único oráculo.
+4. **Cronometrar mejor alternativa y producto.** Usar las plantillas de `examples/pilot-acceptance/` y el script `scripts/pilot_acceptance.py` para registrar setup, mapeo, QA, rework, issues, emisión, reporting, fuentes de espera y persona independiente. Medir primera y siguiente emisión con mismo estándar; la preparación que se repite cada vez cuenta como coste. Resultados sintéticos/ficción de tiempo se marcan como tales.
+5. **Revisión profesional, no emisión automática.** Comprobar campos/evidencias vigentes, abstenciones PDF, geometría y normativa con herramientas/autoridad adecuadas; no cerrar cambios por mera coincidencia de título, checklist, OCR o autenticidad aparente de recibo. Registrar todas las excepciones y confirmar retorno/eliminación autorizados.
+6. **Decisión comercial después del episodio.** Sólo si el ahorro neto y cobertura medidos superan el umbral acordado, discutir piloto pagado por separado; una demo no implica aceptación. Registrar pago/renovación real, tiempo de soporte y alternativa incumbente.
+
 ## Estado actual
 
-- Fixtures sintéticos y modelo de clínica público redactado demuestran factibilidad local de extracción, colocaciones explícitas y reemisión selectiva. No miden ahorro humano ni sustituyen QA experto.
-- No se dispone de archivos de emisión reales A/B de oficina, tiempos observados, pago, ni aceptación de salidas para un flujo de producción.
-- Holdout DXF externo mostró rechazo de metadatos reparables: la robustez de entrada y fidelidad nativa son trabajos prioritarios antes de un piloto serio.
+- El flujo local sintético pasa pruebas adversariales de cuatro formatos nativos y fuentes A/B, exactitud de copias, recibos, cartera y dependencias. El testigo PDF deliberadamente deja casos visibles ambiguos en revisión; no es una prueba de ingeniería.
+- Los modelos IFC independientes Aalseth y BIM4LCA licenciados ampliaron la prueba de interoperabilidad/escala. Son evidencia técnica (no un expediente real de cliente pagado ni verdad-terreno completa de cambios), no medición de tiempo de profesionales.
+- El harness de piloto tiene fixtures, métricas de cobertura y errores críticos, registros de esfuerzo pareado. Una prueba ciega interna sintética independiente completó 88 interacciones lógicas y conservó el recibo exacto como recibido, sin revisar planos (ver docs/BLIND_OPERATOR_ACCEPTANCE.md). No hay todavía horas reales observadas, factura pagada, renovación ni aceptación de un proyecto de producción.
+- La mayor hipótesis de uso es reducir las reconfiguraciones y re-cargas de artefactos entre herramientas y reutilizar perfiles en entregas repetidas, manteniendo trazabilidad y abstención. Antes de cobrar, probar la experiencia completa en episodios reales autorizados.
 
 ### Prospective operator capture (no observed customer results)
 

@@ -105,7 +105,7 @@ class IFCWorkerError(Exception):
     """Internal process, transport or JSON failure; never includes input/logs."""
 
 
-def _capture_worker(command,payload,wall,max_output,*,env=None):
+def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None):
     """POSIX pipe multiplexing: bounded response, absolute wall-clock deadline.
 
     No files, inherited environment, buffered stderr or communicate() with
@@ -115,6 +115,10 @@ def _capture_worker(command,payload,wall,max_output,*,env=None):
     if os.name!='posix':
         raise IFCWorkerError('IFC subprocess requires POSIX limits')
     deadline=time.monotonic()+wall
+    def check_cancel():
+        if cancel_event is not None and cancel_event.is_set():
+            raise IFCWorkerError('IFC worker cancelled')
+    check_cancel()
     try:
         with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL,env=IFC_ENV if env is None else env,
@@ -128,12 +132,16 @@ def _capture_worker(command,payload,wall,max_output,*,env=None):
                         os.set_blocking(stream.fileno(),False)
                         sel.register(stream,event)
                     while sel.get_map():
+                        check_cancel()
                         remaining=deadline-time.monotonic()
                         if remaining<=0:
                             raise IFCWorkerError('IFC worker wall time exceeded')
-                        events=sel.select(remaining)
+                        events=sel.select(min(remaining,.1) if cancel_event is not None else remaining)
                         if not events:
-                            raise IFCWorkerError('IFC worker wall time exceeded')
+                            check_cancel()
+                            if time.monotonic()>=deadline:
+                                raise IFCWorkerError('IFC worker wall time exceeded')
+                            continue
                         for key,event in events:
                             stream=key.fileobj
                             if event==selectors.EVENT_WRITE:
@@ -160,7 +168,21 @@ def _capture_worker(command,payload,wall,max_output,*,env=None):
                                     output.extend(part)
                                     if len(output)>max_output:
                                         raise IFCWorkerError('IFC worker response exceeded limit')
-                if child.wait(timeout=max(0,deadline-time.monotonic())) or not output:
+                if cancel_event is None:
+                    status=child.wait(timeout=max(0,deadline-time.monotonic()))
+                else:
+                    # A worker can close stdout before it actually exits.
+                    while True:
+                        check_cancel()
+                        remaining=deadline-time.monotonic()
+                        if remaining<=0:
+                            raise IFCWorkerError('IFC worker wall time exceeded')
+                        try:
+                            status=child.wait(timeout=min(.1,remaining));break
+                        except subprocess.TimeoutExpired:
+                            continue
+                    check_cancel()
+                if status or not output:
                     raise IFCWorkerError('IFC worker failed or returned no response')
                 succeeded=True
                 return output

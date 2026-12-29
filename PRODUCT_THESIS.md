@@ -41,12 +41,21 @@ Si H son horas activas netas ahorradas al mes después de configuración/QA y C 
 
 No existe evidencia de que el comprador ahorre ese tiempo, pague esos montos ni renueve. Si las oficinas del piloto son pequeñas, requieren demasiada configuración o la preparación es ocasional, un SaaS enterprise puede no funcionar. El camino a escala internacional debería partir de repetición por portfolio y plantillas reutilizables, no de multiplicar licencias aisladas de bajo valor.
 
-## Producto verificable hoy vs gaps
+## Producto verificable hoy vs brechas
 
-- Flujo sintético de liberación: una decisión aprobada de equipo/ID, tres registros independientes Office/CSV, vínculos a láminas esperadas, control metadata y expediente explícito de revisión humana pendiente; exactitud de copias bajo límites conservadores. No indica diseño correcto ni que plano contenga el cambio si sólo coincide título.
-- Datos IFC y CAD explícitos: fuente y SHA, identidad y propiedades/atributos existentes, sin recintos, conexiones ni medidas inferidas. Fuente nativa frágil se abstiene o analiza sólo lectura de manera explícita.
-- Pendiente: conectar el cambio de fuente con una actualización CAD específica cuando exista ID/atributo explícito y precondición exacta; reimpresión PDF y verificación independiente. Evidencia de geometría/diseño sigue requiriendo profesional. Dashboard de expediente con checklist adaptable y evidencia por requisito, no aprobación normativa.
-- Falta decisiva: **trabajo real pagado**. Prueba sintética o lectura de modelo CC BY no sustituye un episodio profesional. Un competidor que resuelve bien el flujo completo es motivo de pivotar.
+**Candidato de piloto local, no producto comercial validado.** El repositorio permite probar un flujo integrado con archivos sintéticos, registros reales licenciados de lectura y verificaciones adversariales. La evidencia se conserva como documentos y hashes declarados, no firma profesional.
+
+- **Cartera y entrega:** crear, archivar/restaurar/eliminar proyectos; checklist contractual y perfiles acotados; registro CDE importable pendiente, recibos explícitos por SHA, estados distintos recibido/revisado/presentado, dashboard, Kanban/calendario/reportes. Hitos contractuales y dependencias en workspace v2 local versionado, con respaldo explícito, conflicto entre pestañas y recálculo maestro; las decisiones históricas no equivalen a preparación vigente ni aceptación autenticada. Workspace local por defecto; copia remota de metadata v1 opt-in no equivale a colaboración/SSO ni almacenamiento de fuentes.
+- **Motor documental:** fuente IFC y diferencias explícitas, borrador no aprobado; contrato y copias nativas CSV/XLSX/DOCX y atributos DXF precisos. Reverificación de ambos IFC, recibos, valores y fuente/copia DXF. Reemisión nativa selectiva con misma plantilla y fuentes exactas; conserva pares no afectados byte a byte. Control de metadatos PDF/DXF y lectura de campo PDF explícito bajo guards conservadores. Texto oculto/custom, superposiciones, geometría no compatible y evidencia insuficiente quedan manuales; el demo retail original NO demuestra todos los campos PDF porque su línea cruza los campos. No equivalencia técnica/geométrica CAD/PDF.
+- **Pruebas externas:** tres revisiones licenciadas reales de Aalseth revelaron una falla de conversiones de longitud; se corrige y verifica contra lector independiente. Perfil ampliado muestra más elementos y cambios explícitos sin modificar hashes del default. Candidatos exactos cross-GUID no son identidad certificada. Ejemplos BIM4LCA de 82–84 MB procesados individualmente y como par por servicio dedicado de metadata, separado/opt-in; límite habitual de 16 MiB no se relajó. Son datasets/ejemplos, no ahorro medido de un cliente.
+- **Piloto reproducible:** `LOCAL_PILOT.md` describe dos contenedores sólo loopback, CI real del perfil corregido construyó imágenes y probó proxy/cierre sintético sin despliegue. `examples/pilot-acceptance/` separa calidad detectada, elegibilidad, errores críticos, tiempo humano efectivo contra el mejor baseline, costes y reuso. No confundir ejecución de un caso sintético con facturación.
+
+**Brechas que deciden el negocio:**
+
+1. Configuración repetida: un perfil de mapeo reutilizable con precondiciones verificadas debe amortizarse en siguientes emisiones; si cada archivo exige intervención artesanal, el ahorro y el margen desaparecen.
+2. Cobertura honesta: PDFs CAD con fonts/capas/visibilidad complejas, inputs no soportados y mapeos semánticos ambiguos requieren revisión. Medir cuántos documentos elegibles se cierran sin corrección, no sólo cuántos se leen.
+3. Persistencia y operación: v2 durable local ya tiene migración y pruebas de conflicto/respaldo. Quedan operación remota v2 (desactivada por defecto, no presumir disponibilidad), identidades/roles individuales, cuotas y control de recursos de oficina; no activar sin pruebas de paridad y seguridad. No asumir que prototipo de metadata cubre producción geométrica IFC grande.
+4. **Trabajo real pagado y repetido:** no existe hoy un piloto pagado ni medición de horas profesionales. Comparar contra stack existente del comprador incluyendo configuración, correcciones, reemisión y revisión. Si un competidor resuelve el trabajo completo igual o mejor, recortar o pivotar.
 
 ## Gates
 
