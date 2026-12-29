@@ -19,7 +19,7 @@ function configure(){
 }
 
 test('external document gate needs expected register, explicit bindings and fields',async()=>{
- global.fetch=jest.fn(async()=>({ok:true,json:async()=>baseReport}));
+ global.fetch=jest.fn(async()=>({ok:true,text:async()=>JSON.stringify(baseReport)}));
  fireEvent.click(configure());
  await screen.findByText('Paquete: campos documentales coinciden');
  expect(screen.getByText('1 coincidencias')).toBeTruthy();
@@ -27,7 +27,7 @@ test('external document gate needs expected register, explicit bindings and fiel
 });
 
 test('a matching sheet cannot hide an unsupported package artifact',async()=>{
- global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...baseReport,status:'document_metadata_review_required',counts:{...baseReport.counts,unsupported_files:1},unsupported:[{filename:'extra.pdf'}]})}));
+ global.fetch=jest.fn(async()=>({ok:true,text:async()=>JSON.stringify({...baseReport,status:'document_metadata_review_required',counts:{...baseReport.counts,unsupported_files:1},unsupported:[{filename:'extra.pdf'}]})}));
  fireEvent.click(configure());
  await screen.findByText('Paquete: revisión requerida');
  expect(screen.getByText('1 archivos no verificables')).toBeTruthy();
@@ -40,7 +40,7 @@ test('configuration is locked during verification and unlocked afterwards',async
  fireEvent.click(configure());
  expect(screen.getByLabelText('Prefijo exacto de código PDF').disabled).toBe(true);
  expect(screen.getByLabelText('Tag de revisión CAD').disabled).toBe(true);
- resolve({ok:true,json:async()=>baseReport});
+ resolve({ok:true,text:async()=>JSON.stringify(baseReport)});
  await screen.findByText('Paquete: campos documentales coinciden');
  expect(screen.getByLabelText('Tag de revisión CAD').disabled).toBe(false);
 });
@@ -52,14 +52,28 @@ test('programmatic config edit during an in-flight request invalidates stale res
  const prefix=screen.getByLabelText('Prefijo exacto de código PDF');
  expect(prefix.disabled).toBe(true);
  fireEvent.change(prefix,{target:{value:'CODE'}});
- resolve({ok:true,json:async()=>baseReport});
+ resolve({ok:true,text:async()=>JSON.stringify(baseReport)});
  await waitFor(()=>expect(verify.disabled).toBe(false));
  expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
 });
 test('changing representative preview page clears earlier package result',async()=>{
- global.fetch=jest.fn(async()=>({ok:true,json:async()=>baseReport}));
+ global.fetch=jest.fn(async()=>({ok:true,text:async()=>JSON.stringify(baseReport)}));
  fireEvent.click(configure());
  await screen.findByText('Paquete: campos documentales coinciden');
  fireEvent.change(screen.getByLabelText('Página de ejemplo'),{target:{value:'2'}});
  expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
+});
+
+test('download preserves exact backend JSON numeric lexemes and digest payload',async()=>{
+ const raw=JSON.stringify({...baseReport,marker:400}).replace('"marker":400','"marker":400.0');
+ global.fetch=jest.fn(async()=>({ok:true,text:async()=>raw}));
+ const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;let captured;
+ URL.createObjectURL=jest.fn(blob=>{captured=blob;return 'blob:mock';});URL.revokeObjectURL=jest.fn();
+ const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ try{
+  fireEvent.click(configure());await screen.findByText('Paquete: campos documentales coinciden');
+  fireEvent.click(screen.getByRole('button',{name:'Descargar reporte con evidencia y hashes'}));
+  const downloaded=await new Promise(resolve=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.readAsText(captured);});
+  expect(downloaded).toBe(raw);expect(downloaded).toContain('"marker":400.0');
+ }finally{click.mockRestore();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}
 });

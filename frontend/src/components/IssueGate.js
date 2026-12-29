@@ -12,9 +12,9 @@ export default function IssueGate(){
     [pdfName,setPdfName]=useState(''),[page,setPage]=useState('1'),[image,setImage]=useState(null),[mode,setMode]=useState('code'),[start,setStart]=useState(null),
     [codeBox,setCodeBox]=useState(''),[revBox,setRevBox]=useState(''),[codePrefix,setCodePrefix]=useState('SHEET'),[revPrefix,setRevPrefix]=useState('REV'),
     [cadName,setCadName]=useState(''),[cadInfo,setCadInfo]=useState(null),[block,setBlock]=useState(''),[codeTag,setCodeTag]=useState(''),[revTag,setRevTag]=useState(''),
-    [report,setReport]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
+    [report,setReport]=useState(null),[reportRaw,setReportRaw]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const configEpoch=useRef(0);
-  const reset=()=>{configEpoch.current+=1;setReport(null);setError('');};
+  const reset=()=>{configEpoch.current+=1;setReport(null);setReportRaw(null);setError('');};
   const cb=parseBox(codeBox),rb=parseBox(revBox);
   const ready=register&&bindings&&files.length&&cb&&rb&&block.trim()&&codeTag.trim()&&revTag.trim()&&!busy;
   async function request(action){
@@ -28,16 +28,17 @@ export default function IssueGate(){
       else{
         f.append('register',register);f.append('bindings',bindings);files.forEach(x=>f.append('files',x));
         f.append('config',JSON.stringify({pdf_code_box:cb,pdf_revision_box:rb,pdf_code_prefix:codePrefix,pdf_revision_prefix:revPrefix,dxf_block:block,dxf_code_tag:codeTag,dxf_revision_tag:revTag}));
-        setReport(null);
+        setReport(null);setReportRaw(null);
       }
       const r=await fetch('/api/v1/issue-gate/'+action,{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo verificar el paquete.');}
-      const x=await r.json();
+      const raw=action==='verify'?await r.text():null;
+      const x=raw===null?await r.json():JSON.parse(raw);
       if(epoch!==configEpoch.current)return;
       if(action==='register')setRegisterInfo(x);
       else if(action==='pdf-preview'){setImage(x);setStart(null);}
       else if(action==='cad-inspect')setCadInfo(x);
-      else setReport(x);
+      else{setReport(x);setReportRaw(raw);}
     }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
   }
   function selectBox(event){
@@ -113,7 +114,7 @@ export default function IssueGate(){
       {report.unmapped.map((x,i)=><Typography variant="body2" key={i} color="warning.main">Sin vínculo: {x.filename} · {x.page?'página '+x.page:x.layout}</Typography>)}
       {(report.unsupported||[]).map((x,i)=><Typography variant="body2" key={i} color="error">Archivo no verificable: {x.filename}</Typography>)}
       <Alert severity="warning">{report.limitations.join(' ')}</Alert>
-      <Button variant="contained" onClick={()=>download(JSON.stringify(report,null,2),'control-documental.json','application/json')}>Descargar reporte con evidencia y hashes</Button>
+      <Button variant="contained" disabled={!reportRaw} onClick={()=>download(reportRaw,'control-documental.json','application/json')}>Descargar reporte con evidencia y hashes</Button>
     </Stack></Paper>}
   </Stack>;
 }
