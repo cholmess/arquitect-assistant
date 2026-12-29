@@ -5,9 +5,10 @@ existing **Adjuntar evidencia** workflow accepts files up to 50 MiB, hashes
 bytes in the browser, and marks the dossier item as `received`, never as
 reviewed. The dedicated specialty archive is capped at 48 MiB compressed and
 uncompressed, so its exact ZIP already fits this generic evidence path.
-The separate typed receipt-inspection path is capped at 8 MiB and does not
-recognize these manifests; it is deliberately not changed. In particular, do
-not attach a generated `DRAFT`/`UNVERIFIED` sheet as a verified project issue.
+The typed receipt-inspection path recognizes the compact portable JSON receipt
+(not the full draft manifest or ZIP) and caps this receipt at 16 KiB. In
+particular, do not attach a generated `DRAFT`/`UNVERIFIED` sheet as a verified
+project issue.
 
 For a lightweight portable inventory (no original IFC submission):
 
@@ -35,7 +36,8 @@ no code calls the PDF valid or compares its drawing content.
 2. Retain the exact original ZIP and source separately in the authorized project
    file store. No source or derived document is sent by the receipt exporter.
 3. In the dossier use **Adjuntar evidencia** (not typed receipt inspection),
-   pick the exact ZIP and/or compact JSON. Evidence status remains received;
+   pick the exact ZIP and/or compact JSON. The compact JSON may alternatively
+   be inspected first with the typed receipt dialog. Evidence status remains received;
    review of drawing content and project revision remains human work.
 4. For a later audit, reacquire the identical ZIP and reproduce the portable
    receipt locally, comparing exact receipt and member hashes. A dossier hash
@@ -48,3 +50,28 @@ not retained as product fixtures or rerun for this handoff. The compact helper
 was tested against freshly generated synthetic direct and expanded archive
 bytes and self-consistently rehashed contradictions. No raw licensed assets or
 customer documents published.
+
+## Optional project receipt-only inspection
+
+The dossier's **Inspeccionar recibo JSON** now recognizes the exact compact
+`large-specialty-portable-receipt/v1` schema. It checks the self-digest, fixed
+three-member inventory and bounds, declared IFC source/config/nominal paper
+fit, population arithmetic (direct + explicit space descendants, omissions,
+excluded openings, emitted segments), and false approval/authority/source
+verification boundaries. Installed IFC schema declarations (not a source IFC)
+reject invented schema names; a nonempty segment population cannot have a
+point-only extent, and a claimed header-checked PDF needs at least five bytes.
+One-axis projected extents remain admissible. Nominal extent/band metres are declarations; the
+compact receipt does not prove the source IFC unit. No ZIP/manifest/member,
+original IFC, DXF or PDF is uploaded or read by this inspector. A coherently
+altered receipt can be internally consistent; no receipt alone proves that the
+local verifier ran, no signature or current revision proof.
+
+The browser binds the inspector response's file hash, embedded digest, counts,
+references and scope text to the exact selected JSON. It does not attempt to
+recreate Python canonical floating-point serialization from JavaScript's
+parsed numbers; the isolated inspector checks the canonical receipt digest.
+An explicit **Adjuntar como recibido** records selected JSON bytes' hash and
+name in the chosen dossier item, with no automatic review/approval/submission
+or project-revision proof. Keep the exact local ZIP separately to independently
+reproduce the receipt later. Generic evidence attachment remains available.

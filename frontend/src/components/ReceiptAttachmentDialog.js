@@ -6,7 +6,7 @@ import {parseReleaseJSON} from './releaseConfigJSON';
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations'];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable'];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -29,14 +29,16 @@ const STATUS_LABELS={
  strict_gate_replay_with_pending_declared:'Replay de control con pendientes declarados (no conforme)',
  review_archive_reproduced_pending:'Replay de paquete declarado; revisión humana pendiente',
  review_archive_reproduced_blocked:'Replay de paquete declarado; sigue bloqueado',
- received_only_human_declarations:'Declaraciones humanas recibidas; no revisión verificada'
+ received_only_human_declarations:'Declaraciones humanas recibidas; no revisión verificada',
+ documentary_draft_review_required:'Borrador de especialidad declarado; revisión humana pendiente'
 };
 const NEW_KIND_STATUSES={
  office_literal_register:['literal_derivative_not_approved'],
  office_literal_reverification:['literal_derivative_reverified','literal_derivative_reverification_blocked'],
  gate_source_reverification:['strict_gate_replay_metadata_match_declared','strict_gate_replay_with_pending_declared'],
  review_archive_replay:['review_archive_reproduced_pending','review_archive_reproduced_blocked'],
- document_review_declarations:['received_only_human_declarations']
+ document_review_declarations:['received_only_human_declarations'],
+ large_specialty_portable:['documentary_draft_review_required']
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -92,11 +94,46 @@ async function bindHumanDeclaration(report,raw,parsed){
  references.push(...Object.entries(p.baseline.ledger_source_bindings).map(([label,sha256])=>({label,sha256})));
  if(canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references))throw fail();
 }
+const specialtySchema='large-specialty-portable-receipt/v1',specialtyKind='large_specialty_portable';
+async function bindSpecialtyDeclaration(report,raw,parsed){
+ if(parsed?.schema!==specialtySchema&&report.kind!==specialtyKind)return;
+ const fail=()=>new Error('La respuesta no coincide con el recibo exacto de especialidad seleccionado.');
+ const p=parseReleaseJSON(raw,16*1024),c=p?.counts,b=p?.boundaries,cfg=p?.declared_config,a=p?.archive;
+ if(p?.schema!==specialtySchema||report.kind!==specialtyKind||p.status!=='documentary_draft_review_required'||report.declared_status!==p.status||
+    report.embedded_digest.field!=='receipt_sha256'||report.embedded_digest.sha256!==p.receipt_sha256||report.label!=='Borrador de especialidad IFC declarado'||!c||!b||!cfg||!a?.members||!p.source_reference)throw fail();
+ const trueFields=['zip_member_bytes_hash_checked','declared_manifest_consistency_checked','dxf_line_identity_segments_and_nominal_viewport_reread','pdf_member_hash_and_header_checked'];
+ const falseFields=['pdf_vectors_reread','original_ifc_bytes_reread','source_geometry_verified','current_project_revision_verified','authorship_authenticated','professional_approval','whole_level_coverage_verified','design_inferred'];
+ if(Object.keys(b).length!==12||trueFields.some(k=>b[k]!==true)||falseFields.some(k=>b[k]!==false))throw fail();
+ const countFields=['selected_elements','included_elements','selected_omitted','unselected_elements','excluded_opening_elements','model_ifc_elements_total','direct_selected','direct_included','direct_omitted','space_descendant_selected','space_descendant_included','space_descendant_omitted','declared_mesh_triangles','projected_dxf_segments'];
+ const expanded=p.draft_schema==='large-specialty-space-documentary-draft/v1';
+ const paper={A3:[420,297],A2:[594,420],A1:[841,594]}[cfg.paper],extent=p.nominal_extent_m;
+ if(!/^[A-Za-z0-9 _.-]{1,40}$/.test(p.displayed_ifc_level)||typeof p.displayed_ifc_level!=='string'||!Number.isSafeInteger(cfg.storey_step_id)||cfg.storey_step_id<1||cfg.storey_step_id>2147483647||
+    !['estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'].includes(cfg.discipline)||!['section','projection'].includes(cfg.mode)||!Array.isArray(paper)||![20,25,50,75,100,150,200,250,500].includes(cfg.scale)||
+    !Array.isArray(extent)||extent.length!==4||extent.some(v=>!Number.isFinite(v)||Math.abs(v)>1e7)||extent[0]>extent[2]||extent[1]>extent[3]||(extent[0]===extent[2]&&extent[1]===extent[3])||
+    (extent[2]-extent[0])*1000/cfg.scale>paper[0]-30||(extent[3]-extent[1])*1000/cfg.scale>paper[1]-72)throw fail();
+ if(p.draft_schema!==(expanded?'large-specialty-space-documentary-draft/v1':'large-specialty-documentary-draft/v1')||cfg.schema!==(expanded?'large-specialty-storey-spaces-draft/v1':'large-specialty-draft/v1')||
+    Object.keys(c).length!==countFields.length||countFields.some(k=>!Number.isSafeInteger(c[k])||c[k]<0)||c.included_elements<1||c.selected_elements>3500||countFields.slice(0,12).some(k=>c[k]>10000)||c.declared_mesh_triangles>500000||c.projected_dxf_segments>50000||c.declared_mesh_triangles<c.included_elements||c.projected_dxf_segments<c.included_elements||c.included_elements+c.selected_omitted!==c.selected_elements||c.selected_elements+c.unselected_elements+c.excluded_opening_elements!==c.model_ifc_elements_total||
+    c.direct_included+c.direct_omitted!==c.direct_selected||c.space_descendant_included+c.space_descendant_omitted!==c.space_descendant_selected||c.direct_selected+c.space_descendant_selected!==c.selected_elements||c.direct_included+c.space_descendant_included!==c.included_elements||c.direct_omitted+c.space_descendant_omitted!==c.selected_omitted||(!expanded&&c.space_descendant_selected!==0))throw fail();
+ const names=['manifest.json','specialty.dxf','specialty.pdf'];
+ const maxPackage=48*1024*1024,minZip=22+names.reduce((n,name)=>n+76+2*name.length+1,0);
+ if(!Number.isSafeInteger(a.bytes)||a.bytes<minZip||a.bytes>maxPackage||Object.keys(a.members).length!==3||names.some(n=>!a.members[n]||!HASH.test(a.members[n].sha256)||!Number.isSafeInteger(a.members[n].bytes)||a.members[n].bytes<1||a.members[n].bytes>maxPackage)||
+    a.members['specialty.pdf'].bytes<5||names.reduce((n,name)=>n+a.members[name].bytes,0)>maxPackage||
+    !HASH.test(p.source_reference.sha256)||!HASH.test(a.sha256)||!HASH.test(p.manifest_sha256)||!HASH.test(p.segment_content_sha256))throw fail();
+ // Already bound to exact raw file SHA by validateResponse; don't stringify
+ // IEEE754 numeric coordinates to recompute Python's float-preserving digest.
+ // The server checked the selected receipt's canonical digest. Compare all
+ // displayed counts/references/scope with the exact parsed selected bytes.
+ const metrics=[['Elementos seleccionados declarados','selected_elements'],['Incluidos declarados','included_elements'],['Omitidos seleccionados declarados','selected_omitted'],['No seleccionados declarados','unselected_elements'],['Aberturas excluidas declaradas','excluded_opening_elements'],['Incluidos directos declarados','direct_included'],['Incluidos de espacios declarados','space_descendant_included'],['Segmentos DXF declarados','projected_dxf_segments']].map(([label,k])=>({label,value:c[k]}));
+ const references=[{label:'IFC original declarado',sha256:p.source_reference.sha256},{label:'ZIP declarado',sha256:a.sha256},{label:'Manifiesto canónico declarado',sha256:p.manifest_sha256},{label:'Contenido de segmentos declarado',sha256:p.segment_content_sha256},...names.map(n=>({label:n,sha256:a.members[n].sha256}))];
+ const scope=`Alcance declarado: ${expanded?'nivel directo + espacios explícitos':'nivel directo'}; nivel IFC ${p.displayed_ifc_level} (STEP ${cfg.storey_step_id}), ${cfg.discipline}, ${cfg.mode}, papel ${cfg.paper} escala 1:${cfg.scale}. Banda y extensión declaradas en metros, sin verificar unidad de fuente. Sólo se inspeccionó el JSON: no se recibió ni reabrió ZIP, manifiesto, IFC, DXF o PDF. El recibo declara comprobaciones locales previas, no autentica fuente, vigencia, geometría, cobertura total, diseño o aprobación. Adjuntar conserva evidencia recibida.`;
+ if(canonicalArchive(report.metrics)!==canonicalArchive(metrics)||canonicalArchive(report.references)!==canonicalArchive(references)||report.scope!==scope)throw fail();
+}
 async function bindSelectedDeclaration(report,selected){
  const raw=await readFile(selected,true);let parsed;
  try{parsed=JSON.parse(raw);}catch{}
  await bindArchiveDeclaration(report,raw,parsed);
  await bindHumanDeclaration(report,raw,parsed);
+ await bindSpecialtyDeclaration(report,raw,parsed);
 }
 export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);

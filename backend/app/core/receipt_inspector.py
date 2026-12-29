@@ -741,6 +741,50 @@ def document_review_declaration_receipt(r):
                   "Sólo se inspeccionó el JSON autocontenido y su estructura. No se recibió ni reprodujo el ZIP, expediente, declaraciones originales o PDF/DXF; no se comprueba que la persona revisó el contenido ni se autentica su identidad, vigencia o aprobación. Adjuntar conserva evidencia recibida, no revisión o presentación.")
 
 
+
+def specialty_portable_receipt(r):
+    # Only compact JSON is supplied. Never call archive/DXF/IFC/PDF reader.
+    from app.core import large_specialty as specialty,large_specialty_compare as compare
+    from app.core.plan_compiler import PAPERS
+    fields=("schema","status","archive","source_reference","manifest_sha256","draft_schema","ifc_schema","declared_config","displayed_ifc_level","nominal_extent_m","segment_content_sha256","counts","boundaries","limitations","receipt_sha256")
+    require(exact(r,fields) and r["schema"]=="large-specialty-portable-receipt/v1" and r["status"]=="documentary_draft_review_required","Formato de recibo de especialidad no reconocido.")
+    hashcheck(r,"receipt_sha256")
+    true_fields=("zip_member_bytes_hash_checked","declared_manifest_consistency_checked","dxf_line_identity_segments_and_nominal_viewport_reread","pdf_member_hash_and_header_checked")
+    false_fields=("pdf_vectors_reread","original_ifc_bytes_reread","source_geometry_verified","current_project_revision_verified","authorship_authenticated","professional_approval","whole_level_coverage_verified","design_inferred")
+    b=r["boundaries"];require(exact(b,(*true_fields,*false_fields)) and all(b[k] is True for k in true_fields) and all(b[k] is False for k in false_fields),"Alcance declarado de especialidad contradictorio.")
+    require(r["limitations"]==["Local exact ZIP/DXF consistency only. References are declared by the archive; hashes are not signatures.","No original IFC or PDF drawing vectors reread; no engineering geometry, design, visibility or approval verified.","Attach as received evidence only; independently confirm project revision and retain exact archive separately."],"Límites declarados de especialidad alterados.")
+    a=r["archive"];require(exact(a,("bytes","sha256","members")) and good(a["sha256"]) and type(a["bytes"]) is int and 22<a["bytes"]<=specialty.MAX_PACKAGE,"ZIP de especialidad declarado inválido.")
+    names=("manifest.json","specialty.dxf","specialty.pdf");members=a["members"];require(exact(members,names),"Inventario declarado de especialidad inválido.")
+    for m in members.values():
+        require(exact(m,("bytes","sha256")) and type(m["bytes"]) is int and 0<m["bytes"]<=specialty.MAX_PACKAGE and good(m["sha256"]),"Miembro declarado de especialidad inválido.")
+    # Only uncompressed member lengths are declared. Do not infer compression
+    # ratio, exact archive bytes, or CRC from them. ZIP envelope minimum still
+    # follows from the fixed simple three-member structure of the producer.
+    min_zip=22+sum(76+2*len(n)+1 for n in names)
+    require(min_zip<=a["bytes"] and members["specialty.pdf"]["bytes"]>=len(b"%PDF-") and sum(m["bytes"] for m in members.values())<=specialty.MAX_PACKAGE,"Tamaños declarados de especialidad incoherentes.")
+    source=r["source_reference"];require(exact(source,("filename","sha256")) and isinstance(source["filename"],str) and re.fullmatch(r"[A-Za-z0-9 .()_-]{1,120}\.ifc",source["filename"],re.I) and good(source["sha256"]) and good(r["manifest_sha256"]) and good(r["segment_content_sha256"]),"Referencias de especialidad inválidas.")
+    cfg=specialty.validate_request(r["declared_config"]);expanded=cfg["schema"]==specialty.SPACE_SCHEMA
+    require(r["draft_schema"]==(compare.EXPANDED if expanded else compare.DIRECT) and compare.step_ok(cfg["storey_step_id"]) and isinstance(r["ifc_schema"],str) and re.fullmatch(r"IFC[0-9][A-Z0-9_]{0,35}",r["ifc_schema"]) and isinstance(r["displayed_ifc_level"],str) and specialty.LEVEL.fullmatch(r["displayed_ifc_level"]),"Alcance de nivel declarado incoherente.")
+    # Use only installed schema declarations, never an IFC file or parser.
+    identities=compare.DeclaredIdentities(r["ifc_schema"])
+    identities.add({"step_id":cfg["storey_step_id"],"guid":cfg["storey_guid"],"type":"IfcBuildingStorey"})
+    e=r["nominal_extent_m"];require(isinstance(e,list) and len(e)==4 and all(compare.point_number(v) for v in e) and e[0]<=e[2] and e[1]<=e[3] and (e[0]<e[2] or e[1]<e[3]),"Extensión nominal declarada en metros inválida.")
+    pw,ph=PAPERS[cfg["paper"]];require((e[2]-e[0])*1000/cfg["scale"]<=pw-30 and (e[3]-e[1])*1000/cfg["scale"]<=ph-72,"Extensión declarada no cabe en papel/escala nominal.")
+    c=r["counts"];population=("selected_elements","included_elements","selected_omitted","unselected_elements","excluded_opening_elements","model_ifc_elements_total","direct_selected","direct_included","direct_omitted","space_descendant_selected","space_descendant_included","space_descendant_omitted")
+    require(exact(c,(*population,"declared_mesh_triangles","projected_dxf_segments")) and all(compare.count_ok(c[k],compare.MAX_ELEMENTS) for k in population) and compare.count_ok(c["declared_mesh_triangles"],500000) and compare.count_ok(c["projected_dxf_segments"],compare.MAX_SEGMENTS),"Conteos de especialidad declarados inválidos.")
+    require(0<c["included_elements"]<=c["selected_elements"]<=3500 and c["included_elements"]+c["selected_omitted"]==c["selected_elements"]
+            and c["selected_elements"]+c["unselected_elements"]+c["excluded_opening_elements"]==c["model_ifc_elements_total"]
+            and c["direct_included"]+c["direct_omitted"]==c["direct_selected"] and c["space_descendant_included"]+c["space_descendant_omitted"]==c["space_descendant_selected"]
+            and c["direct_selected"]+c["space_descendant_selected"]==c["selected_elements"] and c["direct_included"]+c["space_descendant_included"]==c["included_elements"] and c["direct_omitted"]+c["space_descendant_omitted"]==c["selected_omitted"]
+            and (expanded or all(c[k]==0 for k in ("space_descendant_selected","space_descendant_included","space_descendant_omitted")))
+            and c["declared_mesh_triangles"]>=c["included_elements"] and c["projected_dxf_segments"]>=c["included_elements"],"Conteos de especialidad declarados contradictorios.")
+    scope=(f"Alcance declarado: {'nivel directo + espacios explícitos' if expanded else 'nivel directo'}; nivel IFC {r['displayed_ifc_level']} (STEP {cfg['storey_step_id']}), {cfg['discipline']}, {cfg['mode']}, papel {cfg['paper']} escala 1:{cfg['scale']}. Banda y extensión declaradas en metros, sin verificar unidad de fuente. "
+           "Sólo se inspeccionó el JSON: no se recibió ni reabrió ZIP, manifiesto, IFC, DXF o PDF. El recibo declara comprobaciones locales previas, no autentica fuente, vigencia, geometría, cobertura total, diseño o aprobación. Adjuntar conserva evidencia recibida.")
+    metrics=[metric(label,c[k]) for label,k in (("Elementos seleccionados declarados","selected_elements"),("Incluidos declarados","included_elements"),("Omitidos seleccionados declarados","selected_omitted"),("No seleccionados declarados","unselected_elements"),("Aberturas excluidas declaradas","excluded_opening_elements"),("Incluidos directos declarados","direct_included"),("Incluidos de espacios declarados","space_descendant_included"),("Segmentos DXF declarados","projected_dxf_segments"))]
+    references=[ref("IFC original declarado",source["sha256"]),ref("ZIP declarado",a["sha256"]),ref("Manifiesto canónico declarado",r["manifest_sha256"]),ref("Contenido de segmentos declarado",r["segment_content_sha256"]),*[ref(n,members[n]["sha256"]) for n in names]]
+    return result("large_specialty_portable","Borrador de especialidad IFC declarado",r,"receipt_sha256",r["status"],metrics,references,scope)
+
+
 def inspect(blob):
     try:
         r=ledger.decode(blob)
@@ -752,6 +796,10 @@ def inspect(blob):
             out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
         elif schema=="gate-source-reverification/v1":out=gate_source_reverification_receipt(r)
         elif schema=="release-review-archive-replay/v1":out=review_archive_replay_receipt(r)
+        elif schema=="large-specialty-portable-receipt/v1":
+            from app.core.large_specialty_receipt import MAX_RECEIPT
+            require(len(blob)<=MAX_RECEIPT,"Recibo de especialidad excede límite.")
+            out=specialty_portable_receipt(r)
         elif schema=="document-review-declaration-receipt/v1":
             from app.core.document_review_declarations import MAX_DECLARATIONS
             require(len(blob)<=MAX_DECLARATIONS,"Recibo de declaraciones excede límite.")
