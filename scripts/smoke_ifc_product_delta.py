@@ -11,6 +11,7 @@ sys.path[:0]=[str(ROOT/'backend'),str(ROOT/'backend'/'tests')]
 from main import app
 from test_ifc_products import fixture,g
 from test_ifc_product_delta import edit
+from app.core.cad_revision import proposal_id
 
 BUILD=ROOT/'frontend'/'build'
 app.mount('/static',StaticFiles(directory=BUILD/'static'),name='smoke-delta-static')
@@ -60,11 +61,14 @@ def run():
             page.get_by_role('checkbox',name='Presupuesto / cubicación').check()
             page.get_by_role('checkbox',name='Registro de especificaciones').check()
             page.get_by_role('checkbox',name='Confirmo este mapeo entre el dato IFC y el campo documental, incluida su representación textual (no aprobación técnica).').check()
-            page.get_by_role('button',name='Verificar borrador contra ambas fuentes IFC').click()
+            with page.expect_response(lambda r:r.url.endswith('/closure-draft') and r.request.method=='POST') as draft_response:
+                page.get_by_role('button',name='Verificar borrador contra ambas fuentes IFC').click()
             page.get_by_text('Borrador verificado contra los dos IFC; sin aprobación.',exact=True).wait_for(timeout=30000)
             with page.expect_download(timeout=20000) as dl:
                 page.get_by_role('button',name='Descargar borrador JSON para Cierre de cambios').click()
-            envelope=json.loads(Path(dl.value.path()).read_text())
+            raw=Path(dl.value.path()).read_bytes(); assert raw==draft_response.value.body()
+            envelope=json.loads(raw)
+            assert envelope['evidence_sha256']==proposal_id({k:v for k,v in envelope.items() if k!='evidence_sha256'})
             assert not envelope['contract']['approved'] and envelope['mappings']=={}
             assert envelope['contract']['changes']==[{'id':'EQ-01','field':'width','old':'900.00','new':'1000.00','unit':'mm','required_roles':['boq','schedule','spec_register']}]
             assert envelope['evidence']['comparison_sha256']==report['confirmation_sha256']

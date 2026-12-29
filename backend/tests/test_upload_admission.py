@@ -291,3 +291,9 @@ def test_native_stationery_reissue_caps_and_exclusive_routes():
         assert _route_limit(scope(path=path),ROUTE_LIMITS)==cap*MIB
         assert _heavy_route(scope(path=path)) is (name!='native-reissue/inspect')
     assert _route_limit(scope(path='/api/v1/plan-compiler/other'),ROUTE_LIMITS)==68*MIB
+
+
+def test_ifc_closure_reread_has_exclusive_admission_and_full_body_cap():
+    from app.core.upload_admission import _heavy_route
+    path='/api/v1/ifc-closure-verification/verify'
+    assert _route_limit(scope(path=path),ROUTE_LIMITS)==54*MIB and _heavy_route(scope(path=path))

@@ -22,7 +22,7 @@ export const TOOL_GROUPS = [
   {label:'Emitir y cerrar', links:[
     ['Proyecto','/proyecto'], ['Reemisión','/reemision'], ['Reemisión anclada','/reemitir'],
     ['Emisión completa','/emision'], ['Control de entrega','/control-entrega'],
-    ['Cierre de cambios','/cierre-cambios'], ['Expediente de cambio','/expediente-cambio'],
+    ['Cierre de cambios','/cierre-cambios'], ['Reverificar origen IFC','/verificar-cierre-ifc'], ['Expediente de cambio','/expediente-cambio'],
   ]},
 ];
 

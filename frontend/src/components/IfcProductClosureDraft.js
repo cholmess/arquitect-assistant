@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 
-const ROLES={schedule:'Cuadro de equipos',boq:'Presupuesto / cubicación',spec_register:'Registro de especificaciones'};
+const ROLES={schedule:'Cuadro de equipos',boq:'Presupuesto / cubicación',spec_register:'Registro de especificaciones',native_dxf:'Atributos DXF nativos'};
 const LENGTH=['explicit_length_value_changed','explicit_other_typed_length_changed'];
 export function eligible(row,c){
   if(row.status!=='matched_changed'||row.before?.identity_status!=='unique'||row.after?.identity_status!=='unique'||row.before?.ifc_class!==row.after?.ifc_class)return false;
@@ -12,7 +12,7 @@ export function eligible(row,c){
 export const mappingFor=(row,c,i)=>({guid:row.guid,change_index:i,id:'',field:'',unit:'',required_roles:[],confirm_mapping:false,...(c.kind==='length_fact'?{formatted_old:'',formatted_new:''}:{})});
 const keyFor=m=>m.guid+':'+m.change_index;
 export default function IfcProductClosureDraft({report,baseline,current,coordinates,mappings,setMappings,disabled}){
-  const [result,setResult]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [result,setResult]=useState(null),[raw,setRaw]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   // A result may only be downloaded if it still corresponds to the exact
   // author mapping that generated it, not stale edits or removed rows.
   const [submitted,setSubmitted]=useState('');
@@ -20,18 +20,18 @@ export default function IfcProductClosureDraft({report,baseline,current,coordina
   const valid=mappings.length>0&&mappings.every(m=>m.id.trim()&&m.field.trim()&&m.unit&&m.required_roles.length&&m.confirm_mapping);
   const edit=(i,patch)=>{setMappings(before=>before.map((m,j)=>i===j?{...m,...patch,confirm_mapping:patch.confirm_mapping===true}:m));setResult(null);setError('');};
   async function preview(){
-    setBusy(true);setResult(null);setError('');setCopied('');
+    setBusy(true);setResult(null);setRaw('');setError('');setCopied('');
     try{
       const f=new FormData();f.append('baseline',baseline);f.append('current',current);
       f.append('confirm_common_coordinates',String(coordinates));f.append('confirmation_sha256',report.confirmation_sha256);
       const request=JSON.stringify(mappings);f.append('mappings_json',request);
       const r=await fetch('/api/v1/ifc-product-delta/closure-draft',{method:'POST',body:f});
-      const body=await r.json();if(!r.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo verificar el borrador.');
-      setResult(body);setSubmitted(request);
+      const text=await r.text();const body=JSON.parse(text);if(!r.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo verificar el borrador.');
+      setResult(body);setRaw(text);setSubmitted(request);
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   function download(){
-    const u=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=document.createElement('a');
+    const u=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');
     a.href=u;a.download='ifc-closure-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
   }
   if(!mappings.length)return <Alert severity="info">En una diferencia IFC apta, selecciona «Mapear al cierre» para preparar una propuesta documental. No se trasladan cambios de geometría, clase, relaciones o datos ausentes.</Alert>;

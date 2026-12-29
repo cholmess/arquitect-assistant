@@ -39,7 +39,7 @@ test('select IFC fact, declare all mapping details, then download only a reverif
       {field:'origin_m',kind:'local_origin',status:'explicit_local_origin_changed',before:[],after:[]}],unresolved:[]}],
     limitations:['Review'],confirmation_sha256:'confirmed'};
   const draft={contract:{approved:false,changes:[{id:'EQ1',field:'tag',old:'D001',new:'D002',unit:'texto',required_roles:['schedule']}]},evidence_sha256:'verified'};
-  global.fetch=jest.fn(async(url)=>({ok:true,json:async()=>url.includes('closure-draft')?draft:report}));
+  global.fetch=jest.fn(async(url)=>({ok:true,json:async()=>url.includes('closure-draft')?draft:report,text:async()=>JSON.stringify(url.includes('closure-draft')?draft:report)}));
   URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
   render(<IfcProductDelta/>);
   fireEvent.change(screen.getByLabelText('IFC anterior de productos'),{target:{files:[new File(['a'],'A.ifc')]}});
