@@ -152,6 +152,7 @@ jobs:
           python scripts/smoke_example_onboarding.py
           python scripts/smoke_contract_milestones.py
           python scripts/smoke_dossier_dependencies.py
+          python scripts/smoke_cde_repeat_register.py
       - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
         run: |
