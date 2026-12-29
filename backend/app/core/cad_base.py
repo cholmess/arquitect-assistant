@@ -16,7 +16,7 @@ UNITS={'mm':(4,.001),'cm':(5,.01),'m':(6,1.),'in':(1,.0254),'ft':(2,.3048)}
 VERSIONS={'AC1015','AC1018','AC1021','AC1024','AC1027','AC1032'}
 MAX_BOUNDARIES=2000
 
-def read_document(blob):
+def parse_document(blob):
     if not blob or len(blob)>MAX_DXF or b'AutoCAD Binary DXF' in blob[:256] or b'SECTION' not in blob[:512]:
         raise ValueError('Solo DXF de texto, hasta 15 MB.')
     try:
@@ -24,11 +24,15 @@ def read_document(blob):
             p=Path(td)/'source.dxf';p.write_bytes(blob)
             doc=ezdxf.readfile(p)
         if doc.dxfversion not in VERSIONS or len(doc.entitydb)>100_000:raise ValueError('Versión o complejidad DXF no compatible.')
-        audit=doc.audit()
-        if audit.errors or audit.fixes:raise ValueError('DXF requiere reparación; no se modificará automáticamente.')
         return doc
     except ValueError:raise
     except Exception as exc:raise ValueError('No se pudo leer DXF de texto válido.') from exc
+
+def read_document(blob):
+    doc=parse_document(blob)
+    audit=doc.audit()
+    if audit.errors or audit.fixes:raise ValueError('DXF requiere reparación; no se modificará automáticamente.')
+    return doc
 
 def inventory(blob):
     d=read_document(blob)

@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import {Link} from 'react-router-dom';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
 import RoomSchedule from './RoomSchedule';
 import DirectCadOverlay from './DirectCadOverlay';
@@ -44,6 +45,7 @@ export default function CadRoomDrafting(){
   return <Stack spacing={3}>
     <Box><Typography variant="h4">Producción sobre planos CAD existentes</Typography><Typography color="text.secondary">Ancla símbolos documentales sobre recintos explícitos de un DXF, conserva el original y genera copias por especialidad con entidades CAD editables.</Typography></Box>
     <Alert severity="warning">DXF de texto R2000–R2018, no DWG. No reconstruye habitaciones ambiguas, no diseña instalaciones. La relectura compara etiquetas normalizadas de entidades gráficas originales, no conserva bytes, objetos no gráficos o fidelidad de impresión garantizada. PDF opcional es vista ajustada a página para revisión.</Alert>
+    <Stack direction={{xs:"column",sm:"row"}} spacing={1}><Button component={Link} to="/cad-normalizar">Normalizar DXF con metadatos huérfanos</Button><Button component={Link} to="/cad-anotaciones">Sin contornos de recintos: overlay por textos</Button></Stack>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" disabled={busy} variant="outlined">Cargar plano DXF<input hidden type="file" accept=".dxf" aria-label="DXF arquitectónico base" onChange={e=>{setFile(e.target.files[0]||null);setInventory(null);clearCatalog();}}/></Button>
       {file&&<Typography>{file.name}</Typography>}

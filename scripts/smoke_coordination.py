@@ -371,6 +371,39 @@ def run():
                 assert z.read('original/base.dxf')==cad_source.read_bytes()
                 assert json.loads(z.read('review.json'))['outputs'][0]['added_modelspace_entities']==2
             print('PASS: existing millimetre DXF rooms → selected native symbols → copy verified without altering original')
+            from test_cad_normalization import orphan_drawing
+            orphan=Path(temp)/'orphan.dxf';orphan.write_bytes(orphan_drawing())
+            page.get_by_role('link',name='Normalizar DXF con metadatos huérfanos',exact=True).click()
+            page.get_by_label('DXF para normalización').set_input_files(str(orphan))
+            page.get_by_role('button',name='Auditar metadatos sin modificar original').click()
+            page.get_by_text('1 entidades gráficas verificadas',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo la eliminación de los metadatos listados y conservaré el archivo original.').check()
+            with page.expect_download(timeout=30000) as normal_download:
+                page.get_by_role('button',name='Exportar original, copia normalizada y auditoría').click()
+            with zipfile.ZipFile(normal_download.value.path()) as z:
+                assert z.read('original/base.dxf')==orphan.read_bytes()
+                assert json.loads(z.read('normalization-review.json'))['status']=='normalization_review_required'
+            print('PASS: orphan metadata DXF → isolated audit → explicit confirmation → byte-surgical normalized copy')
+            page.get_by_role('link',name='Continuar con overlay separado de anotaciones').click()
+            page.get_by_label('DXF para anclajes de texto').set_input_files(str(cad_source))
+            page.get_by_role('button',name='Inspeccionar textos y unidades').click()
+            page.get_by_role('combobox',name='Capa de anotaciones de referencia').click()
+            page.get_by_role('option',name='LABELS (2 textos)').click()
+            page.get_by_role('checkbox',name='Confirmo unidad real de dibujo y coordenadas WCS.').check()
+            page.get_by_role('button',name='Extraer puntos de texto explícitos').click()
+            page.get_by_text('2 puntos de texto · 0 omitidos',exact=True).wait_for(timeout=15000)
+            page.get_by_role('button',name='Seleccionar puntos visibles').click()
+            page.get_by_role('button',name='Usar marcador ilustrativo').click()
+            page.get_by_label('Fuente de decisión de overlay').fill('Explicit fixture markers')
+            page.get_by_role('button',name='Proponer símbolos separados').click()
+            page.get_by_text('2 posiciones documentales sin verificación de recinto',exact=True).wait_for(timeout=15000)
+            page.get_by_role('checkbox',name='Confirmo referencias y posiciones explícitas; revisaré el overlay alineado en CAD.').check()
+            with page.expect_download(timeout=30000) as annotation_download:
+                page.get_by_role('button',name='Exportar overlay separado y original').click()
+            with zipfile.ZipFile(annotation_download.value.path()) as z:
+                assert z.read('original/base.dxf')==cad_source.read_bytes()
+                assert json.loads(z.read('overlay-review.json'))['outputs'][0]['modelspace_entities']==2
+            print('PASS: explicit CAD labels → selected points → separate native overlay, original bytes unchanged')
             browser.close()
             print('PASS: actual CSV revisions and heterogeneous DXF → schema suggestion → human confirmation → byte-preserving copy')
             print('PASS: actual DXF upload → preview → individual approval → verified editable DXF ZIP')
