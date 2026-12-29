@@ -214,14 +214,9 @@ jobs:
           python scripts/smoke_sheet_binding_table.py
           python scripts/smoke_guided_change_sheet.py
           python scripts/smoke_guided_release_adversarial.py
-          python scripts/smoke_release_review_package.py
-          python scripts/smoke_review_archive_replay.py
-          python scripts/smoke_review_archive_receipt.py
-          python scripts/smoke_document_review_declarations.py
-          python scripts/smoke_document_review_receipt.py
           python scripts/smoke_gate_title_profile.py
           python scripts/smoke_gate_binding_candidates.py
-      - name: Original-source CAD analysis and receipt intake browser
+      - name: Original-source CAD analysis and exact gate replay
         if: matrix.group == 'release-cad'
         run: |
           # This legacy smoke accepts CHROMIUM_PATH; use the installed Playwright
@@ -229,9 +224,7 @@ jobs:
           export CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
           python scripts/smoke_original_source_analysis.py
           unset CHROMIUM_PATH
-          python scripts/smoke_receipt_inspector.py
           python scripts/smoke_gate_source_reverification.py
-          python scripts/smoke_literal_receipt_inspector.py
       - name: Project review, dossier workspace, sample onboarding and contractual milestones
         if: matrix.group == 'workspace'
         run: |
@@ -244,6 +237,16 @@ jobs:
           python scripts/smoke_v1_memory_navigation.py
           python scripts/smoke_first_use.py
           python scripts/smoke_retail_templates.py
+      - name: Archived review and received-only receipt intake browser
+        if: matrix.group == 'workspace'
+        run: |
+          python scripts/smoke_release_review_package.py
+          python scripts/smoke_review_archive_replay.py
+          python scripts/smoke_review_archive_receipt.py
+          python scripts/smoke_document_review_declarations.py
+          python scripts/smoke_document_review_receipt.py
+          python scripts/smoke_receipt_inspector.py
+          python scripts/smoke_literal_receipt_inspector.py
       - name: Durable local v2 activation, exact restore, adversarial CAS and CDE repeat
         if: matrix.group == 'workspace-v2'
         run: |

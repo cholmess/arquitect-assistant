@@ -157,3 +157,23 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     # No conditionally skipped mandatory check or checkout credential expansion.
     assert 'permissions:\n  contents: read' in text
     assert 'cache:' not in text and 'restore-keys:' not in text
+
+
+def test_archived_review_receipts_remain_required_on_workspace_shard():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    match=re.search(r"      - name: Archived review and received-only receipt intake browser\n"
+                    r"        if: matrix.group == 'workspace'\n        run: \|\n"
+                    r"((?:          python scripts/smoke_[a-z0-9_]+\.py\n)+)",text)
+    assert match is not None
+    moved=re.findall(r'smoke_([a-z0-9_]+)\.py',match[1])
+    assert moved==['release_review_package','review_archive_replay','review_archive_receipt',
+                   'document_review_declarations','document_review_receipt','receipt_inspector','literal_receipt_inspector']
+    assert all(text.count(f'python scripts/smoke_{name}.py')==1 for name in moved)
+    # Preserve the native original-analysis browser executable override, and
+    # independent strict-source replay on the release shard.
+    assert re.search(r"      - name: Original-source CAD analysis and exact gate replay\n"
+                     r"        if: matrix.group == 'release-cad'\n        run: \|\n"
+                     r"(?:(?!      - name:)[\s\S])*?unset CHROMIUM_PATH\n"
+                     r"          python scripts/smoke_gate_source_reverification.py",text)
+    assert 'max-parallel: 5' in text
+    assert 'group: [coordination-ifc, release-cad, workspace, workspace-v2, native-office]' in text

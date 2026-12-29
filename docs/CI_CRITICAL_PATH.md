@@ -44,3 +44,21 @@ Local exact prototype validation (sequential, no concurrent load imposed): 761 c
 The exact current collection is 874 (865 pre-partition + nine new partition regressions). Full local collection SHA is `4bab603a134d44d46ac145da5c8d18b2aeb6f55789eefc9321079dbeb03507ab`: A 217 / B 657, zero overlap and exact union. All 39 existing browser invocations (including source/office literal reverification and receipt inspector), the existing separate HTTPS path, and the complete pilot-container workflow remain unchanged. Focused static/partition coverage 18/18.
 
 Additional module timings on this exact checkout, sequential local tests: A's new documentary benchmark and gate source reverify modules 25 passed in 4.85s; B's new literal receipt/reverify, packaging, ledger ZIP, strict-identity and upload-admission modules 116 passed in 11.79s (includes existing tests in those modules; not exact incremental time). Combined with earlier actual whole-shard times, expected balance remains close enough (roughly 153s vs 164s local, not a measured full current split). Latest pre-split full suite already passed locally except unchanged missing Spanish OCR test per central integration. On historical PR42 the backend tail after browser completion was 121s; the newly added module costs do not suggest a material imbalance. A ≥60s wall-time improvement is plausible under comparable hosted conditions, not proven; other jobs/container runs may dominate, and current hosted timing must be measured before claiming savings.
+
+## Rebalance release / received-only browser workloads (same five runners)
+
+Measured exact PR48 product workflow 52594203310, raw step timestamps:
+
+| Shard | Total seconds | Active smoke seconds (approx) | Dependency/browser setup seconds |
+|---|---:|---:|---:|
+| release-cad | 234 | 164 | 61 |
+| coordination-ifc | 169 | 92 | 68 |
+| native-office | 172 | 114 | 54 |
+| workspace | 89 | 36 | 50 |
+| workspace-v2 | 107 | 49 | 55 |
+
+In release-cad, the five review package / archive / declaration flows took about 41.5s (19:18:04.9 to 19:18:46.4 UTC). The separate receipt-inspector and literal-receipt-inspector flows together took about 14s. Moving those seven independent, bounded browser scripts to the otherwise short **workspace** shard (which already handles project dossier receipts) would redistribute about 56s of the observed active work: historical arithmetic ~178s release, ~145s workspace, unchanged ~172s max of other browser groups. This is a plausible 45–60s critical-path reduction on comparable runners, not observed speedup. Native-office is not the spare shard here; moving the workload there would make it critical. No sixth runner or duplicate dependency/build/package setup.
+
+PR49 product workflow 52595282361: release-cad 236s, workspace 101s, other native-office/coordination 154/162s. Workspace-v2 rose to 216s from a 153s browser/system-dependency install outlier (only 38s active browser work); such variability limits realized savings even if workload balance improves. Do not claim that every PR will gain 45–60s. The no-extra-runner change simply eliminates avoidable sequential work from the usual critical shard.
+
+All moved scripts are standalone processes with fresh local browser and API server per script; no cross-script state or release-cad-only environment is required. The one legacy original-source script retains its installed Chromium path override and independent gate original-source replay remains on release-cad. The 52 exact existing smoke invocation lines/mode flags were compared as a multiset, unchanged; all five groups, same max parallelism, default artifact lock/SHA validation, backend full collection proofs, full Jest, distinct optional TLS build/security smoke, and required aggregate remain intact. No changed application, dependencies, fixture scope, checks, secrets or publish/deploy action. Local YAML and static tests passed; hosted exact-head run is required for observed latency.
