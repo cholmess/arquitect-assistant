@@ -1,4 +1,5 @@
 import React from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import "@testing-library/jest-dom";
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import {createHash} from 'crypto';
@@ -67,7 +68,8 @@ test('does not replace project with reserved code or exceed capacity',async()=>{
 });
 test('UI only creates on explicit click; commit once with original snapshot; displays stale rejection',async()=>{
  const w=emptyWorkspace();const onCommit=jest.fn(()=>{throw new Error('Cartera cambió; vuelve a intentar.');});
- render(<ExampleProjectOnboarding workspace={w} today={today} onCommit={onCommit}/>);
+ render(<MemoryRouter><ExampleProjectOnboarding workspace={w} today={today} onCommit={onCommit}/></MemoryRouter>);
+ expect(screen.getByRole('link',{name:'Probar flujo guiado'}).getAttribute('href')).toBe('/caso-entrega');
  expect(onCommit).not.toHaveBeenCalled();
  expect(screen.getByRole('checkbox')).not.toBeChecked();
  fireEvent.click(screen.getByRole('button',{name:'Crear proyecto de ejemplo'}));
