@@ -1,10 +1,10 @@
 """Generate editable documentary sheets from explicitly supplied IFC geometry."""
-import io,json,math,re,subprocess,sys,zipfile
-from pathlib import Path
+import io,json,math,re,zipfile
 import ezdxf,fitz
 from app.core.cad_revision import sha,proposal_id
 from app.core.plan_annotations import place_room_labels
 from app.core.sheet_profile import validate_profile,fitted_header,csv_register
+from app.core.ifc_runtime import run_json_worker,IFCWorkerError,cached_views,prefetch_views
 
 MAX_FILE=16*1024*1024
 MAX_TOTAL=60*1024*1024
@@ -17,13 +17,12 @@ PAPERS={'A3':(420,297),'A2':(594,420),'A1':(841,594)}
 def geometry(blob,cfg):
     if not blob or len(blob)>MAX_FILE:raise ValueError('IFC vacío o mayor a 16 MB.')
     try:
-        child=subprocess.run([sys.executable,str(Path(__file__).with_name('plan_ifc_worker.py'))],
-            input=json.dumps(cfg).encode()+b'\n'+blob,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=90)
-        if child.returncode:raise ValueError('El motor IFC excedió límites o no pudo extraer geometría.')
-        result=json.loads(child.stdout)
+        header=json.dumps(cfg).encode()+b'\n'
+        if len(header)>4096:raise ValueError('Configuración IFC demasiado extensa.')
+        result=run_json_worker('geometry',header+blob)
         if 'error' in result:raise ValueError(result['error'])
         return result
-    except (OSError,subprocess.TimeoutExpired,json.JSONDecodeError) as exc:
+    except IFCWorkerError as exc:
         raise ValueError('El motor IFC excedió límites o no pudo extraer geometría.') from exc
 
 def finite(v):
@@ -166,6 +165,12 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
         page.insert_text((PAGE_W-155*PT,y+10),'DXF: metros / coordenadas del proyecto',fontsize=8)
         return doc.tobytes()
 
+def model_geometry_config(levels,disc,room_tags=True):
+    mode='section' if disc in ('arquitectura','estructura') else 'projection'
+    views=[{'mode':mode,'z':level['section_z'],'bottom':level['band_bottom'],'top':level['band_top']} for level in levels]
+    return {'views':views,'include_rooms':disc=='arquitectura' and room_tags is True}
+
+
 def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*,preview_only=False,only_sheets=None,geometry_cache=None):
     mapping=validate(files,config)
     levels=levels_from_config(config)
@@ -180,18 +185,15 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
         if overlay['spec_sha256']!=confirmed_overlay_sha256 or overlay['scale']!=config['scale'] or overlay['paper']!=config.get('paper','A3') or set(overlay['levels'])!={l['level'] for l in levels}:
             raise ValueError('Confirma el contrato; sus niveles, escala y papel deben coincidir exactamente con el proyecto IFC.')
     batches=[{'reports':[],'by_disc':{},'labels':[]} for _ in levels]
-    for name,data in files:
+    # Reuse the caller's request-local cache (including preview → export).
+    if geometry_cache is None:geometry_cache={}
+    geometry_configs=[model_geometry_config(levels,mapping[name],config.get('room_tags',True)) for name,_ in files]
+    prefetch_views(geometry,[(data,cfg) for (_,data),cfg in zip(files,geometry_configs)],geometry_cache)
+    for (name,data),geometry_config in zip(files,geometry_configs):
         disc=mapping[name]
-        mode='section' if disc in ('arquitectura','estructura') else 'projection'
-        views=[{'mode':mode,'z':level['section_z'],'bottom':level['band_bottom'],'top':level['band_top']} for level in levels]
-        geometry_config={'views':views,'include_rooms':disc=='arquitectura' and config.get('room_tags',True) is True}
+        mode=geometry_config['views'][0]['mode']
         digest=sha(data)
-        cache_key=(digest,proposal_id(geometry_config))
-        if geometry_cache is not None and cache_key in geometry_cache:
-            models=geometry_cache[cache_key]
-        else:
-            models=geometry(data,geometry_config)['views']
-            if geometry_cache is not None:geometry_cache[cache_key]=models
+        models=cached_views(geometry,data,geometry_config,geometry_cache)
         for model,batch in zip(models,batches):
             elements=[{**e,'discipline':disc,'source_sha256':digest} for e in model['elements']]
             batch['by_disc'][disc]=elements

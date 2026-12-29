@@ -1,14 +1,11 @@
 """Bounded IFC metadata bridge. No geometry or engineering calculations."""
 import csv
 import io
-import json
 import re
-import subprocess
-import sys
 from collections import Counter
-from pathlib import Path
 
 from app.core.cad_revision import PLAIN, TOKEN, sha
+from app.core.ifc_runtime import run_json_worker,IFCWorkerError
 
 MAX_IFC_BYTES = 16 * 1024 * 1024
 GUID = re.compile(r"[0-3][0-9A-Za-z_$]{21}\Z")
@@ -18,18 +15,11 @@ def inspect_spaces(blob):
     if not blob or len(blob) > MAX_IFC_BYTES:
         raise ValueError("IFC vacío o mayor a 16 MB.")
     try:
-        child = subprocess.run(
-            [sys.executable, str(Path(__file__).with_name("ifc_worker.py"))],
-            input=blob, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
-            check=False,
-        )
-        if child.returncode:
-            raise ValueError("No se pudo leer el IFC dentro de los límites del lector.")
-        data = json.loads(child.stdout)
+        data = run_json_worker('metadata',blob)
         if 'error' in data:
             raise ValueError(data['error'])
         return data
-    except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError) as exc:
+    except IFCWorkerError as exc:
         raise ValueError("No se pudo leer el IFC dentro de los límites del lector.") from exc
 
 

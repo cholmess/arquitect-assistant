@@ -8,12 +8,10 @@ MAX_TRIANGLES=500_000
 MAX_SEGMENTS=100_000
 
 def run():
-    try:
-        import resource
-        resource.setrlimit(resource.RLIMIT_CPU,(75,75))
-        resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
-    except ImportError:
-        pass
+    # Fail closed if this host cannot enforce the worker resource ceilings.
+    import resource
+    resource.setrlimit(resource.RLIMIT_CPU,(75,75))
+    resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
     import ifcopenshell
     import ifcopenshell.geom
     cfg=json.loads(sys.stdin.buffer.readline(4096))
