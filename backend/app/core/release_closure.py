@@ -14,6 +14,7 @@ from collections import defaultdict
 
 from app.core.release_xlsx import Workbook
 from app.core.release_docx import DocxTable
+from app.core.release_dxf import DxfArtifact,tag as dxf_tag
 
 MAX_FILES = 12
 MAX_BYTES = 1024 * 1024
@@ -21,8 +22,8 @@ MAX_ROWS = 5000
 MAX_COLUMNS = 100
 MAX_CHANGES = 100
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}")
-FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx)", re.I)
-ROLES = {"schedule", "boq", "spec_register"}
+FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,123}\.(?:csv|xlsx|docx|dxf)", re.I)
+ROLES = {"schedule", "boq", "spec_register", "native_dxf"}
 
 
 def sha(data):
@@ -135,7 +136,7 @@ def validate(files, contract, mappings):
     if (not all(isinstance(n, str) and FILE.fullmatch(n) for n in names)
             or len({n.casefold() for n in names}) != len(names)
             or not isinstance(mappings, dict) or set(mappings) != set(names)):
-        raise ValueError("Nombres CSV/XLSX/DOCX simples y únicos; declara un esquema por archivo.")
+        raise ValueError("Nombres CSV/XLSX/DOCX/DXF simples y únicos; declara un esquema por archivo.")
     if (not exact_keys(contract, ("approved", "approved_by", "approval_ref", "changes"))
             or contract["approved"] is not True or not safe_text(contract["approved_by"])
             or not safe_text(contract["approval_ref"])):
@@ -160,26 +161,44 @@ def validate(files, contract, mappings):
         seen.add(key)
     byrole = {}
     for name, m in mappings.items():
+        dxf = name.lower().endswith(".dxf")
         xlsx = name.lower().endswith(".xlsx")
         docx = name.lower().endswith(".docx")
-        keys = (("role", "worksheet", "header_row", "id_column", "fields", "aliases") if xlsx else
+        keys = (("role", "layout", "block", "id_tag", "fields", "aliases") if dxf else
+                ("role", "worksheet", "header_row", "id_column", "fields", "aliases") if xlsx else
                 ("role", "table_index", "header_row", "id_column", "fields", "aliases") if docx else
                 ("role", "delimiter", "id_column", "fields", "aliases"))
         if (not exact_keys(m, keys)
                 or not isinstance(m["role"], str) or m["role"] not in ROLES
                 or m["role"] in byrole
+                or (m["role"]=="native_dxf") != dxf
+                or (dxf and (not safe_text(m["layout"],64) or not safe_text(m["block"],64) or not dxf_tag(m["id_tag"])))
                 or (xlsx and (not safe_text(m["worksheet"], 31) or type(m["header_row"]) is not int
                               or not 1 <= m["header_row"] <= MAX_ROWS))
                 or (docx and (type(m["table_index"]) is not int or not 1 <= m["table_index"] <= 100
                               or type(m["header_row"]) is not int or not 1 <= m["header_row"] <= MAX_ROWS))
-                or (not xlsx and not docx and m["delimiter"] not in (",", ";"))
-                or not safe_text(m["id_column"]) or not isinstance(m["fields"], dict)
+                or (not dxf and not xlsx and not docx and m["delimiter"] not in (",", ";"))
+                or (not dxf and not safe_text(m["id_column"])) or not isinstance(m["fields"], dict)
                 or not m["fields"] or len(m["fields"]) > MAX_COLUMNS
                 or not isinstance(m["aliases"], dict) or len(m["aliases"]) > MAX_ROWS):
             raise ValueError("Esquema inválido o más de un archivo para el mismo rol.")
         byrole[m["role"]] = name
         if not all(token(k) and token(v) for k, v in m["aliases"].items()):
             raise ValueError("Alias inválidos.")
+        if dxf:
+            value_tags,unit_tags=set(),set()
+            for field,b in m["fields"].items():
+                if (not token(field) or not isinstance(b,dict) or set(b) not in ({"attribute_tag","fixed_unit"},{"attribute_tag","unit_tag"})
+                        or not dxf_tag(b["attribute_tag"]) or ("unit_tag" in b and not dxf_tag(b["unit_tag"]))
+                        or ("fixed_unit" in b and not safe_text(b["fixed_unit"]))):
+                    raise ValueError("Vinculación de atributo DXF inválida.")
+                t=b["attribute_tag"].casefold()
+                if t in value_tags:raise ValueError("Más de un campo usa el mismo ATTRIB.")
+                value_tags.add(t)
+                if "unit_tag" in b:unit_tags.add(b["unit_tag"].casefold())
+            if m["id_tag"].casefold() in value_tags|unit_tags or value_tags&unit_tags:
+                raise ValueError("ID, valor y unidad deben usar ATTRIB independientes.")
+            continue
         value_cols, unit_cols = set(), set()
         for field, binding in m["fields"].items():
             if (not token(field) or not isinstance(binding, dict)
@@ -219,6 +238,12 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
         sources[name] = {"sha256": sha(data), "mapping_sha256": digest(mapping), "role": mapping["role"]}
         try:
             book = None
+            if name.lower().endswith(".dxf"):
+                book=DxfArtifact(data,mapping)
+                sources[name].update(format="dxf",layout=book.layout.name,block=book.definition.name,
+                                     matching_blocks_outside_layout=book.outside_scope)
+                tables[name]=("",[],[],{},book.ids,book)
+                continue
             if name.lower().endswith(".xlsx"):
                 book = Workbook(data, mapping["worksheet"], mapping["header_row"])
                 text, rows, spans = "", book.rows, []
@@ -262,7 +287,8 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
                 warnings.append({"file": name, "reason": "original_spreadsheet_formula_like_cells",
                                  "count": len(unsafe), "examples": [{"record": i, "column": col} for i, col in unsafe[:20]]})
         except (ValueError, UnicodeError, csv.Error) as exc:
-            blockers.append({"file": name, "reason": ("invalid_xlsx_or_schema" if name.lower().endswith(".xlsx") else
+            blockers.append({"file": name, "reason": ("invalid_dxf_or_schema" if name.lower().endswith(".dxf") else
+                              "invalid_xlsx_or_schema" if name.lower().endswith(".xlsx") else
                               "invalid_docx_or_schema" if name.lower().endswith(".docx") else "invalid_csv_or_schema"), "detail": str(exc)})
     for source_hash, names in sorted(source_hashes.items()):
         if require_distinct_sources and len(names) > 1:
@@ -304,7 +330,19 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
             if not matching:
                 add(entry, "missing_id"); continue
             if len(matching) != 1:
-                add(entry, "duplicate_id", {"records": [i + 1 for i in matching]}); continue
+                add(entry, "duplicate_id", {"records": [i[0].dxf.handle for i in matching] if isinstance(book,DxfArtifact) else [i + 1 for i in matching]}); continue
+            if isinstance(book,DxfArtifact):
+                try:entry.update(book.cell(local,binding))
+                except ValueError as exc:
+                    add(entry,"dxf_unsupported_attribute",{"detail":str(exc)});continue
+                unit,observed=entry["observed_unit"],entry["observed"]
+                if unit!=c["unit"]:add(entry,"unit_mismatch");continue
+                if observed==c["new"]:add(entry,"already_current");continue
+                if observed!=c["old"]:add(entry,"conflicting_value");continue
+                reason=book.edit_reason(binding,c["new"])
+                if reason:add(entry,"dxf_read_only_instruction",{"cell_reason":reason});continue
+                p={**entry,"contract_sha256":contract_sha};p["proposal_id"]=digest(p);proposals.append(p)
+                add(entry,"proposed",{"proposal_id":p["proposal_id"]});continue
             i = matching[0]
             j = columns[binding["value_column"]]
             observed = rows[i][j]
@@ -367,6 +405,8 @@ def scan(files, contract, mappings, *, require_distinct_sources=True):
               "limitations": ["CSV UTF-8, bounded XLSX scalar cells, and DOCX direct table scalar text only; one artifact per role. Non-verifiable workbook/document features are read-only; no free-text inference, CAD/BIM geometry or calculations.",
                               "Exact user-declared IDs/aliases, roles, units and field mappings only. No unit conversion.",
                               "Receipt is documentary closure within this declared scope; not engineering approval."]}
+    if any(n.lower().endswith(".dxf") for n,_ in files):
+        report["limitations"].append("DXF nativo: solo ATTRIB literal visible por flags y capa, bloque/layout/ID/tag explícitos, sin alterar geometría ni el ID estable; sin verificación de ajuste visual, viewport, CTB, PDF o aprobación. El conteo fuera del layout sólo incluye INSERT de primer nivel, no es búsqueda exhaustiva. La copia original DXF se incluye en sources/ para prueba independiente de bytes.")
     report["preview_sha256"] = digest(report)
     return report, tables
 
@@ -397,6 +437,9 @@ def export(files, contract, mappings, confirmation):
     for name, data in sorted(files):
         text, rows, spans, columns, _, book = tables[name]
         selected = [p for p in report["proposals"] if p["file"] == name]
+        if isinstance(book,DxfArtifact):
+            outputs[name]=book.patch(selected) if selected else data
+            continue
         expected = [r.copy() for r in rows]
         edits = []
         for p in selected:
@@ -428,15 +471,19 @@ def export(files, contract, mappings, confirmation):
     verified = scan(list(outputs.items()), contract, mappings, require_distinct_sources=False)[0]
     if verified["blockers"] or verified["proposals"]:
         raise ValueError("La relectura no confirma el cierre de todas las dependencias.")
-    receipt = {"status": "verified_declared_tabular_closure",
+    native_sources={name:{"sha256":sha(blob),"bytes":len(blob),"path":"sources/"+name} for name,blob in files if name.lower().endswith(".dxf")}
+    receipt = {"status": "verified_declared_mixed_closure" if native_sources else "verified_declared_tabular_closure",
                "preview": report, "confirmation": confirmation, "contract": contract,
                "mappings": mappings,
                "outputs": {name: {"sha256": sha(blob), "bytes": len(blob)} for name, blob in outputs.items()},
                "verification": verified}
+    if native_sources:receipt["native_dxf_sources"]=native_sources
     receipt["receipt_sha256"] = digest(receipt)
     z = io.BytesIO()
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, data in outputs.items():
             archive.writestr("copies/" + name, data)
+        for name,data in files:
+            if name in native_sources:archive.writestr("sources/"+name,data)
         archive.writestr("closure-evidence.json", json.dumps(receipt, ensure_ascii=False, indent=2))
     return z.getvalue()

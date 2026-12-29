@@ -174,3 +174,33 @@ test('Office demo loads actual three-format assets and requires human approval a
   const body = global.fetch.mock.calls[4][1].body;
   expect(body.getAll('files').map(f => f.name)).toEqual(['demo-equipos.xlsx', 'demo-presupuesto.csv', 'demo-eett.docx']);
 });
+
+test('Office plus native DXF demo explicitly maps attributes and reconfirms approval', async () => {
+  const config={
+    contract:{approved:true,approved_by:'DEMO',approval_ref:'CO-42',changes:[
+      {id:'FX-01',field:'modelo',old:'MX-A',new:'MX-B',unit:'texto',required_roles:['schedule','boq','spec_register']}
+    ]},
+    mappings:{
+      'demo-equipos.xlsx':{role:'schedule',worksheet:'Equipos',header_row:1,id_column:'ID',aliases:{},fields:{modelo:{value_column:'Modelo',unit_column:'Unidad'}}},
+      'demo-presupuesto.csv':{role:'boq',delimiter:';',id_column:'ID',aliases:{},fields:{modelo:{value_column:'Modelo',unit_column:'Unidad'}}},
+      'demo-eett.docx':{role:'spec_register',table_index:1,header_row:1,id_column:'ID',aliases:{},fields:{modelo:{value_column:'Modelo',unit_column:'Unidad'}}}
+    }
+  };
+  const cadCoverage={canonical_id:'FX-01',field:'modelo',role:'native_dxf',old:'MX-A',new:'MX-B',unit:'texto',observed:'MX-A',file:'demo-equipos.dxf',format:'dxf',layout:'Model',insert_handle:'31',attribute_handle:'32',attribute_tag:'MODEL',local_id:'FX-01',status:'proposed',proposal_id:'dxf-id'};
+  global.fetch=jest.fn(async url=>url.endsWith('configuration.json')?{ok:true,json:async()=>config}:url.includes('/examples/')?{ok:true,blob:async()=>new Blob(['synthetic'])}:{ok:true,json:async()=>({...reviewed,coverage:[cadCoverage]})});
+  render(<ReleaseClosure/>);
+  fireEvent.click(screen.getByRole('button',{name:'Cargar ejemplo Office + DXF nativo'}));
+  await screen.findByText('demo-equipos.dxf');
+  expect(screen.getByLabelText('Layout DXF exacto').value).toBe('Model');
+  expect(screen.getByLabelText('Tag ATTRIB valor modelo').value).toBe('MODEL');
+  expect(checkButton().disabled).toBe(true);
+  approve();fireEvent.click(checkButton());
+  await screen.findByText(/Layout Model · INSERT 31 · ATTRIB MODEL/);
+  const form=global.fetch.mock.calls[5][1].body;
+  expect(form.getAll('files').map(f=>f.name)).toEqual(['demo-equipos.xlsx','demo-presupuesto.csv','demo-eett.docx','demo-equipos.dxf']);
+  const m=JSON.parse(form.get('mappings'))['demo-equipos.dxf'];
+  expect(m).toEqual({role:'native_dxf',layout:'Model',block:'DEMO_EQUIPMENT',id_tag:'ID',aliases:{},fields:{modelo:{attribute_tag:'MODEL',unit_tag:'UNIT'}}});
+  expect(screen.getByText(/fuente DXF original se incluye/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Tag ATTRIB valor modelo'),{target:{value:'OTHER'}});
+  expect(screen.queryByText(/Layout Model · INSERT 31/)).toBeNull();
+});

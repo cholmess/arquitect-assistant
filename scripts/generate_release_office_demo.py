@@ -1,5 +1,7 @@
-"""Generate real, synthetic Office files and validate a three-artifact closure."""
+"""Generate synthetic Office and native DXF files and validate both closure modes."""
 import argparse
+import copy
+import ezdxf
 import io
 import json
 from pathlib import Path
@@ -69,8 +71,29 @@ def generate(out: Path):
         assert word.tables[0].cell(2, 1).text == "MX-A"
         assert "MX-A" in word.paragraphs[1].text
         assert b"FX-01;MX-B;texto;2" in z.read("copies/demo-presupuesto.csv")
+    cad=ezdxf.new("R2018");cad.units=4
+    block=cad.blocks.new("DEMO_EQUIPMENT")
+    block.add_lwpolyline([(0,0),(60,0),(60,40),(0,40)],close=True)
+    for tag,xy in [("ID",(5,30)),("MODEL",(5,18)),("UNIT",(5,6))]:
+        block.add_attdef(tag,insert=xy,height=4)
+    for identifier,x in [("FX-01",10),("FX-02",100)]:
+        cad.modelspace().add_blockref(block.name,(x,10)).add_auto_attribs({"ID":identifier,"MODEL":"MX-A","UNIT":"texto"})
+    native_path=out/"demo-equipos.dxf";cad.saveas(native_path)
+    mixed_contract,mixed_mappings=copy.deepcopy(contract),copy.deepcopy(mappings)
+    mixed_contract["changes"][0]["required_roles"].append("native_dxf")
+    mixed_mappings[native_path.name]={"role":"native_dxf","layout":"Model","block":block.name,"id_tag":"ID","aliases":{},
+                                      "fields":{"modelo":{"attribute_tag":"MODEL","unit_tag":"UNIT"}}}
+    mixed_files=files+[(native_path.name,native_path.read_bytes())]
+    report_mixed=preview(mixed_files,mixed_contract,mixed_mappings)
+    assert not report_mixed["blockers"] and len(report_mixed["proposals"])==4
+    result=export(mixed_files,mixed_contract,mixed_mappings,{"preview_sha256":report_mixed["preview_sha256"],
+                  "approved_proposal_ids":[p["proposal_id"] for p in report_mixed["proposals"]]})
+    from app.core.release_ledger import closure_contents
+    receipt,verified=closure_contents(result)
+    assert receipt["status"]=="verified_declared_mixed_closure" and not verified["blockers"] and not verified["proposals"]
     print(json.dumps({"synthetic": True, "artifacts": len(files), "changes": len(report["proposals"]),
-                      "blockers": len(report["blockers"]), "verified": True}, indent=2))
+                      "blockers": len(report["blockers"]), "verified": True,
+                      "mixed_native_dxf":{"artifacts":len(mixed_files),"changes":len(report_mixed["proposals"]),"exact_source_copy_proof":True}}, indent=2))
 
 
 if __name__ == "__main__":

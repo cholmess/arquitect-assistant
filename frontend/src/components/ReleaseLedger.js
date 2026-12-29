@@ -16,6 +16,7 @@ function download(data,name,mime){
   a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function cellLocation(r){
+  if(r.format==='dxf')return 'layout '+r.layout+' · INSERT '+r.insert_handle+' · ATTRIB '+r.attribute_tag+' ('+r.attribute_handle+')';
   if(r.format==='xlsx')return r.worksheet+'!'+r.cell_reference;
   if(r.format==='docx')return 'tabla '+r.table_index+' · fila '+r.table_row+' · columna '+r.cell_column+' ('+r.cell_reference+')';
   return 'registro '+r.record+' · '+r.column;
@@ -59,10 +60,10 @@ export default function ReleaseLedger(){
       <Typography sx={{color:'#c7d8e9'}}>Reconcilia el cierre de cuadros de especialidades con el control de entrega PDF/DXF. Deja una lista verificable de lo que falta revisar antes de emitir.</Typography>
       <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}><Button color="inherit" variant="outlined" component={Link} to={paths.closure}>1. Cierre tabular</Button><Button color="inherit" variant="outlined" component={Link} to={paths.gate}>2. Control de entrega</Button></Stack>
     </Paper>
-    <Alert severity="warning">El registro reúne evidencia, no aprueba una emisión. Relee las copias tabulares emitidas mediante adaptadores validados; comprueba los hashes y consistencia del recibo PDF/DXF contra el registro actual, sin volver a abrir los planos. Los hashes de recibos no autentican su origen. El contenido real de cada lámina afectada requiere revisión humana.</Alert>
+    <Alert severity="warning">El registro reúne evidencia, no aprueba una emisión. Relee las copias tabulares y los ATTRIB del DXF de cierre (original y copia) mediante adaptadores validados; comprueba hashes y consistencia del recibo PDF/DXF contra el registro actual, sin volver a abrir los planos vinculados por el control de entrega. Los hashes de recibos no autentican su origen. El contenido real de cada lámina afectada requiere revisión humana.</Alert>
     <Paper variant="outlined" sx={{p:{xs:1.5,sm:2}}}><Stack spacing={1.5}>
       <Typography variant="h6">1. Evidencias y alcance declarado</Typography>
-      <FileInput label="ZIP de cierre de cambios" accept=".zip" value={files.closure} disabled={!!busy} description="Archivo exportado por Cierre de cambios, con recibo y copias CSV, XLSX o DOCX." onChange={v=>change('closure',v)}/>
+      <FileInput label="ZIP de cierre de cambios" accept=".zip" value={files.closure} disabled={!!busy} description="Archivo exportado por Cierre de cambios, con recibo y copias CSV, XLSX, DOCX o DXF (original DXF incluido si aplica)." onChange={v=>change('closure',v)}/>
       <FileInput label="JSON de control de entrega" accept=".json" value={files.gate} disabled={!!busy} description="Reporte actual descargado de Control de entrega, con inventario y vínculos; repite el control si el recibo es anterior." onChange={v=>change('gate',v)}/>
       <FileInput label="Registro actual de láminas" accept=".csv" value={files.register} disabled={!!busy} description="Misma versión exacta del registro autorizado que se usó en el control. Si cambió, repite ese control." onChange={v=>change('register',v)}/>
       <Divider/>
@@ -83,7 +84,7 @@ export default function ReleaseLedger(){
         <Typography variant="h6">3. Estado de la revisión</Typography>
         <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
           <Chip label={m.counts.changes+(m.counts.changes===1?' cambio':' cambios')}/>
-          <Chip color="info" label={m.counts.role_checks+' dependencias tabulares verificadas'}/>
+          <Chip color="info" label={m.counts.role_checks+(m.verification_boundaries?.native_dxf_source_output_bytes_rechecked?' dependencias documentales verificadas':' dependencias tabulares verificadas')}/>
           <Chip label={m.counts.metadata_matched_links+(m.counts.metadata_matched_links===1?' vínculo de metadatos coincide':' vínculos de metadatos coinciden')}/>
           <Chip color="warning" label={m.counts.drawing_content_reviewed+' planos revisados en contenido'}/>
           <Chip color={m.counts.blockers?'error':'default'} label={m.counts.blockers+' bloqueos'}/>
@@ -95,7 +96,8 @@ export default function ReleaseLedger(){
       {m.cases.map(c=><Paper key={c.canonical_id+'-'+c.field} variant="outlined" sx={{p:2}}><Stack spacing={1.2}>
         <Typography fontWeight={700}>{c.canonical_id} · {c.field}</Typography>
         <Typography variant="body2" sx={{overflowWrap:'anywhere'}}>{c.old} → <strong>{c.new}</strong> ({c.unit})</Typography>
-        <Typography variant="overline" color="text.secondary">Dependencias tabulares · relectura de las copias</Typography>
+        <Typography variant="overline" color="text.secondary">{c.native_dxf_attribute_status?'Dependencias documentales · relectura de copias y ATTRIB':'Dependencias tabulares · relectura de las copias'}</Typography>
+        {c.native_dxf_attribute_status&&<Alert severity="info">Fuente y copia DXF de cierre verificadas byte por byte fuera de los textos ATTRIB autorizados. No equivale a revisión de contenido de las láminas vinculadas.</Alert>}
         {c.roles.map(r=><Typography key={r.role} variant="body2" sx={{overflowWrap:'anywhere'}}>{r.role} · {r.file} · {cellLocation(r)}: {r.observed} {r.observed_unit}</Typography>)}
         <Divider/>
         <Typography variant="overline" color="text.secondary">Láminas afectadas · revisión de contenido pendiente</Typography>

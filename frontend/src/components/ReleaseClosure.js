@@ -8,7 +8,8 @@ import {
 const ROLES = {
   schedule: 'Cuadro de equipos / artefactos',
   boq: 'Presupuesto / cubicación',
-  spec_register: 'Registro de especificaciones'
+  spec_register: 'Registro de especificaciones',
+  native_dxf: 'Atributos de equipo DXF'
 };
 const STATUS = {
   proposed: 'Actualizar', already_current: 'Ya coincide',
@@ -28,11 +29,14 @@ const STATUS = {
   docx_document_read_only: 'Documento Word sólo lectura',
   docx_read_only_instruction: 'Instrucción manual; no se modifica automáticamente',
   docx_ambiguous_target_cell: 'Celda de EETT no verificable',
-  docx_ambiguous_unit_cell: 'Unidad de EETT no verificable'
+  docx_ambiguous_unit_cell: 'Unidad de EETT no verificable',
+  invalid_dxf_or_schema: 'DXF o esquema inválido',
+  dxf_unsupported_attribute: 'ATTRIB no verificable',
+  dxf_read_only_instruction: 'Valor DXF no literal; no se modifica'
 };
 const emptyChange = () => ({ id: '', field: '', old: '', new: '', unit: '', required_roles: ['schedule', 'boq', 'spec_register'] });
-const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', worksheet: '', table_index: 1, header_row: 1, aliasesText: '{}', fields: {} });
-const blankBinding = () => ({ value_column: '', fixed_unit: '' });
+const emptyArtifact = () => ({ file: null, expectedName: '', id_column: '', delimiter: ',', worksheet: '', layout:'', block:'', id_tag:'', table_index: 1, header_row: 1, aliasesText: '{}', fields: {} });
+const blankBinding = role => role==='native_dxf'?({attribute_tag:'',fixed_unit:''}):({ value_column: '', fixed_unit: '' });
 const emptyArtifacts = () => Object.fromEntries(Object.keys(ROLES).map(role => [role, emptyArtifact()]));
 
 const example = {
@@ -84,20 +88,22 @@ function fromImported(parsed, withDemoFiles) {
   for (const [name, mapping] of Object.entries(parsed.mappings)) {
     const excel = /\.xlsx$/i.test(name);
     const word = /\.docx$/i.test(name);
+    const dxf = /\.dxf$/i.test(name);
     if (!mapping || !Object.hasOwn(ROLES, mapping.role) || next[mapping.role].expectedName ||
-        typeof mapping.id_column !== 'string' ||
-        (excel ? typeof mapping.worksheet !== 'string' || !Number.isInteger(mapping.header_row) :
+        (mapping.role==='native_dxf')!==dxf ||
+        (dxf ? typeof mapping.layout!=='string'||typeof mapping.block!=='string'||typeof mapping.id_tag!=='string' : typeof mapping.id_column !== 'string') ||
+        (dxf ? false : excel ? typeof mapping.worksheet !== 'string' || !Number.isInteger(mapping.header_row) :
           word ? !Number.isInteger(mapping.table_index) || !Number.isInteger(mapping.header_row) :
           ![',', ';'].includes(mapping.delimiter)) ||
         !mapping.fields || typeof mapping.fields !== 'object' || Array.isArray(mapping.fields) ||
         !mapping.aliases || typeof mapping.aliases !== 'object' || Array.isArray(mapping.aliases) ||
-        Object.entries(mapping.fields).some(([key, b]) => !key || !b || typeof b.value_column !== 'string' ||
-          (typeof b.fixed_unit !== 'string' && typeof b.unit_column !== 'string'))) {
+        Object.entries(mapping.fields).some(([key, b]) => !key || !b || (dxf ? typeof b.attribute_tag!=='string'||(typeof b.fixed_unit!=='string'&&typeof b.unit_tag!=='string') : typeof b.value_column !== 'string' ||
+          (typeof b.fixed_unit !== 'string' && typeof b.unit_column !== 'string')))) {
       throw new Error('Mapeo JSON inválido o rol duplicado.');
     }
     next[mapping.role] = {
       expectedName: name, file: withDemoFiles ? new File([demoCSV[name]], name, { type: 'text/csv' }) : null,
-      id_column: mapping.id_column, delimiter: mapping.delimiter || ',',
+      id_column: mapping.id_column || '', delimiter: mapping.delimiter || ',', layout:mapping.layout||'',block:mapping.block||'',id_tag:mapping.id_tag||'',
       worksheet: mapping.worksheet || '', table_index: mapping.table_index || 1, header_row: mapping.header_row || 1,
       aliasesText: JSON.stringify(mapping.aliases, null, 2), fields: mapping.fields
     };
@@ -133,7 +139,7 @@ export default function ReleaseClosure() {
     clear();
   }
   function editBinding(role, field, patch) {
-    const binding = artifacts[role].fields[field] || blankBinding();
+    const binding = artifacts[role].fields[field] || blankBinding(role);
     editArtifact(role, { fields: { ...artifacts[role].fields, [field]: { ...binding, ...patch } } });
   }
   function loadImport(text, synthetic = false) {
@@ -143,15 +149,19 @@ export default function ReleaseClosure() {
       setContract(parsed.contract); setArtifacts(parsed.artifacts); setDemo(synthetic);
     } catch (e) { setError(e.message); }
   }
-  async function loadOfficeDemo() {
+  async function loadOfficeDemo(includeDxf=false) {
     clear(); setBusy('demo');
     try {
       const configResponse = await fetch(OFFICE_DEMO_PATH + 'configuration.json');
       if (!configResponse.ok) throw new Error('No se pudo abrir la configuración del ejemplo Office.');
       const config = await configResponse.json();
+      if(includeDxf){
+        config.contract.changes.forEach(ch=>ch.required_roles=[...ch.required_roles,'native_dxf']);
+        config.mappings['demo-equipos.dxf']={role:'native_dxf',layout:'Model',block:'DEMO_EQUIPMENT',id_tag:'ID',aliases:{},fields:Object.fromEntries(config.contract.changes.map(ch=>[ch.field,{attribute_tag:'MODEL',unit_tag:'UNIT'}]))};
+      }
       const parsed = fromImported(config, false);
-      const allowedNames = new Set(['demo-equipos.xlsx', 'demo-presupuesto.csv', 'demo-eett.docx']);
-      for (const role of Object.keys(ROLES)) {
+      const allowedNames = new Set(['demo-equipos.xlsx', 'demo-presupuesto.csv', 'demo-eett.docx',...(includeDxf?['demo-equipos.dxf']:[])]);
+      for (const role of Object.keys(ROLES).filter(r=>parsed.artifacts[r].expectedName)) {
         const a = parsed.artifacts[role];
         if (!allowedNames.has(a.expectedName)) throw new Error('El ejemplo contiene un archivo no reconocido.');
         const r = await fetch(OFFICE_DEMO_PATH + a.expectedName);
@@ -164,7 +174,8 @@ export default function ReleaseClosure() {
   }
   const ready = validContract(contract) && roles.length > 0 && roles.every(role => {
     const a = artifacts[role];
-    return a.file && (!a.expectedName || a.expectedName === a.file.name) && a.id_column.trim() &&
+    if(role==='native_dxf')return a.file&&/\.dxf$/i.test(a.file.name)&&(!a.expectedName||a.expectedName===a.file.name)&&a.layout.trim()&&a.block.trim()&&a.id_tag.trim()&&required[role].every(f=>{const b=a.fields[f];return b?.attribute_tag?.trim()&&(b.unit_tag?.trim()||b.fixed_unit?.trim());});
+    return a.file && !/\.dxf$/i.test(a.file.name) && (!a.expectedName || a.expectedName === a.file.name) && a.id_column.trim() &&
       (!isXlsx(a) || a.worksheet.trim()) &&
       (!isDocx(a) || (Number.isInteger(Number(a.table_index)) && Number(a.table_index) >= 1 && Number(a.table_index) <= 100)) &&
       (!(isXlsx(a) || isDocx(a)) || (Number.isInteger(Number(a.header_row)) && Number(a.header_row) >= 1 && Number(a.header_row) <= 5000)) &&
@@ -183,7 +194,7 @@ export default function ReleaseClosure() {
       if (Object.hasOwn(mappings, a.file.name)) throw new Error('Cada archivo debe tener un nombre distinto.');
       const aliases = JSON.parse(a.aliasesText);
       if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) throw new Error('Alias: utiliza un objeto JSON.');
-      mappings[a.file.name] = { role, ...(isXlsx(a) ? { worksheet: a.worksheet, header_row: Number(a.header_row) } :
+      mappings[a.file.name] = role==='native_dxf'?{role,layout:a.layout,block:a.block,id_tag:a.id_tag,aliases,fields:Object.fromEntries(required[role].map(f=>[f,a.fields[f]]))}:{ role, ...(isXlsx(a) ? { worksheet: a.worksheet, header_row: Number(a.header_row) } :
         isDocx(a) ? { table_index: Number(a.table_index), header_row: Number(a.header_row) } : { delimiter: a.delimiter }),
         id_column: a.id_column, aliases, fields: Object.fromEntries(required[role].map(f => [f, a.fields[f]])) };
       form.append('files', a.file);
@@ -238,7 +249,7 @@ export default function ReleaseClosure() {
         Comprueba que un cambio técnico previamente aprobado coincide en documentos independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes.
       </Typography>
     </Box>
-    <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. No modifica planos ni modelos, no efectúa cálculos ni certifica aprobación profesional.</Alert>
+    <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. DXF nativo: solo atributos de equipo literales declarados, visibles por flags y capa; no modifica geometría, modelos ni PDF, no efectúa cálculos ni certifica aprobación profesional.</Alert>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">1. Declara el cambio aprobado</Typography>
       <Typography color="text.secondary">Usa los identificadores y valores exactos de una decisión del profesional. Selecciona todos los registros que deben reflejarla.</Typography>
@@ -285,7 +296,8 @@ export default function ReleaseClosure() {
         </Stack></AccordionDetails>
       </Accordion>
       <Button variant="outlined" disabled={!!busy} onClick={() => loadImport(exampleJSON, true)}>Cargar ejemplo sintético completo</Button>
-      <Button variant="outlined" disabled={!!busy} onClick={loadOfficeDemo}>Cargar ejemplo Office: DOCX + XLSX + CSV</Button>
+      <Button variant="outlined" disabled={!!busy} onClick={()=>loadOfficeDemo(false)}>Cargar ejemplo Office: DOCX + XLSX + CSV</Button>
+      <Button variant="outlined" disabled={!!busy} onClick={()=>loadOfficeDemo(true)}>Cargar ejemplo Office + DXF nativo</Button>
       {demo && <Alert severity="warning">Modo ejemplo sintético. No son datos de proyecto ni evidencia de un resultado de producción.</Alert>}
     </Stack></Paper>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
@@ -296,13 +308,17 @@ export default function ReleaseClosure() {
         const a = artifacts[role];
         return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
           <Typography variant="subtitle1">{ROLES[role]}</Typography>
-          <Button variant="outlined" component="label" disabled={!!busy}>Cargar CSV, XLSX o DOCX
-            <input hidden type="file" accept=".csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label={'Archivo ' + ROLES[role]}
+          <Button variant="outlined" component="label" disabled={!!busy}>{role==='native_dxf'?'Cargar DXF de equipo':'Cargar CSV, XLSX o DOCX'}
+            <input hidden type="file" accept={role==='native_dxf'?'.dxf':'.csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} aria-label={'Archivo ' + ROLES[role]}
               onChange={e => { const file = e.target.files[0] || null; editArtifact(role, { file, expectedName: '' }); }} />
           </Button>
           {a.file ? <Typography variant="body2">{a.file.name}</Typography> : a.expectedName && <Typography variant="body2">Archivo del mapeo importado: {a.expectedName}</Typography>}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            {isXlsx(a) ? <>
+            {role==='native_dxf'?<>
+              <TextField fullWidth label="Layout DXF exacto" value={a.layout} disabled={!!busy} onChange={e=>editArtifact(role,{layout:e.target.value})}/>
+              <TextField fullWidth label="Nombre exacto del bloque DXF" value={a.block} disabled={!!busy} onChange={e=>editArtifact(role,{block:e.target.value})}/>
+              <TextField fullWidth label="Tag de ID estable DXF" value={a.id_tag} disabled={!!busy} onChange={e=>editArtifact(role,{id_tag:e.target.value})}/>
+            </>:isXlsx(a) ? <>
               <TextField fullWidth label={'Hoja XLSX · ' + ROLES[role]} value={a.worksheet} disabled={!!busy}
                 onChange={e => editArtifact(role, { worksheet: e.target.value })} />
               <TextField type="number" label={'Fila de encabezados · ' + ROLES[role]} value={a.header_row}
@@ -319,11 +335,19 @@ export default function ReleaseClosure() {
               onChange={e => editArtifact(role, { delimiter: e.target.value })}>
               <MenuItem value=",">Coma (,)</MenuItem><MenuItem value=";">Punto y coma (;)</MenuItem>
             </TextField>}
-            <TextField fullWidth label={'Columna ID · ' + ROLES[role]} value={a.id_column} disabled={!!busy}
-              onChange={e => editArtifact(role, { id_column: e.target.value })} />
+            {role!=='native_dxf'&&<TextField fullWidth label={'Columna ID · ' + ROLES[role]} value={a.id_column} disabled={!!busy}
+              onChange={e => editArtifact(role, { id_column: e.target.value })} />}
           </Stack>
           {required[role].map(field => {
-            const b = a.fields[field] || blankBinding();
+            const b = a.fields[field] || blankBinding(role);
+            if(role==='native_dxf'){const mode=Object.hasOwn(b,'unit_tag')?'tag':'fixed';return <Stack key={field} spacing={1}>
+              <Typography variant="subtitle2">Campo: {field}</Typography>
+              <TextField label={'Tag ATTRIB valor '+field} value={b.attribute_tag} disabled={!!busy} onChange={e=>editBinding(role,field,{attribute_tag:e.target.value})}/>
+              <TextField select label={'Tipo unidad DXF '+field} value={mode} disabled={!!busy} onChange={e=>editArtifact(role,{fields:{...a.fields,[field]:{attribute_tag:b.attribute_tag,...(e.target.value==='tag'?{unit_tag:''}:{fixed_unit:''})}}})}>
+                <MenuItem value="fixed">Unidad fija declarada</MenuItem><MenuItem value="tag">Tag ATTRIB de unidad</MenuItem>
+              </TextField>
+              <TextField label={(mode==='tag'?'Tag ATTRIB unidad ':'Unidad fija DXF ')+field} value={mode==='tag'?b.unit_tag:b.fixed_unit} disabled={!!busy} onChange={e=>editBinding(role,field,mode==='tag'?{unit_tag:e.target.value}:{fixed_unit:e.target.value})}/>
+            </Stack>;}
             const mode = Object.hasOwn(b, 'unit_column') ? 'column' : 'fixed';
             return <Stack key={field} spacing={1}>
               <Typography variant="subtitle2">Campo: {field}</Typography>
@@ -365,7 +389,7 @@ export default function ReleaseClosure() {
             <Chip size="small" label={STATUS[c.status] || c.status} color={c.status === 'proposed' ? 'primary' : c.status === 'already_current' ? 'success' : 'error'} />
           </Stack>
           <Typography variant="body2">{c.old} → {c.new} ({c.unit}) · Observado: {c.observed ?? 'No verificable'}{c.observed_unit ? ' (' + c.observed_unit + ')' : ''}</Typography>
-          <Typography variant="caption">{c.file || 'Archivo ausente'}{c.cell_reference ? ' · ' + (c.worksheet ? c.worksheet + '!' : '') + c.cell_reference : c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
+          <Typography variant="caption">{c.file || 'Archivo ausente'}{c.format==='dxf'&&c.attribute_handle?' · Layout '+c.layout+' · INSERT '+c.insert_handle+' · ATTRIB '+c.attribute_tag+' ('+c.attribute_handle+')':c.cell_reference ? ' · ' + (c.worksheet ? c.worksheet + '!' : '') + c.cell_reference : c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
           {c.cell_reason && <Typography variant="caption" color="warning.main">{c.cell_reason}</Typography>}
           {c.proposal_id && hashLabel('Propuesta SHA-256', c.proposal_id)}
         </Stack></Paper>)}
@@ -384,6 +408,7 @@ export default function ReleaseClosure() {
           {hashLabel('Contrato SHA-256', result.contract_sha256)}{hashLabel('Revisión SHA-256', result.preview_sha256)}
         </Stack></AccordionDetails>
       </Accordion>
+      {roles.includes('native_dxf')&&<Alert severity="warning">La fuente DXF original se incluye sin modificaciones en sources/ del ZIP para que el expediente pueda reproducir los cambios byte por byte. No compartir el ZIP con personas no autorizadas para ver el original. Revisa los atributos en CAD; no hay comprobación de ajuste de texto ni PDF.</Alert>}
       <Alert severity="warning">La verificación sólo cubre roles, IDs, campos y unidades declarados. No prueba que el alcance técnico sea completo ni reemplaza la revisión profesional.</Alert>
       <Button variant="outlined" disabled={!!busy} onClick={downloadReview}>Descargar informe de revisión e instrucciones</Button>
       <FormControlLabel label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
