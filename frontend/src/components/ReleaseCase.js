@@ -99,32 +99,30 @@ export default function ReleaseCase(){
   const needsDemoInputs=activeSession?.kind==='demo'&&!current?.demoInputs;
   const firstDemo=release&&(!activeSession||needsDemoInputs);
   const nextLabel= !linked.closure?'1 · Actualiza los registros':!linked.gate?'2 · Comprueba títulos de láminas':!e.mapping||!linked.ledger?'3 · Vincula cambios con láminas':activeSession?.kind==='project'?'4 · Registra y revisa evidencia':'4 · Revisa el contenido real de los planos';
-  return <Stack spacing={3}>
-    <Paper id="inicio-flujo" sx={{p:{xs:2.5,sm:4},bgcolor:'#102b47',color:'white',borderRadius:3}}>
+  return <Stack spacing={{xs:1.5,sm:2}}>
+    <Paper id="inicio-flujo" sx={{p:{xs:2,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}>
       <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
-      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760}}>De un cambio aprobado a una entrega revisable</Typography>
-      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>Actualiza registros de especialidad, comprueba las revisiones de las láminas y reúne evidencia para la revisión profesional.</Typography>
+      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>De un cambio aprobado a una entrega revisable</Typography>
+      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>Actualiza registros y verifica la entrega con evidencia.</Typography>
       {activeSession&&!needsDemoInputs&&<Box sx={{mt:2}} aria-live="polite">
         <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · siguiente paso</Typography>
         <Typography fontWeight={700}>{nextLabel}</Typography>
       </Box>}
-      {firstDemo&&<Typography sx={{color:'#c7d8e9',mt:2}} variant="body2">Primera vez: prueba con un local comercial sintético. No necesitas subir archivos propios ni crear un proyecto.</Typography>}
-      <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}>
+      {!activeSession&&release&&<Typography variant="caption" display="block" sx={{color:'#c7d8e9',mt:.5}}>Sin sesión de entrega. Archivos en memoria, sólo por elección explícita.</Typography>}
+      {firstDemo&&<Typography sx={{color:'#c7d8e9',mt:1}} variant="body2">Ejemplo con archivos ficticios, sin datos propios ni proyecto.</Typography>}
+      <Stack direction={{xs:'column',sm:'row'}} spacing={.75} sx={{mt:1.5}}>
         {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
         {activeSession&&!needsDemoInputs&&<Button ref={nextActionRef} component={Link} to={nextSession[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{nextSession[0]}</Button>}
-        <Button component="a" href="#elegir-flujo" variant={!release?'contained':'outlined'} color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button>
-        <Button component="a" href="#demo-sintetica" variant="outlined" color="inherit">Ver ejemplo completo</Button>
+        {!activeSession&&<Button component={Link} to="/proyectos" variant="outlined" color="inherit">Trabajar con mi proyecto</Button>}
       </Stack>
-      {!activeSession&&<Box sx={{mt:1.5}}>
-        <Typography variant="body2" sx={{color:'#c7d8e9'}}>¿Prefieres explorar sin configuración preparada? Ocho archivos ficticios; tú seleccionas los campos y vínculos. La decisión del ejercicio viene incluida. No inicia una sesión ni rellena campos.</Typography>
-        <Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button>
-      </Box>}
+      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button><Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button></Stack>
+      {!activeSession&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" sx={{color:'#c7d8e9'}}>Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
       {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
       {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
       {activeSession?.kind==='demo'&&current?.demoInputs&&<Typography variant="body2" sx={{mt:1,color:'#c7d8e9'}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
     </Paper>
-    {activeSession?<ReleaseSessionBanner/>:release&&<Alert severity="info">Sin sesión de entrega. Usa los archivos manualmente o inicia una desde un proyecto o el ejemplo sintético.</Alert>}
-    <Alert severity="warning">Ningún paso aprueba una emisión profesional. Los cambios técnicos requieren autorización explícita y el contenido real de las láminas necesita revisión humana, aunque sus metadatos coincidan.</Alert>
+    {activeSession&&<ReleaseSessionBanner/>}
+    <Alert severity="warning">Sólo cambios autorizados. Metadatos no prueban contenido: revisión humana pendiente. No es aprobación profesional.</Alert>
     <Paper component="section" id="elegir-flujo" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Typography component="h2" variant="h6">¿Qué necesitas hacer hoy?</Typography>
       <Typography color="text.secondary" variant="body2" sx={{mb:1.5}}>Selecciona solo el alcance que corresponde a tu trabajo.</Typography>
