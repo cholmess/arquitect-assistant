@@ -1,0 +1,131 @@
+[
+  {
+    "source_sha256": "70c436de1f1e8a860acfba61b68da1c9243d18dcbbddb98b88b550a642d95d32",
+    "source_bytes": 6800204,
+    "ifc_schema": "IFC2X3",
+    "counts": {
+      "spaces": 266,
+      "spaces_with_unique_storey_ancestor": 266,
+      "accounted_elements": 2118,
+      "element_outcomes": {
+        "unique_direct_storey_member": 29,
+        "unique_space_member": 2089
+      }
+    },
+    "independent_exact_member_relationships_verified": 2118,
+    "independent_unresolved_containment_declarations_verified": 0,
+    "spaces_with_nonzero_members": 256,
+    "max_named_space_population": 63,
+    "storey_counts": [
+      {
+        "direct_storey_members": 15,
+        "space_members": 1166
+      },
+      {
+        "direct_storey_members": 14,
+        "space_members": 922
+      },
+      {
+        "direct_storey_members": 0,
+        "space_members": 1
+      }
+    ],
+    "report_bytes": 707878,
+    "worklist_seconds": 2.6091342590007116,
+    "geometry_evaluated": false
+  },
+  {
+    "source_sha256": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+    "source_bytes": 16368508,
+    "ifc_schema": "IFC2X3",
+    "counts": {
+      "spaces": 0,
+      "spaces_with_unique_storey_ancestor": 0,
+      "accounted_elements": 1052,
+      "element_outcomes": {
+        "missing_direct_containment": 471,
+        "unique_direct_storey_member": 581
+      }
+    },
+    "independent_exact_member_relationships_verified": 581,
+    "independent_unresolved_containment_declarations_verified": 471,
+    "spaces_with_nonzero_members": 0,
+    "max_named_space_population": 0,
+    "storey_counts": [
+      {
+        "direct_storey_members": 51,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 157,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 48,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 73,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 111,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 141,
+        "space_members": 0
+      }
+    ],
+    "report_bytes": 243228,
+    "worklist_seconds": 4.055839797001681,
+    "geometry_evaluated": false
+  },
+  {
+    "source_sha256": "16890fd7fd4e2cbc23afebdd1b387e97d05bf189db574ceb2fb6f5c6c9d0abd3",
+    "source_bytes": 16515675,
+    "ifc_schema": "IFC2X3",
+    "counts": {
+      "spaces": 0,
+      "spaces_with_unique_storey_ancestor": 0,
+      "accounted_elements": 1121,
+      "element_outcomes": {
+        "missing_direct_containment": 471,
+        "unique_direct_storey_member": 650
+      }
+    },
+    "independent_exact_member_relationships_verified": 650,
+    "independent_unresolved_containment_declarations_verified": 471,
+    "spaces_with_nonzero_members": 0,
+    "max_named_space_population": 0,
+    "storey_counts": [
+      {
+        "direct_storey_members": 51,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 205,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 53,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 79,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 113,
+        "space_members": 0
+      },
+      {
+        "direct_storey_members": 149,
+        "space_members": 0
+      }
+    ],
+    "report_bytes": 261133,
+    "worklist_seconds": 3.6092672970007698,
+    "geometry_evaluated": false
+  }
+]
