@@ -1,0 +1,37 @@
+{
+  "schema": "draft-contract/v1",
+  "project": "Demostracion edificio pequeno",
+  "revision": "A",
+  "units": "m",
+  "paper": "A3",
+  "scale": 50,
+  "levels": ["N1"],
+  "symbols": {
+    "TERMINAL_EJEMPLO": [
+      {"kind": "circle", "center": [0,0], "radius": 0.12},
+      {"kind": "polyline", "points": [[-0.12,0],[0.12,0]], "closed": false}
+    ],
+    "PUNTO_SAN_EJEMPLO": [
+      {"kind": "circle", "center": [0,0], "radius": 0.1},
+      {"kind": "polyline", "points": [[0,-0.1],[0,0.1]], "closed": false}
+    ]
+  },
+  "operations": [
+    {"id":"ARQ-001","level":"N1","discipline":"arquitectura","kind":"wall","start":[0,0],"end":[10,0],"thickness":0.2,"source_ref":"Ejemplo sintetico de geometria declarada"},
+    {"id":"ARQ-002","level":"N1","discipline":"arquitectura","kind":"wall","start":[10,0],"end":[10,8],"thickness":0.2,"source_ref":"Ejemplo sintetico de geometria declarada"},
+    {"id":"ARQ-003","level":"N1","discipline":"arquitectura","kind":"wall","start":[10,8],"end":[0,8],"thickness":0.2,"source_ref":"Ejemplo sintetico de geometria declarada"},
+    {"id":"ARQ-004","level":"N1","discipline":"arquitectura","kind":"wall","start":[0,8],"end":[0,0],"thickness":0.2,"source_ref":"Ejemplo sintetico de geometria declarada"},
+    {"id":"ARQ-005","level":"N1","discipline":"arquitectura","kind":"wall","start":[5,0],"end":[5,3],"thickness":0.15,"source_ref":"Ejemplo sintetico; vacio explicitado como discontinuidad"},
+    {"id":"ARQ-006","level":"N1","discipline":"arquitectura","kind":"wall","start":[5,4],"end":[5,8],"thickness":0.15,"source_ref":"Ejemplo sintetico; vacio explicitado como discontinuidad"},
+    {"id":"ARQ-007","level":"N1","discipline":"arquitectura","kind":"room","polygon":[[0.2,0.2],[4.8,0.2],[4.8,7.8],[0.2,7.8]],"name":"R1","label":"Sala ejemplo","source_ref":"Poligono documental sintetico"},
+    {"id":"ARQ-008","level":"N1","discipline":"arquitectura","kind":"room","polygon":[[5.2,0.2],[9.8,0.2],[9.8,7.8],[5.2,7.8]],"name":"R2","label":"Recinto ejemplo","source_ref":"Poligono documental sintetico"},
+    {"id":"ARQ-009","level":"N1","discipline":"arquitectura","kind":"dimension","start":[0,0],"end":[10,0],"offset":-0.7,"source_ref":"Dos puntos metricos explicitados"},
+    {"id":"ELE-001","level":"N1","discipline":"electricidad","kind":"symbol","symbol":"TERMINAL_EJEMPLO","at":[2,2],"rotation_deg":0,"source_ref":"Posicion y simbolo sinteticos declarados"},
+    {"id":"ELE-002","level":"N1","discipline":"electricidad","kind":"symbol","symbol":"TERMINAL_EJEMPLO","at":[8,2],"rotation_deg":90,"source_ref":"Posicion y simbolo sinteticos declarados"},
+    {"id":"ELE-003","level":"N1","discipline":"electricidad","kind":"route","points":[[2,2],[2,3.5],[8,3.5],[8,2]],"closed":false,"source_ref":"Trayectoria ilustrativa declarada por autor; sin calculo"},
+    {"id":"SAN-001","level":"N1","discipline":"alcantarillado","kind":"symbol","symbol":"PUNTO_SAN_EJEMPLO","at":[8,6],"rotation_deg":0,"source_ref":"Posicion sintetica declarada"},
+    {"id":"SAN-002","level":"N1","discipline":"alcantarillado","kind":"route","points":[[8,6],[9,6],[9,7]],"closed":false,"source_ref":"Trayectoria 2D ilustrativa, sin calculo ni pendientes"},
+    {"id":"RES-001","level":"N1","discipline":"residuos","kind":"polyline","points":[[8,4],[9,4],[9,5],[8,5]],"closed":true,"source_ref":"Contorno documental ilustrativo"},
+    {"id":"RES-002","level":"N1","discipline":"residuos","kind":"label","at":[8.5,4.5],"text":"Zona ilustrativa","source_ref":"Etiqueta explicita del autor"}
+  ]
+}
