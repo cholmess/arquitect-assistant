@@ -17,3 +17,9 @@ Bluebeam Smart Review, Nomic y Groundbook ya cubren revisión PDF/coordinación;
 
 ## Reglas de trabajo
 Cambios pequeños con pruebas, branch de producto, PR revisable. Cada módulo declara explícitamente qué pudo y no pudo evaluar. No inventar datos ni normativa ni sustituir a arquitectos/ingenieros habilitados. No aprobar expedientes o instalaciones; herramienta de apoyo. Cada iteración registrar evidencia de prueba y siguiente tarea. Los reportes de cabida históricos no son certificación.
+
+## Iteración 2 — 2026-12-29: escaneos y correcciones
+- OCR local opt-in, solo páginas sin texto nativo, hasta 8 por paquete, render acotado y timeout de 12s/página. Español/inglés según instalación; si el motor no está disponible o falla, se declara el estado. Las identidades y revisiones de OCR son candidatos, no registro confirmado hasta revisión humana.
+- Correcciones manuales vinculadas a SHA-256 del archivo y número de página: se conservan los candidatos originales y la procedencia; no se atribuye una declaración al PDF. La interfaz permite abrir la página, corregir y recalcular. Un plano sin texto sigue no revisado aunque se confirme el rótulo.
+- Pruebas: 24 backend aprobadas, incluida lectura OCR real de un PDF rasterizado sintético y revisión de correcciones obsoletas. El entorno solo tiene `eng`, por lo tanto español no se validó; instalar `spa` para piloto chileno.
+- Siguiente: contraste entre emisiones, selección de páginas por identidad y un flujo de alineación verificable para comparar especialidades; evaluar contra alternativas existentes y no prometer reconocimiento de interferencias que aún no tenemos.
