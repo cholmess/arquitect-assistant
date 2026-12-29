@@ -313,7 +313,16 @@ def gate_contents(raw, register_raw):
     expected = gate.expected_register(register_raw)
     if r.get("register_sha256") != closure.sha(register_raw):
         fail("El registro actual no es el mismo que verificó el control de entrega. Repite el control.")
-    if not good_hash(r.get("bindings_sha256")):
+    return gate_report_contents(r, expected)
+
+
+def gate_report_contents(r, expected):
+    """Validate report-internal binding, inventory and evidence consistency.
+
+    Caller must establish whether expected rows came from an independent
+    authoritative register or only from the receipt itself.
+    """
+    if not good_hash(r.get("register_sha256")) or not good_hash(r.get("bindings_sha256")):
         fail("Hash de vínculos ausente.")
     encoded=r.get("bindings_source_base64")
     if not isinstance(encoded,str) or len(encoded)>4*((gate.MAX_CSV+2)//3):

@@ -1,0 +1,494 @@
+"""Receipt-only documentary inspection; never an authentication or source reread.
+
+A supported JSON kind must pass its own canonical digest, strict top-level
+format, and internal evidence/status/count consistency where available.
+No file referenced by a receipt is opened, and no result implies approval.
+"""
+from collections import Counter
+import re
+import math
+
+from app.core import issue_gate as gate, release_closure as closure, release_ledger as ledger
+from app.core import ifc_product_closure as ifc_closure
+from app.core.release_dxf import _literal
+
+MAX_JSON = ledger.MAX_JSON
+HEX = re.compile(r"[a-f0-9]{64}\Z")
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def exact(obj, fields):
+    return isinstance(obj, dict) and set(obj) == set(fields)
+
+def good(v):
+    return isinstance(v, str) and HEX.fullmatch(v) is not None
+
+def count(v):
+    return type(v) is int and v >= 0
+
+def hashcheck(obj, field):
+    ledger.checked_hash(obj, field)
+    return obj[field]
+
+def metric(label, value):
+    require(count(value), "Conteo de evidencia inválido.")
+    return {"label": label, "value": value}
+
+def ref(label, value):
+    require(good(value), "Referencia SHA-256 inválida.")
+    return {"label": label, "sha256": value}
+
+def result(kind, label, r, hash_field, declared_status, metrics, refs, scope):
+    return {"kind": kind, "label": label, "declared_status": declared_status,
+            "embedded_digest": {"field": hash_field, "sha256": r[hash_field]},
+            "metrics": metrics, "references": refs, "scope": scope,
+            "receipt_integrity": "self_digest_and_declared_structure_consistent",
+            "source_artifact_bytes_reread": False, "current_project_revision_verified": False,
+            "authorship_authenticated": False, "professional_approval": False}
+
+def gate_receipt(r):
+    require(exact(r, ("status","register_sha256","bindings_sha256","bindings_source_base64","config",
+                      "input_files","artifact_inventory","sheets","counts","unmapped","unsupported","limitations","report_sha256")),
+            "Formato de control externo no reconocido. Repite el control actualizado.")
+    r = ledger.checked_gate_hash(r)
+    expected = {}
+    require(isinstance(r["sheets"], list) and 1 <= len(r["sheets"]) <= gate.MAX_ROWS,"Cantidad de láminas inválida.")
+    for sheet in r["sheets"]:
+        e=sheet["expected"]
+        require(isinstance(e,dict) and {"sheet_id","discipline","revision"}<=set(e)<=
+                {"sheet_id","discipline","revision","pdf_sha256","dxf_sha256"}, "Fila de registro declarado inválida.")
+        require(gate.token(e["sheet_id"]) and gate.token(e["revision"]) and e["discipline"] in gate.DISCIPLINES
+                and all(good(e[k]) for k in ("pdf_sha256","dxf_sha256") if k in e)
+                and e["sheet_id"].casefold() not in expected,"Código/revisión o identidad de registro declarado inválidos.")
+        expected[e["sheet_id"].casefold()]=e
+    # Internal validation uses ONLY the rows claimed by the receipt; not a current register.
+    r,_=ledger.gate_report_contents(r,expected)
+    c=r["counts"]
+    return result("external_sheet_gate","Control externo PDF/DXF",r,"report_sha256",r["status"],
+                  [metric("Láminas declaradas",c["expected"]),metric("Metadatos coincidentes",c["metadata_verified"]),
+                   metric("Láminas pendientes",c["review_required"]),metric("Páginas/layouts sin vínculo",c["unmapped_pages_layouts"]),
+                   metric("Archivos no verificables",c["unsupported_files"])],
+                  [ref("Registro declarado",r["register_sha256"]),ref("Vínculos declarados",r["bindings_sha256"])],
+                  "Coherencia interna del recibo de código/revisión, inventario y vínculos embebidos. No se releyeron PDF/DXF ni el registro autorizado vigente; no se comprobó contenido de planos.")
+
+HANDLE=re.compile(r"[0-9A-Fa-f]{1,16}\Z")
+def dxf_row(row, mapping=None, source=None):
+    """Validate declared literal attribute identity/position, not DXF bytes."""
+    handles=[row.get(k) for k in ("insert_handle","id_attribute_handle","attribute_handle")]
+    unit_handle=row.get("unit_attribute_handle")
+    if unit_handle is not None:handles.append(unit_handle)
+    pos=row.get("position")
+    require(row.get("format")=="dxf" and row.get("role")=="native_dxf" and row.get("value_kind")=="literal_attrib"
+            and isinstance(row.get("layout"),str) and bool(row["layout"]) and isinstance(row.get("block"),str) and bool(row["block"])
+            and all(isinstance(h,str) and HANDLE.fullmatch(h) for h in handles) and len({h.upper() for h in handles})==len(handles)
+            and isinstance(row.get("attribute_tag"),str) and closure.dxf_tag(row["attribute_tag"])
+            and row.get("record")==row["insert_handle"] and row.get("column")==row["attribute_tag"]
+            and type(row.get("group_index")) is int and row["group_index"]>=0
+            and isinstance(pos,list) and len(pos)==3 and all(type(x) in (int,float) and math.isfinite(x) for x in pos)
+            and count(row.get("matching_blocks_outside_layout"))
+            and all(_literal(row.get(k)) for k in ("local_id","observed","new","observed_unit"))
+            and ((unit_handle is None and row.get("unit_source")=="declared_fixed_unit") or
+                 (unit_handle is not None and closure.dxf_tag(row.get("unit_source")))),
+            "Evidencia DXF declarada de atributo/identidad/coordenada inválida.")
+    if mapping is not None:
+        binding=mapping["fields"][row["field"]]
+        require(mapping["role"]=="native_dxf" and row["layout"]==mapping["layout"] and row["block"].casefold()==mapping["block"].casefold()
+                and row["attribute_tag"].casefold()==binding["attribute_tag"].casefold()
+                and row["local_id"]==mapping["aliases"].get(row["canonical_id"],row["canonical_id"])
+                and row["unit_source"]==binding.get("unit_tag","declared_fixed_unit")
+                and (("unit_tag" in binding and unit_handle is not None) or ("fixed_unit" in binding and unit_handle is None and row["observed_unit"]==binding["fixed_unit"]))
+                and source is not None and source["format"]=="dxf" and source["layout"]==row["layout"] and source["block"].casefold()==row["block"].casefold()
+                and source["matching_blocks_outside_layout"]==row["matching_blocks_outside_layout"],
+                "Atributo DXF declarado no coincide con mapeo y fuente.")
+
+
+def distinct_dxf_targets(rows):
+    targets=set();offsets=set();identities={};id_handles={};handle_owners={}
+    for row in rows:
+        if row.get("role")!="native_dxf":continue
+        name=row["file"];insert=row["insert_handle"].upper();identity=row["id_attribute_handle"].upper()
+        attr=row["attribute_handle"].upper();unit=row["unit_attribute_handle"]
+        require((name,attr) not in targets and (name,row["group_index"]) not in offsets,
+                "Atributo DXF físico duplicado entre cambios declarados.")
+        targets.add((name,attr));offsets.add((name,row["group_index"]))
+        key=(name,insert);owner=(row["local_id"],identity)
+        require(key not in identities or identities[key]==owner,"INSERT declarado con identidades distintas.")
+        identities[key]=owner
+        ikey=(name,identity)
+        require(ikey not in id_handles or id_handles[ikey]==insert,"ATTRIB de identidad compartido por INSERT distintos.")
+        id_handles[ikey]=insert
+        for typ,h in (("insert",insert),("identity",identity),("target",attr),("unit",unit.upper() if unit else None)):
+            if h is None:continue
+            k=(name,h);v=(insert,typ)
+            require(k not in handle_owners or handle_owners[k]==v,"Handle DXF declarado con roles físicos contradictorios.")
+            handle_owners[k]=v
+
+
+def closure_receipt(r):
+    fields={"status","preview","confirmation","contract","mappings","outputs","verification","receipt_sha256"}
+    mixed=r.get("status")=="verified_declared_mixed_closure"
+    require(exact(r,fields|({"native_dxf_sources"} if mixed else set()))
+            and r["status"] in ("verified_declared_tabular_closure","verified_declared_mixed_closure"),"Formato de recibo de cierre no reconocido.")
+    hashcheck(r,"receipt_sha256")
+    contract,mappings,p,v=r["contract"],r["mappings"],r["preview"],r["verification"]
+    outputs=r["outputs"]
+    require(isinstance(outputs,dict) and 1<=len(outputs)<=closure.MAX_FILES and all(exact(o,("sha256","bytes")) and good(o["sha256"]) and type(o["bytes"]) is int and 0<o["bytes"]<=closure.MAX_BYTES for o in outputs.values()),"Inventario de copias declarado inválido.")
+    closure.validate([(n,b"") for n in outputs],contract,mappings)
+    native_names={n for n in outputs if n.lower().endswith(".dxf")}
+    require(mixed==bool(native_names) and len(native_names)<=1,"Estado de cierre contradice inventario DXF.")
+    if mixed:
+        native=r["native_dxf_sources"]
+        require(isinstance(native,dict) and set(native)==native_names,"Recibo mixto no declara la fuente DXF original.")
+        for n,source in native.items():
+            require(exact(source,("sha256","bytes","path")) and good(source["sha256"]) and type(source["bytes"]) is int
+                    and 0<source["bytes"]<=closure.MAX_BYTES and source["path"]=="sources/"+n
+                    and source["sha256"]==p["sources"][n]["sha256"],"Fuente DXF original declarada no coincide con recibo.")
+    required={(c["id"],c["field"],role):c for c in contract["changes"] for role in c["required_roles"]}
+    reports=[]
+    for report in (p,v):
+        require(exact(report,("status","contract_sha256","sources","proposals","blockers","coverage","warnings","approval","limitations","preview_sha256")),"Formato de verificación tabular inválido.")
+        hashcheck(report,"preview_sha256")
+        require(report["status"]=="review_required" and not report["blockers"] and report["contract_sha256"]==closure.digest(contract)
+                and report["approval"]=={"declared_by":contract["approved_by"],"reference":contract["approval_ref"],"identity_verified":False}
+                and set(report["sources"])==set(outputs),"Contrato, estado o inventario de recibo incoherente.")
+        for name,source in report["sources"].items():
+            require(good(source.get("sha256")) and source.get("mapping_sha256")==closure.digest(mappings[name])
+                    and source.get("role")==mappings[name]["role"],"Rol o hash de fuente declarado inconsistente.")
+        rows={}
+        for row in report["coverage"]:
+            key=(row["canonical_id"],row["field"],row["role"]);c=required.get(key)
+            require(c is not None and key not in rows and row["file"] in outputs and row["role"]==mappings[row["file"]]["role"]
+                    and row["sha256"]==report["sources"][row["file"]]["sha256"]
+                    and all(row[k]==c[k] for k in ("old","new","unit")) and row["observed_unit"]==c["unit"]
+                    and row["status"] in ("proposed","already_current")
+                    and row["observed"]==c["old" if row["status"]=="proposed" else "new"],"Cobertura tabular declarada incoherente.")
+            if row["role"]=="native_dxf":
+                dxf_row(row, mappings[row["file"]], report["sources"][row["file"]])
+            else:
+                require(row.get("format")!="dxf","Rol tabular contradice formato DXF.")
+            rows[key]=row
+        require(set(rows)==set(required),"Faltan dependencias tabulares declaradas.")
+        distinct_dxf_targets(rows.values())
+        reports.append(rows)
+    require(len({source["sha256"] for source in p["sources"].values()})==len(outputs)
+            and all({k:x for k,x in p["sources"][n].items() if k!="sha256"}=={k:x for k,x in v["sources"][n].items() if k!="sha256"} for n in outputs),
+            "Inventario previo de fuentes/roles no coincide con el final.")
+    require(not v["proposals"] and all(x["status"]=="already_current" for x in reports[1].values())
+            and all(v["sources"][n]["sha256"]==o["sha256"] for n,o in outputs.items()),"Verificación final no declara todas las celdas actuales.")
+    require(exact(r["confirmation"],("preview_sha256","approved_proposal_ids")) and r["confirmation"]["preview_sha256"]==p["preview_sha256"],"Confirmación no corresponde a revisión previa.")
+    proposals={}
+    for q in p["proposals"]:
+        qid=hashcheck(q,"proposal_id")
+        require(qid not in proposals and q["contract_sha256"]==p["contract_sha256"],"Propuesta duplicada o contrato incoherente.")
+        proposals[qid]=q
+    used=set()
+    for key,before in reports[0].items():
+        after=reports[1][key]
+        require(all(before.get(k)==after.get(k) for k in ("file","local_id","record","column","unit_source","format","worksheet","header_row","worksheet_row","table_index","table_row","cell_column","cell_reference","value_kind",
+                                                       "layout","block","insert_handle","id_attribute_handle","attribute_handle","attribute_tag","unit_attribute_handle","position","group_index","matching_blocks_outside_layout")),"Coordenadas declaradas no coinciden antes/después.")
+        if before["status"]=="proposed":
+            pid=before.get("proposal_id");q=proposals.get(pid)
+            require(q is not None and pid not in used and all(q.get(k)==x for k,x in before.items() if k not in ("status","proposal_id")),"Propuesta no corresponde a celda declarada.")
+            used.add(pid)
+    require(used==set(proposals) and sorted(r["confirmation"]["approved_proposal_ids"])==sorted(used),"Aprobación de propuestas incompleta.")
+    changed={q["file"] for q in proposals.values()}
+    for n,o in outputs.items():
+        require((p["sources"][n]["sha256"]!=o["sha256"])==(n in changed),"Hashes declarados de copias contradicen cambios.")
+    refs=[ref("Contrato declarado",p["contract_sha256"]),ref("Relectura declarada",v["preview_sha256"])]
+    native_roles=sum(k[2]=="native_dxf" for k in required)
+    metrics=[metric("Cambios declarados",len(contract["changes"])),metric("Dependencias tabulares que el recibo declara actuales",len(required)-native_roles),metric("Copias declaradas",len(outputs))]
+    if mixed:
+        metrics.extend([metric("Atributos DXF declarados actuales",native_roles),metric("Fuentes DXF declaradas en ZIP (no cargadas)",len(native_names))])
+        for n in sorted(native_names):
+            refs.append(ref("Fuente DXF declarada",r["native_dxf_sources"][n]["sha256"]))
+            refs.append(ref("Copia DXF declarada",outputs[n]["sha256"]))
+        return result("mixed_native_closure","Recibo de cierre mixto / DXF nativo",r,"receipt_sha256",r["status"],metrics,refs,
+                      "Recibo declara valores tabulares y/o atributos DXF literales y la inclusión de fuente DXF original en su ZIP. Aquí sólo se leyó el JSON: no se recibió el ZIP, no se verificó inclusión real de fuente ni relectura/diferencia de bytes DXF, Office/CSV; no prueba contenido de planos ni coincidencia con el PDF.")
+    return result("tabular_closure","Recibo de cierre tabular",r,"receipt_sha256",r["status"],metrics,refs,
+                  "El recibo declara cierre de valores tabulares. Sin ZIP/copies no se releyeron Office/CSV originales o emitidos; no prueba que las copias estén vigentes ni que un plano refleje el cambio.")
+
+def ledger_receipt(r):
+    fields=("schema","status","professional_approval","verification_boundaries","source_bindings","scope","approval","gate_package_status","gate_counts","tabular_warnings","counts","cases","blockers","manifest_sha256")
+    require(exact(r,fields) and r["schema"]=="release-case-ledger/v1" and r["professional_approval"] is False,"Formato de expediente de cambio no reconocido. Repite la exportación actual.")
+    hashcheck(r,"manifest_sha256")
+    boundary={"tabular_output_bytes_rechecked":True,"original_tabular_source_bytes_rechecked":False,
+              "gate_receipt_integrity_checked":True,"drawing_artifact_bytes_rechecked":False,
+              "receipt_authorship_authenticated":False,"impact_scope_completeness_verified":False}
+    require(r["approval"].get("identity_verified") is False,"Alcance de expediente contradictorio.")
+    source_fields=("closure_archive_sha256","closure_receipt_sha256","gate_json_sha256","gate_report_sha256","current_register_sha256","mapping_csv_sha256")
+    require(exact(r["source_bindings"],source_fields) and all(good(h) for h in r["source_bindings"].values()),"Fuentes del expediente inválidas.")
+    gc=r["gate_counts"];require(exact(gc,("expected","metadata_verified","review_required","unmapped_pages_layouts","unsupported_files")) and all(count(n) for n in gc.values())
+                               and gc["expected"]==gc["metadata_verified"]+gc["review_required"],"Conteos del control de entrega incoherentes.")
+    gs="document_metadata_review_required" if gc["review_required"] or gc["unmapped_pages_layouts"] or gc["unsupported_files"] else "document_metadata_verified"
+    require(r["gate_package_status"]==gs,"Estado de control contradictorio.")
+    seen=set();role_count=native_roles=links=matches=0;expected_blocks=[];all_roles=[]
+    if gs!="document_metadata_verified":expected_blocks.append(("gate_package_review_required",None,None,None))
+    require(isinstance(r["cases"],list) and 1<=len(r["cases"])<=closure.MAX_CHANGES,"Cantidad de casos inválida.")
+    for case in r["cases"]:
+        key=(case["canonical_id"],case["field"])
+        require(closure.token(key[0]) and closure.token(key[1]) and key not in seen and closure.safe_text(case["old"]) and closure.safe_text(case["new"]) and closure.safe_text(case["unit"]) and case["old"]!=case["new"],"Caso de cambio inválido.")
+        seen.add(key);roles=set()
+        for row in case["roles"]:
+            require(row["role"] in closure.ROLES and row["role"] not in roles and (row["canonical_id"],row["field"])==key
+                    and all(row[k]==case[k] for k in ("old","new","unit"))
+                    and row["status"]=="already_current" and row["observed"]==case["new"] and row["observed_unit"]==case["unit"] and good(row["sha256"]),"Dependencia tabular incoherente en expediente.")
+            if row["role"]=="native_dxf":
+                dxf_row(row);native_roles+=1
+            else:require(row.get("format")!="dxf","Rol tabular contradice formato DXF.")
+            roles.add(row["role"]);role_count+=1;all_roles.append(row)
+        require(roles,"Caso sin dependencias declaradas.")
+        has_native="native_dxf" in roles
+        has_tabular=bool(roles-{"native_dxf"})
+        require(case["tabular_status"]==("output_values_independently_rechecked" if has_tabular else "not_declared")
+                and (case.get("native_dxf_attribute_status")=="source_and_output_byte_diff_independently_rechecked" if has_native else "native_dxf_attribute_status" not in case),
+                "Estado de dependencias tabulares/DXF del caso contradictorio.")
+        sids=set()
+        if not case["sheet_links"]:expected_blocks.append(("missing_sheet_mapping",*key,None))
+        for link in case["sheet_links"]:
+            sid=link["sheet_id"]
+            require(gate.token(sid) and sid.casefold() not in sids and gate.token(link["declared_revision"]) and link["drawing_content_status"]=="not_reviewed","Vínculo duplicado, revisión inválida o contenido falsamente revisado.")
+            sids.add(sid.casefold());links+=1;status=link["metadata_status"]
+            if status=="metadata_receipt_matches_current_register":
+                require(link["current_revision"]==link["declared_revision"] and isinstance(link["evidence"],dict),"Revisión de vínculo contradictoria.")
+                for fmt in ("pdf","dxf"):
+                    e=link["evidence"][fmt]
+                    require(e["status"]=="observed_fields" and e["code"]["status"]=="observed" and e["revision"]["status"]=="observed"
+                            and e["code"]["value"]==sid and e["revision"]["value"]==link["current_revision"] and good(e["file_sha256"]),"Metadatos de vínculo contradictorios.")
+                matches+=1
+            else:
+                require(status in ("missing_current_sheet","stale_or_conflicting_sheet_revision","sheet_metadata_review_required"),"Estado de vínculo no reconocido.")
+                expected_blocks.append((status,*key,sid))
+    distinct_dxf_targets(all_roles)
+    actual_blocks=[(b["reason"],b.get("canonical_id"),b.get("field"),b.get("sheet_id")) for b in r["blockers"]]
+    require(Counter(actual_blocks)==Counter(expected_blocks),"Bloqueos del expediente no concuerdan con los vínculos.")
+    actual={"changes":len(seen),"role_checks":role_count,"sheet_links":links,"metadata_matched_links":matches,"drawing_content_reviewed":0,"blockers":len(expected_blocks)}
+    require(r["counts"]==actual and r["status"]==("blocked" if expected_blocks else "human_drawing_review_required"),"Estado o conteos del expediente incoherentes.")
+    if native_roles:boundary["native_dxf_source_output_bytes_rechecked"]=True
+    boundary["tabular_output_bytes_rechecked"]=role_count>native_roles
+    require(r["verification_boundaries"]==boundary and ("native_dxf_attributes" in r["scope"])==bool(native_roles),
+            "Alcance de relectura declarado contradice roles nativos/tabulares.")
+    metrics=[metric("Cambios declarados",actual["changes"]),metric("Dependencias tabulares declaradas",role_count-native_roles),
+             metric("Vínculos de metadatos coincidentes",matches),metric("Contenido de planos revisado",0),metric("Bloqueos",actual["blockers"])]
+    refs=[ref("Recibo de cierre",r["source_bindings"]["closure_receipt_sha256"]),ref("Control externo",r["source_bindings"]["gate_report_sha256"]),ref("Registro de láminas",r["source_bindings"]["current_register_sha256"])]
+    if native_roles:
+        metrics.append(metric("Atributos DXF declarados actuales",native_roles))
+        return result("release_ledger","Expediente exacto del cambio (incluye DXF nativo)",r,"manifest_sha256",r["status"],metrics,refs,
+                      "Expediente declara relectura de fuente/copia DXF y sólo valores de ATTRIB aprobados, además de roles tabulares cuando existen. Aquí se comprobó sólo el JSON; no se recibieron ZIP, fuente/copia DXF ni PDF. No se vincula ese atributo al PDF ni se prueba contenido de planos; revisión humana pendiente.")
+    return result("release_ledger","Expediente exacto del cambio",r,"manifest_sha256",r["status"],metrics,refs,
+                  "El expediente declara relectura tabular y concordancia de metadatos; aquí sólo se revisó el JSON. No se reabrieron planos ni copias tabulares. Contenido real de planos pendiente de revisión humana.")
+
+def ifc_source_refs(e):
+    refs=[]
+    for side,label in (("baseline","Anterior"),("current","Actual")):
+        source=e[side]
+        require(isinstance(source,dict) and good(source.get("source_sha256")) and good(source.get("register_sha256")),"Procedencia IFC incompleta.")
+        refs.extend([ref("IFC "+label,source["source_sha256"]),ref("Registro IFC "+label,source["register_sha256"])])
+    return refs
+
+def ifc_delta(r):
+    require(exact(r,("status","ifc_schema","baseline","current","common_coordinates_confirmed","coverage","changed_facts","unresolved_comparisons","products","limitations","confirmation_sha256"))
+            and r["status"]=="ifc_product_revision_review_required" and type(r["common_coordinates_confirmed"]) is bool,"Formato de comparación IFC no reconocido.")
+    hashcheck(r,"confirmation_sha256")
+    refs=ifc_source_refs(r);coverage=Counter();changes=pending=0;seen=set()
+    require(isinstance(r["products"],list) and len(r["products"])<=6000,"Inventario IFC excedido.")
+    for p in r["products"]:
+        require(exact(p,("guid","status","before","after","changes","unresolved")) and isinstance(p["changes"],list) and isinstance(p["unresolved"],list),"Fila IFC inválida.")
+        status=p["status"];guid=p["guid"]
+        require(status in ("matched_changed","matched_no_detected_changes","observed_only_before","observed_only_after","identity_blocked"),"Estado de instancia IFC inválido.")
+        if guid is not None:
+            require(isinstance(guid,str) and guid not in seen,"Identidad IFC repetida en comparación.");seen.add(guid)
+        if status.startswith("matched_"):
+            require(isinstance(p["before"],dict) and isinstance(p["after"],dict) and p["before"]["guid"]==p["after"]["guid"]==guid
+                    and p["before"]["identity_status"]==p["after"]["identity_status"]=="unique" and p["before"]["ifc_class"]==p["after"]["ifc_class"]
+                    and bool(p["changes"])==(status=="matched_changed"),"Coincidencia IFC contradice identidad o cambios.")
+        else:
+            require(not p["changes"] and p["unresolved"],"Ausencia/identidad irresuelta no puede declarar cambio probado.")
+        coverage[status]+=1;changes+=len(p["changes"]);pending+=len(p["unresolved"])
+    require(dict(coverage)==r["coverage"] and changes==r["changed_facts"] and pending==r["unresolved_comparisons"],"Conteos de comparación IFC incoherentes.")
+    return result("ifc_product_delta","Comparación de productos IFC",r,"confirmation_sha256",r["status"],
+                  [metric("Instancias comparadas/declaradas",len(r["products"])),metric("Hechos con diferencias",changes),metric("Comparaciones irresueltas",pending)],refs,
+                  "Registro declarado de hechos IFC comparados por identidad explícita. No se releyeron IFC ni se verificó equivalencia geométrica, relaciones físicas o ingeniería.")
+
+def ifc_draft(r):
+    require(exact(r,("schema","contract","mappings","evidence","limitations","evidence_sha256")) and r["schema"]=="ifc-product-closure-draft/v1" and r["mappings"]=={},"Formato de borrador IFC no reconocido.")
+    hashcheck(r,"evidence_sha256")
+    changes=ifc_closure._checked_changes(r["contract"],False)
+    e=r["evidence"];refs=ifc_source_refs(e);refs.append(ref("Comparación IFC declarada",e["comparison_sha256"]))
+    require(type(e["comparison_common_coordinates"]) is bool and isinstance(e["selected_changes"],list) and len(e["selected_changes"])==len(changes),"Selección IFC incompleta.")
+    seen=set()
+    for selected in e["selected_changes"]:
+        m=selected["mapping"];key=(m["id"],m["field"]);c=selected["contract_change"]
+        require(key in changes and key not in seen and changes[key]==c and m["confirm_mapping"] is True and m["unit"]==c["unit"] and sorted(m["required_roles"])==sorted(c["required_roles"]),"Mapeo y contrato IFC incoherentes.")
+        seen.add(key)
+        before=selected["before_identity"];after=selected["after_identity"]
+        require(before["guid"]==after["guid"]==m["guid"] and before["identity_status"]==after["identity_status"]=="unique"
+                and before["ifc_class"]==after["ifc_class"] and type(before["step_id"]) is int and type(after["step_id"]) is int,"Identidad IFC seleccionada incoherente.")
+        old,new=ifc_closure._values(selected["ifc_change"],m["unit"],m,allow_legacy=True)
+        require((old,new)==(c["old"],c["new"]),"Valores del hecho IFC no coinciden con cambio declarado.")
+    return result("ifc_closure_draft","Borrador de cambio desde IFC",r,"evidence_sha256","ifc_draft_not_approved",
+                  [metric("Cambios mapeados (borrador)",len(changes))],refs,
+                  "Mapeo documental explícito de hechos IFC a cambios propuestos. El contrato está sin aprobar; no se releyó el IFC ni se verificó cierre tabular o plano.")
+
+def review_handoff(r):
+    fields=("schema","archive_sha256","project","revision","package_type","source_file","source_sha256","sheets","item_count","evidence_count","priority_counts","limitations","queue_sha256","reviewer_self_reported","exported_at_utc","state_counts","entries","handoff_status","professional_approval","handoff_sha256")
+    require(exact(r,fields) and r["schema"]=="internal-documentary-review/v1" and r["professional_approval"] is False and good(r["archive_sha256"]),"Formato de entrega de revisión interna no reconocido.")
+    hashcheck(r,"handoff_sha256")
+    items=[];states=Counter();priorities=Counter();seen=set();total=0
+    for entry in r["entries"]:
+        identity={key:entry[key] for key in ("category","level","discipline","source","source_sha256","reason","evidence_sha256")}
+        state=entry["state"];priority=entry["priority"]
+        require(state in ("pending","documentary_review_recorded","correction_requested","deferred") and priority in ("corregir","revisar","alcance")
+                and entry["id"]==closure.digest(identity) and entry["id"] not in seen and isinstance(entry["evidence"],list)
+                and len(entry["evidence"])==entry["count"] and closure.digest(entry["evidence"])==entry["evidence_sha256"],"Grupo o evidencia interna incoherente.")
+        require(state!="documentary_review_recorded" or priority!="corregir","Bloqueo interno no se cierra por anotación.")
+        require((state=="pending" and entry["note"]=="" and entry["assignee"]=="") or (state!="pending" and isinstance(entry["note"],str) and entry["note"].strip()
+                 and (state=="documentary_review_recorded" or (isinstance(entry["assignee"],str) and entry["assignee"].strip()))),"Decisión interna sin nota o responsable.")
+        seen.add(entry["id"]);states[state]+=1;priorities[priority]+=1;total+=entry["count"]
+        items.append({k:v for k,v in entry.items() if k not in ("state","note","assignee","evidence")} | {"examples":entry["evidence"][:3]})
+    pending=sum(v for k,v in states.items() if k!="documentary_review_recorded")
+    require(r["state_counts"]==dict(states) and r["priority_counts"]==dict(priorities) and r["item_count"]==len(items) and r["evidence_count"]==total
+            and r["handoff_status"]==("pending_documentary_actions" if pending else "documentary_notes_recorded"),"Conteos/estado de revisión interna incoherentes.")
+    queue={k:v for k,v in r.items() if k not in ("reviewer_self_reported","exported_at_utc","state_counts","entries","handoff_status","professional_approval","handoff_sha256")} | {"items":items}
+    hashcheck(queue,"queue_sha256")
+    return result("internal_review_handoff","Revisión documental interna",r,"handoff_sha256",r["handoff_status"],
+                  [metric("Grupos de evidencia",len(items)),metric("Registros",total),metric("Acciones pendientes",pending),metric("Notas registradas",states["documentary_review_recorded"])],
+                  [ref("Emisión interna declarada",r["archive_sha256"]),ref("Cola documental",r["queue_sha256"])],
+                  "Decisiones y notas declaradas por revisor, sin autenticación. Se comprobaron hashes de grupos y cola del recibo, no se reabrió la emisión interna ni se emitió aprobación.")
+
+def verified_change_shape(c, allow_native=False):
+    require(exact(c,("id","field","old","new","unit","required_roles"))
+            and closure.token(c["id"]) and closure.token(c["field"])
+            and all(closure.safe_text(c[k]) for k in ("old","new","unit")) and c["old"]!=c["new"]
+            and isinstance(c["required_roles"],list) and c["required_roles"]
+            and all(role in (closure.ROLES if allow_native else closure.ROLES-{"native_dxf"}) for role in c["required_roles"])
+            and len(set(c["required_roles"]))==len(c["required_roles"]),
+            "Cambio contractual del paquete de reverificación inválido.")
+
+def packet_roles(proof, approved, outputs, allow_native=False):
+    require(isinstance(proof,list),"Prueba de copias del paquete inválida.")
+    if approved is None:
+        require(not proof,"Cambio ausente en contrato no tiene copias atribuibles.")
+        return 0,[]
+    verified_change_shape(approved,allow_native)
+    roles=set();native_rows=[]
+    for row in proof:
+        require(exact(row,("role","file","format","native_reference","output_sha256","output_bytes","observed_value","observed_unit","status",
+                           "output_row_sha256","verified_output_row","prior_declared_observed","prior_declared_status","prior_input_sha256","original_document_reread")),
+                "Formato de prueba de copia del paquete inválido.")
+        role=row["role"];e=row["verified_output_row"]
+        require(role in approved["required_roles"] and role not in roles and row["file"] in outputs
+                and row["format"] in (("csv","xlsx","docx","dxf") if allow_native else ("csv","xlsx","docx")) and row["output_sha256"]==outputs[row["file"]]["sha256"]
+                and row["output_bytes"]==outputs[row["file"]]["bytes"] and row["observed_value"]==approved["new"]
+                and row["observed_unit"]==approved["unit"] and row["status"]=="already_current" and row["original_document_reread"] is (row["format"]=="dxf")
+                and ((role=="native_dxf")== (row["format"]=="dxf"))
+                and row["prior_declared_status"] in ("proposed","already_current") and row["prior_declared_observed"]==approved["old" if row["prior_declared_status"]=="proposed" else "new"]
+                and good(row["prior_input_sha256"]) and good(row["output_row_sha256"]) and closure.digest(e)==row["output_row_sha256"]
+                and (e["canonical_id"],e["field"],e["role"])==(approved["id"],approved["field"],role)
+                and e["file"]==row["file"] and e.get("format","csv")==row["format"] and e["sha256"]==row["output_sha256"]
+                and e["observed"]==row["observed_value"] and e["observed_unit"]==row["observed_unit"] and e["status"]==row["status"]
+                and all(e[k]==approved[k] for k in ("old","new","unit"))
+                and ledger.role_reference(e)==row["native_reference"],"Prueba de fila/copia no coincide con cambio y salida declarados.")
+        if role=="native_dxf":dxf_row(e);native_rows.append(e)
+        roles.add(role)
+    require(roles==set(approved["required_roles"]),"Cobertura de copias declaradas incompleta.")
+    return len(roles),native_rows
+
+def ifc_reverification(r):
+    fields=("schema","status","draft_evidence_sha256","recomputed_draft_sha256","comparison_sha256","sources",
+            "closure_zip_sha256","closure_receipt_sha256","closure_contract_sha256","closure_outputs","draft_pin_supplied","contract_pin_supplied",
+            "ifc_sources_reread","closure_output_files_reread","original_office_inputs_reread","identity_authenticated","professional_approval_verified",
+            "all_draft_changes_match","all_approved_changes_linked","manual_declarations","coverage","mapped_changes","unlinked_approved_changes",
+            "unsupported","limitations","evidence_packet_sha256")
+    extended="native_dxf_original_reread" in r
+    require(exact(r,set(fields)|({"native_dxf_original_reread"} if extended else set())) and r["schema"]=="ifc-closure-reverification/v1"
+            and (not extended or type(r["native_dxf_original_reread"]) is bool),"Formato de reverificación IFC no reconocido.")
+    allow_native=r.get("native_dxf_original_reread") is True
+    hashcheck(r,"evidence_packet_sha256")
+    require(all(good(r[k]) for k in ("draft_evidence_sha256","recomputed_draft_sha256","comparison_sha256","closure_zip_sha256","closure_receipt_sha256","closure_contract_sha256"))
+            and r["draft_evidence_sha256"]==r["recomputed_draft_sha256"] and r["ifc_sources_reread"] is True
+            and r["closure_output_files_reread"] is True and r["original_office_inputs_reread"] is False
+            and r["identity_authenticated"] is False and r["professional_approval_verified"] is False
+            and type(r["draft_pin_supplied"]) is bool and type(r["contract_pin_supplied"]) is bool,"Alcance o hashes declarados de reverificación incoherentes.")
+    manual=r["manual_declarations"]
+    require(exact(manual,("mapping_confirmed_in_draft","common_coordinates_declared","approval_declared_by","approval_reference","identity_authenticated"))
+            and manual["mapping_confirmed_in_draft"] is True and type(manual["common_coordinates_declared"]) is bool
+            and closure.safe_text(manual["approval_declared_by"]) and closure.safe_text(manual["approval_reference"]) and manual["identity_authenticated"] is False,
+            "Declaraciones de mapeo/aprobación incoherentes.")
+    require(isinstance(r["sources"],list) and len(r["sources"])==2,"Faltan las dos fuentes IFC declaradas.")
+    sides=set();refs=[ref("Borrador IFC declarado",r["draft_evidence_sha256"]),ref("ZIP de cierre declarado",r["closure_zip_sha256"])]
+    for source in r["sources"]:
+        require(exact(source,("side","declared_filename","uploaded_filename","filename_matches","source_sha256","register_sha256","bytes"))
+                and source["side"] in ("baseline","current") and source["side"] not in sides
+                and isinstance(source["declared_filename"],str) and isinstance(source["uploaded_filename"],str)
+                and source["filename_matches"] is (source["declared_filename"]==source["uploaded_filename"])
+                and good(source["source_sha256"]) and good(source["register_sha256"]) and type(source["bytes"]) is int and 0<source["bytes"]<=16*1024*1024,
+                "Inventario de fuentes IFC declarado inválido.")
+        sides.add(source["side"]);refs.append(ref("IFC anterior declarado" if source["side"]=="baseline" else "IFC actual declarado",source["source_sha256"]))
+    outputs=r["closure_outputs"]
+    require(isinstance(outputs,dict) and 1<=len(outputs)<=closure.MAX_FILES and all(closure.FILE.fullmatch(n)
+            and exact(v,("sha256","bytes")) and good(v["sha256"]) and type(v["bytes"]) is int and 0<v["bytes"]<=closure.MAX_BYTES for n,v in outputs.items()),
+            "Inventario de copias de reverificación inválido.")
+    native_names={n for n in outputs if n.lower().endswith(".dxf")}
+    require(bool(native_names)==allow_native and len(native_names)<=1,"Declaración de fuente DXF original contradice inventario del paquete.")
+    mapped=r["mapped_changes"];unlinked=r["unlinked_approved_changes"]
+    require(isinstance(mapped,list) and 1<=len(mapped)<=closure.MAX_CHANGES and isinstance(unlinked,list) and len(unlinked)<=closure.MAX_CHANGES,"Cobertura de paquete excedida.")
+    seen=set();approved_keys=set();matches=role_count=0;native_rows=[]
+    for row in mapped:
+        expected=row["expected"];approved=row["approved"];verified_change_shape(expected,allow_native)
+        key=(expected["id"],expected["field"]);source=row["source_evidence"]
+        require(key==(row["canonical_id"],row["field"]) and key not in seen and source["contract_change"]==expected
+                and good(row["source_row_sha256"]) and row["source_row_sha256"]==row["recomputed_row_sha256"]==closure.digest(source)
+                and row["ifc_fact_reproduced"] is True,"Fila de hecho IFC reproducido inconsistente.")
+        seen.add(key);mapping=source["mapping"];before=source["before_identity"];after=source["after_identity"]
+        require((mapping["id"],mapping["field"])==key and mapping["confirm_mapping"] is True and mapping["unit"]==expected["unit"]
+                and sorted(mapping["required_roles"])==sorted(expected["required_roles"]) and before["guid"]==after["guid"]==mapping["guid"]
+                and before["identity_status"]==after["identity_status"]=="unique" and before["ifc_class"]==after["ifc_class"]
+                and type(before["step_id"]) is int and type(after["step_id"]) is int,"Mapeo de hecho IFC declarado contradictorio.")
+        require(ifc_closure._values(source["ifc_change"],mapping["unit"],mapping,allow_legacy=True)==(expected["old"],expected["new"]),"Valor IFC declarado no coincide con mapeo.")
+        if approved is None:
+            status="missing_in_approved_contract";differing=[]
+        else:
+            verified_change_shape(approved,allow_native)
+            require((approved["id"],approved["field"])==key,"Cambio aprobado no coincide con identidad mapeada.")
+            approved_keys.add(key)
+            differing=[k for k in ("old","new","unit","required_roles") if (sorted(expected[k])!=sorted(approved[k]) if k=="required_roles" else expected[k]!=approved[k])]
+            status="mapping_changed" if differing else "exact_mapping_match"
+        require(row["status"]==status and row["differing_fields"]==differing and row["output_proof_for_exact_ifc_mapping"] is (status=="exact_mapping_match"),"Estado de correspondencia del paquete contradictorio.")
+        matches+=status=="exact_mapping_match";n,dxfs=packet_roles(row["closure_output_proof"],approved,outputs,allow_native);role_count+=n;native_rows.extend(dxfs)
+    for row in unlinked:
+        approved=row["approved"];verified_change_shape(approved,allow_native);key=(approved["id"],approved["field"])
+        require(key not in seen and key not in approved_keys,"Cambio sin vínculo repetido o mapeado.")
+        approved_keys.add(key);n,dxfs=packet_roles(row["closure_output_proof"],approved,outputs,allow_native);role_count+=n;native_rows.extend(dxfs)
+    distinct_dxf_targets(native_rows)
+    coverage={"draft_changes":len(mapped),"exact_mapping_matches":matches,"changed_or_missing_mappings":len(mapped)-matches,
+              "unlinked_approved_changes":len(unlinked),"closure_contract_changes":len(approved_keys),"output_roles_rechecked":role_count}
+    all_match=matches==len(mapped);all_linked=all_match and not unlinked
+    status="all_exact_mappings_match" if all_linked else "matched_with_unlinked_changes" if all_match else "mapping_mismatch"
+    require(r["coverage"]==coverage and r["all_draft_changes_match"] is all_match and r["all_approved_changes_linked"] is all_linked
+            and r["status"]==status,"Conteos o estado de reverificación IFC contradictorios.")
+    metrics=[metric("Mapeos IFC declarados",len(mapped)),metric("Correspondencias exactas declaradas",matches),metric("Mapeos cambiados o ausentes",len(mapped)-matches),
+             metric("Cambios aprobados sin vínculo IFC",len(unlinked)),metric("Roles de salida que el paquete declara releídos",role_count)]
+    scope="El paquete declara que se releyeron ambos IFC y las copias de salida; esta inspección sólo valida coherencia del JSON, hashes de filas, vínculos y conteos. No se recibieron IFC o ZIP, ni se autenticó autor, aprobación, evidencia vigente o plano."
+    if allow_native:
+        metrics.append(metric("Atributos DXF con fuente declarada releída",len(native_rows)))
+        scope+=" El paquete declara relectura de fuente DXF original (no originales Office); aquí no se releyó ningún DXF."
+    return result("ifc_closure_reverification","Paquete de reverificación IFC y cierre",r,"evidence_packet_sha256",status,metrics,refs,scope)
+
+
+def inspect(blob):
+    try:
+        r=ledger.decode(blob)
+        require(isinstance(r,dict),"Se esperaba un objeto JSON de recibo.")
+        schema=r.get("schema");status=r.get("status")
+        if schema=="release-case-ledger/v1":out=ledger_receipt(r)
+        elif schema=="ifc-product-closure-draft/v1":out=ifc_draft(r)
+        elif schema=="ifc-closure-reverification/v1":out=ifc_reverification(r)
+        elif schema=="internal-documentary-review/v1" and "handoff_sha256" in r:out=review_handoff(r)
+        elif schema is None and status in ("document_metadata_verified","document_metadata_review_required"):out=gate_receipt(r)
+        elif schema is None and status in ("verified_declared_tabular_closure","verified_declared_mixed_closure"):out=closure_receipt(r)
+        elif schema is None and status=="ifc_product_revision_review_required":out=ifc_delta(r)
+        else:raise ValueError("Tipo de recibo no reconocido. Usa el JSON exportado por una herramienta compatible o adjunta como evidencia genérica.")
+        return {"schema":"dossier-receipt-inspection/v1","file_sha256":closure.sha(blob),"bytes":len(blob),**out}
+    except (KeyError,TypeError,AttributeError,IndexError,OverflowError,RecursionError) as e:
+        raise ValueError("Estructura de recibo inválida o incompleta.") from e

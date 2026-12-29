@@ -26,7 +26,10 @@ def run():
     blobs=[sys.stdin.buffer.read(n) for n in sizes]
     if any(len(b)!=n for b,n in zip(blobs,sizes)) or sys.stdin.buffer.read(1):raise ValueError('Datos CAD incompletos.')
     o=header['options'];b=blobs[0]
-    if action in LEDGER_ACTIONS:
+    if action=='receipt_inspect':
+        from app.core import receipt_inspector
+        result=receipt_inspector.inspect(b)
+    elif action in LEDGER_ACTIONS:
         from app.core import release_ledger
         result=release_ledger.template(b) if action=='release_ledger_template' else release_ledger.build(*blobs)
     elif action in RELEASE_ACTIONS:

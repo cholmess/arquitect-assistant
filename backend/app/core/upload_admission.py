@@ -37,6 +37,7 @@ ROUTE_LIMITS = {
     '/api/v1/issue-gate': 56*MIB,
     '/api/v1/release-closure': 16*MIB,
     '/api/v1/release-ledger': 30*MIB,
+    '/api/v1/receipt-inspect': 9*MIB,
     '/api/v1/ifc-products': 22*MIB,
     '/api/v1/ifc-product-delta': 40*MIB,
     '/api/v1/ifc-closure-verification': 54*MIB,

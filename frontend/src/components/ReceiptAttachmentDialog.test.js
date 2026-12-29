@@ -1,0 +1,72 @@
+import React from 'react';
+import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {createHash} from 'crypto';
+import {TextEncoder as NodeTextEncoder} from 'util';
+import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
+
+beforeAll(()=>{
+ Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:NodeTextEncoder});
+ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,bytes)=>Uint8Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()).buffer}}});
+});
+const item={id:'register',title:'Registro de documentos',revision:'A'};
+const SHA=text=>createHash('sha256').update(text).digest('hex');
+const body=(text='abc')=>({schema:'dossier-receipt-inspection/v1',kind:'release_ledger',label:'Expediente exacto del cambio',declared_status:'human_drawing_review_required',
+ receipt_integrity:'self_digest_and_declared_structure_consistent',file_sha256:SHA(text),bytes:text.length,embedded_digest:{field:'manifest_sha256',sha256:'a'.repeat(64)},
+ metrics:[{label:'Contenido de planos revisado',value:0}],references:[{label:'Registro',sha256:'b'.repeat(64)}],scope:'No se reabrieron planos.',source_artifact_bytes_reread:false,current_project_revision_verified:false,authorship_authenticated:false,professional_approval:false});
+function select(text='abc',name='receipt.json'){
+ fireEvent.change(screen.getByLabelText('Recibo JSON para inspección'),{target:{files:[new File([text],name,{type:'application/json'})]}});
+}
+test('explicit receipt inspection binds the same bytes and never auto-attaches',async()=>{
+ const attach=jest.fn(),close=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>body()}));
+ render(<ReceiptAttachmentDialog item={item} onClose={close} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText('Expediente exacto del cambio');
+ expect(attach).not.toHaveBeenCalled();
+ expect(screen.getByText('Revisión humana de planos pendiente · no autenticado, no aprobado')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(attach.mock.calls[0][0]).toMatchObject({name:'receipt.json',sha256:SHA('abc'),bytes:3,revision:'A'});
+ expect(close).toHaveBeenCalledTimes(1);
+});
+test('server/file digest mismatch cannot attach',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>body('different')}));
+ const attach=jest.fn();render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(/La respuesta no coincide con los bytes/);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+test('changing selected receipt invalidates delayed response',async()=>{
+ let complete;const attach=jest.fn();
+ global.fetch=jest.fn(()=>new Promise(resolve=>{complete=resolve;}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await waitFor(()=>expect(global.fetch).toHaveBeenCalled());
+ select('new','new.json');complete({ok:true,json:async()=>body()});
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true));
+ expect(screen.queryByText('Expediente exacto del cambio')).toBeNull();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>body('new')}));
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText('Expediente exacto del cambio');
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(attach.mock.calls[0][0].sha256).toBe(SHA('new'));
+});
+test('unknown receipt rejected; generic attach suggested without promotion',async()=>{
+ global.fetch=jest.fn(async()=>({ok:false,json:async()=>({detail:'Tipo de recibo no reconocido. Adjunta como evidencia genérica.'})}));
+ const attach=jest.fn();render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText('Tipo de recibo no reconocido. Adjunta como evidencia genérica.');
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+
+test.each([
+ ['mixed_native_closure','Cierre mixto / DXF nativo','verified_declared_mixed_closure','Cierre mixto / atributos DXF declarado en el recibo'],
+ ['ifc_closure_reverification','Paquete de reverificación IFC y cierre','all_exact_mappings_match','Correspondencias exactas declaradas en paquete IFC']
+])('recognized %s displays declared scope, still no auto-attachment',async(kind,label,status,message)=>{
+ const attach=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...body(),kind,label,declared_status:status})}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select();fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(label);
+ expect(screen.getByText(message+' · no autenticado, no aprobado')).toBeTruthy();
+ expect(attach).not.toHaveBeenCalled();
+});
