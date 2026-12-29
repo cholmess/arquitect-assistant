@@ -174,3 +174,83 @@ def test_transparent_cad_gate_attribute_is_not_observed(target):
     r=verify(reg(),BIND,[("a.pdf",pdf()),("a.dxf",out.getvalue().encode())],CFG)
     assert r["status"]=="document_metadata_review_required"
     assert r["sheets"][0]["evidence"]["dxf"]["code"]["status"]=="unrecognized"
+
+
+@pytest.mark.parametrize("target",["code","revision"])
+def test_strict_identity_gate_rejects_forged_tounicode_visible_old(target):
+    # Separate Base14 fonts isolate the hostile CMap to exactly one field.
+    with fitz.open() as doc:
+        p=doc.new_page(width=400,height=300)
+        p.insert_text((280,260),"SHEET A101" if target=="revision" else "SHEET A101",fontname="helv",fontsize=10)
+        p.insert_text((280,282),"REV A" if target=="revision" else "REV B",fontname="tiro",fontsize=10)
+        before=p.get_pixmap().samples
+        ref=doc.get_new_xref();doc.update_object(ref,"<<>>")
+        cmap=b'''/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Demo def
+/CMapType 2 def
+1 begincodespacerange
+<00> <FF>
+endcodespacerange
+1 beginbfchar
+<41> <0042>
+endbfchar
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end'''
+        doc.update_stream(ref,cmap)
+        font=next(f[0] for f in p.get_fonts() if f[3]==("Times-Roman" if target=="revision" else "Helvetica"))
+        doc.xref_set_key(font,"ToUnicode",f"{ref} 0 R")
+        raw=doc.tobytes()
+    with fitz.open(stream=raw,filetype="pdf") as doc:
+        assert doc[0].get_pixmap().samples==before
+        assert ("REV B" if target=="revision" else "SHEET B101") in doc[0].get_text()
+    code="A101" if target=="revision" else "B101"
+    bind=BIND.replace(b"A101",code.encode())
+    report=verify(reg(code=code),bind,[("a.pdf",raw),("a.dxf",dxf(code=code))],CFG)
+    from app.core.issue_gate import PDF_IDENTITY_POLICY
+    assert report["pdf_identity_policy"]==PDF_IDENTITY_POLICY
+    assert report["status"]=="document_metadata_review_required"
+    e=report["sheets"][0]["evidence"]["pdf"][target]
+    assert e["status"]=="visibility_unverified" and e["detail"]=="font_encoding_unverified"
+    assert "value" not in e
+
+
+@pytest.mark.parametrize("mode",["softmask","clip","prior_stroke","tiny","horizontal","ocg","link_appearance"])
+def test_strict_identity_gate_abstains_visibility_uncertain(mode):
+    with fitz.open() as doc:
+        p=doc.new_page(width=400,height=300)
+        if mode=="prior_stroke":p.draw_line((275,255),(360,255),width=12,color=(0,0,0))
+        p.insert_text((280,260),"SHEET A101",fontsize=10)
+        p.insert_text((280,282),"REV B",fontsize=10)
+        x=p.get_contents()[0]
+        raw=doc.xref_stream(x)
+        if mode=="softmask":
+            mask=doc.get_new_xref()
+            doc.update_object(mask,"<< /Type /XObject /Subtype /Form /BBox [0 0 400 300] /Group << /S /Transparency /CS /DeviceGray >> /Resources <<>> >>")
+            doc.update_stream(mask,b"0 g 0 0 400 300 re f")
+            gs=doc.get_new_xref();doc.update_object(gs,f"<< /Type /ExtGState /SMask << /S /Luminosity /G {mask} 0 R >> >>")
+            res=int(doc.xref_get_key(p.xref,"Resources")[1].split()[0]);doc.xref_set_key(res,"ExtGState",f"<< /HIDE {gs} 0 R >>")
+            doc.update_stream(x,b"q /HIDE gs\n"+raw+b"\nQ")
+        elif mode=="clip":doc.update_stream(x,b"q 0 0 10 10 re W n\n"+raw+b"\nQ")
+        elif mode=="tiny":doc.update_stream(x,raw.replace(b"10 Tf",b"0.01 Tf"))
+        elif mode=="horizontal":doc.update_stream(x,raw.replace(b"10 Tf",b"10 Tf 0.01 Tz"))
+        elif mode=="ocg":doc.add_ocg("other layer")
+        elif mode=="link_appearance":
+            p.insert_link({"kind":fitz.LINK_URI,"from":fitz.Rect(275,245,355,265),"uri":"https://example.invalid"})
+        data=doc.tobytes()
+    report=verify(reg(),BIND,[("a.pdf",data),("a.dxf",dxf())],CFG)
+    assert report["status"]=="document_metadata_review_required",report
+    ev=report["sheets"][0]["evidence"]["pdf"]
+    assert ev.get("code",{}).get("status")!="observed"
+
+
+def test_new_gate_identity_marker_and_declared_discipline_boundary():
+    from app.core.issue_gate import PDF_IDENTITY_POLICY,STRICT_PDF_VISIBILITY
+    r=verify(reg(),BIND,[("a.pdf",pdf()),("a.dxf",dxf())],CFG)
+    assert r["status"]=="document_metadata_verified" and r["pdf_identity_policy"]==PDF_IDENTITY_POLICY
+    assert {r["sheets"][0]["evidence"]["pdf"][f]["visibility"] for f in ("code","revision")}=={STRICT_PDF_VISIBILITY}
+    assert any("Especialidad/rol se declara" in s for s in r["limitations"])

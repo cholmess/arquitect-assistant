@@ -5,6 +5,8 @@ import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typo
 function download(data,name,mime='text/csv'){
   const u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
+const IDENTITY_POLICY='strict-native-literal/v2';
+const STRICT_VISIBILITY='strict_native_literal_glyph_font_paint_raster_checks_not_render_proof';
 function parseBox(v){try{const b=JSON.parse(v);return Array.isArray(b)&&b.length===4&&b.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1)&&b[0]<b[2]&&b[1]<b[3]?b:null;}catch{return null;}}
 
 export default function IssueGate(){
@@ -38,7 +40,12 @@ export default function IssueGate(){
       if(action==='register')setRegisterInfo(x);
       else if(action==='pdf-preview'){setImage(x);setStart(null);}
       else if(action==='cad-inspect')setCadInfo(x);
-      else{setReport(x);setReportRaw(raw);}
+      else{
+        if(x.pdf_identity_policy!==IDENTITY_POLICY||!Array.isArray(x.sheets)||x.sheets.some(s=>['code','revision'].some(field=>{
+          const e=s.evidence?.pdf?.[field];return (s.status==='metadata_verified'||e?.status==='observed')&&(e?.status!=='observed'||e.visibility!==STRICT_VISIBILITY);
+        })))throw new Error('Control de identidad PDF anterior o incompleto: repite con la política estricta vigente.');
+        setReport(x);setReportRaw(raw);
+      }
     }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
   }
   function selectBox(event){
@@ -53,7 +60,7 @@ export default function IssueGate(){
   }
   return <Stack spacing={3}>
     <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline">Control de entrega independiente</Typography><Typography variant="h4" gutterBottom>Verifica las revisiones de planos recibidos</Typography><Typography sx={{color:'#c7d8e9'}}>Contrasta el registro autorizado con los campos de título realmente presentes en PDF y DXF de terceros, incluso si fueron producidos con otra herramienta.</Typography></Box>
-    <Alert severity="warning">Comprobación de identidad/revisión y hashes cuando se declaran. Las trazas de texto nativo y las comprobaciones conservadoras de superposición no demuestran visibilidad renderizada. No verifica equivalencia geométrica PDF/CAD, normativa, diseño técnico ni firma. Una coincidencia no es aprobación profesional.</Alert>
+    <Alert severity="warning">Política estricta de identidad PDF v2: texto nativo literal, fuente y glifos verificables, sin incertidumbre detectada de visibilidad. Un PDF complejo o escaneado puede requerir revisión. Especialidad/rol se declara en el registro, no se comprueba en la viñeta. No demuestra visibilidad renderizada, equivalencia PDF/CAD, normativa, diseño ni aprobación profesional.</Alert>
     <Button component={Link} to="/cierre-cambios">Propagar un cambio aprobado entre registros tabulares</Button>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Registro autorizado y archivos de emisión</Typography>
@@ -97,6 +104,7 @@ export default function IssueGate(){
     {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
     {report&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">Resultado del control documental</Typography>
+      <Typography variant="caption">Política de identidad PDF: {report.pdf_identity_policy}</Typography>
       <Alert severity={report.status==='document_metadata_verified'?'info':'error'}>
         <Typography fontWeight={700}>{report.status==='document_metadata_verified'?'Paquete: campos documentales coinciden':'Paquete: revisión requerida'}</Typography>
         {report.status==='document_metadata_verified'?'Coincidencia de código y revisión en el alcance declarado. No es aprobación profesional.':'Resuelve los archivos no verificables, páginas/layouts sin vínculo o discrepancias antes de confiar en la completitud del control.'}
@@ -107,9 +115,9 @@ export default function IssueGate(){
         <Chip color={report.counts.unmapped_pages_layouts?'warning':'default'} label={report.counts.unmapped_pages_layouts+' páginas/layouts sin vínculo'}/>
         <Chip color={report.counts.unsupported_files?'error':'default'} label={(report.counts.unsupported_files||0)+' archivos no verificables'}/>
       </Stack>
-      {report.sheets.map(s=><Paper key={s.expected.sheet_id} variant="outlined" sx={{p:1}}><Typography>{s.expected.sheet_id} · {s.expected.discipline} · REV {s.expected.revision} · {s.status==='metadata_verified'?'Campos coinciden':'Revisar'}</Typography>
+      {report.sheets.map(s=><Paper key={s.expected.sheet_id} variant="outlined" sx={{p:1}}><Typography>{s.expected.sheet_id} · Especialidad declarada: {s.expected.discipline} · REV {s.expected.revision} · {s.status==='metadata_verified'?'Campos coinciden':'Revisar'}</Typography>
         {s.issues.map((i,n)=><Typography color="error" variant="body2" key={n}>{i.format.toUpperCase()} · {i.reason}</Typography>)}
-        {Object.entries(s.evidence).map(([fmt,e])=><Typography key={fmt} variant="body2">{fmt.toUpperCase()} · {e.filename||'Sin archivo'} · {e.page?'página '+e.page:e.layout||''} · código {e.code?.value||e.code?.status||'—'} · revisión {e.revision?.value||e.revision?.status||'—'}</Typography>)}
+        {Object.entries(s.evidence).map(([fmt,e])=><Typography key={fmt} variant="body2">{fmt.toUpperCase()} · {e.filename||'Sin archivo'} · {e.page?'página '+e.page:e.layout||''} · código {e.code?.value||e.code?.status||'—'} · revisión {e.revision?.value||e.revision?.status||'—'}{e.code?.detail&&' · Código: '+e.code.detail}{e.revision?.detail&&' · Revisión: '+e.revision.detail}</Typography>)}
       </Paper>)}
       {report.unmapped.map((x,i)=><Typography variant="body2" key={i} color="warning.main">Sin vínculo: {x.filename} · {x.page?'página '+x.page:x.layout}</Typography>)}
       {(report.unsupported||[]).map((x,i)=><Typography variant="body2" key={i} color="error">Archivo no verificable: {x.filename}</Typography>)}

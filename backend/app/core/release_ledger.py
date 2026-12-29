@@ -242,7 +242,7 @@ def _display_box(raw,w,h,rotation):
             270:[y0,h-x1,y1,h-x0]}[rotation]
 
 
-def observed_evidence(ev, fmt, config):
+def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY):
     """Require current gate evidence schema, not a pre-visibility-check receipt."""
     if fmt == "dxf" and (not isinstance(ev.get("block_handle"),str) or not HANDLE.fullmatch(ev["block_handle"]) or ev.get("block", "").casefold() != config["dxf_block"].casefold()):
         fail("Evidencia CAD no identifica el bloque declarado.")
@@ -262,7 +262,7 @@ def observed_evidence(ev, fmt, config):
             prefix = config["pdf_" + field + "_prefix"]
             bbox = item.get("bbox_pt")
             if (set(item)!={"status","value","text","bbox_pt","bbox_display_pt","text_bbox_display_pt","visibility"}
-                    or item.get("visibility") != "native_text_trace_no_detected_obstruction_not_render_proof"
+                    or item.get("visibility") != (gate.STRICT_PDF_VISIBILITY if pdf_policy==gate.PDF_IDENTITY_POLICY else gate.LEGACY_PDF_VISIBILITY)
                     or item.get("text") != (prefix + " " if prefix else "") + value
                     or not _finite_box(bbox)):
                 fail("Evidencia de texto PDF incompleta o anterior al control de visibilidad; repite el control.")
@@ -316,12 +316,15 @@ def gate_contents(raw, register_raw):
     return gate_report_contents(r, expected)
 
 
-def gate_report_contents(r, expected):
+def gate_report_contents(r, expected, *, allow_legacy_history=False):
     """Validate report-internal binding, inventory and evidence consistency.
 
     Caller must establish whether expected rows came from an independent
     authoritative register or only from the receipt itself.
     """
+    policy=r.get("pdf_identity_policy")
+    if policy!=gate.PDF_IDENTITY_POLICY and not (allow_legacy_history and "pdf_identity_policy" not in r):
+        fail("Control PDF anterior a la política estricta de identidad; repite el control con los PDF/DXF originales.")
     if not good_hash(r.get("register_sha256")) or not good_hash(r.get("bindings_sha256")):
         fail("Hash de vínculos ausente.")
     encoded=r.get("bindings_source_base64")
@@ -422,7 +425,7 @@ def gate_report_contents(r, expected):
                     elif ev["status"]=="observed_fields":
                         if ev.get("page" if fmt=="pdf" else "layout")!=loc:
                             fail("Evidencia de página/layout no coincide con su archivo/vínculo.")
-                        observed_evidence(ev, fmt, r["config"])
+                        observed_evidence(ev, fmt, r["config"],pdf_policy=policy)
                         if fmt=="dxf":
                             hs=[ev["block_handle"]]+[ev[field]["attribute_handle"] for field in ("code","revision") if ev[field]["status"]=="observed"]
                             for handle in hs:
@@ -557,6 +560,7 @@ def build(closure_zip, gate_json, register_csv, mapping_csv):
         cases.append(case)
     manifest = {"schema": "release-case-ledger/v1", "status": "blocked" if blockers else "human_drawing_review_required",
                 "professional_approval": False,
+                "gate_pdf_identity_policy":report["pdf_identity_policy"],
                 "verification_boundaries":{"tabular_output_bytes_rechecked":True,"original_tabular_source_bytes_rechecked":False,
                                            "gate_receipt_integrity_checked":True,"drawing_artifact_bytes_rechecked":False,
                                            "receipt_authorship_authenticated":False,"impact_scope_completeness_verified":False},
@@ -564,7 +568,7 @@ def build(closure_zip, gate_json, register_csv, mapping_csv):
                                     "gate_json_sha256": closure.sha(gate_json), "gate_report_sha256": report["report_sha256"],
                                     "current_register_sha256": closure.sha(register_csv), "mapping_csv_sha256": closure.sha(mapping_csv)},
                 "scope": {"tabular_content": "actual output CSV, XLSX scalar cells and DOCX structured table bytes re-read through validated adapters; original input bytes not supplied",
-                          "drawing_metadata": "gate report, exact embedded binding source, claimed page/layout inventory and coordinate evidence internally checked against current register; underlying PDF/DXF bytes not supplied or re-read",
+                          "drawing_metadata": "strict-native-literal/v2 gate report, exact embedded binding source, claimed page/layout inventory and coordinate evidence internally checked against current register; underlying PDF/DXF bytes not supplied or re-read; role/discipline declared only",
                           "drawing_content": "no verification of changed drawing content, geometry, calculations or compliance",
                           "mapping": "explicit user-declared affected sheets; completeness of impact scope is not inferred",
                           "receipt_authenticity": "self-hashes are integrity checks, not signatures or authenticated approvals"},

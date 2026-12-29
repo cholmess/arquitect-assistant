@@ -71,6 +71,20 @@ def run():
             assert record["evidence"][0]["sha256"]==hashlib.sha256(receipt.read_bytes()).hexdigest()
             assert record["status"]=="received" and record["review"] is None and record["submission"] is None
             assert "drawing_content_reviewed" not in dest.read_text() # no raw receipt stored
+            # Historical artifact remains attachable only as received, not
+            # as current strict verification. Construct exact legacy schema
+            # on the synthetic manifest, preserving self-digest semantics.
+            historical=json.loads(receipt.read_text());historical.pop("gate_pdf_identity_policy")
+            for case in historical["cases"]:
+                for link in case["sheet_links"]:
+                    for field in ("code","revision"):
+                        link["evidence"]["pdf"][field]["visibility"]="native_text_trace_no_detected_obstruction_not_render_proof"
+            historical.pop("manifest_sha256");historical["manifest_sha256"]=digest(historical)
+            legacy=tmp/"historical.json";legacy.write_text(json.dumps(historical))
+            item.get_by_role("button",name="Inspeccionar recibo JSON").click()
+            d=page.get_by_role("dialog");d.get_by_label("Recibo JSON para inspección").set_input_files(str(legacy));d.get_by_role("button",name="Inspeccionar JSON").click()
+            d.get_by_text("Recibo histórico: repetir control PDF con política estricta · no autenticado, no aprobado",exact=True).wait_for(timeout=15000)
+            d.get_by_role("button",name="Cancelar").click()
             forged=json.loads(receipt.read_text());forged["counts"]["drawing_content_reviewed"]=2;forged.pop("manifest_sha256")
             forged["manifest_sha256"]=digest(forged)
             bad=tmp/"forged.json";bad.write_text(json.dumps(forged))

@@ -17,6 +17,9 @@ MAX_FILE=15*1024*1024
 MAX_PACKAGE=50*1024*1024
 HEX=re.compile(r'[0-9a-f]{64}\Z')
 TOKEN=re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,47}\Z')
+PDF_IDENTITY_POLICY='strict-native-literal/v2'
+LEGACY_PDF_VISIBILITY='native_text_trace_no_detected_obstruction_not_render_proof'
+STRICT_PDF_VISIBILITY='strict_native_literal_glyph_font_paint_raster_checks_not_render_proof'
 
 def token(v):
     return isinstance(v,str) and bool(TOKEN.fullmatch(v)) and v not in ('.','..')
@@ -134,21 +137,28 @@ def pdf_field(page,region,prefix,all_words,traces,paint,*,value_validator=token)
         if not raw.startswith(prefix+' '):return {'status':'unrecognized',**base}
         value=raw[len(prefix)+1:]
     if not value_validator(value):return {'status':'ambiguous',**base}
-    return {'status':'observed','value':value,**base,'visibility':'native_text_trace_no_detected_obstruction_not_render_proof'}
+    return {'status':'observed','value':value,**base,'visibility':LEGACY_PDF_VISIBILITY}
 
 def pdf_evidence(doc,page_number,config):
-    if page_number is None or not 1<=page_number<=doc.page_count:return {'status':'missing_page'}
-    page=doc[page_number-1]
-    try:
-        words=page.get_text('words',clip=fitz.INFINITE_RECT(),sort=True)
-        traces=page.get_texttrace();paint=page.get_bboxlog()
-        if len(words)>100_000 or len(traces)>100_000 or len(paint)>200_000:
-            return {'status':'unsupported_page_complexity','page':page_number}
-        return {'status':'observed_fields','page':page_number,'page_width_pt':page.rect.width,'page_height_pt':page.rect.height,'page_rotation':page.rotation,
-                'code':pdf_field(page,config['pdf_code_box'],config['pdf_code_prefix'],words,traces,paint),
-                'revision':pdf_field(page,config['pdf_revision_box'],config['pdf_revision_prefix'],words,traces,paint)}
-    except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,IndexError):
-        return {'status':'unverified_pdf_evidence','page':page_number}
+    # Same fail-closed glyph/encoding/paint/clip/transparency policy as
+    # approved change-field evidence. Import lazily to avoid dependency cycle
+    # (that module also uses the lower-level pdf_field helper above).
+    from app.core import pdf_change_proof as proof
+    if page_number is None:return {"status":"missing_page"}
+    data,meta=proof._page_data(doc,page_number)
+    if data is None:
+        return {**meta,**({"page":page_number} if page_number is not None else {})}
+    evidence={"status":"observed_fields","page":page_number,
+              "page_width_pt":meta["page_width_pt"],"page_height_pt":meta["page_height_pt"],
+              "page_rotation":meta["page_rotation"]}
+    for field in ("code","revision"):
+        item=proof._read_field(data,config["pdf_"+field+"_box"],
+                              prefix=config["pdf_"+field+"_prefix"],value_validator=token)
+        if item["status"]=="observed":
+            item={**item,"visibility":STRICT_PDF_VISIBILITY}
+        evidence[field]=item
+    return evidence
+
 
 def cad_visible(doc,entity,inherit='0'):
     name=entity.dxf.layer if entity.dxf.layer!='0' else inherit
@@ -206,7 +216,7 @@ def verify(register_csv,bindings_csv,files,config):
                 if name.lower().endswith('.pdf'):
                     if len(data)>15*1024*1024 or not data.startswith(b'%PDF-'):raise ValueError
                     doc=fitz.open(stream=data,filetype='pdf')
-                    if doc.needs_pass or not 1<=doc.page_count<=100:doc.close();raise ValueError
+                    if doc.needs_pass or doc.is_encrypted or doc.is_repaired or not 1<=doc.page_count<=100:doc.close();raise ValueError
                     pdf_docs[name.casefold()]=doc
                 else:
                     doc=read_document(data)
@@ -250,11 +260,13 @@ def verify(register_csv,bindings_csv,files,config):
         inventory.extend({**inputs[k],'format':'pdf' if inputs[k]['filename'].lower().endswith('.pdf') else 'dxf','status':'unsupported'} for k in errors)
         counts=Counter(r['status'] for r in results)
         result={'status':'document_metadata_verified' if counts['review_required']==0 and not unmapped and not failed else 'document_metadata_review_required',
+                'pdf_identity_policy':PDF_IDENTITY_POLICY,
                 'register_sha256':sha(register_csv),'bindings_sha256':sha(bindings_csv),'bindings_source_base64':base64.b64encode(bindings_csv).decode('ascii'),'config':config,'input_files':list(inputs.values()),'artifact_inventory':inventory,'sheets':results,
                 'counts':{'expected':len(results),'metadata_verified':counts['metadata_verified'],'review_required':counts['review_required'],'unmapped_pages_layouts':len(unmapped),'unsupported_files':len(failed)},
                 'unmapped':unmapped,'unsupported':failed,
                 'limitations':['Compara código y revisión en campos explícitos y hash de archivo cuando se aporta. No demuestra que PDF y CAD representen la misma geometría o que el contenido técnico sea correcto.',
-                               'Solo texto PDF nativo completo en las cajas configuradas, una línea unívoca; trazas y superposición de pintura conservadoras no demuestran visibilidad renderizada. Sin OCR ni inferencia por nombre. CAD requiere un solo bloque de título visible e imprimible, atributos simples y layout seleccionado.',
+                               'Política PDF estricta v2: texto nativo completo de una línea, fuentes estándar WinAnsi, glifos únicos, trazas, clips/grupos/transparencias, anotaciones, contraste y comprobación raster negativa acotada. La política se abstiene ante incertidumbre; no demuestra visibilidad renderizada. Sin OCR ni inferencia por nombre. CAD requiere un solo bloque de título visible e imprimible, atributos simples y layout seleccionado.',
+                               'Especialidad/rol se declara en el registro, no se observa ni se autentica en la viñeta.',
                                'Los layouts CAD no vinculados se informan si incluyen el bloque declarado o contenido visible de papel; el modelspace auxiliar sin ese bloque no se trata como lámina.',
                                'El recibo conserva los bytes de vínculos y un inventario de páginas/layouts para revalidar coherencia interna; sus hashes no autentican autoría y sin los PDF/DXF no prueban el inventario de forma independiente.',
                                'No se aprueba diseño, construcción, firma, normativa ni emisión contractual; revisar discrepancias y documentos profesionalmente.']}

@@ -59,6 +59,7 @@ test('unknown receipt rejected; generic attach suggested without promotion',asyn
 });
 
 test.each([
+ ['external_sheet_gate','Control externo histórico (repetir)','historical_pdf_identity_policy_review_required','Recibo histórico: repetir control PDF con política estricta'],
  ['mixed_native_closure','Cierre mixto / DXF nativo','verified_declared_mixed_closure','Cierre mixto / atributos DXF declarado en el recibo'],
  ['ifc_closure_reverification','Paquete de reverificación IFC y cierre','all_exact_mappings_match','Correspondencias exactas declaradas en paquete IFC']
 ])('recognized %s displays declared scope, still no auto-attachment',async(kind,label,status,message)=>{
