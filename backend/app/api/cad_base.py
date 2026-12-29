@@ -167,11 +167,21 @@ async def annotation_export(file:UploadFile=File(...),manifest:str=Form(...),rul
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     finally:await file.close()
 
-@router.post('/calibration/lines')
-async def calibration_lines(file:UploadFile=File(...),layer:str=Form(...)):
+@router.post('/analysis/preview')
+async def original_source_analysis(file:UploadFile=File(...)):
     try:
         name,data=await read_cad(file)
-        return await run_in_threadpool(execute,"calibration_lines",{"name":name,"layer":layer},[data])
+        return await run_in_threadpool(execute,"source_analysis_preview",{"name":name},[data])
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await file.close()
+
+@router.post('/calibration/lines')
+async def calibration_lines(file:UploadFile=File(...),layer:str=Form(...),source_analysis:str|None=Form(None)):
+    try:
+        if source_analysis is not None and len(source_analysis)>2048:raise HTTPException(413,'Confirmación demasiado extensa.')
+        name,data=await read_cad(file)
+        return await run_in_threadpool(execute,"calibration_lines",{"name":name,"layer":layer,"source_analysis":json.loads(source_analysis) if source_analysis is not None else None},[data])
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     finally:await file.close()

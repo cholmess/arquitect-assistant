@@ -10,7 +10,7 @@ def run():
         resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
     except ImportError:pass
     from app.core.cad_execution import MAX_HEADER,MAX_OUTPUT,MAX_INPUT,MAX_BLOB,MAX_BLOBS,RELEASE_ACTIONS,LEDGER_ACTIONS,MAX_LEDGER_OUTPUT,ledger_limits
-    from app.core import cad_base,anchor_revision,cad_normalization,cad_annotations,cad_scale,cad_revision,schedule_revision,reissue,issue_gate
+    from app.core import cad_base,anchor_revision,cad_normalization,cad_annotations,cad_scale,cad_source_analysis,cad_revision,schedule_revision,reissue,issue_gate
     from app.core.anchor_drafting import make_overlay
     size=struct.unpack('>I',sys.stdin.buffer.read(4))[0]
     if not 0<size<=MAX_HEADER:raise ValueError('Manifiesto CAD inválido.')
@@ -63,7 +63,8 @@ def run():
     elif action=='schedule_export':result=cad_base.cad_schedule_export(o['name'],b,o['config'],blobs[1],o['templates'],o['confirmed'])
     elif action=='overlay_preview':result=cad_base.cad_overlay_preview(o['name'],b,o['unit'],o['level'],o['spec'],o['confirm_coordinates'])
     elif action=='overlay_export':result=cad_base.cad_overlay_export(o['name'],b,o['unit'],o['level'],o['spec'],o['confirm_coordinates'],o['confirmed'])
-    elif action=='calibration_lines':result=cad_scale.lines(o['name'],b,o['layer'])
+    elif action=='source_analysis_preview':result=cad_source_analysis.preview(o['name'],b)
+    elif action=='calibration_lines':result=cad_scale.lines(o['name'],b,o['layer'],o.get('source_analysis'))
     elif action=='calibration_preview':result=cad_scale.calibrate(o['name'],b,o['request'])
     elif action=='annotation_catalog':result=cad_annotations.annotations(o['name'],b,o['config'])
     elif action=='annotation_propose':result=cad_annotations.annotation_proposal(o['name'],b,o['config'],o['rules'])

@@ -10,15 +10,20 @@ from app.core.draft_contract import key,text,point,number,parse_symbol_library,p
 from app.core.plan_compiler import DISCIPLINES,PAPERS
 from app.core.cad_revision import sha,proposal_id
 from app.core.cad_scale import verify as verify_scale
+from app.core.cad_source_analysis import read_source
 
 def annotations(name,blob,config):
-    if not valid_cad_name(name) or not isinstance(config,dict) or set(config) not in ({'level','unit','tag_layer','confirm_units'},{'level','unit','tag_layer','confirm_units','calibration'}) or config['confirm_units'] is not True:
+    if not valid_cad_name(name) or not isinstance(config,dict) or set(config)-{'calibration','source_analysis'} != {'level','unit','tag_layer','confirm_units'} or config['confirm_units'] is not True:
         raise ValueError('Confirma nivel, unidad y capa de anotaciones.')
     level=key(config['level']);unit=config['unit'];layer=config['tag_layer']
     if not isinstance(layer,str):raise ValueError('Capa inválida.')
-    doc=read_document(blob);calibration=None
+    source_analysis=None
+    if 'source_analysis' in config:doc,source_analysis=read_source(name,blob,config['source_analysis'])
+    else:doc=read_document(blob)
+    calibration=None
     if unit=='calibrated':
         calibration=verify_scale(name,blob,config.get('calibration'));code=doc.units;factor=calibration['m_per_raw_unit']
+        if calibration.get('source_analysis')!=source_analysis:raise ValueError('Calibración y modo de análisis de fuente no coinciden.')
     else:
         if unit not in UNITS or 'calibration' in config:raise ValueError('Unidad o calibración inválida.')
         code,factor=UNITS[unit]
@@ -39,6 +44,7 @@ def annotations(name,blob,config):
     result={'status':'text_anchors_review_required','source_file':name,'source_sha256':digest,'level':level,'unit':unit,'tag_layer':layer,'insbase':list(doc.header.get('$INSBASE',(0.,0.,0.))),'calibration':calibration,'anchors':anchors,'omitted':omitted,
             'limitations':['Texto CAD explícito y posición de inserción en WCS, sin inferencia de recinto, polígono o diseño. Etiquetas repetidas se distinguen por handle y fuente exacta.',
                            'Puede tratarse de cotas, notas o títulos; el usuario debe identificar y seleccionar cada anclaje apropiado.']}
+    if source_analysis is not None:result['source_analysis']=source_analysis
     result['catalog_sha256']=proposal_id(result)
     return result
 
@@ -68,15 +74,22 @@ def annotation_proposal(name,blob,config,request):
         'proposed':len(ops),'provenance':proof,'overlay_contract':spec,'overlay_spec_sha256':p['spec_sha256'],
         'limitations':['Posiciones derivadas de puntos de inserción de texto y offsets aportados. No se verifica interior de recinto, símbolo, colisiones, separación ni ingeniería.',
                        'Salida DXF separada, en unidades y coordenadas WCS declaradas; no incluye geometría base ni reescribe el archivo fuente. Cargar como referencia propia y verificar alineación.']}
+    if 'source_analysis' in c:result['source_analysis']=c['source_analysis']
     result['confirmation_sha256']=proposal_id(result);return result
 
 def standalone(name,blob,unit,level,spec,confirmed_coordinates):
     p=cad_overlay_preview(name,blob,unit,level,spec,confirmed_coordinates)
     result={**p,'status':'standalone_overlay_review_required','limitations':['El autor confirma unidades y coordenadas WCS. No se comprueba alineación espacial, interferencias ni ingeniería.','Salida como DXF separado con INSBASE de fuente; no se reserializa original ni se modifica su geometría.']}
-    result.pop('confirmation_sha256',None);result['confirmation_sha256']=proposal_id(result);return result
+    result.pop('confirmation_sha256',None)
+    result['confirmation_sha256']=proposal_id(result);return result
 
-def standalone_package(blob,unit,proposal):
-    source=read_document(blob);spec=proposal['overlay_contract'];ir=spec_to_ir(spec,require_architecture=False)
+def standalone_package(blob,unit,proposal,source_analysis_certificate=None):
+    if 'source_analysis' in proposal:
+        report=proposal['source_analysis']
+        source,checked=read_source(proposal['source_file'],blob,source_analysis_certificate)
+        if checked!=report or proposal['status']!='unbounded_annotation_overlay_review_required':raise ValueError('Análisis original solo permite overlay de anotaciones confirmado.')
+    else:source=read_document(blob)
+    spec=proposal['overlay_contract'];ir=spec_to_ir(spec,require_architecture=False)
     if unit=='calibrated':
         calibration=proposal.get('calibration')
         if not calibration or calibration['source_sha256']!=sha(blob) or calibration['source_insunits']!=source.units:
@@ -111,7 +124,7 @@ def standalone_package(blob,unit,proposal):
 def annotation_export(name,blob,config,request,confirmed):
     p=annotation_proposal(name,blob,config,request)
     if p['confirmation_sha256']!=confirmed:raise ValueError('La propuesta de anotaciones cambió; vuelve a confirmar.')
-    return standalone_package(blob,config['unit'],p)
+    return standalone_package(blob,config['unit'],p,config.get('source_analysis'))
 
 def standalone_export(name,blob,unit,level,spec,confirmed_coordinates,confirmed):
     p=standalone(name,blob,unit,level,spec,confirmed_coordinates)

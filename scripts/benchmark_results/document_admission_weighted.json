@@ -1,0 +1,689 @@
+{
+  "git_commit": "906b68f06417899042a4338b592bc51d957dadca",
+  "document_slots": 2,
+  "ifc_kernel_slots": 2,
+  "architecture_sha256": "2ac970ce065ecac4e0c9e5f453a257169e90d0067f419b7e33533a64ef837880",
+  "models_bytes": {
+    "clinic.ifc": 13003205,
+    "clinic-ele.ifc": 6800204
+  },
+  "cad_bytes": 794958,
+  "office_bytes": {
+    "eett.docx": 37174,
+    "equipos.xlsx": 6298,
+    "boq.csv": 1714
+  },
+  "exact_reference_signatures": {
+    "ifc_catalog": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4",
+    "cad_catalog": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c",
+    "office_preview": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f",
+    "ifc_generate": "af87fa0e60801090595962a19c5e139e3f50251826ee3b62821b7c83c5c72e16"
+  },
+  "header_oversize_status": 413,
+  "streamed_oversize_status": 413,
+  "health_status": 200,
+  "cpu_affinity": 9,
+  "host_memtotal_kib": 10206448,
+  "records": [
+    {
+      "scenario": "ifc_catalog",
+      "concurrency": 1,
+      "elapsed_seconds": 6.047,
+      "statuses": {
+        "200": 1
+      },
+      "success_per_minute": 9.92,
+      "success_latency_median": 6.032,
+      "max_health_latency_ms": 99.82,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 5.405,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 6.032,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        }
+      ],
+      "parent_initial_mib": 176.7,
+      "parent_peak_mib": 203.6,
+      "process_tree_peak_rss_mib": 527.7,
+      "peak_descendants": 1,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "ifc_catalog",
+      "concurrency": 2,
+      "elapsed_seconds": 4.645,
+      "statuses": {
+        "200": 2
+      },
+      "success_per_minute": 25.83,
+      "success_latency_median": 4.22,
+      "max_health_latency_ms": 9.43,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 3.423,
+          "transport_success": true
+        },
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 3.842,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 4.221,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 4.22,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        }
+      ],
+      "parent_initial_mib": 190.6,
+      "parent_peak_mib": 252.2,
+      "process_tree_peak_rss_mib": 892.1,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 2
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "ifc_catalog",
+      "concurrency": 5,
+      "elapsed_seconds": 4.63,
+      "statuses": {
+        "200": 2,
+        "429": 3
+      },
+      "success_per_minute": 25.92,
+      "success_latency_median": 4.386,
+      "max_health_latency_ms": 110.26,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 3.882,
+          "transport_success": true
+        },
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 3.919,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 4.618,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 4.154,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 429,
+          "seconds": 0.001,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        }
+      ],
+      "parent_initial_mib": 227.9,
+      "parent_peak_mib": 264.6,
+      "process_tree_peak_rss_mib": 916.0,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 2,
+        "other": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "cad_catalog",
+      "concurrency": 1,
+      "elapsed_seconds": 0.915,
+      "statuses": {
+        "200": 1
+      },
+      "success_per_minute": 65.61,
+      "success_latency_median": 0.902,
+      "max_health_latency_ms": 1.19,
+      "bounded_worker_wall_times": [],
+      "requests": [
+        {
+          "kind": "cad_catalog",
+          "status": 200,
+          "seconds": 0.902,
+          "bytes": 211012,
+          "result_sha256": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c"
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 239.8,
+      "process_tree_peak_rss_mib": 313.8,
+      "peak_descendants": 1,
+      "peak_by_worker": {
+        "cad_worker.py": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "cad_catalog",
+      "concurrency": 2,
+      "elapsed_seconds": 1.933,
+      "statuses": {
+        "200": 2
+      },
+      "success_per_minute": 62.08,
+      "success_latency_median": 1.857,
+      "max_health_latency_ms": 222.65,
+      "bounded_worker_wall_times": [],
+      "requests": [
+        {
+          "kind": "cad_catalog",
+          "status": 200,
+          "seconds": 1.827,
+          "bytes": 211012,
+          "result_sha256": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c"
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 200,
+          "seconds": 1.886,
+          "bytes": 211012,
+          "result_sha256": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c"
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 239.8,
+      "process_tree_peak_rss_mib": 385.0,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "cad_worker.py": 2
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "cad_catalog",
+      "concurrency": 5,
+      "elapsed_seconds": 1.013,
+      "statuses": {
+        "200": 2,
+        "429": 3
+      },
+      "success_per_minute": 118.48,
+      "success_latency_median": 0.976,
+      "max_health_latency_ms": 3.12,
+      "bounded_worker_wall_times": [],
+      "requests": [
+        {
+          "kind": "cad_catalog",
+          "status": 200,
+          "seconds": 0.962,
+          "bytes": 211012,
+          "result_sha256": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c"
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 200,
+          "seconds": 0.989,
+          "bytes": 211012,
+          "result_sha256": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c"
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 429,
+          "seconds": 0.001,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 239.8,
+      "process_tree_peak_rss_mib": 386.5,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "cad_worker.py": 2
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "office_preview",
+      "concurrency": 1,
+      "elapsed_seconds": 2.159,
+      "statuses": {
+        "200": 1
+      },
+      "success_per_minute": 27.78,
+      "success_latency_median": 2.153,
+      "max_health_latency_ms": 264.93,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "cad_worker.py",
+          "seconds": 2.14,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "office_preview",
+          "status": 200,
+          "seconds": 2.153,
+          "bytes": 73920,
+          "result_sha256": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f"
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 239.8,
+      "process_tree_peak_rss_mib": 317.4,
+      "peak_descendants": 1,
+      "peak_by_worker": {
+        "cad_worker.py": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "office_preview",
+      "concurrency": 2,
+      "elapsed_seconds": 0.878,
+      "statuses": {
+        "200": 2
+      },
+      "success_per_minute": 136.66,
+      "success_latency_median": 0.862,
+      "max_health_latency_ms": 6.32,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "cad_worker.py",
+          "seconds": 0.837,
+          "transport_success": true
+        },
+        {
+          "worker": "cad_worker.py",
+          "seconds": 0.839,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "office_preview",
+          "status": 200,
+          "seconds": 0.86,
+          "bytes": 73920,
+          "result_sha256": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f"
+        },
+        {
+          "kind": "office_preview",
+          "status": 200,
+          "seconds": 0.864,
+          "bytes": 73920,
+          "result_sha256": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f"
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 239.8,
+      "process_tree_peak_rss_mib": 394.6,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "cad_worker.py": 2
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "office_preview",
+      "concurrency": 5,
+      "elapsed_seconds": 0.761,
+      "statuses": {
+        "200": 2,
+        "429": 3
+      },
+      "success_per_minute": 157.63,
+      "success_latency_median": 0.753,
+      "max_health_latency_ms": 1.64,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "cad_worker.py",
+          "seconds": 0.738,
+          "transport_success": true
+        },
+        {
+          "worker": "cad_worker.py",
+          "seconds": 0.738,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "office_preview",
+          "status": 200,
+          "seconds": 0.75,
+          "bytes": 73920,
+          "result_sha256": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f"
+        },
+        {
+          "kind": "office_preview",
+          "status": 200,
+          "seconds": 0.756,
+          "bytes": 73920,
+          "result_sha256": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f"
+        },
+        {
+          "kind": "office_preview",
+          "status": 429,
+          "seconds": 0.002,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "office_preview",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "office_preview",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 239.8,
+      "process_tree_peak_rss_mib": 394.1,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "cad_worker.py": 2
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "mixed_2",
+      "concurrency": 2,
+      "elapsed_seconds": 4.699,
+      "statuses": {
+        "200": 2
+      },
+      "success_per_minute": 25.54,
+      "success_latency_median": 2.859,
+      "max_health_latency_ms": 28.64,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 3.828,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 4.685,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 200,
+          "seconds": 1.034,
+          "bytes": 211012,
+          "result_sha256": "d0b45c9496808dae2138a09cdbe1e73680983e5fdb1e704b94e76ba7fdb3f51c"
+        }
+      ],
+      "parent_initial_mib": 239.8,
+      "parent_peak_mib": 252.8,
+      "process_tree_peak_rss_mib": 578.1,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 1,
+        "cad_worker.py": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "mixed_5",
+      "concurrency": 5,
+      "elapsed_seconds": 5.606,
+      "statuses": {
+        "200": 2,
+        "429": 3
+      },
+      "success_per_minute": 21.41,
+      "success_latency_median": 3.815,
+      "max_health_latency_ms": 304.68,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "cad_worker.py",
+          "seconds": 1.751,
+          "transport_success": true
+        },
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 5.11,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "office_preview",
+          "status": 200,
+          "seconds": 2.041,
+          "bytes": 73920,
+          "result_sha256": "534ee2c299e7ccfcb849d2879e5a115a596620ddd279d7d9f3a7dff4fc19f50f"
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 200,
+          "seconds": 5.589,
+          "bytes": 221197,
+          "result_sha256": "675edb87dd262c908e901226e7e1c94c48369867487a702e6948f3a4e62c02c4"
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 429,
+          "seconds": 0.001,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "office_preview",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        }
+      ],
+      "parent_initial_mib": 240.5,
+      "parent_peak_mib": 252.9,
+      "process_tree_peak_rss_mib": 578.6,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 1,
+        "cad_worker.py": 1,
+        "other": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "ifc_generate",
+      "concurrency": 2,
+      "elapsed_seconds": 98.033,
+      "statuses": {
+        "200": 1,
+        "429": 1
+      },
+      "success_per_minute": 0.61,
+      "success_latency_median": 97.942,
+      "max_health_latency_ms": 751.36,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 40.477,
+          "transport_success": true
+        },
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 77.706,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "ifc_generate",
+          "status": 200,
+          "seconds": 97.942,
+          "bytes": 1625439,
+          "result_sha256": "af87fa0e60801090595962a19c5e139e3f50251826ee3b62821b7c83c5c72e16"
+        },
+        {
+          "kind": "ifc_generate",
+          "status": 429,
+          "seconds": 0.001,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        }
+      ],
+      "parent_initial_mib": 240.5,
+      "parent_peak_mib": 438.1,
+      "process_tree_peak_rss_mib": 905.9,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 2,
+        "other": 1
+      },
+      "remaining_descendants": 0
+    },
+    {
+      "scenario": "mixed_full",
+      "concurrency": 5,
+      "elapsed_seconds": 92.851,
+      "statuses": {
+        "200": 1,
+        "429": 4
+      },
+      "success_per_minute": 0.65,
+      "success_latency_median": 92.748,
+      "max_health_latency_ms": 578.63,
+      "bounded_worker_wall_times": [
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 33.463,
+          "transport_success": true
+        },
+        {
+          "worker": "plan_ifc_worker.py",
+          "seconds": 71.584,
+          "transport_success": true
+        }
+      ],
+      "requests": [
+        {
+          "kind": "ifc_generate",
+          "status": 200,
+          "seconds": 92.748,
+          "bytes": 1625456,
+          "result_sha256": "af87fa0e60801090595962a19c5e139e3f50251826ee3b62821b7c83c5c72e16"
+        },
+        {
+          "kind": "office_preview",
+          "status": 429,
+          "seconds": 0.001,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "cad_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "ifc_catalog",
+          "status": 429,
+          "seconds": 0.0,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        },
+        {
+          "kind": "office_preview",
+          "status": 429,
+          "seconds": 0.001,
+          "bytes": 74,
+          "detail": "Motor documental ocupado; vuelve a intentar en unos segundos."
+        }
+      ],
+      "parent_initial_mib": 366.9,
+      "parent_peak_mib": 435.6,
+      "process_tree_peak_rss_mib": 981.1,
+      "peak_descendants": 2,
+      "peak_by_worker": {
+        "plan_ifc_worker.py": 2,
+        "other": 1
+      },
+      "remaining_descendants": 0
+    }
+  ],
+  "scope": "Local in-process HTTPX ASGI transport, real backend and worker subprocesses; no network/proxy or multi-worker production SLA. RSS includes client, fixture builders, parent and children. Sum RSS is approximate and may double count shared pages."
+}
