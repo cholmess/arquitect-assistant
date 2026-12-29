@@ -63,3 +63,5 @@ jobs:
           python scripts/smoke_project_workspace.py
       - name: Original-source CAD analysis browser smoke
         run: python scripts/smoke_original_source_analysis.py
+      - name: Native office titleblock and repeated selective reissue browser
+        run: python scripts/smoke_native_office_reissue.py

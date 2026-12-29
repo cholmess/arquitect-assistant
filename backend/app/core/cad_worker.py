@@ -35,6 +35,9 @@ def run():
         docs=list(zip(o['names'],blobs))
         if action=='release_closure_preview':result=release_closure.preview(docs,o['contract'],o['mappings'])
         else:result=release_closure.export(docs,o['contract'],o['mappings'],o['confirmation'])
+    elif action=='native_prior_issue_verify':
+        from app.core.native_reissue import verify_prior_artifacts
+        result=verify_prior_artifacts(b,blobs[1],o['components'])
     elif action=='issue_gate':
         if len(o['names'])!=len(blobs)-2:raise ValueError('Nombres de archivo no coinciden.')
         result=issue_gate.verify(b,blobs[1],list(zip(o['names'],blobs[2:])),o['config'])
@@ -71,6 +74,12 @@ def run():
     elif action=='annotation_export':result=cad_annotations.annotation_export(o['name'],b,o['config'],o['rules'],o['confirmed'])
     elif action=='standalone_preview':result=cad_annotations.standalone(o['name'],b,o['unit'],o['level'],o['spec'],o['confirm_coordinates'])
     elif action=='standalone_export':result=cad_annotations.standalone_export(o['name'],b,o['unit'],o['level'],o['spec'],o['confirm_coordinates'],o['confirmed'])
+    elif action in ('office_titleblock_catalog','office_titleblock_flat_catalog','office_titleblock_preview','office_titleblock_export'):
+        from app.core import office_titleblock
+        if action=='office_titleblock_catalog':result=office_titleblock.catalog(b)
+        elif action=='office_titleblock_flat_catalog':result=office_titleblock.flat_catalog(b,o['layout'],o['layer'])
+        elif action=='office_titleblock_preview':result=office_titleblock.preview(b,o['request'])
+        else:result=office_titleblock.export(b,o['request'],o['confirmed'])
     elif action=='normalize_preview':result=cad_normalization.proposal(b)[0]
     elif action=='normalize_export':result=cad_normalization.export(b,o['confirmed'])
     elif action in ('revision_preview','revision_export'):

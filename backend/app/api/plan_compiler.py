@@ -7,8 +7,17 @@ from app.core.plan_compiler import MAX_FILE,MAX_TOTAL,compile_plans
 
 router=APIRouter()
 
+async def read_native_template(upload):
+    if upload is None:return None
+    from app.core.cad_base import MAX_DXF
+    try:
+        blob=await upload.read(MAX_DXF+1)
+        if len(blob)>MAX_DXF:raise HTTPException(413,'Máximo 15 MB de DXF plantilla.')
+        return blob
+    finally:await upload.close()
+
 @router.post('/generate')
-async def generate(files: list[UploadFile]=File(...),manifest: str=Form(...)):
+async def generate(files: list[UploadFile]=File(...),manifest: str=Form(...),native_template: UploadFile|None=File(None)):
     try:
         if not 1<=len(files)<=6:raise ValueError('Máximo seis modelos IFC.')
         docs=[];size=0
@@ -17,13 +26,14 @@ async def generate(files: list[UploadFile]=File(...),manifest: str=Form(...)):
             blob=await f.read(MAX_FILE+1);size+=len(blob)
             if len(blob)>MAX_FILE or size>MAX_TOTAL:raise HTTPException(413,'Máximo 16 MB por IFC, 60 MB totales.')
             docs.append((name,blob))
-        result=await run_in_threadpool(compile_plans,docs,json.loads(manifest))
+        result=await run_in_threadpool(compile_plans,docs,json.loads(manifest),native_template_blob=await read_native_template(native_template))
         return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="planos-borrador.zip"','Cache-Control':'no-store'})
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo compilar el paquete de planos.') from exc
     finally:
         for f in files:await f.close()
+        if native_template is not None:await native_template.close()
 
 
 async def read_contract(spec):
@@ -141,7 +151,7 @@ async def overlay_preview(spec: UploadFile=File(...)):
 
 
 @router.post('/generate-hybrid')
-async def generate_hybrid(files: list[UploadFile]=File(...),manifest: str=Form(...),spec: UploadFile=File(...),confirmed_sha256: str=Form(...)):
+async def generate_hybrid(files: list[UploadFile]=File(...),manifest: str=Form(...),spec: UploadFile=File(...),confirmed_sha256: str=Form(...),native_template: UploadFile|None=File(None)):
     try:
         if not 1<=len(files)<=6:raise ValueError('Máximo seis modelos IFC.')
         docs=[];size=0
@@ -149,7 +159,7 @@ async def generate_hybrid(files: list[UploadFile]=File(...),manifest: str=Form(.
             blob=await f.read(MAX_FILE+1);size+=len(blob)
             if len(blob)>MAX_FILE or size>MAX_TOTAL:raise HTTPException(413,'Máximo 16 MB por IFC, 60 MB totales.')
             docs.append((PurePath(f.filename or '').name,blob))
-        result=await run_in_threadpool(compile_plans,docs,json.loads(manifest),await read_contract(spec),confirmed_sha256)
+        result=await run_in_threadpool(compile_plans,docs,json.loads(manifest),await read_contract(spec),confirmed_sha256,native_template_blob=await read_native_template(native_template))
         return Response(result,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="planos-hibridos-borrador.zip"','Cache-Control':'no-store'})
     except HTTPException:raise
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
@@ -157,6 +167,7 @@ async def generate_hybrid(files: list[UploadFile]=File(...),manifest: str=Form(.
     finally:
         await spec.close()
         for f in files:await f.close()
+        if native_template is not None:await native_template.close()
 
 
 async def anchor_input(model,manifest):
@@ -285,3 +296,70 @@ async def anchors_schedule_export(model: UploadFile=File(...),manifest: str=Form
     except Exception as exc:raise HTTPException(422,'No se pudo producir cuadro de equipos.') from exc
     finally:
         for f in (model,schedule,templates):await f.close()
+
+
+async def _native_reissue_previous(previous):
+    from app.core.native_reissue import MAX_ARCHIVE
+    data=await previous.read(MAX_ARCHIVE+1)
+    if len(data)>MAX_ARCHIVE:raise HTTPException(413,'Máximo 48 MB de emisión anterior.')
+    return data
+
+
+async def _native_reissue_models(files):
+    if not 1<=len(files)<=6:raise ValueError('Máximo seis modelos IFC por versión.')
+    docs=[];size=0
+    for f in files:
+        blob=await f.read(MAX_FILE+1);size+=len(blob)
+        if len(blob)>MAX_FILE or size>MAX_TOTAL:raise HTTPException(413,'Máximo 16 MB por IFC y 60 MB por versión.')
+        docs.append((PurePath(f.filename or '').name,blob))
+    return docs
+
+
+@router.post('/native-reissue/inspect')
+async def native_reissue_inspect(previous: UploadFile=File(...)):
+    from app.core.native_reissue import inspect_package
+    try:
+        parsed=await run_in_threadpool(inspect_package,await _native_reissue_previous(previous))
+        return {'status':'previous_manifest_inspected','package_sha256':parsed['package_sha256'],'source_bindings':parsed['source_bindings'],
+                'config':parsed['manifest']['config'],'sheets':[{'level':s['level'],'discipline':s['discipline'],'sheet_metadata':s['sheet_metadata']} for s in parsed['sheets'].values()],
+                'limitations':['Solo inventario y hashes internos del ZIP; aún no se ha reproducido la emisión con fuentes exactas.']}
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    finally:await previous.close()
+
+
+async def _native_reissue_args(previous,old_files,new_files,native_template,manifest):
+    if len(manifest)>2*1024*1024:raise HTTPException(413,'Máximo 2 MB de configuración.')
+    return (await _native_reissue_previous(previous),await _native_reissue_models(old_files),await _native_reissue_models(new_files),
+            await read_native_template(native_template),json.loads(manifest))
+
+
+async def _native_reissue_close(previous,old_files,new_files,native_template):
+    for f in [previous,*old_files,*new_files,native_template]:await f.close()
+
+
+@router.post('/native-reissue/preview')
+async def native_reissue_preview(previous: UploadFile=File(...),old_files: list[UploadFile]=File(...),new_files: list[UploadFile]=File(...),
+                                 native_template: UploadFile=File(...),manifest: str=Form(...)):
+    from app.core.native_reissue import preview_reissue
+    try:
+        args=await _native_reissue_args(previous,old_files,new_files,native_template,manifest)
+        return await run_in_threadpool(preview_reissue,*args)
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo verificar la reemisión nativa.') from exc
+    finally:await _native_reissue_close(previous,old_files,new_files,native_template)
+
+
+@router.post('/native-reissue/export')
+async def native_reissue_export(previous: UploadFile=File(...),old_files: list[UploadFile]=File(...),new_files: list[UploadFile]=File(...),
+                                native_template: UploadFile=File(...),manifest: str=Form(...),confirmed_sha256: str=Form(...)):
+    from app.core.native_reissue import export_reissue
+    try:
+        args=await _native_reissue_args(previous,old_files,new_files,native_template,manifest)
+        data=await run_in_threadpool(export_reissue,*args,confirmed_sha256)
+        return Response(data,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="reemision-nativa-borrador.zip"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo producir la reemisión nativa.') from exc
+    finally:await _native_reissue_close(previous,old_files,new_files,native_template)

@@ -15,7 +15,7 @@ export const TOOL_GROUPS = [
   ]},
   {label:'Producir y actualizar', links:[
     ['Producción IFC','/produccion'], ['Producción por contrato','/contrato'],
-    ['Anclajes','/anclajes'], ['Producción CAD','/cad-base'],
+    ['Anclajes','/anclajes'], ['Producción CAD','/cad-base'], ['Viñeta de oficina','/vineta-cad'],
     ['CAD','/cad'], ['Cuadros','/cuadros'], ['Normalizar DXF','/cad-normalizar'],
     ['Anotaciones DXF','/cad-anotaciones'],
   ]},
