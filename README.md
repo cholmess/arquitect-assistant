@@ -1,12 +1,20 @@
-# Arquitect Assistant - Sistema de Cálculo de Cabidas OGUC
+# Arquitect Assistant — control documental de proyectos
 
-Sistema automatizado para procesar Certificados de Informaciones Previas chilenos y calcular cabidas según normativa OGUC.
+Workspace de preparación y revisión de expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas.
+
+**Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas existentes y el módulo de cabidas siguen disponibles desde «Herramientas».
+
+El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
+
+## Módulo original: cálculo de cabidas OGUC
+
+Herramientas para procesar Certificados de Informaciones Previas chilenos y estimar cabidas bajo supuestos explícitos.
 
 ## 🚀 Características
 
 - **Procesamiento automático** de Certificados de Informaciones Previas (PDF/imagen)
 - **Cálculo de cabidas** según normativa OGUC actualizada
-- **Validación normativa** con aprobación/rechazo automático
+- **Chequeo acotado de parámetros urbanos** con resultado orientativo, no certificación ni aprobación oficial
 - **OCR integrado** para documentos no estructurados
 - **API REST** para integración con sistemas existentes
 - **Reportes detallados** con recomendaciones

@@ -2,7 +2,7 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
-from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta
+from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review
 from app.core.config import settings
 
 app = FastAPI(
@@ -37,6 +37,7 @@ app.include_router(release_closure.router, prefix="/api/v1/release-closure", tag
 app.include_router(release_ledger.router, prefix="/api/v1/release-ledger", tags=["release-ledger"])
 app.include_router(ifc_products.router, prefix="/api/v1/ifc-products", tags=["ifc-products"])
 app.include_router(ifc_product_delta.router, prefix="/api/v1/ifc-product-delta", tags=["ifc-product-delta"])
+app.include_router(project_review.router, prefix="/api/v1/project-review", tags=["project-review"])
 
 @app.get("/")
 async def root():

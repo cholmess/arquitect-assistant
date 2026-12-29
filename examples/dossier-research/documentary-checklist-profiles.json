@@ -1,0 +1,932 @@
+{
+  "schema": "documentary-profile-research/v1",
+  "checked_on": "2026-12-29",
+  "disclaimer": "Perfiles orientativos configurables: no constituyen asesoría jurídica ni técnica, autenticación de documentos ni autorización de obra. La cobertura de archivos declarados no certifica suficiencia legal o técnica. Un profesional competente determina aplicabilidad, alcance y versión vigente.",
+  "statuses": [
+    "missing",
+    "uploaded",
+    "documentary_review_required",
+    "documentary_evidence_checked",
+    "applicability_pending",
+    "not_applicable_with_human_reason"
+  ],
+  "activation_policy": "Un condicional pendiente permanece pendiente; no excluirlo automáticamente. Estatus de evidencia documental no equivale a aprobación legal. Dependencias son heurísticas de secuencia/operación, no reglas jurídicas. Las filas por especialidad se instancian manualmente para el alcance de proyecto.",
+  "sources": {
+    "mop-index": {
+      "url": "https://arquitectura.mop.gob.cl/documentacion-tecnica/",
+      "ref": "Dirección Arquitectura, Documentación Técnica actual"
+    },
+    "mop-application": {
+      "url": "https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=6",
+      "ref": "D05 V5, aplicación, productos comunes y requisitos transversales"
+    },
+    "mop-stages": {
+      "url": "https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=62",
+      "ref": "D05 V5 §3.6, coordinación y fases DC/DA/DB/DD"
+    },
+    "mop-documents": {
+      "url": "https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=54",
+      "ref": "D05 V5 §3.4.3–5, registro/EETT/programa"
+    },
+    "mop-cost": {
+      "url": "https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=23",
+      "ref": "D05 V5 §1.3, trazabilidad de cantidades/presupuesto"
+    },
+    "mop-sanitary": {
+      "url": "https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=145",
+      "ref": "D05 V5 §7.1.4, documentos especialidad sanitaria"
+    },
+    "mop-version": {
+      "url": "https://arquitectura.mop.gob.cl/documentaciontecnica/Documents/do5.pdf#page=5",
+      "ref": "D05 V5, control versión, aprobación comité 11-12-2024"
+    },
+    "minvu-index": {
+      "url": "https://www.minvu.gob.cl/elementos-tecnicos/formularios/formularios-de-permisos-de-edificacion/",
+      "ref": "MINVU, índice oficial vigente de formularios nacionales"
+    },
+    "minvu-form": {
+      "url": "https://www.minvu.gob.cl/wp-content/uploads/2019/07/FORMULARIO-2-3.1.f.pdf#page=5",
+      "ref": "Formulario 2-3.1 §8/8.1, documentos adjuntos y antecedentes adicionales; puede contener referencias anteriores"
+    },
+    "oguc-1": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 1, texto consolidado al consultar"
+    },
+    "oguc-2": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 2, texto consolidado al consultar"
+    },
+    "oguc-3": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 3, texto consolidado al consultar"
+    },
+    "oguc-4": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 4, texto consolidado al consultar"
+    },
+    "oguc-5": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 5, texto consolidado al consultar"
+    },
+    "oguc-6": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 6, texto consolidado al consultar"
+    },
+    "oguc-7": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 7, texto consolidado al consultar"
+    },
+    "oguc-8": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 8, texto consolidado al consultar"
+    },
+    "oguc-9": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 9, texto consolidado al consultar"
+    },
+    "oguc-10": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 10 y art. 5.1.7, texto consolidado al consultar"
+    },
+    "oguc-11": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 11, texto consolidado al consultar"
+    },
+    "oguc-12": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 12, texto consolidado al consultar"
+    },
+    "oguc-13": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 13, texto consolidado al consultar"
+    },
+    "oguc-14": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 14, texto consolidado al consultar"
+    },
+    "oguc-15": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 15, texto consolidado al consultar"
+    },
+    "oguc-16": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección 16, texto consolidado al consultar"
+    },
+    "oguc-final": {
+      "url": "https://nuevo.leychile.cl/navegar?idNorma=8201",
+      "ref": "OGUC DS47, art. 5.1.6, N°/sección incisos finales, texto consolidado al consultar"
+    }
+  },
+  "profiles": [
+    {
+      "id": "generic_design_delivery_v1",
+      "title": "Entrega contractual de diseño y especialidades",
+      "version": "Perfil propuesto 2026-12-29; basado en D05 V5 aprobación comité 2024-12-11, no es formulario oficial.",
+      "scope": "Proyecto de diseño con especialidades activadas según TDR; no todo proyecto necesita todas las disciplinas/entregables.",
+      "stages": [
+        "DC diseño conceptual",
+        "DA diseño anteproyecto",
+        "DB diseño básico",
+        "DD diseño detalles",
+        "emisión/licitación"
+      ],
+      "disciplines": [
+        "arquitectura",
+        "estructura",
+        "electricidad",
+        "telecomunicaciones",
+        "agua potable",
+        "alcantarillado",
+        "aguas lluvias",
+        "HVAC",
+        "incendios",
+        "residuos",
+        "gas",
+        "riego",
+        "otra"
+      ],
+      "items": [
+        {
+          "id": "scope",
+          "title": "Alcance, encargo y matriz de especialidades",
+          "discipline": "coordinación",
+          "stage": "DC",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "TDR/brief aprobado",
+            "disciplinas activas y responsables",
+            "hitos y formatos acordados"
+          ],
+          "depends_on": [],
+          "source_refs": [
+            "mop-application",
+            "mop-stages"
+          ]
+        },
+        {
+          "id": "site_inputs",
+          "title": "Antecedentes de terreno e inmueble",
+          "discipline": "arquitectura",
+          "stage": "DC",
+          "requirement": "conditional",
+          "activation_condition": "El tipo de proyecto/mandante requiere uno o más estudios específicos; seleccionar individualmente.",
+          "evidence_artifacts": [
+            "levantamiento/topografía",
+            "antecedentes prediales",
+            "estudio geotécnico/diagnóstico si contratado"
+          ],
+          "depends_on": [
+            "scope"
+          ],
+          "source_refs": [
+            "mop-application"
+          ]
+        },
+        {
+          "id": "architecture_program",
+          "title": "Programa arquitectónico y superficies",
+          "discipline": "arquitectura",
+          "stage": "DC→DD",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "programa inicial y final por recinto",
+            "cuadro de superficies",
+            "justificación de cambios"
+          ],
+          "depends_on": [
+            "scope"
+          ],
+          "source_refs": [
+            "mop-documents"
+          ]
+        },
+        {
+          "id": "architecture_plans",
+          "title": "Planos de arquitectura base",
+          "discipline": "arquitectura",
+          "stage": "DA→DB→DD",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "emplazamiento, plantas, cortes, elevaciones, detalles según fase"
+          ],
+          "depends_on": [
+            "architecture_program"
+          ],
+          "source_refs": [
+            "mop-stages"
+          ]
+        },
+        {
+          "id": "register",
+          "title": "Registro numerado de documentos y planos",
+          "discipline": "coordinación",
+          "stage": "DD/emisión",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "código, tipo, disciplina, fecha, revisión, responsable, archivo y páginas/layouts"
+          ],
+          "depends_on": [
+            "scope"
+          ],
+          "source_refs": [
+            "mop-documents"
+          ]
+        },
+        {
+          "id": "specialty_plans",
+          "title": "Planos y detalles de especialidad",
+          "discipline": "por especialidad",
+          "stage": "DB→DD",
+          "requirement": "conditional",
+          "activation_condition": "Instanciar por cada especialidad activa declarada en alcance/TDR.",
+          "evidence_artifacts": [
+            "plantas, cortes/detalles/esquemas y leyenda según especialidad",
+            "PDF y editable si contratado"
+          ],
+          "depends_on": [
+            "architecture_plans",
+            "scope"
+          ],
+          "source_refs": [
+            "mop-application",
+            "mop-sanitary"
+          ]
+        },
+        {
+          "id": "specialty_spec",
+          "title": "Especificaciones técnicas de especialidad",
+          "discipline": "por especialidad",
+          "stage": "DB→DD",
+          "requirement": "conditional",
+          "activation_condition": "Instanciar por especialidad activa y contrato/fase.",
+          "evidence_artifacts": [
+            "EETT con identificación de partidas y referencias"
+          ],
+          "depends_on": [
+            "specialty_plans"
+          ],
+          "source_refs": [
+            "mop-documents",
+            "mop-sanitary"
+          ]
+        },
+        {
+          "id": "specialty_calculation",
+          "title": "Memoria de diseño/cálculo",
+          "discipline": "por especialidad",
+          "stage": "DB→DD",
+          "requirement": "conditional",
+          "activation_condition": "Sólo según requerimientos de especialidad/TDR; el checklist no calcula ni valida ingeniería.",
+          "evidence_artifacts": [
+            "memoria y anexos preparados/revisados por profesional competente",
+            "criterios y referencias"
+          ],
+          "depends_on": [
+            "specialty_plans"
+          ],
+          "source_refs": [
+            "mop-sanitary"
+          ]
+        },
+        {
+          "id": "equipment_register",
+          "title": "Cuadros de equipos, equipos/materiales",
+          "discipline": "por especialidad",
+          "stage": "DD",
+          "requirement": "conditional",
+          "activation_condition": "Cuando la especialidad/mandante requiere identificación de componentes.",
+          "evidence_artifacts": [
+            "registro de equipos/materiales identificables",
+            "fichas fabricante según requerimiento"
+          ],
+          "depends_on": [
+            "specialty_spec",
+            "specialty_plans"
+          ],
+          "source_refs": [
+            "mop-sanitary"
+          ]
+        },
+        {
+          "id": "cost",
+          "title": "Cubicación, presupuesto e itemizado",
+          "discipline": "costos",
+          "stage": "DD/licitación",
+          "requirement": "conditional",
+          "activation_condition": "Si el contrato exige costos o dossier de licitación; no corresponde a toda postulación DOM.",
+          "evidence_artifacts": [
+            "cantidades con respaldo por partida",
+            "precios/APU si requerido",
+            "conciliación de ítems/unidades con EETT y planos"
+          ],
+          "depends_on": [
+            "specialty_spec",
+            "specialty_plans"
+          ],
+          "source_refs": [
+            "mop-cost"
+          ]
+        },
+        {
+          "id": "programme",
+          "title": "Programación de obras y representación",
+          "discipline": "coordinación",
+          "stage": "DD/licitación",
+          "requirement": "conditional",
+          "activation_condition": "Activar por TDR/fase.",
+          "evidence_artifacts": [
+            "programación de obras",
+            "visualizaciones/maquetas si TDR"
+          ],
+          "depends_on": [
+            "scope",
+            "architecture_plans"
+          ],
+          "source_refs": [
+            "mop-application"
+          ]
+        },
+        {
+          "id": "approvals",
+          "title": "Factibilidades, revisiones y aprobaciones",
+          "discipline": "autoridad/mandante",
+          "stage": "DB→DD",
+          "requirement": "conditional",
+          "activation_condition": "Definir por contrato y autoridad; no todos aplican.",
+          "evidence_artifacts": [
+            "factibilidades y aprobaciones según especialidad",
+            "informes de revisores cuando correspondan"
+          ],
+          "depends_on": [
+            "scope"
+          ],
+          "source_refs": [
+            "mop-application",
+            "mop-sanitary"
+          ]
+        },
+        {
+          "id": "transverse",
+          "title": "Requisitos transversales del mandante",
+          "discipline": "coordinación",
+          "stage": "DC→DD",
+          "requirement": "custom",
+          "activation_condition": "Mandante define capítulos/criterios y responsable; no asumir obligación universal.",
+          "evidence_artifacts": [
+            "BIM/IFC si contratado",
+            "accesibilidad, energía, seguridad contra incendios según alcance",
+            "criterios específicos de formato/documentación del mandante"
+          ],
+          "depends_on": [
+            "scope"
+          ],
+          "source_refs": [
+            "mop-application",
+            "mop-stages"
+          ]
+        },
+        {
+          "id": "coordination",
+          "title": "Control de interfaces y cambios",
+          "discipline": "coordinación",
+          "stage": "DD/emisión",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "registro de decisiones aprobadas y cambios",
+            "evidencia de vínculos afectados",
+            "pendientes y responsable de revisión profesional"
+          ],
+          "depends_on": [
+            "register",
+            "architecture_plans"
+          ],
+          "source_refs": [
+            "mop-stages"
+          ]
+        },
+        {
+          "id": "issue",
+          "title": "Paquete documental y recepción de entrega",
+          "discipline": "coordinación",
+          "stage": "emisión",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "fuentes+copias/revisiones identificadas",
+            "transmittal/registro de entrega",
+            "declaración de responsable; constancia de aceptación por receptor si corresponde"
+          ],
+          "depends_on": [
+            "register",
+            "coordination"
+          ],
+          "source_refs": [
+            "mop-application",
+            "mop-documents",
+            "mop-stages"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cl_dom_obra_nueva_ordinaria_2026_12_29",
+      "title": "Chile DOM — permiso ordinario obra nueva",
+      "version": "Formulario 2-3.1 enlazado en índice actual MINVU; DS47 OGUC arts. 5.1.6/5.1.7 consolidados consultados 2026-12-29, incluye cambios 2026. Prevalece normativa vigente ante conflicto con formulario.",
+      "scope": "Solicitud ordinaria de permiso de obra nueva. No usar para alteración, ampliación, reconstrucción, reparación, declaración jurada, recepción, proyecto tipo, ley/régimen especial sin evaluación específica.",
+      "stages": [
+        "ingreso",
+        "previo_otorgamiento"
+      ],
+      "items": [
+        {
+          "id": "application",
+          "title": "Solicitud 2-3.1 y declaración del titular",
+          "discipline": "administración",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "formulario suscrito propietario/arquitecto",
+            "antecedentes de dominio y responsables",
+            "declaración de características relevantes"
+          ],
+          "depends_on": [],
+          "source_refs": [
+            "oguc-1"
+          ]
+        },
+        {
+          "id": "file_index",
+          "title": "Índice firmado de expediente",
+          "discipline": "coordinación",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "lista numerada de documentos y planos, firmada por arquitecto"
+          ],
+          "depends_on": [
+            "application"
+          ],
+          "source_refs": [
+            "oguc-1"
+          ]
+        },
+        {
+          "id": "cip",
+          "title": "Información urbanística previa",
+          "discipline": "urbanismo",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "CIP vigente o base de anteproyecto vigente",
+            "plancheta catastral si proporcionada"
+          ],
+          "depends_on": [],
+          "source_refs": [
+            "oguc-2"
+          ]
+        },
+        {
+          "id": "ine",
+          "title": "Información estadística edificación",
+          "discipline": "administración",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "formulario estadístico/constancia de ingreso INE de acuerdo a formulario vigente"
+          ],
+          "depends_on": [
+            "application"
+          ],
+          "source_refs": [
+            "oguc-3"
+          ]
+        },
+        {
+          "id": "water",
+          "title": "Factibilidad agua potable y alcantarillado",
+          "discipline": "sanitario",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "certificado prestadora o proyecto sanitario aprobado por autoridad si no existe prestadora"
+          ],
+          "depends_on": [
+            "cip"
+          ],
+          "source_refs": [
+            "oguc-6"
+          ]
+        },
+        {
+          "id": "site",
+          "title": "Ubicación y emplazamiento",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "planos numerados ubicación y emplazamiento"
+          ],
+          "depends_on": [
+            "cip"
+          ],
+          "source_refs": [
+            "oguc-7"
+          ]
+        },
+        {
+          "id": "floors",
+          "title": "Plantas de todos los niveles",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "planos numerados de todos los pisos"
+          ],
+          "depends_on": [
+            "site"
+          ],
+          "source_refs": [
+            "oguc-7"
+          ]
+        },
+        {
+          "id": "sections",
+          "title": "Cortes y elevaciones",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "cortes y elevaciones acotados"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-7"
+          ]
+        },
+        {
+          "id": "roof",
+          "title": "Planta de cubiertas",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "planta de cubiertas"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-7"
+          ]
+        },
+        {
+          "id": "areas",
+          "title": "Superficies y carga de ocupación",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "cuadro de superficies parciales y cálculo de ocupación"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-8"
+          ]
+        },
+        {
+          "id": "eett",
+          "title": "Especificaciones técnicas del proyecto",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "base",
+          "activation_condition": null,
+          "evidence_artifacts": [
+            "EETT de partidas, aspectos de incendio/térmico y estándares pertinentes"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-11"
+          ]
+        },
+        {
+          "id": "prior",
+          "title": "Resolución de anteproyecto",
+          "discipline": "administración",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Si se utilizó anteproyecto aprobado y vigente.",
+          "evidence_artifacts": [
+            "resolución aprobatoria vigente"
+          ],
+          "depends_on": [
+            "cip"
+          ],
+          "source_refs": [
+            "oguc-1"
+          ]
+        },
+        {
+          "id": "independent",
+          "title": "Revisión independiente o declaración aplicable",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Profesional decide requisito y alternativa según características y normativa.",
+          "evidence_artifacts": [
+            "informe revisor o declaración arquitecto en supuestos previstos"
+          ],
+          "depends_on": [
+            "application"
+          ],
+          "source_refs": [
+            "oguc-4"
+          ]
+        },
+        {
+          "id": "structural",
+          "title": "Proyecto de cálculo estructural",
+          "discipline": "estructura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Aplicabilidad bajo art. 5.1.7; registrar fundamento de exención.",
+          "evidence_artifacts": [
+            "memoria y planos de estructuras firmados"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-10"
+          ]
+        },
+        {
+          "id": "structural_review",
+          "title": "Revisor cálculo estructural",
+          "discipline": "estructura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Profesional confirma exigencia.",
+          "evidence_artifacts": [
+            "informe favorable de revisor cuando su contratación es exigible"
+          ],
+          "depends_on": [
+            "structural"
+          ],
+          "source_refs": [
+            "oguc-5"
+          ]
+        },
+        {
+          "id": "fence",
+          "title": "Plano de cierros",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Si el proyecto contempla cierros.",
+          "evidence_artifacts": [
+            "plano de cierros"
+          ],
+          "depends_on": [
+            "site"
+          ],
+          "source_refs": [
+            "oguc-7"
+          ]
+        },
+        {
+          "id": "shadows",
+          "title": "Comparación de sombras",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Si utiliza régimen art. 2.6.11.",
+          "evidence_artifacts": [
+            "plano comparativo de sombras"
+          ],
+          "depends_on": [
+            "site"
+          ],
+          "source_refs": [
+            "oguc-9"
+          ]
+        },
+        {
+          "id": "thermal",
+          "title": "Acreditación térmica",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Destinos y condiciones previstos en N°11; verificación por profesional.",
+          "evidence_artifacts": [
+            "acreditación/ensayo/cálculo/solución inscrita; precalificación energética cuando alternativa aplicable"
+          ],
+          "depends_on": [
+            "eett"
+          ],
+          "source_refs": [
+            "oguc-11"
+          ]
+        },
+        {
+          "id": "topo",
+          "title": "Levantamiento topográfico",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Salvo información ya incorporada en planos de arquitectura.",
+          "evidence_artifacts": [
+            "levantamiento acotado, niveles y firmas requeridas"
+          ],
+          "depends_on": [
+            "site"
+          ],
+          "source_refs": [
+            "oguc-12"
+          ]
+        },
+        {
+          "id": "lifts",
+          "title": "Carpeta de ascensores e instalaciones similares",
+          "discipline": "transporte_vertical",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Si proyecto contempla instalaciones correspondientes.",
+          "evidence_artifacts": [
+            "plano general",
+            "especificaciones",
+            "estudio si corresponde"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-13"
+          ]
+        },
+        {
+          "id": "access",
+          "title": "Accesibilidad universal",
+          "discipline": "arquitectura",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Edificios a que se refiere art. 4.1.7.",
+          "evidence_artifacts": [
+            "plano de accesibilidad",
+            "memoria suscrita por arquitecto"
+          ],
+          "depends_on": [
+            "floors"
+          ],
+          "source_refs": [
+            "oguc-14"
+          ]
+        },
+        {
+          "id": "telecom",
+          "title": "Proyecto telecomunicaciones",
+          "discipline": "telecomunicaciones",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Proyectos que se deben registrar en RPI.",
+          "evidence_artifacts": [
+            "planos y especificaciones suscritos"
+          ],
+          "depends_on": [
+            "application"
+          ],
+          "source_refs": [
+            "oguc-15"
+          ]
+        },
+        {
+          "id": "imiv",
+          "title": "Mitigación de impacto vial",
+          "discipline": "movilidad",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Determinar régimen vigente aplicable con profesional.",
+          "evidence_artifacts": [
+            "comprobante de ingreso IMIV o certificado no requerimiento del sistema"
+          ],
+          "depends_on": [
+            "application"
+          ],
+          "source_refs": [
+            "oguc-16"
+          ]
+        },
+        {
+          "id": "rural",
+          "title": "Antecedentes art.55 LGUC",
+          "discipline": "urbanismo",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Fuera de límites urbanos.",
+          "evidence_artifacts": [
+            "autorizaciones/informes pertinentes"
+          ],
+          "depends_on": [
+            "cip"
+          ],
+          "source_refs": [
+            "oguc-final"
+          ]
+        },
+        {
+          "id": "professional_records",
+          "title": "Patentes y registros profesionales",
+          "discipline": "administración",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Determinar cuáles y plazo aplicable; no confundir entrega de permiso con inicio de obra.",
+          "evidence_artifacts": [
+            "patentes de profesionales",
+            "vigencias de revisores/ITO según etapa y aplicación"
+          ],
+          "depends_on": [
+            "application"
+          ],
+          "source_refs": [
+            "minvu-form"
+          ]
+        },
+        {
+          "id": "additional_laws",
+          "title": "Estudios y permisos específicos",
+          "discipline": "autoridad",
+          "stage": "ingreso",
+          "requirement": "conditional",
+          "activation_condition": "Profesional confirma otras leyes, usos y características. No generar requerimientos por inferencia.",
+          "evidence_artifacts": [
+            "estudios de suelo/riesgo/evacuación/seguridad",
+            "autorización patrimonial/otros según caso",
+            "solicitudes de obras auxiliares si corresponde"
+          ],
+          "depends_on": [
+            "cip"
+          ],
+          "source_refs": [
+            "minvu-form"
+          ]
+        },
+        {
+          "id": "imiv_resolution",
+          "title": "Resultado IMIV antes de otorgamiento",
+          "discipline": "movilidad",
+          "stage": "previo_otorgamiento",
+          "requirement": "conditional",
+          "activation_condition": "Cuando IMIV es obligatorio.",
+          "evidence_artifacts": [
+            "resolución aprobatoria o certificación de silencio positivo cuando procedente"
+          ],
+          "depends_on": [
+            "imiv"
+          ],
+          "source_refs": [
+            "oguc-final"
+          ]
+        },
+        {
+          "id": "copies",
+          "title": "Copias adicionales antes de otorgamiento",
+          "discipline": "administración",
+          "stage": "previo_otorgamiento",
+          "requirement": "conditional",
+          "activation_condition": "Cuando expediente apto y exigencia aplicable; confirmar canal de ingreso.",
+          "evidence_artifacts": [
+            "planos, superficies, estructuras, EETT y dossier elevadores según corresponda"
+          ],
+          "depends_on": [
+            "site",
+            "areas",
+            "eett"
+          ],
+          "source_refs": [
+            "oguc-final"
+          ]
+        }
+      ]
+    }
+  ]
+}

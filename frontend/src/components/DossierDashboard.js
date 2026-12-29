@@ -1,0 +1,143 @@
+import React,{useRef,useState} from 'react';
+import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Divider,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Link} from 'react-router-dom';
+import {PHASES,DISCIPLINES,STATUS,TEMPLATES,editable,stats,groupStats,currentEvidence,addItem,editItem,addDiscipline,archiveItem,evidenceMetadata,attachEvidence,transition,exportEnvelope} from './dossierModel';
+
+const statusColor=s=>s==='reviewed'||s==='submitted'?'info':s==='review_required'?'error':s==='received'?'warning':'default';
+export function saveJSON(value,name){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function SelectField({label,value,onChange,options,disabled=false,all}){
+ return <TextField select fullWidth label={label} value={value} onChange={e=>onChange(e.target.value)} disabled={disabled} SelectProps={{native:true}} InputLabelProps={{shrink:true}}>
+  {all&&<option value="">{all}</option>}{Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+ </TextField>;
+}
+const blank={title:'',description:'',phase:'design',discipline:'other',required:true,owner:'',role:'',revision:'',dueDate:''};
+function ItemDialog({item,open,onClose,onSave}){
+ const [draft,setDraft]=useState(item?Object.fromEntries(editable.map(k=>[k,item[k]])):blank),[reason,setReason]=useState(''),[error,setError]=useState('');
+ const field=(k,v)=>setDraft(d=>({...d,[k]:v}));
+ return <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>{item?'Editar requisito':'Agregar requisito personalizado'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+  <TextField label="Nombre del requisito" value={draft.title} onChange={e=>field('title',e.target.value)} fullWidth/>
+  <TextField label="Descripción / evidencia esperada" value={draft.description} onChange={e=>field('description',e.target.value)} multiline minRows={2}/>
+  <Stack direction={{xs:'column',sm:'row'}} spacing={1}><SelectField label="Fase" value={draft.phase} onChange={v=>field('phase',v)} options={PHASES}/><SelectField label="Especialidad" value={draft.discipline} onChange={v=>field('discipline',v)} options={DISCIPLINES}/></Stack>
+  <FormControlLabel control={<Checkbox checked={draft.required} onChange={e=>field('required',e.target.checked)}/>} label="Requerido en este expediente (declarado)"/>
+  <TextField label="Responsable del requisito" value={draft.owner} onChange={e=>field('owner',e.target.value)}/>
+  <TextField label="Rol / función" value={draft.role} onChange={e=>field('role',e.target.value)} placeholder="Arquitecto, especialista, coordinador…"/>
+  <Stack direction={{xs:'column',sm:'row'}} spacing={1}><TextField fullWidth label="Revisión esperada" value={draft.revision} onChange={e=>field('revision',e.target.value)}/><TextField fullWidth type="date" label="Fecha objetivo del requisito" value={draft.dueDate} onChange={e=>field('dueDate',e.target.value)} InputLabelProps={{shrink:true}}/></Stack>
+  {item&&<><Alert severity="info">Editar el requisito invalida su revisión/presentación registrada. Las evidencias previas y el historial se conservan.</Alert><TextField label="Motivo de edición" value={reason} onChange={e=>setReason(e.target.value)} multiline/></>}
+  {error&&<Alert severity="error">{error}</Alert>}
+ </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancelar</Button><Button variant="contained" disabled={!draft.title.trim()||(!!item&&!reason.trim())} onClick={()=>{try{onSave(draft,reason);onClose();}catch(e){setError(e.message);}}}>Guardar requisito</Button></DialogActions></Dialog>;
+}
+const ACTIONS={applicable:'Confirmar aplicabilidad (condicional)',review_required:'Marcar corrección / revisión pendiente',reviewed:'Registrar revisión documental',submitted:'Registrar presentación',not_applicable:'Declarar que no aplica',reopen:'Reabrir requisito'};
+function StatusDialog({item,actor,onClose,onSave,archive=false}){
+ const pending=item.applicability==='conditional'&&!item.applicabilityDecision&&item.status!=='not_applicable';
+ const [target,setTarget]=useState(archive?'archive':pending?'applicable':item.status==='not_applicable'?'reopen':item.status==='reviewed'?'submitted':item.status==='received'?'reviewed':'review_required'),[note,setNote]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState('');
+ const actions=item.applicability==='conditional'?ACTIONS:Object.fromEntries(Object.entries(ACTIONS).filter(([k])=>k!=='applicable'));
+ return <Dialog open onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>{archive?'Archivar requisito personalizado':'Registrar estado documental'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+  <Typography fontWeight={600}>{item.title}</Typography><TextField label="Nombre declarado para esta decisión" value={declaredActor} onChange={e=>setDeclaredActor(e.target.value)} helperText="Identidad no autenticada."/>
+  {!archive&&<SelectField label="Acción documental" value={target} onChange={setTarget} options={actions}/>}
+  <TextField label={target==='submitted'?'Referencia/comprobante de presentación':target==='not_applicable'?'Justificación de no aplicabilidad':target==='applicable'?'Justificación de aplicabilidad':'Nota o justificación'} multiline minRows={3} value={note} onChange={e=>setNote(e.target.value)}/>
+  <Alert severity="warning">{target==='submitted'?'Presentado es una declaración local, no aceptación de la autoridad.':target==='reviewed'?'La revisión queda vinculada a la revisión y hashes actuales; no certifica geometría, normativa ni ingeniería.':target==='not_applicable'?'No aplica se excluye del denominador requerido sólo con esta razón explícita y nombre declarado.':target==='applicable'?'Confirmar aplicabilidad no revisa ni aprueba el documento; exige una decisión declarada.':'Se conserva la evidencia y el historial previo.'}</Alert>
+
+  {error&&<Alert severity="error">{error}</Alert>}
+ </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancelar</Button><Button variant="contained" disabled={!declaredActor.trim()||!note.trim()} onClick={()=>{try{onSave(target,note,declaredActor.trim());onClose();}catch(e){setError(e.message);}}}>Confirmar registro</Button></DialogActions></Dialog>;
+}
+function Summary({items}){
+ const s=stats(items);
+ return <Stack spacing={1}>
+  <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
+   <Chip label={s.required+' requeridos activos (declarados)'}/><Chip color={s.blocked?'error':'default'} label={s.blocked+' bloqueos / faltantes'}/><Chip color="warning" label={s.pendingReview+' recibidos por revisar'}/><Chip label={s.notApplicable+' N/A justificados'}/><Chip color={s.pendingApplicability?'warning':'default'} label={(s.pendingApplicability||0)+' condicionales por confirmar (incl. opcionales)'}/><Chip label={s.optional+' opcionales'}/>
+  </Stack>
+  {[['Recibidos con evidencia vigente',s.received],['Revisados documentalmente',s.reviewed],['Presentados (declarados)',s.submitted]].map(([label,n])=><Box key={label}>
+   <Stack direction="row" justifyContent="space-between"><Typography variant="body2">{label}</Typography><Typography variant="body2" fontWeight={600}>{n}/{s.required}</Typography></Stack>
+   <LinearProgress aria-label={label} variant="determinate" value={s.required?100*n/s.required:0} color={label.startsWith('Presentados')?'secondary':'primary'}/>
+  </Box>)}
+  <Typography variant="caption" color="text.secondary">Denominador: requeridos activos, incluidos condicionales por confirmar; excluye opcionales y N/A justificados. No es cumplimiento normativo ni aprobación.</Typography>
+ </Stack>;
+}
+function GroupRows({title,items,field}){
+ return <Paper variant="outlined" sx={{p:1.5,minWidth:0}}><Typography fontWeight={600}>{title}</Typography>{groupStats(items,field).map(s=><Box key={s.id} sx={{mt:1}}>
+  <Stack direction="row" justifyContent="space-between" spacing={1}><Typography variant="body2">{s.label}</Typography><Typography variant="caption">{s.reviewed}/{s.required} revisados · {s.blocked} bloqueos</Typography></Stack>
+  <LinearProgress variant="determinate" value={s.required?100*s.reviewed/s.required:0}/><Typography variant="caption" color="text.secondary">{s.received} recibidos · {s.submitted} presentados · {s.notApplicable} N/A</Typography>
+ </Box>)}</Paper>;
+}
+function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onStatus,onArchive,lastEvent}){
+ const current=currentEvidence(item);
+ return <Paper component="section" aria-label={item.title} variant="outlined" sx={{p:1.5,borderColor:item.status==='review_required'?'error.light':'divider'}}>
+  <Stack spacing={1}>
+   <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" alignItems={{sm:'flex-start'}} spacing={1}>
+    <Box sx={{minWidth:0}}><Typography variant="subtitle1" fontWeight={700} sx={{overflowWrap:'anywhere'}}>{item.title}</Typography><Typography variant="body2" color="text.secondary">{PHASES[item.phase]} · {DISCIPLINES[item.discipline]}{item.sourceRef?' · '+item.sourceRef:''}</Typography></Box>
+    <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.5}><Chip size="small" label={STATUS[item.status]} color={statusColor(item.status)}/><Chip size="small" variant="outlined" label={item.required?'Requerido':'Opcional'}/>{item.applicability==='conditional'&&item.status!=='not_applicable'&&<Chip size="small" color={item.applicabilityDecision?'info':'warning'} label={item.applicabilityDecision?'Aplicabilidad declarada':'Aplicabilidad por confirmar'}/>}{item.archived&&<Chip size="small" label="Archivado"/>}</Stack>
+   </Stack>
+   {item.description&&<Typography variant="body2">{item.description}</Typography>}
+   <Typography variant="body2" color="text.secondary">Responsable: {item.owner||'sin asignar'}{item.role?' · '+item.role:''} · Revisión: {item.revision||'sin declarar'} · Fecha: {item.dueDate||'sin fijar'}</Typography>
+   {item.applicabilityDecision&&<Typography variant="body2" color="info.main">Aplica: {item.applicabilityDecision.reason} · {item.applicabilityDecision.actor}</Typography>}
+   {item.na&&<Alert severity="info">No aplica: {item.na.reason} · {item.na.actor}</Alert>}
+   {item.review&&<Typography variant="body2" color="info.main">Revisión documental declarada: {item.review.actor} · {item.review.note}</Typography>}
+   {item.submission&&<Typography variant="body2" color="info.main">Presentación declarada: {item.submission.reference} · {item.submission.actor}</Typography>}
+   {item.status==='review_required'&&lastEvent&&<Alert severity="error">{lastEvent.details.summary}</Alert>}
+   <Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}>
+    <Button size="small" variant="outlined" disabled={readOnly||busy||!!item.archived} onClick={onEdit}>Editar requisito</Button>
+    <Button size="small" variant="outlined" component="label" disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'}>Adjuntar evidencia<input hidden disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'} type="file" aria-label={'Adjuntar evidencia '+item.title} onChange={e=>{const f=e.target.files[0];e.target.value='';if(f)onAttach(f);}}/></Button>
+    <Button size="small" variant="contained" disabled={readOnly||busy||!!item.archived} onClick={onStatus}>Registrar estado</Button>
+    {item.custom&&!item.archived&&<Button size="small" color="warning" disabled={readOnly||busy} onClick={onArchive}>Archivar requisito</Button>}
+   </Stack>
+   {!item.revision&&!readOnly&&!item.archived&&<Typography variant="caption" color="text.secondary">Define una revisión esperada antes de adjuntar archivos.</Typography>}
+   {item.status==='not_applicable'&&!readOnly&&!item.archived&&<Typography variant="caption" color="text.secondary">Reabre o confirma aplicabilidad antes de adjuntar evidencia nueva.</Typography>}
+   {item.evidence.length>0&&<Accordion disableGutters><AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography variant="body2">{current.length} evidencia(s) vigente(s) · {item.evidence.length} registradas</Typography></AccordionSummary>
+    <AccordionDetails><Stack spacing={1}>{item.evidence.map(e=><Paper key={e.revision+'-'+e.sha256} variant="outlined" sx={{p:1,minWidth:0}}>
+     <Typography fontWeight={600} variant="body2" sx={{overflowWrap:'anywhere'}}>{e.name}</Typography><Typography variant="caption" display="block">{e.revision===item.revision?'Revisión actual':'Revisión anterior'} · {e.revision} · {e.bytes.toLocaleString()} bytes</Typography>
+     <Typography variant="caption" display="block" sx={{overflowWrap:'anywhere'}}>SHA-256: {e.sha256}</Typography>
+    </Paper>)}</Stack></AccordionDetails></Accordion>}
+  </Stack>
+ </Paper>;
+}
+export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false}){
+ const [filters,setFilters]=useState({phase:'',discipline:'',status:'',required:'',search:''}),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20);
+ const ref=useRef(dossier);ref.current=dossier;
+ const update=(f)=>{const next=f(ref.current);onChange(next);ref.current=next;setError('');};
+ const active=dossier.items.filter(i=>!i.archived),readonly=readOnly||!!dossier.project.archivedAt;
+ const filtered=dossier.items.filter(i=>!i.archived&&(!filters.phase||i.phase===filters.phase)&&(!filters.discipline||i.discipline===filters.discipline)&&(!filters.status||i.status===filters.status)&&(!filters.required||i.required===(filters.required==='required'))&&(!filters.search||[i.title,i.description,i.owner,i.role,i.revision].join(' ').toLowerCase().includes(filters.search.toLowerCase())));
+ const changeFilter=(k,v)=>setFilters(f=>({...f,[k]:v}));
+ async function attach(id,file){
+  setBusy(true);setError('');
+  try{const i=ref.current.items.find(x=>x.id===id);const e=await evidenceMetadata(file,i.revision);update(d=>attachEvidence(d,id,e,actor));}catch(e){setError(e.message);}
+  finally{setBusy(false);}
+ }
+ async function exportFile(){setBusy(true);try{saveJSON(await exportEnvelope(ref.current),'dossier-'+dossier.project.id+'.json');}catch(e){setError(e.message);}finally{setBusy(false);}}
+ const template=TEMPLATES[dossier.project.template];
+ return <Stack spacing={2}>
+  <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
+   <Typography component="h2" variant="h6">Checklist del proyecto</Typography><Typography color="text.secondary" variant="body2">{template.label} · {template.scope}</Typography>
+   {!!template.sources.length&&<Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{template.sources.map(([n,u])=><Button key={u} component="a" href={u} target="_blank" rel="noopener noreferrer" size="small" sx={{textTransform:'none'}}>{n}</Button>)}</Stack>}
+   <Alert severity="warning">Estados documentales declarados, no aprobación técnica ni legal. Adjuntar un archivo sólo registra su SHA-256, nombre, revisión y tamaño; no se interpreta, no se almacena ni se envía el contenido.</Alert>
+   {readonly&&<Alert severity="info">Proyecto archivado. Restaura desde la cartera para editar.</Alert>}
+   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><TextField fullWidth label="Tu nombre declarado" value={actor} onChange={e=>onActorChange?.(e.target.value)} disabled={busy} helperText="No autenticado; se registra con las decisiones."/><Button variant="outlined" disabled={busy} onClick={exportFile}>Exportar proyecto JSON</Button><Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button></Stack>
+   <Summary items={dossier.items}/>
+   <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'minmax(0,1fr) minmax(0,1fr)'},gap:1}}><GroupRows title="Avance por fase" items={dossier.items} field="phase"/><GroupRows title="Avance por especialidad" items={dossier.items} field="discipline"/></Box>
+  </Stack></Paper>
+  <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
+   <Typography component="h2" variant="h6">Requisitos y evidencias</Typography>
+   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={readonly||busy} onClick={()=>setEdit({item:null})}>Agregar requisito</Button><SelectField label="Añadir especialidad al alcance" value={discipline} onChange={setDiscipline} options={Object.fromEntries(Object.entries(DISCIPLINES).filter(([id])=>!dossier.activeDisciplines.includes(id)))} all="Seleccionar especialidad" disabled={readonly||busy}/><Button variant="outlined" disabled={!discipline||readonly||busy} onClick={()=>{try{update(d=>addDiscipline(d,discipline,actor));setDiscipline('');}catch(e){setError(e.message);}}}>Añadir especialidad</Button></Stack>
+   <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(2,minmax(0,1fr))',md:'repeat(4,minmax(0,1fr))'},gap:1}}>
+    <SelectField label="Filtrar fase" value={filters.phase} onChange={v=>changeFilter('phase',v)} options={PHASES} all="Todas"/>
+    <SelectField label="Filtrar especialidad" value={filters.discipline} onChange={v=>changeFilter('discipline',v)} options={DISCIPLINES} all="Todas"/>
+    <SelectField label="Filtrar estado" value={filters.status} onChange={v=>changeFilter('status',v)} options={STATUS} all="Todos"/>
+    <SelectField label="Obligatoriedad" value={filters.required} onChange={v=>changeFilter('required',v)} options={{required:'Requeridos',optional:'Opcionales'}} all="Todos"/>
+   </Box>
+   <TextField label="Buscar requisito o responsable" value={filters.search} onChange={e=>changeFilter('search',e.target.value)} fullWidth/>
+   <Typography variant="body2" color="text.secondary">{filtered.length} de {active.length} requisitos activos · {dossier.items.length-active.length} archivados</Typography>
+   {busy&&<LinearProgress aria-label="Procesando evidencia"/>}{error&&<Alert severity="error">{error}</Alert>}
+   {!filtered.length&&<Typography color="text.secondary">No hay requisitos con estos filtros.</Typography>}
+   {filtered.map(i=><ItemCard key={i.id} item={i} actor={actor} busy={busy} readOnly={readonly} lastEvent={[...dossier.history].reverse().find(e=>e.itemId===i.id&&e.type==='status_changed')}
+    onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onStatus={()=>setStatus({item:i,archive:false})} onArchive={()=>setStatus({item:i,archive:true})}/>)}
+  </Stack></Paper>
+  <Accordion disableGutters><AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Historial local ({dossier.history.length} eventos)</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
+   {[...dossier.history].reverse().slice(0,historyCount).map(e=><Box key={e.seq} sx={{p:1,borderBottom:'1px solid',borderColor:'divider'}}><Typography variant="body2" fontWeight={600}>{e.details.summary}</Typography><Typography variant="caption" color="text.secondary">#{e.seq} · {new Date(e.at).toLocaleString()} · {e.actor}{e.itemId?' · '+e.itemId:''}</Typography><Typography component="pre" variant="caption" sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',m:0}}>{JSON.stringify(e.details.data)}</Typography></Box>)}
+   {dossier.history.length>historyCount&&<Button onClick={()=>setHistoryCount(n=>n+50)}>Ver más eventos</Button>}
+   <Typography variant="caption">Historial local no autenticado, incluido completo en la exportación.</Typography>
+  </Stack></AccordionDetails></Accordion>
+  {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
+  {status&&<StatusDialog key={status.item.id+'-'+status.archive} item={status.item} actor={actor} archive={status.archive} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note));onActorChange?.(declared);}}/>}
+ </Stack>;
+}

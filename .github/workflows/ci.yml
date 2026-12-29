@@ -57,3 +57,7 @@ jobs:
         run: python scripts/smoke_ifc_products.py
       - name: IFC source changes to closure draft browser smoke
         run: python scripts/smoke_ifc_product_delta.py
+      - name: Project review and dossier workspace browser
+        run: |
+          python scripts/smoke_project_review.py
+          python scripts/smoke_project_workspace.py

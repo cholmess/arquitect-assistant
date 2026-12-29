@@ -1,0 +1,52 @@
+import {createDossier,editItem,editable,addItem,addDiscipline,evidenceMetadata,attachEvidence,transition,stats,exportEnvelope,importEnvelope,emptyWorkspace,saveProject,selectProject,setProjectArchived,deleteProject,writeLocalWorkspace,readLocalWorkspace,exportWorkspace,importWorkspace,LOCAL_KEY} from './dossierModel';
+import {createHash} from 'crypto';
+import {TextEncoder as NodeTextEncoder} from 'util';
+beforeAll(()=>{
+ Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:NodeTextEncoder});
+ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,bytes)=>Uint8Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()).buffer}}});
+});
+const fields=(i,override={})=>({...Object.fromEntries(editable.map(k=>[k,i[k]])),...override});
+test('native evidence hash exact; received, reviewed and submitted distinct; revision invalidates current review',async()=>{
+ let d=createDossier({id:'p1',name:'Proyecto 1'},'Ana');
+ const id='register';
+ d=editItem(d,id,fields(d.items.find(i=>i.id===id),{owner:'Ana',role:'Coordinadora',revision:'A',dueDate:'2027-02-15'}),'Ana','Asignación');
+ const e=await evidenceMetadata(new File(['abc'],'registro.csv',{type:'text/csv'}),'A');
+ expect(e.sha256).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+ d=attachEvidence(d,id,e,'Ana');
+ expect(d.items.find(i=>i.id===id).status).toBe('received');
+ expect(()=>transition(d,id,'submitted','Ana','Ingreso 1')).toThrow();
+ d=transition(d,id,'reviewed','Ana','Cotejé el registro de láminas');
+ expect(stats(d.items).reviewed).toBe(1);
+ d=transition(d,id,'submitted','Ana','Comprobante 123');
+ expect(stats(d.items).submitted).toBe(1);
+ d=editItem(d,id,fields(d.items.find(i=>i.id===id),{revision:'B'}),'Ana','Nueva revisión');
+ const i=d.items.find(i=>i.id===id);
+ expect(i.status).toBe('missing');expect(i.review).toBeNull();expect(i.submission).toBeNull();expect(i.evidence).toEqual([e]);
+ expect(stats(d.items).reviewed).toBe(0);expect(d.history.some(h=>h.details.data.to==='submitted')).toBe(true);
+});
+test('custom requirements, specialties, N/A and portable SHA integrity',async()=>{
+ let d=createDossier({id:'p2',template:'application_dossier',name:'Solicitud'},'Ana');
+ d=addDiscipline(d,'electricity','Ana');
+ d=addItem(d,{title:'Documento adicional',description:'según encargo',phase:'submission',discipline:'other',required:true,owner:'',role:'',revision:'',dueDate:''},'Ana');
+ const id=d.items[d.items.length-1].id,previous=stats(d.items).required;
+ expect(()=>transition(d,id,'not_applicable','Ana','')).toThrow();
+ d=transition(d,id,'not_applicable','Ana','No corresponde a este alcance');
+ expect(stats(d.items).required).toBe(previous-1);
+ const e=await exportEnvelope(d);expect(await importEnvelope(JSON.stringify(e))).toEqual(d);
+ e.dossier.project.name='Cambió';await expect(importEnvelope(JSON.stringify(e))).rejects.toThrow(/hash/i);
+});
+test('portfolio lifecycle, persistence and exact typed deletion',async()=>{
+ localStorage.clear();
+ let w=emptyWorkspace(),a=createDossier({id:'p1',name:'Primero'}),b=createDossier({id:'p2',name:'Segundo'});
+ w=saveProject(w,a);w=saveProject(w,b);
+ expect(w.projects.length).toBe(2);
+ a=setProjectArchived(a,true,'Ana','Pausa');w=saveProject(w,a);
+ expect(()=>editItem(a,'register',fields(a.items.find(i=>i.id==='register')),'Ana','edición')).toThrow(/archivado/);
+ a=setProjectArchived(a,false,'Ana','Retoma');w=saveProject(w,a);w=selectProject(w,null);
+ writeLocalWorkspace(w,localStorage,null);expect(readLocalWorkspace()).toEqual(w);
+ expect(localStorage.getItem(LOCAL_KEY)).not.toContain('data:');
+ expect(()=>deleteProject(w,'p1','incorrecto')).toThrow();
+ const previous=w;w=deleteProject(w,'p1','Primero');writeLocalWorkspace(w,localStorage,previous);
+ expect(readLocalWorkspace().projects.map(p=>p.project.id)).toEqual(['p2']);
+ const exported=await exportWorkspace(w);expect(await importWorkspace(JSON.stringify(exported))).toEqual(w);
+});

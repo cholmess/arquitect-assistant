@@ -47,6 +47,12 @@ def pdf(path, code, offset, reference=None):
         doc.save(path)
 
 
+def navigate_tool(page, label):
+    # Exercise the grouped navigation used by the portfolio dashboard.
+    page.get_by_role('button',name='Herramientas').click()
+    page.get_by_role('navigation',name='Herramientas de trabajo').get_by_role('link',name=label,exact=True).click()
+
+
 def run():
     # Uvicorn on a private test socket; no public deployment.
     import socket
@@ -86,7 +92,7 @@ def run():
             assert overlay.get_attribute('src').startswith('data:image/png;base64,')
             revised=Path(temp)/'arq-nuevo.pdf'; pdf(revised,'ARQ-101',20)
             consultant=Path(temp)/'ele-ref.pdf'; pdf(consultant,'ELE-101',0,'ARQ-101')
-            page.get_by_role('link',name='Emisiones').click()
+            navigate_tool(page,'Emisiones')
             page.get_by_label('Emisión base',exact=True).set_input_files([str(a),str(consultant)])
             page.get_by_label('Emisión nueva',exact=True).set_input_files([str(revised),str(consultant)])
             for label, discipline in [('Especialidad Emisión base 1','Arquitectura'),('Especialidad Emisión base 2','Electricidad'),('Especialidad Emisión nueva 1','Arquitectura'),('Especialidad Emisión nueva 2','Electricidad')]:
@@ -106,7 +112,7 @@ def run():
             import zipfile
             dxf=Path(temp)/'rooms.dxf'
             dxf.write_bytes(drawing([('R-01','Bodega'),('R-02','Bodega')]))
-            page.get_by_role('link',name='CAD',exact=True).click()
+            navigate_tool(page,'CAD')
             page.get_by_label('Archivos DXF').set_input_files(str(dxf))
             page.get_by_label('ID 1',exact=True).fill('R-01')
             page.get_by_label('Valor anterior 1').fill('Bodega')
@@ -125,7 +131,7 @@ def run():
             baseline=Path(temp)/'old.csv';baseline.write_bytes(A)
             current=Path(temp)/'new.csv';current.write_bytes(B)
             special=Path(temp)/'san.dxf';special.write_bytes(schedule_drawing('RECINTO','COD','NOMBRE',[('R-01','Bodega'),('R-02','Sala')]))
-            page.get_by_role('link',name='Cuadros').click()
+            navigate_tool(page,'Cuadros')
             page.get_by_label('Cuadro anterior CSV').set_input_files(str(baseline))
             page.get_by_label('Cuadro nuevo CSV').set_input_files(str(current))
             page.get_by_label('DXF de especialidades').set_input_files(str(special))
@@ -171,7 +177,7 @@ def run():
             from test_reissue import pdf as reissue_pdf
             ep=Path(temp)/'ele.pdf';ep.write_bytes(reissue_pdf('R-01 Archivo'))
             sp=Path(temp)/'san.pdf';sp.write_bytes(reissue_pdf('SAN-01 Bodega'))
-            page.get_by_role('link',name='Reemisión',exact=True).click()
+            navigate_tool(page,'Reemisión')
             page.get_by_label('ZIP de revisión CAD').set_input_files(str(reissue_zip))
             page.get_by_role('button',name='Releer copia CAD y selección').click()
             page.get_by_label('Impresiones PDF').set_input_files([str(ep),str(sp)],timeout=15000)
@@ -195,7 +201,7 @@ def run():
             plan_paths=[]
             for name,blob in plan_inputs:
                 model=Path(temp)/name;model.write_bytes(blob);plan_paths.append(str(model))
-            page.get_by_role('link',name='Producción IFC').click()
+            navigate_tool(page,'Producción IFC')
             page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths)
             for name,discipline in [('arq.ifc','arquitectura'),('san.ifc','alcantarillado')]:
                 page.get_by_role('combobox',name='Especialidad '+name).click()
@@ -210,7 +216,7 @@ def run():
                 assert len(result['sheets'])==2 and result['status']=='documentary_draft_review_required'
                 assert 'planos/alcantarillado.dxf' in z.namelist() and 'planos/arquitectura.pdf' in z.namelist()
             print('PASS: actual IFC geometry → architecture section + specialty projection → layered DXF, PDF and provenance package')
-            page.get_by_role('link',name='Producción por contrato').click()
+            navigate_tool(page,'Producción por contrato')
             page.get_by_role('button',name='Probar ejemplo sintético A → B').click()
             page.get_by_text('ejemplo-A.json',exact=True).wait_for()
             page.get_by_role('button',name='Revisar operaciones y láminas').click()
@@ -249,7 +255,7 @@ def run():
                        {'id':'E1','level':'N1','discipline':'electricidad','kind':'symbol','symbol':'DEV','at':[1,0.1],'rotation_deg':0,'source_ref':'Explicit fixture point'},
                        {'id':'E2','level':'N1','discipline':'electricidad','kind':'route','points':[[1,0.1],[2,0.1]],'closed':False,'source_ref':'Explicit fixture path'}]}
             cfile=Path(temp)/'overlay.json';cfile.write_text(json.dumps(overlay))
-            page.get_by_role('link',name='Producción IFC').click()
+            navigate_tool(page,'Producción IFC')
             page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths[0])
             page.get_by_role('combobox',name='Especialidad arq.ifc').click()
             page.get_by_role('option',name='arquitectura',exact=True).click()
@@ -270,7 +276,7 @@ def run():
 
             from test_anchor_drafting import room_source
             anchor_model=Path(temp)/'anchor.ifc';anchor_model.write_bytes(room_source())
-            page.get_by_role('link',name='Anclajes').click()
+            navigate_tool(page,'Anclajes')
             page.get_by_label('IFC para anclajes').set_input_files(str(anchor_model))
             from test_sheet_profile import profile as sheet_profile
             profile_file=Path(temp)/'office-profile.json';profile_file.write_text(json.dumps(sheet_profile()))
@@ -295,7 +301,7 @@ def run():
             recipe_file=Path(temp)/'recipe.json'
             with zipfile.ZipFile(anchored_download.value.path()) as z:recipe_file.write_bytes(z.read('reissue-recipe.json'))
             revised_model=Path(temp)/'anchor-rev.ifc';revised_model.write_bytes(anchor_model.read_bytes()+b'\n')
-            page.get_by_role('link',name='Reemisión anclada',exact=True).click()
+            navigate_tool(page,'Reemisión anclada')
             page.get_by_label('Receta de reemisión anterior').set_input_files(str(recipe_file))
             page.get_by_label('Fuente original de reemisión').set_input_files(str(anchor_model))
             page.get_by_label('Fuente actualizada de reemisión').set_input_files(str(revised_model))
@@ -308,7 +314,7 @@ def run():
                 assert not any(n.endswith('.dxf') for n in z.namelist())
                 assert len(json.loads(z.read('reissue-review.json'))['sheet_delta'])==2
             print('PASS: previous IFC recipe + revised source → content-equivalent sheet preservation → verified reissue audit')
-            page.get_by_role('link',name='Emisión completa',exact=True).click()
+            navigate_tool(page,'Emisión completa')
             page.get_by_label('ZIP de emisión previa').set_input_files(anchored_download.value.path())
             page.get_by_label('ZIP delta de reemisión').set_input_files(revision_download.value.path())
             page.get_by_role('button',name='Verificar y preparar emisión').click()
@@ -320,7 +326,7 @@ def run():
                 assert z.read('planos/electricidad.dxf')==old.read('planos/electricidad.dxf')
                 assert json.loads(z.read('assembly-review.json'))['active_sheets']==2
             print('PASS: prior issue + delta → verified byte-exact carry-forward → complete issue with lineage')
-            page.get_by_role('link',name='Proyecto',exact=True).click()
+            navigate_tool(page,'Proyecto')
             page.get_by_label('Paquete previo del proyecto').set_input_files(anchored_download.value.path())
             page.get_by_role('button',name='Abrir proyecto desde emisión').click()
             page.get_by_text('Proyecto documental · Revisión A',exact=True).wait_for(timeout=15000)
@@ -335,7 +341,7 @@ def run():
                 assert z.read('planos/arquitectura.pdf')==old.read('planos/arquitectura.pdf')
                 assert json.loads(z.read('reissue-recipe.json'))['source_file']=='anchor-rev.ifc'
             print('PASS: project prior issue → exact source config → new IFC → one confirmed full issue without manual recipe extraction')
-            page.get_by_role('link',name='Anclajes').click()
+            navigate_tool(page,'Anclajes')
             page.get_by_label('IFC para anclajes').set_input_files(str(anchor_model))
             page.get_by_role('button',name='Extraer catálogo de recintos').click()
             page.get_by_text('2 anclajes · 0 registros omitidos',exact=True).wait_for(timeout=15000)
@@ -356,7 +362,7 @@ def run():
 
             from test_cad_base import base_drawing
             cad_source=Path(temp)/'cad-source.dxf';cad_source.write_bytes(base_drawing())
-            page.get_by_role('link',name='Producción CAD').click()
+            navigate_tool(page,'Producción CAD')
             page.get_by_label('DXF arquitectónico base').set_input_files(str(cad_source))
             page.get_by_role('button',name='Inspeccionar capas y unidades').click()
             page.get_by_role('checkbox',name='Confirmo unidades y que las capas seleccionadas representan recintos.').check(timeout=15000)
@@ -447,7 +453,7 @@ def run():
             gate_binding=Path(temp)/'bindings.csv';gate_binding.write_bytes(gate_bind)
             gate_p=Path(temp)/'a.pdf';gate_p.write_bytes(gate_pdf())
             gate_d=Path(temp)/'a.dxf';gate_d.write_bytes(gate_dxf())
-            page.get_by_role('link',name='Control de entrega').click()
+            navigate_tool(page,'Control de entrega')
             page.get_by_label('Registro externo de láminas').set_input_files(str(gate_register))
             page.get_by_role('button',name='Leer códigos esperados').click()
             page.get_by_text('1 láminas esperadas.',exact=False).wait_for(timeout=15000)
@@ -468,7 +474,7 @@ def run():
                 page.get_by_role('button',name='Descargar reporte con evidencia y hashes').click()
             assert json.loads(Path(gate_report_download.value.path()).read_text())['status']=='document_metadata_verified'
             print('PASS: independent external PDF/DXF title fields + authoritative register → mapped metadata acceptance evidence')
-            page.get_by_role('link',name='Cierre de cambios',exact=True).click()
+            navigate_tool(page,'Cierre de cambios')
             page.get_by_role('button',name='Cargar ejemplo sintético completo').click()
             page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron aprobados por el profesional responsable (no es una firma autenticada).').check()
             page.get_by_role('button',name='Verificar dependencias').click()
