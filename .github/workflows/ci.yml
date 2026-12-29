@@ -337,6 +337,7 @@ jobs:
       - name: Run only local HTTPS workspace tests with generated temporary credentials
         run: |
           python scripts/smoke_server_workspace_v2_https.py
+          python scripts/smoke_server_workspace_v2_principal_https.py
 
   verify:
     # Preserve the existing required check's name. It cannot go green unless

@@ -15,11 +15,13 @@ from .server_workspace import (WorkspaceService, create_router as common_router,
                                service_from_env as v1_service_from_env)
 from app.core.server_workspace import WorkspaceConfigError, credentials_from_file
 from app.core.server_workspace_v2 import V2SnapshotStore
+from app.core.server_workspace_v2_principal import PrincipalSnapshotStore, load_principals, principal_hashes, authorize_principal
 
 PREFIX = '/api/v2/server-workspaces'
 ENABLED = 'ARCHITECT_WORKSPACE_V2_SERVER_ENABLED'
 CREDENTIALS = 'ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE'
 DATABASE = 'ARCHITECT_WORKSPACE_V2_DB_PATH'
+PRINCIPAL_MODE = 'ARCHITECT_WORKSPACE_V2_PRINCIPAL_MODE'
 V1_ENABLED = 'ARCHITECT_WORKSPACE_SERVER_ENABLED'
 V1_CREDENTIALS = 'ARCHITECT_WORKSPACE_CREDENTIALS_FILE'
 V1_DATABASE = 'ARCHITECT_WORKSPACE_DB_PATH'
@@ -58,7 +60,11 @@ def service_from_env():
         raise WorkspaceConfigError('Configuración privada v2 incompleta.')
     v1_creds, v1_db = os.getenv(V1_CREDENTIALS), os.getenv(V1_DATABASE)
     _check_distinct_paths((creds_path, db_path), (v1_creds, v1_db))
-    credentials = credentials_from_file(creds_path)
+    mode=os.getenv(PRINCIPAL_MODE,"false")
+    if mode not in ("true","false"):
+        raise WorkspaceConfigError("Modo de principales técnicos inválido.")
+    principal_mode=mode=="true"
+    credentials=credentials_from_file(creds_path,load_principals) if principal_mode else credentials_from_file(creds_path)
     # Separate files alone are insufficient if the same bearer digest is
     # provisioned across both namespaces. When V1 is enabled, fail closed
     # if its operator config is incomplete or shares any token digest.
@@ -72,7 +78,7 @@ def service_from_env():
         if live_v1 is None:
             raise WorkspaceConfigError('Reinicia la configuración privada V1/V2.')
         v1_hashes=_hashes(credentials_from_file(v1_creds)) | _hashes(live_v1.credentials)
-        if _hashes(credentials) & v1_hashes:
+        if (principal_hashes(credentials) if principal_mode else _hashes(credentials)) & v1_hashes:
             raise WorkspaceConfigError('V1 y V2 requieren credenciales independientes.')
     lock = Lock()
     store = None
@@ -81,10 +87,11 @@ def service_from_env():
         nonlocal store
         with lock:
             if store is None:
-                store = V2SnapshotStore(db_path)
+                store = PrincipalSnapshotStore(db_path) if principal_mode else V2SnapshotStore(db_path)
             return store
 
-    return WorkspaceService(credentials, open_store)
+    return WorkspaceService(credentials, open_store,
+        functools.partial(authorize_principal,credentials) if principal_mode else None)
 
 
 async def _finish_thread(fn,*args):

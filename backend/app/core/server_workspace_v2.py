@@ -35,8 +35,8 @@ class V2SnapshotStore(SnapshotStore):
     schema_version = V2_SCHEMA_VERSION
     schema_ddl = V2_DDL
 
-    def __init__(self, path):
-        super().__init__(path, validate_remote_v2)
+    def __init__(self, path, *, read_only=False):
+        super().__init__(path, validate_remote_v2, read_only=read_only)
 
     def _assert_storage(self):
         super()._assert_storage()
@@ -54,7 +54,9 @@ class V2SnapshotStore(SnapshotStore):
         if page_size not in (512, 1024, 2048, 4096, 8192, 16384, 32768, 65536):
             raise WorkspaceStorageError('Tamaño de página v2 no compatible.')
         cap = MAX_DB_BYTES // page_size
-        if conn.execute(f'PRAGMA max_page_count={cap}').fetchone()[0] > cap:
+        # Audit reader must not change any SQLite setting stored in the DB.
+        page_count=conn.execute('PRAGMA page_count' if self.read_only else f'PRAGMA max_page_count={cap}').fetchone()[0]
+        if page_count > cap:
             raise WorkspaceStorageError('Almacenamiento v2 excede su límite.')
 
     def _before_write(self, conn, existing, snapshot):

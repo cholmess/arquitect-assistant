@@ -187,5 +187,6 @@ def test_optional_v2_remote_runs_only_separately_opted_in_https():
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['verify-server-workspace-v2']
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'true'" in jobs['verify-server-workspace-v2']
     assert 'python scripts/smoke_server_workspace_v2_https.py' in jobs['verify-server-workspace-v2']
+    assert 'python scripts/smoke_server_workspace_v2_principal_https.py' in jobs['verify-server-workspace-v2']
     assert "needs['verify-server-workspace-v2'].result" in jobs['verify']
     assert 'test "$SERVER_WORKSPACE_V2_RESULT" = success' in jobs['verify']

@@ -34,6 +34,7 @@ PRIVATE_HEADERS={'Cache-Control':'no-store','Vary':'Authorization','X-Content-Ty
 class WorkspaceService:
     credentials: object
     store_factory: object
+    principal_authorize: object = None
 
 
 @functools.lru_cache(maxsize=1)
@@ -103,10 +104,15 @@ async def _authorized(request,workspace_id,provider,write=False,thread_runner=ru
     try:service=await thread_runner(provider)
     except (WorkspaceConfigError,WorkspaceStorageError):raise _not_found()
     if service is None:raise _not_found()
-    role=authorization_role(service.credentials,workspace_id,parts[1])
-    if role is None:raise _not_found()
+    context=None
+    if service.principal_authorize is None:
+        role=authorization_role(service.credentials,workspace_id,parts[1])
+    else:
+        context=service.principal_authorize(workspace_id,parts[1])
+        role=context.role if context is not None else None
+    if role not in ('read','write'):raise _not_found()
     if write and role!='write':raise _http(403,'Credencial de solo lectura.')
-    return service
+    return service,context
 
 
 async def _bounded_json(request,thread_runner=run_in_threadpool):
@@ -194,20 +200,21 @@ def create_router(provider=service_from_env,*,prefix='/api/v1/server-workspaces'
 
     @router.get('/{workspace_id}')
     async def read(request:Request,workspace_id:str):
-        service=await _authorized(request,workspace_id,provider,thread_runner=thread_runner)
+        service,_=await _authorized(request,workspace_id,provider,thread_runner=thread_runner)
         acquire(request)
         try:return _response(await get_snapshot(service,workspace_id))
         finally:release()
 
     @router.put('/{workspace_id}')
     async def write(request:Request,workspace_id:str):
-        service=await _authorized(request,workspace_id,provider,write=True,thread_runner=thread_runner)
+        service,context=await _authorized(request,workspace_id,provider,write=True,thread_runner=thread_runner)
         acquire(request)
         try:
             value=await _bounded_json(request,thread_runner=thread_runner)
             try:
                 store=await thread_runner(service.store_factory)
-                result=await thread_runner(store.put,workspace_id,value['expected_version'],value['snapshot'])
+                args=(workspace_id,value['expected_version'],value['snapshot'])
+                result=await thread_runner(store.put,*args) if context is None else await thread_runner(store.put,*args,context)
             except WorkspaceInputError as exc:raise _http(422,str(exc)) from exc
             except WorkspaceConflict as exc:raise _http(409,{'message':str(exc),'current_version':exc.current_version}) from exc
             except (WorkspaceConfigError,WorkspaceStorageError):raise _http(503,'Almacenamiento de espacios no disponible.')
@@ -216,7 +223,7 @@ def create_router(provider=service_from_env,*,prefix='/api/v1/server-workspaces'
 
     @router.get('/{workspace_id}/export')
     async def export(request:Request,workspace_id:str):
-        service=await _authorized(request,workspace_id,provider,thread_runner=thread_runner)
+        service,_=await _authorized(request,workspace_id,provider,thread_runner=thread_runner)
         acquire(request)
         try:
             result=await get_snapshot(service,workspace_id)

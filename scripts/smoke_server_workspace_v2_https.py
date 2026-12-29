@@ -25,12 +25,13 @@ def serve():
     uvicorn.run(app,host='127.0.0.1',port=int(os.environ['SMOKE_PORT']),ssl_certfile=os.environ['SMOKE_CERT'],ssl_keyfile=os.environ['SMOKE_KEY'],proxy_headers=False,access_log=False)
 
 @contextlib.contextmanager
-def server(directory,ssl_context):
+def server(directory,ssl_context,*,principal_mode=False):
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     env={k:v for k,v in os.environ.items() if not k.startswith('ARCHITECT_WORKSPACE_')}
     env.update(SMOKE_PORT=str(port),SMOKE_KEY=str(directory/'key.pem'),SMOKE_CERT=str(directory/'cert.pem'),
                ARCHITECT_WORKSPACE_V2_SERVER_ENABLED='true',ARCHITECT_WORKSPACE_V2_CREDENTIALS_FILE=str(directory/'credentials.json'),
                ARCHITECT_WORKSPACE_V2_DB_PATH=str(directory/'workspace.sqlite'))
+    if principal_mode:env['ARCHITECT_WORKSPACE_V2_PRINCIPAL_MODE']='true'
     with (directory/'server.log').open('wb') as log:
         proc=subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'--serve'],cwd=BACKEND,env=env,stdout=log,stderr=log)
         base=f'https://127.0.0.1:{port}'

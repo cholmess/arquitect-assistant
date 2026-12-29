@@ -216,7 +216,7 @@ def _sidecars(path):
             raise WorkspaceStorageError('Archivo auxiliar de almacenamiento no compatible.')
 
 
-def credentials_from_file(path):
+def credentials_from_file(path, loader=load_credentials):
     path=_private_path(path)
     _private_parent(path)
     try:
@@ -226,7 +226,7 @@ def credentials_from_file(path):
             info=os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)&0o077 or info.st_nlink!=1:
                 raise WorkspaceConfigError('Archivo de credenciales no privado.')
-            return load_credentials(stream.read(MAX_CONFIG_BYTES+1))
+            return loader(stream.read(MAX_CONFIG_BYTES+1))
     except OSError as exc:
         raise WorkspaceConfigError('Archivo de credenciales no disponible.') from exc
 
@@ -236,23 +236,36 @@ class SnapshotStore:
     schema_version=SCHEMA_VERSION
     schema_ddl=DDL
 
-    def __init__(self,path,validator):
+    def __init__(self,path,validator,*,read_only=False):
         self.path=Path(path)
+        if type(read_only) is not bool:raise WorkspaceConfigError('Modo de almacenamiento inválido.')
+        self.read_only=read_only
         self.validator=validator
         self._ready=False
         if not self.path.is_absolute():raise WorkspaceConfigError('Ruta de base de datos explícita requerida.')
         _private_parent(self.path)
         try:
             # Restrictive file creation, no accidental overwrite or symlink follow.
-            try:
-                fd=os.open(self.path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
-                os.close(fd)
-            except FileExistsError:pass
+            if not self.read_only:
+                try:
+                    fd=os.open(self.path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
+                    os.close(fd)
+                except FileExistsError:pass
             _private_path(self.path)
             identity=self.path.lstat()
             self._identity=(identity.st_dev,identity.st_ino)
-            self._initialize()
-            self._ready=True
+            if self.read_only:
+                # Existing-only inspection. Exact schema is checked by the
+                # normal connection guard before any read, never initialized.
+                self._ready=True
+                with self._connection() as conn:
+                    conn.execute('BEGIN')
+                    if conn.execute('PRAGMA quick_check(1)').fetchone()!=('ok',):
+                        raise WorkspaceStorageError('Integridad del almacenamiento no verificable.')
+                    conn.commit()
+            else:
+                self._initialize()
+                self._ready=True
         except OSError as exc:
             raise WorkspaceStorageError('Almacenamiento de espacios no disponible.') from exc
 
@@ -269,18 +282,21 @@ class SnapshotStore:
         conn=None
         try:
             self._assert_storage()
-            # URI mode=rw prevents a disappeared DB from being silently recreated.
-            conn=sqlite3.connect(self.path.as_uri()+'?mode=rw',uri=True,timeout=2.0,isolation_level=None)
+            # Neither rw nor ro creates a disappeared DB. Explicit audit
+            # readers use SQLite read-only mode (including no hot-journal recovery).
+            mode='ro' if self.read_only else 'rw'
+            conn=sqlite3.connect(self.path.as_uri()+'?mode='+mode,uri=True,timeout=2.0,isolation_level=None)
             self._assert_storage()
             conn.execute('PRAGMA trusted_schema=OFF')
             conn.execute('PRAGMA busy_timeout=2000')
             if conn.execute('PRAGMA journal_mode').fetchone()!=('delete',):
                 raise WorkspaceStorageError('Modo de almacenamiento no compatible.')
-            conn.execute('PRAGMA synchronous=FULL')
+            if self.read_only:conn.execute('PRAGMA query_only=ON')
+            else:conn.execute('PRAGMA synchronous=FULL')
             if self._ready:
                 version=conn.execute('PRAGMA user_version').fetchone()[0]
-                objects=conn.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
-                if version!=self.schema_version or objects!=[('table','workspaces',self.schema_ddl)]:
+                objects=self._schema_objects(conn)
+                if version!=self.schema_version or objects!=self._expected_schema_objects():
                     raise WorkspaceStorageError('Esquema de almacenamiento no compatible.')
             self._connection_policy(conn)
             yield conn
@@ -291,15 +307,25 @@ class SnapshotStore:
                 try:conn.close()  # Uncommitted transactions roll back on failure.
                 except sqlite3.Error as exc:raise WorkspaceStorageError('Almacenamiento de espacios no disponible.') from exc
 
+    def _schema_statements(self):
+        return (self.schema_ddl,)
+
+    def _expected_schema_objects(self):
+        return [('table','workspaces',self.schema_ddl)]
+
+    @staticmethod
+    def _schema_objects(conn):
+        return conn.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
+
     def _initialize(self):
         with self._connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
             version=conn.execute('PRAGMA user_version').fetchone()[0]
-            objects=conn.execute("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchall()
+            objects=self._schema_objects(conn)
             if version==0 and not objects:
-                conn.execute(self.schema_ddl)
+                for statement in self._schema_statements():conn.execute(statement)
                 conn.execute(f'PRAGMA user_version={self.schema_version}')
-            elif version!=self.schema_version or objects!=[('table','workspaces',self.schema_ddl)]:
+            elif version!=self.schema_version or objects!=self._expected_schema_objects():
                 raise WorkspaceStorageError('Esquema de almacenamiento no compatible.')
             if conn.execute('PRAGMA quick_check(1)').fetchone()!=('ok',):
                 raise WorkspaceStorageError('Integridad del almacenamiento no verificable.')
@@ -350,6 +376,13 @@ class SnapshotStore:
         with self._connection() as conn:return self._row(workspace_id,self._select(conn,workspace_id))
 
     def put(self,workspace_id,expected_version,snapshot):
+        return self._put(workspace_id,expected_version,snapshot)
+
+    def _before_commit(self,conn,existing,stored,context):
+        if context is not None:raise WorkspaceStorageError('Contexto de escritura no compatible.')
+
+    def _put(self,workspace_id,expected_version,snapshot,context=None):
+        if self.read_only:raise WorkspaceStorageError('Almacenamiento de solo lectura.')
         if not valid_id(workspace_id) or type(expected_version) is not int or not 0<=expected_version<MAX_VERSION:
             raise WorkspaceInputError('Identificador o versión de espacio inválidos.')
         raw,digest=self._encoded(snapshot)
@@ -371,5 +404,6 @@ class SnapshotStore:
             stored=self._row(workspace_id,self._select(conn,workspace_id))
             if stored is None or stored['version']!=version or stored['snapshot_sha256']!=digest or stored['updated_at']!=updated:
                 raise WorkspaceStorageError('No se pudo verificar escritura atómica.')
+            self._before_commit(conn,existing,stored,context)
             conn.commit()
             return stored
