@@ -28,6 +28,8 @@ COPY backend/main.py /srv/arquitect/main.py
 COPY backend/app/ /srv/arquitect/app/
 COPY deploy/pilot/api_entrypoint.py /srv/arquitect/pilot_entrypoint.py
 
+ARG ARCHITECT_PILOT_REVISION=unverified
+LABEL org.opencontainers.image.revision=${ARCHITECT_PILOT_REVISION}
 USER 10001:10001
 EXPOSE 8000
 # Internal network bind only; the compose file publishes no API host port.

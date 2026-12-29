@@ -38,7 +38,7 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 
 def run():
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export")
+    capture=ExactResponseCapture(app,"/api/v1/issue-gate/verify","/api/v1/release-closure/export","/api/v1/release-ledger/build")
     server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(120):
@@ -93,7 +93,7 @@ def run():
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/build")) as event:
                 click("Preparar y conservar expediente exacto en sesión")
             assert event.value.status==200
-            manifest=event.value.json()["manifest"];checked_hash(manifest,"manifest_sha256")
+            manifest=json.loads(capture.take("/api/v1/release-ledger/build",event.value))["manifest"];checked_hash(manifest,"manifest_sha256")
             page.get_by_text("Evidencias conciliadas: falta revisar el contenido real de los planos",exact=True).wait_for(timeout=20000)
             assert manifest["professional_approval"] is False
             assert manifest["counts"]["drawing_content_reviewed"]==0

@@ -40,6 +40,7 @@ ROUTE_LIMITS = {
     '/api/v1/office-format-triage': 2*MIB,
     '/api/v1/office-format-triage/reverify': 5*MIB,
     '/api/v1/release-ledger': 30*MIB,
+    '/api/v1/release-ledger/review-package': 34*MIB,
     '/api/v1/receipt-inspect': 9*MIB,
     '/api/v1/ifc-products': 22*MIB,
     '/api/v1/ifc-product-delta': 40*MIB,

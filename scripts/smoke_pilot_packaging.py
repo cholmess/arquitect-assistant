@@ -3,6 +3,7 @@ Default: real backend ASGI app in process (no socket), optional --compose checks
 an ALREADY RUNNING proxy at the fixed loopback URL. No external traffic.
 """
 import argparse
+import csv
 import asyncio
 import hashlib
 import io
@@ -47,6 +48,8 @@ LIMIT_PROBES={
     '/api/v1/office-format-triage/reverify':5,
     '/api/v1/issue-gate/verify':56,
     '/api/v1/issue-gate/reverify':56,
+    '/api/v1/release-ledger/review-package':34,
+    '/api/v1/release-ledger/build':30,
 }
 
 
@@ -71,7 +74,88 @@ def proxy_declared_oversize(path,mib):
     return 413
 
 
+def proxy_accepts_declared_boundary(path,mib):
+    # At the exact ceiling, require HTTP 100 Continue from nginx's request
+    # body admission. Close immediately without transmitting any large body.
+    # The +1 check above separately requires early final 413.
+    assert path in LIMIT_PROBES and LIMIT_PROBES[path]==mib
+    with socket.create_connection(('127.0.0.1',8080),timeout=5) as sock:
+        headers=(f'POST {path} HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\n'
+                 f'Content-Type: multipart/form-data; boundary=pilot\r\nContent-Length: {mib*MIB}\r\n'
+                 'Expect: 100-continue\r\n\r\n')
+        sock.sendall(headers.encode('ascii'))
+        first=bytearray()
+        while b'\r\n\r\n' not in first and len(first)<=8192:
+            chunk=sock.recv(4096)
+            if not chunk:break
+            first.extend(chunk)
+        assert b'\r\n\r\n' in first and b' 100 ' in bytes(first).split(b'\r\n',1)[0],(path,bytes(first[:128]))
+    return 100
+
+
 def sha(raw):return hashlib.sha256(raw).hexdigest()
+
+
+def canonical_sha(value):
+    return sha(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode())
+
+
+async def review_package_workflow(client,use_proxy,asset,gate_raw,register):
+    # Same bundled retail fixture, actual closure/ledger API outputs. Never
+    # precompute or reconstruct the five original files in the smoke client.
+    def ok(response):return assert_private_response(response,use_proxy)
+    cfg=json.loads(await asset('closure-config.json',RETAIL))
+    docs=[('files',(name,await asset(name,RETAIL),'application/octet-stream')) for name in cfg['mappings']]
+    form={'contract':json.dumps(cfg['contract']),'mappings':json.dumps(cfg['mappings'])}
+    preview=ok(await client.post('/api/v1/release-closure/preview',files=docs,data=form)).json()
+    assert len(preview['proposals'])==3 and not preview['blockers']
+    confirmation={'preview_sha256':preview['preview_sha256'],'approved_proposal_ids':[row['proposal_id'] for row in preview['proposals']]}
+    closure=ok(await client.post('/api/v1/release-closure/export',files=docs,
+                                 data={**form,'confirmation':json.dumps(confirmation)})).content
+    mapping=await asset('change-sheet-mapping.csv',RETAIL)
+    raw=[closure,gate_raw,register,mapping]
+    names=('cierre-documental.zip','control-entrega.json','registro-laminas.csv','vinculos-cambio-lamina.csv','expediente-cambio.json')
+    keys=('closure','gate','register','mapping','ledger_json')
+    files=[(key,(name,blob)) for key,name,blob in zip(keys,names,raw)]
+    ledger_response=ok(await client.post('/api/v1/release-ledger/build',files=files)).json()
+    ledger=ledger_response['manifest'];ledger_raw=ledger_response['manifest_json'].encode('utf-8')
+    assert ledger['status']=='human_drawing_review_required' and ledger['professional_approval'] is False
+    raw.append(ledger_raw);files.append((keys[-1],(names[-1],ledger_raw)))
+    package=ok(await client.post('/api/v1/release-ledger/review-package',files=files))
+    assert package.headers['content-type']=='application/zip'
+    assert package.headers['cache-control']=='no-store'
+    assert package.headers['x-review-package-sha256']==sha(package.content)
+    assert package.headers['x-review-ledger-sha256']==sha(ledger_raw)
+    checklist_name='revision-planos.csv';manifest_name='paquete-revision.json'
+    with zipfile.ZipFile(io.BytesIO(package.content)) as z:
+        assert tuple(z.namelist())==(*names,checklist_name,manifest_name)
+        assert all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist())
+        assert [z.read(name) for name in names]==raw
+        checklist=z.read(checklist_name)
+        assert checklist==b'\xef\xbb\xbf'+ledger_response['checklist_csv'].encode('utf-8')
+        rows=list(csv.DictReader(io.StringIO(checklist.decode('utf-8-sig'))))
+        assert rows and all(row['drawing_content_status']=='not_reviewed' and
+                            not any(row[k] for k in ('human_reviewer','human_decision','human_evidence_ref')) for row in rows)
+        meta=json.loads(z.read(manifest_name))
+        assert meta['schema']=='release-review-package/v1' and meta['status']=='human_drawing_review_required'
+        assert meta['package_manifest_sha256']==canonical_sha({k:v for k,v in meta.items() if k!='package_manifest_sha256'})
+        assert meta['ledger_file_sha256']==sha(ledger_raw) and meta['ledger_manifest_sha256']==ledger['manifest_sha256']
+        assert meta['ledger_exactly_reproduced'] is True and meta['closure_zip_preserved_untouched'] is True
+        assert meta['counts']==ledger['counts']
+        assert all(meta[k] is False for k in ('gate_source_artifact_members_added','gate_source_artifact_bytes_rechecked',
+                    'drawing_content_reviewed','receipt_authorship_authenticated','professional_approval',
+                    'submission_performed','impact_scope_completeness_verified'))
+        assert meta['members']==[{'name':name,'bytes':len(z.read(name)),'sha256':sha(z.read(name))}
+                                 for name in (*names,checklist_name)]
+    # One byte change in supplied ledger JSON, semantic JSON still unchanged.
+    mismatched=await client.post('/api/v1/release-ledger/review-package',files=[*files[:-1],
+                                  (keys[-1],(names[-1],ledger_raw+b'\n'))])
+    assert mismatched.status_code==422 and 'reproducción exacta' in mismatched.json()['detail']
+    assert mismatched.headers.get('content-type','').startswith('application/json')
+    if use_proxy:assert mismatched.headers.get('cache-control')=='no-store'
+    return {'raw_members_exact':5,'generated_members_verified':2,'checklist_rows_unreviewed':len(rows),
+            'approval_inferred':False,'mismatched_receipt_blocked':422}
+
 
 
 def assert_private_response(response,use_proxy):
@@ -151,7 +235,8 @@ async def newer_workflow(client,use_proxy,asset,cfg,docs,closure_zip):
     assert bound['gate_report_sha256']==bound['replayed_report_sha256']==gate_report['report_sha256']
     assert bound['register_sha256']==sha(register) and bound['bindings_sha256']==sha(bindings)
     assert {x['filename']:x['sha256'] for x in gate_replay['input_files']}=={f[1][0]:sha(f[1][1]) for f in gate_files}
-    return {'profile_roles_reused':len(applied['mappings']),
+    review=await review_package_workflow(client,use_proxy,asset,gate_raw,register)
+    return {'review_package':review,'profile_roles_reused':len(applied['mappings']),
             'literal_derivative_cells_replayed':replay['verified_counts']['selected_cells'],
             'literal_replay_proof_bytes':len(padded_proof),'gate_originals_replayed':len(gate_replay['input_files']),
             'strict_gate_and_approval_boundary':True}
@@ -236,10 +321,21 @@ async def smoke(use_proxy=False):
             assert not evidence['verification']['blockers'] and not evidence['verification']['proposals']
         newer=await newer_workflow(client,use_proxy,asset,cfg,docs,exported.content)
         assert (await client.get('/health')).status_code==200
+        boundaries={}
+        # Final boundary probe closes a header-only request before the full
+        # body arrives; do not race it against further workflow operations.
+        for path in ('/api/v1/release-ledger/review-package','/api/v1/release-ledger/build'):
+            mib=LIMIT_PROBES[path]
+            if use_proxy:boundaries[path]=proxy_accepts_declared_boundary(path,mib)
+            else:
+                at_cap=await client.post(path,headers={'Content-Length':str(mib*MIB),
+                          'Content-Type':'multipart/form-data; boundary=pilot'},content=b'')
+                assert at_cap.status_code in (400,422),(path,at_cap.status_code,at_cap.text)
+                boundaries[path]=at_cap.status_code
         return {'mode':'actual loopback proxy' if use_proxy else 'in-process ASGI; no Docker/proxy',
                 'health':health.status_code,'workspace_disabled':404,'private_routes_blocked':len(private_paths),
                 'native_declared_oversize':oversizes['/api/v1/plan-compiler/native-reissue/preview'],
-                'declared_oversize_checks':len(oversizes),'newer_workflow':newer,
+                'declared_oversize_checks':len(oversizes),'ledger_at_cap_header_checks':boundaries,'newer_workflow':newer,
                 'synthetic_csv_xlsx_docx_dxf_verified_outputs':len(evidence['outputs']),'exact_verified_proposals':len(result['proposals'])}
 
 

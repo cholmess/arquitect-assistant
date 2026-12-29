@@ -16,6 +16,8 @@ COPY --from=builder /build/build/ /usr/share/nginx/html/
 COPY deploy/pilot/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/pilot/nginx-proxy.conf /etc/nginx/pilot-proxy.conf
 ENV HOME=/tmp
+ARG ARCHITECT_PILOT_REVISION=unverified
+LABEL org.opencontainers.image.revision=${ARCHITECT_PILOT_REVISION}
 USER 10001:10001
 EXPOSE 8080
 # Bypass the default entrypoint (which can try to write /etc/nginx).

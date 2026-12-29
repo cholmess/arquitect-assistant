@@ -9,7 +9,7 @@ MAX_INPUT=70*1024*1024
 MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
 RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
-LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','receipt_inspect'}
+LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect'}
 PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_literal_register','office_literal_reverify'}
 MAX_PROFILE_OUTPUT=2*1024*1024
@@ -30,6 +30,9 @@ def ledger_limits(action):
     from app.core.release_ledger import MAX_ZIP,MAX_JSON,MAX_MAPPING
     from app.core.issue_gate import MAX_CSV
     if action=='receipt_inspect':return (MAX_JSON,)
+    if action=='release_ledger_review_package':
+        from app.core.release_review_package import LIMITS
+        return LIMITS
     return (MAX_ZIP,) if action=='release_ledger_template' else (MAX_ZIP,MAX_JSON,MAX_CSV,MAX_MAPPING)
 
 
@@ -96,6 +99,8 @@ def run(action,options,blobs):
         from app.core.gate_binding_candidates import MAX_OUTPUT as limit
     elif gate_reverify:
         from app.core.gate_source_reverification import MAX_OUTPUT as limit
+    elif action=='release_ledger_review_package':
+        from app.core.release_review_package import MAX_PACKAGE as limit
     elif profile:limit=MAX_PROFILE_OUTPUT
     elif pdf_change:
         from app.core.pdf_change_proof import MAX_OUTPUT as limit
@@ -123,10 +128,10 @@ def run(action,options,blobs):
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
     kind,data=raw[:1],raw[1:]
     if kind==b'B':
-        if ledger or pdf_change or profile or gate_reverify or gate_candidates:raise ValueError('Respuesta del motor documental inválida.')
+        if (ledger and action!='release_ledger_review_package') or pdf_change or profile or gate_reverify or gate_candidates:raise ValueError('Respuesta del motor documental inválida.')
         return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc
     if kind==b'E':raise ValueError(payload['error'])
-    if kind!=b'J':raise ValueError('Respuesta del motor CAD inválida.')
+    if kind!=b'J' or action=='release_ledger_review_package':raise ValueError('Respuesta del motor CAD inválida.')
     return payload

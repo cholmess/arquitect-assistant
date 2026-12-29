@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/"backend"),str(ROOT/"backend"/"tests")]
 from main import app
+from smoke_exact_response import ExactResponseCapture
 from app.core.cad_revision import proposal_id
 from test_ifc_closure_verification import prepare
 
@@ -22,7 +23,8 @@ def run():
         @app.get("/verificar-cierre-ifc")
         def page():return FileResponse(build/"index.html")
         sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
-        server=uvicorn.Server(uvicorn.Config(app,log_level="warning"));worker=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);worker.start()
+        capture=ExactResponseCapture(app,'/api/v1/ifc-closure-verification/verify')
+        server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"));worker=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);worker.start()
         for _ in range(100):
             if server.started:break
             time.sleep(.05)
@@ -45,7 +47,7 @@ def run():
                 page.get_by_text("Todos los mapeos seleccionados reproducidos y vinculados. No equivale a aprobación profesional.",exact=True).wait_for(timeout=40000)
                 with page.expect_download(timeout=10000) as download:
                     page.get_by_role("button",name="Descargar paquete JSON de procedencia").click()
-                raw=Path(download.value.path()).read_bytes(); assert raw==response.value.body()
+                raw=Path(download.value.path()).read_bytes(); assert raw==capture.take('/api/v1/ifc-closure-verification/verify',response.value)
                 packet=json.loads(raw)
                 assert packet["evidence_packet_sha256"]==proposal_id({k:v for k,v in packet.items() if k!="evidence_packet_sha256"})
                 assert packet["all_approved_changes_linked"] and packet["ifc_sources_reread"] and packet["closure_output_files_reread"]

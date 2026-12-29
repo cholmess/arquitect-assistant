@@ -24,6 +24,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend'))
 from main import app
+from smoke_exact_response import ExactResponseCapture
 from app.core import release_closure,release_ledger
 
 BUILD=ROOT/'frontend'/'build'
@@ -83,12 +84,12 @@ def add_box(page,page_number,*,clicks=False):
     page.get_by_role('button',name='Añadir caja vinculada').click()
 
 
-def verify_download(page,outpath,expected_status,expected_values,receipt_sha,source_sha):
+def verify_download(page,capture,outpath,expected_status,expected_values,receipt_sha,source_sha):
     with page.expect_response(lambda res:res.url.endswith('/change-fields/verify') and res.request.method=='POST',timeout=120000) as request:
         page.get_by_role('button',name='Verificar campos PDF vinculados').click()
     response=request.value
-    assert response.ok,response.text()
-    raw=response.body();report=json.loads(raw)
+    assert response.status==200
+    raw=capture.take('/api/v1/issue-gate/change-fields/verify',response);report=json.loads(raw)
     assert report['status']==expected_status
     assert [r['status'] for r in report['fields']]==expected_values
     assert report['source_bindings']['closure_receipt_sha256']==receipt_sha
@@ -111,7 +112,8 @@ def run():
     def frontend():
         return FileResponse(BUILD/'index.html')
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'))
+    capture=ExactResponseCapture(app,'/api/v1/issue-gate/change-fields/verify')
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'))
     thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(100):
         if server.started:break
@@ -137,12 +139,12 @@ def run():
             page.get_by_role('option',name='FX-LAV-01 · modelo').click()
             page.get_by_label('Prefijo literal opcional').fill('FX-LAV-01')
             add_box(page,1,clicks=True);add_box(page,2)
-            r=verify_download(page,base/'bundled-proof.json','pdf_fields_review_required',['visibility_unverified','visibility_unverified'],receipt,release_closure.sha(original))
+            r=verify_download(page,capture,base/'bundled-proof.json','pdf_fields_review_required',['visibility_unverified','visibility_unverified'],receipt,release_closure.sha(original))
             assert all(row['evidence']['detail']=='background_stroke_unverified' for row in r['fields'])
             page.get_by_label('PDF reimpresos para verificación de campos').set_input_files(str(old_path))
             assert page.get_by_role('button',name='Verificar campos PDF vinculados').is_disabled()
             add_box(page,1);add_box(page,2)
-            r=verify_download(page,base/'old-proof.json','pdf_fields_review_required',['old_value_observed','new_value_observed'],receipt,release_closure.sha(old))
+            r=verify_download(page,capture,base/'old-proof.json','pdf_fields_review_required',['old_value_observed','new_value_observed'],receipt,release_closure.sha(old))
             page.get_by_text('Valor anterior pendiente',exact=True).wait_for()
             page.get_by_text('Valor nuevo observado',exact=True).wait_for()
             assert r['counts']['old_value_observed']==1
@@ -152,7 +154,7 @@ def run():
             assert page.get_by_role('button',name='Descargar evidencia JSON exacta').count()==0
             assert page.get_by_role('button',name='Verificar campos PDF vinculados').is_disabled()
             add_box(page,1);add_box(page,2)
-            r=verify_download(page,base/'new-proof.json','declared_pdf_fields_current',['new_value_observed','new_value_observed'],receipt,release_closure.sha(new))
+            r=verify_download(page,capture,base/'new-proof.json','declared_pdf_fields_current',['new_value_observed','new_value_observed'],receipt,release_closure.sha(new))
             assert r['counts']['new_value_observed']==2 and not r['professional_approval']
             print('PASS: synthetic reprint new source SHA clears stale bindings; both exact native fields current, no approval')
             browser.close()
