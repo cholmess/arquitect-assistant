@@ -34,3 +34,14 @@ Interacciones: 18 creación/navegación del proyecto, 32 cierre, 22 control, 11 
 - Conservar y descargar son acciones separadas; el dossier portable conserva sólo metadatos, por lo que los archivos de salida deben guardarse aparte bajo control de la oficina.
 
 Próxima puerta comercial: repetir con documentos autorizados de una oficina real y tareas comparables, medir el esfuerzo activo de preparación, mapeo, verificación, corrección y revisión, registrar abstenciones y contrastar con su proceso normal. Un resultado sintético correcto no prueba que un cliente pagaría ni que el producto soporte su formato.
+
+## Segundo ensayo independiente: LUMEN 12
+
+Otro operador técnico simulado recibió únicamente los ocho originales de la prueba pública LUMEN 12, sin configuración ni solución, y usó el build congelado `c418782` desde un proyecto nuevo. Los documentos fueron creados expresamente para este ejercicio ficticio, no se derivaron de una oficina real.
+
+- Tres dependencias nativas requirieron una sustitución literal; se verificaron y exportaron las tres. El evaluador comparó independientemente todas las celdas/valores leídos de las tablas CSV, XLSX y DOCX: un único cambio objetivo por archivo, controles y cantidades conservados; ocho originales con SHA-256 intacto. No se afirmó fidelidad total del formato.
+- Dos enlaces literales de viñeta PDF/DXF coinciden con el registro externo. En el contenido de una lámina permanece el modelo anterior y en la otra figura el nuevo. Las dos filas del expediente terminaron `not_reviewed`, sin revisor, decisión ni evidencia humana.
+- Un cambio, tres dependencias, dos coincidencias de metadatos, cero revisiones de contenido, cero bloqueos del alcance tabular. El JSON exacto se adjuntó sólo como recibido; el proyecto exportado registra 1/6 requisitos recibidos, 0/6 revisados y 0/6 presentados.
+- Fricción real: descargar por sí solo no guardó el ZIP en la sesión. Al volver a seleccionarlo manualmente, la preparación independiente funcionó, pero los botones de conservación en sesión quedaron deshabilitados sin una explicación accionable. Esto motiva una recuperación explícita, no guardar automáticamente ni considerar el contenido revisado.
+
+Se trata de dos recorridos sintéticos con operadores simulados técnicos. No validan tiempo humano, ahorro, facilidad para un usuario no técnico, capacidad de una oficina real, seguridad de ingeniería, ni demanda comercial.

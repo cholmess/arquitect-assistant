@@ -40,6 +40,7 @@ const MODES=[
   {id:'internal',name:'QA de emisión interna',description:'Revisar una emisión propia del proyecto.',steps:['internal'],required:[]},
 ];
 const DEMO_BASE='/examples/retail-mep-pilot/';
+const SCRATCH_ZIP='/examples/office-from-scratch/lumen-prueba-oficina.zip';
 const ASSET_GROUPS=[
   {name:'1. Cierre de cambios',files:['closure-config.json','local017-equipos.xlsx','local017-boq.csv','local017-eett.docx'],
     instruction:'Abre “Importar contrato y mapeos JSON” en Cierre de cambios, pega closure-config.json, importa, carga las tres fuentes en los roles correspondientes y reconfirma el contrato únicamente para el ejemplo. Verifica dependencias, revisa y confirma cada propuesta; guarda cierre-documental.zip.'},
@@ -114,6 +115,10 @@ export default function ReleaseCase(){
         <Button component="a" href="#elegir-flujo" variant={!release?'contained':'outlined'} color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button>
         <Button component="a" href="#demo-sintetica" variant="outlined" color="inherit">Ver ejemplo completo</Button>
       </Stack>
+      {!activeSession&&<Box sx={{mt:1.5}}>
+        <Typography variant="body2" sx={{color:'#c7d8e9'}}>¿Prefieres explorar sin configuración preparada? Ocho archivos ficticios; tú seleccionas los campos y vínculos. La decisión del ejercicio viene incluida. No inicia una sesión ni rellena campos.</Typography>
+        <Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button>
+      </Box>}
       {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
       {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
       {activeSession?.kind==='demo'&&current?.demoInputs&&<Typography variant="body2" sx={{mt:1,color:'#c7d8e9'}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
@@ -171,6 +176,11 @@ export default function ReleaseCase(){
         <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
         {release&&activeSession?.kind==='project'&&<Button variant="outlined" color="warning" disabled={demoBusy} onClick={startDemo}>Cambiar a sesión del ejemplo (borra sesión anterior)</Button>}
         {firstDemo&&<Button component="a" href="#inicio-flujo">Ir al inicio del ejemplo en memoria</Button>}
+        {activeSession&&<Box sx={{border:'1px solid',borderColor:'divider',borderRadius:2,p:1.5}}>
+          <Typography fontWeight={600}>Prueba de oficina desde cero · LUMEN 12</Typography>
+          <Typography variant="body2" color="text.secondary">Ejercicio alternativo sin configuración ni vínculos preparados. Descargarlo no cambia esta sesión, no implica aprobación ni demuestra ahorro comercial.</Typography>
+          <Button component="a" href={SCRATCH_ZIP} download variant="text" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button>
+        </Box>}
         <Accordion disableGutters>
           <AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Abrir archivos e instrucciones del ejemplo</Typography></AccordionSummary>
           <AccordionDetails><Stack spacing={2}>
