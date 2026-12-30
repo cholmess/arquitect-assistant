@@ -10,10 +10,10 @@
  const eq=(a,b)=>stable(a)===stable(b),check=(ok,m)=>{if(!ok)throw Error(m);};
  const hex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s),name=s=>typeof s==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,135}$/.test(s)&&!s.endsWith('\n');
  let orderFile=null,sourceFiles=[],selection=null,plan=null,result=null,epoch=0,abort=null,busy=false,runnerFromComposer=false;
- let composeBusy=false,drawingBusy=false;
+ let composeBusy=false,drawingBusy=false,drawingComposeBusy=false,dcUI=null,mixedBusy=false;let mButtons=()=>{};
  const stepNames={literal_closure:'Cierre literal',drawing_metadata:'Metadatos de láminas (no contenido)',declared_sheet_links:'Vínculos declarados',manual_native_obligations:'Obligaciones nativas manuales',human_drawing_content_review:'Revisión humana de contenido'};
  const states={ready_for_exact_derivative_confirmation:'Listo para revisar/confirmar derivados exactos',blocked:'Bloqueado',metadata_ready_only:'Sólo metadatos coinciden',ready_for_human_drawing_review:'Vínculos preparados para revisión humana',none_declared:'Ninguna obligación declarada',manual_required:'Revisión humana obligatoria'};
- function buttons(){const ready=access&&!!selection&&!busy&&!composeBusy&&!drawingBusy;$('prepare').disabled=!ready;$('execute').disabled=!ready||!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked;dButtons();}
+ function buttons(){const ready=access&&!!selection&&!busy&&!composeBusy&&!drawingBusy&&!drawingComposeBusy&&!mixedBusy;$('prepare').disabled=!ready;$('execute').disabled=!ready||!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked;dButtons();dcUI?.refresh();mButtons();}
  function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=null;plan=null;result=null;$('plan-section').hidden=true;$('result-section').hidden=true;$('confirm').checked=false;$('error').textContent='';$('operation').textContent='';$('source-status').textContent='';$('inventory').textContent='';buttons();}
  function entries(order){
   check(order&&order.schema==='documentary-work-order/v1'&&order.sources&&Array.isArray(order.sources.closure)&&Array.isArray(order.sources.sheets)&&Array.isArray(order.manual_obligations),'La orden no tiene el esquema explícito admitido.');
@@ -68,7 +68,7 @@
   return {receipt,zip,r};
  }
  async function run(mode){
-  if(!selection||busy||composeBusy||drawingBusy||!access)return;if(mode==='execute'&&(!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked))return;
+  if(!selection||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!access)return;if(mode==='execute'&&(!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked))return;
   const s=selection,p=mode==='execute'?plan:null,v=++epoch,c=new AbortController();abort=c;busy=true;result=null;$('result-section').hidden=true;$('error').textContent='';$('operation').textContent=mode==='plan'?'Preparando plan exacto de sólo lectura…':'Reproduciendo el plan y preparando el paquete para revisión humana…';if(mode==='plan'){plan=null;$('plan-section').hidden=true;}$('confirm').checked=false;buttons();cButtons();
   try{const raw=await post(mode,s,p,c.signal);if(v!==epoch)return;if(mode==='plan'){const checked=await validatePlan(raw,s);if(v!==epoch)return;plan=checked;showPlan(plan);}else{const checked=await validateResult(raw,s,p);if(v!==epoch)return;result=checked;$('result-section').hidden=false;$('result-summary').textContent='ZIP SHA-256: '+result.r.package.sha256+'\nExpediente: '+result.r.ledger_manifest_sha256+'\nCambios: '+result.r.counts.changes+' · vínculos: '+result.r.counts.sheet_links+' · contenido revisado: 0\nRecibo SHA-256: '+result.r.run_sha256;}}
   catch(e){if(v===epoch&&!c.signal.aborted)$('error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;$('operation').textContent='';buttons();cButtons();}}
@@ -81,9 +81,9 @@
  let cClosure=null,cGate=null,cFiles=[],cDecl=null,cEpoch=0,cAbort=null,cPreview=null,cOrder=null,cClosureTicket=0,cGateTicket=0;
  const roles=['schedule','boq','spec_register','native_dxf'];
  function cButtons(){
-  $('compose-preview-button').disabled=!access||busy||composeBusy||drawingBusy||!cClosure||!cGate||!cFiles.length||!cDecl||!$('compose-current-declared').checked||!$('compose-manual-declared').checked;
-  $('compose-button').disabled=!access||busy||composeBusy||drawingBusy||!cPreview||!$('compose-confirm').checked;
-  $('compose-use-order').disabled=!cOrder||busy||composeBusy||drawingBusy;buttons();dButtons();
+  $('compose-preview-button').disabled=!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!cClosure||!cGate||!cFiles.length||!cDecl||!$('compose-current-declared').checked||!$('compose-manual-declared').checked;
+  $('compose-button').disabled=!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!cPreview||!$('compose-confirm').checked;
+  $('compose-use-order').disabled=!cOrder||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy;buttons();dButtons();mButtons();
  }
  function cInvalidate(resetDeclarations=true){
   cEpoch++;cAbort?.abort();cAbort=null;composeBusy=false;cPreview=null;cOrder=null;$('compose-preview-section').hidden=true;$('compose-result').hidden=true;$('compose-confirm').checked=false;$('compose-error').textContent='';$('compose-operation').textContent='';
@@ -188,7 +188,7 @@
  }
  function cShow(p){$('compose-preview-section').hidden=false;$('compose-preview-summary').textContent='Candidata de orden: '+p.report.mapped_sheet_links+' vínculo(s) declarado(s), '+p.report.order.manual_obligations.length+' obligación(es) manual(es). No se han analizado originales ni aprobado nada. Revisa antes de confirmar.';$('compose-preview-json').textContent=p.text;$('compose-selection-json').textContent=decode(p.s.selectionRaw);$('compose-confirm-hash').textContent='Confirmación exacta de composición SHA-256: '+p.report.confirmation_sha256;$('compose-confirm').checked=false;cButtons();}
  async function cRun(mode){
-  if(!access||busy||composeBusy||drawingBusy||mode==='compose'&&(!cPreview||!$('compose-confirm').checked))return;const past=cPreview,v=++cEpoch,c=new AbortController();cAbort=c;composeBusy=true;cOrder=null;$('compose-result').hidden=true;$('compose-error').textContent='';$('compose-operation').textContent=mode==='compose'?'Componiendo sólo la orden exacta confirmada…':'Comprobando declaraciones y huellas para candidata…';$('compose-confirm').checked=false;if(mode==='compose-preview'){cPreview=null;$('compose-preview-section').hidden=true;}cButtons();
+  if(!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||mode==='compose'&&(!cPreview||!$('compose-confirm').checked))return;const past=cPreview,v=++cEpoch,c=new AbortController();cAbort=c;composeBusy=true;cOrder=null;$('compose-result').hidden=true;$('compose-error').textContent='';$('compose-operation').textContent=mode==='compose'?'Componiendo sólo la orden exacta confirmada…':'Comprobando declaraciones y huellas para candidata…';$('compose-confirm').checked=false;if(mode==='compose-preview'){cPreview=null;$('compose-preview-section').hidden=true;}cButtons();
   try{const s=await cSelection(v);if(v!==cEpoch)return;
    if(mode==='compose')check(eq(s.trans,past.s.trans)&&eq(s.closureID,past.s.closureID)&&eq(s.gateID,past.s.gateID)&&eq(s.selectionID,past.s.selectionID),'Declaraciones o fuentes cambiaron; revisa otra candidata.');
    const raw=await cPost(mode,s,mode==='compose'?past.report.confirmation_sha256:null,c.signal);if(v!==cEpoch)return;
@@ -197,7 +197,7 @@
  }
  $('compose-preview-button').addEventListener('click',()=>cRun('compose-preview'));$('compose-button').addEventListener('click',()=>cRun('compose'));
  $('compose-download-selection').addEventListener('click',()=>download(cPreview?.s.selectionRaw,'seleccion-documental.json','application/json'));$('compose-download-order').addEventListener('click',()=>download(cOrder?.raw,'orden-compuesta.json','application/json'));
- $('compose-use-order').addEventListener('click',()=>{if(!cOrder||busy||composeBusy||drawingBusy)return;orderFile=new File([cOrder.raw],'orden-compuesta.json',{type:'application/json'});sourceFiles=[...cOrder.files];runnerFromComposer=true;invalidate();$('compose-panel').open=false;readSelection();});
+ $('compose-use-order').addEventListener('click',()=>{if(!cOrder||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy)return;orderFile=new File([cOrder.raw],'orden-compuesta.json',{type:'application/json'});sourceFiles=[...cOrder.files];runnerFromComposer=true;invalidate();$('compose-panel').open=false;readSelection();});
  // Drawing first issue is a distinct explicit workflow, not a documentary
  // closure/composer or project mutation. One server admission is shared.
  const DPLAN=2*MiB,DRECEIPT=128*1024,DZIP=32*MiB;
@@ -211,20 +211,20 @@
  // JavaScript JSON.stringify (10.0, -0.0 and 1e-05 are distinct digests).
  // Strict duplicate detection at every object; reconstruct sorted compact
  // JSON from exact validated numeric lexemes, not a lossy JS number encoder.
- const dIntegerKeys=new Set(['bytes','storey_step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','element_count','room_labels','input_elements','included_elements','triangles','input_rooms','line_occurrences','verified_sheets','verified_artifacts','model_line_occurrences','original_entities_verified','editable_attributes']);
+ const dIntegerKeys=new Set(['bytes','storey_step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','element_count','room_labels','input_elements','included_elements','triangles','input_rooms','line_occurrences','verified_sheets','verified_artifacts','model_line_occurrences','original_entities_verified','editable_attributes','selected_geometry','selected_labels','selected_fields','selected_paper_geometry_count','selected_paper_label_count','paper_font_substitutions','paper_discarded_entity_xdata','omitted_unselected_text','omitted_unbound_fields','font_substitutions','discarded_entity_xdata','unselected_layout_entities','step_id','selected_occurrences','emitted_occurrences','omitted_occurrences','excluded_nonopening_occurrences','selected_segments','worker_whole_source_segments','whole_source_nonopening_elements','whole_source_triangles','aggregate_whole_source_segments','opening_elements_excluded','segment_count','coplanar_faces_skipped','element_occurrences','source_tagged_segments','nonopening_elements','direct_members','scale','verified_literal_tag_labels']);
  function dParse(text,requireCanonical=false){
-  let i=0;const fields=new Map(),sourceReports=new Map();
+  let i=0;const fields=new Map(),sourceReports=new Map(),viewReports=new Map(),sheetReports=new Map(),labelReports=new Map();
   const ws=()=>{while(i<text.length&&/[ \t\r\n]/.test(text[i]))i++;};
   const compare=(a,b)=>{const x=Array.from(a,c=>c.codePointAt(0)),y=Array.from(b,c=>c.codePointAt(0));for(let j=0;j<Math.min(x.length,y.length);j++)if(x[j]!==y[j])return x[j]-y[j];return x.length-y.length;};
   function quoted(){const begin=i;check(text[i++]==='"','Cadena JSON inválida.');while(i<text.length){const c=text[i++];if(c==='"')return JSON.parse(text.slice(begin,i));if(c==='\\'){check(i<text.length,'Escape JSON inválido.');i++;}else check(c.charCodeAt(0)>=32,'Cadena JSON inválida.');}throw Error('Cadena JSON incompleta.');}
   function val(depth,key=null,path=[]){check(depth<=32,'JSON de dibujo demasiado profundo.');ws();const c=text[i];
-   if(c==='{'){i++;ws();const parts=new Map();if(text[i]==='}'){i++;return '{}';}while(true){ws();const k=quoted();check(!parts.has(k),'Clave JSON duplicada.');ws();check(text[i++]===':','Objeto JSON inválido.');const v=val(depth+1,k,[...path,k]);parts.set(k,v);if(depth===0)fields.set(k,v);ws();if(text[i]==='}'){i++;const body='{'+[...parts.keys()].sort(compare).map(k=>JSON.stringify(k)+':'+parts.get(k)).join(',')+'}';if(path.length===4&&path[0]==='levels'&&path[2]==='source_models')sourceReports.set(path[1]+'|'+path[3],body);return body;}check(text[i++]===',','Objeto JSON inválido.');}}
+   if(c==='{'){i++;ws();const parts=new Map();if(text[i]==='}'){i++;return '{}';}while(true){ws();const k=quoted();check(!parts.has(k),'Clave JSON duplicada.');ws();check(text[i++]===':','Objeto JSON inválido.');const v=val(depth+1,k,[...path,k]);parts.set(k,v);if(depth===0)fields.set(k,v);ws();if(text[i]==='}'){i++;const body='{'+[...parts.keys()].sort(compare).map(k=>JSON.stringify(k)+':'+parts.get(k)).join(',')+'}';if(path.length===4&&path[0]==='levels'&&path[2]==='source_models')sourceReports.set(path[1]+'|'+path[3],body);if(path.length===2&&path[0]==='views')viewReports.set(path[1],body);if(path.length===2&&path[0]==='sheets')sheetReports.set(path[1],body);if(path.length===2&&['labels','literal_tag_labels'].includes(path[0]))labelReports.set(path[1],body);return body;}check(text[i++]===',','Objeto JSON inválido.');}}
    if(c==='['){i++;ws();const a=[];if(text[i]===']'){i++;return '[]';}while(true){a.push(val(depth+1,null,[...path,a.length]));ws();if(text[i]===']'){i++;return '['+a.join(',')+']';}check(text[i++]===',','Lista JSON inválida.');}}
    if(c==='"')return JSON.stringify(quoted());
    for(const literal of ['true','false','null'])if(text.startsWith(literal,i)){i+=literal.length;return literal;}
    const re=/-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;re.lastIndex=i;const match=re.exec(text);check(match,'Número JSON inválido.');i=re.lastIndex;
    const t=match[0],n=Number(t);check(Number.isFinite(n),'Número JSON no finito.');
-   if(/[.eE]/.test(t)){check(!dIntegerKeys.has(key)&&!['omissions','room_omissions'].includes(path[path.length-2]),'Conteo o identidad debe ser entero JSON.');const a=Math.abs(n);let shortest;
+   if(/[.eE]/.test(t)){check(!dIntegerKeys.has(key)&&!['omissions','room_omissions','excluded_by_reason','excluded_by_class','membership'].includes(path[path.length-2]),'Conteo o identidad debe ser entero JSON.');const a=Math.abs(n);let shortest;
     if(Object.is(n,-0))shortest='-0.0';else if(n===0)shortest='0.0';
     else if(a<1e-4||a>=1e16)shortest=n.toExponential().replace(/e([+-])(\d)$/,(m,sign,exp)=>'e'+sign+'0'+exp);
     else {shortest=String(n);if(!shortest.includes('.'))shortest+='.0';}
@@ -233,7 +233,7 @@
    return t;
   }
   ws();check(text[i]==='{','JSON de dibujo debe ser objeto.');const canonical=val(0);ws();check(i===text.length&&(!requireCanonical||canonical===text),'JSON de dibujo no canónico o datos adicionales.');
-  return {value:JSON.parse(text),fields,sourceReports,canonical,without:key=>'{'+[...fields.keys()].filter(k=>k!==key).sort(compare).map(k=>JSON.stringify(k)+':'+fields.get(k)).join(',')+'}'};
+  return {value:JSON.parse(text),fields,sourceReports,viewReports,sheetReports,labelReports,canonical,without:key=>'{'+[...fields.keys()].filter(k=>k!==key).sort(compare).map(k=>JSON.stringify(k)+':'+fields.get(k)).join(',')+'}'};
  }
  const dIdentity=(s,ext)=>dKeys(s,['name','bytes','sha256'])&&typeof s.name==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(s.name)&&!s.name.endsWith('\n')&&s.name.toLowerCase().endsWith(ext)&&Number.isSafeInteger(s.bytes)&&s.bytes>0&&hex(s.sha256);
  const dOrderKeys=['schema','work_order_id','frame_declaration','sources','native_template','compiler_manifest'];
@@ -263,8 +263,8 @@
   if(dCombined(cfg))dCombinedDeclaration(cfg);
   return e;
  }
- let dOrderFile=null,dFiles=[],dSelected=null,dPlan=null,dResult=null,dEpoch=0,dAbort=null;
- function dButtons(){const ready=access&&!!dSelected&&!busy&&!composeBusy&&!drawingBusy;$('drawing-prepare').disabled=!ready;$('drawing-execute').disabled=!ready||!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked;}
+ let dOrderFile=null,dFiles=[],dSelected=null,dPlan=null,dResult=null,dEpoch=0,dAbort=null,dRunnerFromComposer=false;
+ function dButtons(){const ready=access&&!!dSelected&&!busy&&!composeBusy&&!drawingBusy&&!drawingComposeBusy&&!mixedBusy;$('drawing-prepare').disabled=!ready;$('drawing-execute').disabled=!ready||!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked;}
  function dInvalidate(){dEpoch++;dAbort?.abort();dAbort=null;drawingBusy=false;dSelected=null;dPlan=null;dResult=null;$('drawing-plan-section').hidden=true;$('drawing-result-section').hidden=true;$('drawing-confirm').checked=false;$('drawing-error').textContent='';$('drawing-operation').textContent='';$('drawing-source-status').textContent='';$('drawing-inventory').textContent='';cButtons();}
  async function dRead(){const v=dEpoch,f=dOrderFile;if(!access||!f)return;try{
   check(f.size>0&&f.size<=MAX_ORDER,'Orden de dibujo fuera de 512 KiB.');const raw=await f.arrayBuffer(),text=decode(raw),parsed=dParse(text),order=parsed.value,entries=dEntries(order),ordSha=await hash(raw);
@@ -277,7 +277,7 @@
   const templateRequestSha=dCombined(order.compiler_manifest)?await hash(enc.encode(dParse(dParse(manifestText).fields.get('native_titleblock')).fields.get('request'))):null;if(v!==dEpoch)return;
   dSelected={order,raw,ordSha,manifestSha,templateRequestSha,entries,files:entries.map(e=>selected.get(e.name)),text};$('drawing-source-status').textContent='Originales de dibujo seleccionados: '+entries.length+' archivos exactos. Sin análisis todavía.';dButtons();
  }catch(e){if(v===dEpoch){dSelected=null;$('drawing-error').textContent=e.message;dButtons();}}}
- $('drawing-order').addEventListener('change',e=>{dOrderFile=e.target.files[0]||null;e.target.value='';dFiles=[];$('drawing-sources').value='';dInvalidate();dRead();});
+ $('drawing-order').addEventListener('change',e=>{dRunnerFromComposer=false;dOrderFile=e.target.files[0]||null;e.target.value='';dFiles=[];$('drawing-sources').value='';dInvalidate();dRead();});
  $('drawing-sources').addEventListener('change',e=>{dFiles=Array.from(e.target.files);e.target.value='';dInvalidate();dRead();});
  $('drawing-confirm').addEventListener('change',dButtons);
  async function dPost(mode,s,p,signal){const h={'Authorization':'Bearer '+token,'Content-Type':'application/octet-stream','X-Order-Length':String(s.raw.byteLength)},parts=[s.raw,...s.files];if(p){h['X-Plan-Length']=String(p.raw.byteLength);h['X-Confirmation-SHA256']=p.report.confirmation_sha256;parts.push(p.raw);}
@@ -344,9 +344,18 @@
   try{for(;;){dZipCheck(current());const {value,done}=await reader.read();if(done)break;dZipCheck(current()&&offset+value.byteLength<=size);out.set(value,offset);offset+=value.byteLength;}dZipCheck(offset===size);return out;}
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
  }
- async function dVerifyZip(zip,r,s,p,current){
-  const paths=new Map();for(const sh of r.sheets)for(const [name,digest] of Object.entries(sh.files))paths.set(name,digest);
-  paths.set('manifest.json',r.manifest_sha256);paths.set('sheet-register.csv',null);
+ // Generated native outputs have these simple file envelopes. This is
+ // only a negative transport/format sanity check, not a CAD/PDF parser.
+ function dNativeEnvelope(name,bytes){
+  if(name.endsWith('.pdf')){
+   dZipCheck(bytes.byteLength>=64&&/^%PDF-1\.[0-7]\r?\n/.test(dAscii(bytes.subarray(0,12))));
+   const end=/startxref\s+([0-9]{1,10})\s+%%EOF[ \r\n]*$/.exec(dAscii(bytes.subarray(Math.max(0,bytes.length-512))));
+   const offset=end?Number(end[1]):-1;dZipCheck(offset>0&&offset+4<bytes.length&&dAscii(bytes.subarray(offset,offset+4))==='xref');
+  }else if(name.endsWith('.dxf')){
+   dZipCheck(bytes.byteLength>=64&&/^[ \t]*0\r?\nSECTION\r?\n[ \t]*2\r?\nHEADER\r?\n/.test(dAscii(bytes.subarray(0,64)))&&/\r?\n[ \t]*0\r?\nEOF[ \t\r\n]*$/.test(dAscii(bytes.subarray(Math.max(0,bytes.length-64)))));
+  }
+ }
+ async function dReadZipMembers(zip,paths,current,{nativeEnvelope=false,inspectMember=null}={}){
   const view=new DataView(zip.buffer,zip.byteOffset,zip.byteLength),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true),end=zip.byteLength-22;
   dZipCheck(end>0&&u32(end)===0x06054b50&&u16(end+4)===0&&u16(end+6)===0&&u16(end+8)===paths.size&&u16(end+10)===paths.size&&u16(end+20)===0);
   const dir=u32(end+16),dirSize=u32(end+12);dZipCheck(dir>0&&dirSize>0&&dirSize<=256*1024&&dir+dirSize===end);
@@ -364,10 +373,17 @@
    dZipCheck(current()&&pos===cursor&&pos+30<=dir&&start+compressed<=dir&&u32(pos)===0x04034b50&&u16(pos+6)===0&&u16(pos+8)===method&&u32(pos+14)===checksum&&u32(pos+18)===compressed&&u32(pos+22)===size&&u16(pos+26)===n&&u16(pos+28)===0&&dAscii(zip.subarray(pos+30,start))===name);
    const bytes=await dInflate(zip.subarray(start,start+compressed),size,method,current);
    dZipCheck(current()&&dCrc(bytes)===checksum);cursor=start+compressed;
-   const expected=paths.get(name);if(expected)dZipCheck(await hash(bytes)===expected&&current());
-   if(name==='manifest.json')manifest=dParse(decode(bytes));else if(name==='sheet-register.csv')register=bytes;
+   const expected=paths.get(name);if(expected)dZipCheck(await hash(bytes)===expected&&current());if(nativeEnvelope)dNativeEnvelope(name,bytes);if(inspectMember)inspectMember(name,bytes);
+   if(name==='manifest.json')manifest=dParse(decode(bytes),!paths.has('sheet-register.csv'));else if(name==='sheet-register.csv')register=bytes;
   }
-  dZipCheck(cursor===dir&&manifest&&register&&current());
+  dZipCheck(cursor===dir&&manifest&&(!paths.has('sheet-register.csv')||register)&&current());
+  return {manifest,register};
+ }
+
+ async function dVerifyZip(zip,r,s,p,current){
+  const paths=new Map();for(const sh of r.sheets)for(const [name,digest] of Object.entries(sh.files))paths.set(name,digest);
+  paths.set('manifest.json',r.manifest_sha256);paths.set('sheet-register.csv',null);
+  const {manifest,register}=await dReadZipMembers(zip,paths,current);
   const m=manifest.value,keys=['status','config','levels','sheets','limitations','native_pdf_emission_policy','sheet_profile_sha256','unused_sheet_register'],cfg=s.order.compiler_manifest;
   if(cfg.levels.length===1)keys.push('source_models','extent_m','warnings');
   dZipCheck(dKeys(m,keys)&&m.status==='documentary_draft_review_required'&&await hash(enc.encode(manifest.fields.get('config')))===s.manifestSha&&m.native_pdf_emission_policy==='native-ifc-pdf-vector-emission/v2'&&m.sheet_profile_sha256===await hash(enc.encode(dParse(manifest.fields.get('config')).fields.get('sheet_profile')))&&Array.isArray(m.unused_sheet_register)&&m.unused_sheet_register.length===0&&Array.isArray(m.sheets)&&m.sheets.length===r.sheets.length&&Array.isArray(m.levels)&&m.levels.length===p.report.projection.levels.length);
@@ -425,7 +441,7 @@
   for(const sh of r.projection?.sheets||[])line('Borrador propuesto: '+sh.sheet_metadata.sheet_id+' rev '+sh.sheet_metadata.revision+' · '+sh.discipline+' · '+sh.segments+' trazos.');
   line('Revisión profesional pendiente: no prueba diseño, alineación, normativa, impresión ni totalidad de planta.',true);dButtons();
  }
- async function dRun(mode){if(!access||busy||composeBusy||drawingBusy||!dSelected||mode==='drawing-execute'&&(!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked))return;
+ async function dRun(mode){if(!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!dSelected||mode==='drawing-execute'&&(!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked))return;
   const s=dSelected,p=mode==='drawing-execute'?dPlan:null,v=++dEpoch,c=new AbortController();dAbort=c;drawingBusy=true;dResult=null;$('drawing-result-section').hidden=true;$('drawing-error').textContent='';$('drawing-operation').textContent=p?'Reproduciendo el plan y verificando borradores…':'Preparando plan exacto de sólo lectura…';$('drawing-confirm').checked=false;if(!p){dPlan=null;$('drawing-plan-section').hidden=true;}cButtons();
   try{const raw=await dPost(mode,s,p,c.signal);if(v!==dEpoch)return;if(!p){const result=await dValidatePlan(raw,s);if(v!==dEpoch)return;dPlan=result;dShow(result);}else{const result=await dValidateResult(raw,s,p,()=>v===dEpoch&&!c.signal.aborted);if(v!==dEpoch)return;dResult=result;$('drawing-result-section').hidden=false;$('drawing-result-summary').textContent='Borradores para revisión humana: '+result.r.counts.verified_sheets+' láminas · '+result.r.counts.verified_artifacts+' artefactos.\nZIP SHA-256: '+result.r.archive.sha256+'\nRecibo SHA-256: '+result.r.receipt_sha256+'\nSin aprobación ni revisión profesional del contenido.';}}
   catch(e){if(v===dEpoch&&!c.signal.aborted)$('drawing-error').textContent=e.message;}finally{if(v===dEpoch){drawingBusy=false;dAbort=null;$('drawing-operation').textContent='';cButtons();}}
@@ -433,6 +449,11 @@
  $('drawing-prepare').addEventListener('click',()=>dRun('drawing-plan'));$('drawing-execute').addEventListener('click',()=>dRun('drawing-execute'));
  $('drawing-download-plan').addEventListener('click',()=>download(dPlan?.raw,'plan-dibujo.json','application/json'));$('drawing-download-package').addEventListener('click',()=>download(dResult?.zip,'borradores-dibujo.zip','application/zip'));$('drawing-download-receipt').addEventListener('click',()=>download(dResult?.receipt,'recibo-dibujo.json','application/json'));
 
+dcUI=window.setupDrawingComposer({access,token,hash,decode,enc,check,hex,readBounded,dParse,dEntries,dEq,dUnit,download,
+   externalBusy:()=>busy||composeBusy||drawingBusy||mixedBusy,
+   setBusy:v=>{drawingComposeBusy=v;cButtons();},
+   invalidateHandoff:()=>{if(dRunnerFromComposer){dRunnerFromComposer=false;dOrderFile=null;dFiles=[];$('drawing-order').value='';$('drawing-sources').value='';dInvalidate();}},
+   useOrder:(raw,files)=>{dRunnerFromComposer=true;dOrderFile=new File([raw],'orden-dibujo-compuesta.json',{type:'application/json'});dFiles=[...files];dInvalidate();$('drawing-compose-panel').open=false;dRead();}});
 $('prepare').addEventListener('click',()=>run('plan'));$('execute').addEventListener('click',()=>run('execute'));$('confirm').addEventListener('change',buttons);
- $('download-plan').addEventListener('click',()=>download(plan?.raw,'plan-documental.json','application/json'));$('download-package').addEventListener('click',()=>download(result?.zip,'paquete-revision-documental.zip','application/zip'));$('download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-orden-documental.json','application/json'));buttons();dButtons();
+ $('download-plan').addEventListener('click',()=>download(plan?.raw,'plan-documental.json','application/json'));$('download-package').addEventListener('click',()=>download(result?.zip,'paquete-revision-documental.zip','application/zip'));$('download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-orden-documental.json','application/json'));mButtons=window.installMixedDrawingPortal({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,dCount,dString,dTuple,dHandle,dCombined,dCombinedDeclaration,dReadZipMembers,dUnit,otherBusy:()=>busy||composeBusy||drawingBusy||drawingComposeBusy,setBusy:v=>{mixedBusy=v;cButtons();}});buttons();dButtons();mButtons();
 })();

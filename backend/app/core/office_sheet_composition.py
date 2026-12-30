@@ -21,6 +21,41 @@ COMBINED_PLACEMENT = "office-sheet-placement-combined/v1"
 DRAFT = "BORRADOR DOCUMENTAL - REVISION PROFESIONAL"
 
 
+class CombinedPlacementError(ValueError):
+    """Bounded local diagnosis; no source text or field value is disclosed."""
+    def __init__(self, message, diagnostic):
+        self.diagnostic = {"schema":"office-combined-placement-diagnostic/v1", **diagnostic}
+        super().__init__(message)
+
+
+def _region_rows(reserved, paper_regions, viewport=None):
+    rows=[{"region":"vineta","index":0,"rect_mm":reserved}]
+    rows.extend({"region":"papel","index":i+1,"rect_mm":r} for i,r in enumerate(paper_regions))
+    if viewport is not None:rows.append({"region":"viewport","index":0,"rect_mm":viewport})
+    return rows
+
+
+def _bbox_label(bbox):
+    # Concise display only; machine record keeps full observed float precision.
+    return "["+", ".join(f"{x:.3f}" for x in bbox)+"]"
+
+
+def _combined_failure(p, reason, message, *, record=None, bbox=None, regions=(), **details):
+    diag={"reason":reason,"source_sha256":p["source_sha256"],"paper_mm":p["template"]["paper_mm"],
+          "source_layout":p["template"]["layout"],"source_insert_handle":p["template"]["insert_handle"],
+          "coordinate_frame":"paper_mm_xy_lower_left","regions":list(regions),**details}
+    if record is not None:
+        identity={"handle":record["source_handle"],"type":record["kind"],
+                  "scope":record.get("source_scope","block")}
+        if record["kind"]=="ATTDEF":identity["role"]=record["role"]
+        diag["entity"]=identity
+        message+=f" Handle {identity['handle']} {identity['type']} ({identity['scope']})."
+    if bbox is not None:
+        diag["observed_bbox_mm"]=list(bbox)
+        message+=" Envolvente mm "+_bbox_label(bbox)+"."
+    raise CombinedPlacementError(message,diag)
+
+
 def _rect(value, paper):
     if not isinstance(value, list) or len(value) != 4:
         raise ValueError("Rectángulo de papel explícito requerido.")
@@ -89,8 +124,15 @@ def _prepare_verified_preview(p, confirmed, placement, values, scale):
         if not isinstance(placement["draft_warning_insert_mm"],list) or len(placement["draft_warning_insert_mm"])!=2:
             raise ValueError("Posición de aviso de borrador XY explícita requerida.")
         warning_insert=tb._point(placement["draft_warning_insert_mm"])
-    if any(box(*r).distance(box(*viewport))<1 for r in [reserved,*paper_regions]):
-        raise ValueError("Área reservada de viñeta/papel y viewport se superponen o no tienen margen.")
+    for row in _region_rows(reserved,paper_regions):
+        distance=box(*row["rect_mm"]).distance(box(*viewport))
+        if distance<1:
+            if combined:
+                _combined_failure(p,"viewport_clearance",
+                    f"Región {row['region']} {row['index']} sin margen de 1 mm al viewport (distancia {distance:.3f} mm).",
+                    regions=[row,{"region":"viewport","index":0,"rect_mm":viewport}],
+                    measured_clearance_mm=distance,required_clearance_mm=1)
+            raise ValueError("Área reservada de viñeta/papel y viewport se superponen o no tienen margen.")
     if isinstance(scale,bool) or not isinstance(scale,int) or not 1<=scale<=10000:
         raise ValueError("Escala de viewport explícita requerida.")
     roles={r["role"] for r in ir["entities"] if r["kind"]=="ATTDEF"}
@@ -112,6 +154,16 @@ def _prepare_verified_preview(p, confirmed, placement, values, scale):
         shp=translate(_shape(r),ir["insertion_mm"][0]-ir["block_base"][0],ir["insertion_mm"][1]-ir["block_base"][1])
         region=paper_union if combined and r.get("source_scope")=="paper" else box(*reserved)
         if not region.covers(shp):
+            if combined:
+                paper_scope=r.get("source_scope")=="paper"
+                rows=_region_rows(reserved,paper_regions,viewport)
+                allowed=[row for row in rows if row["region"]==("papel" if paper_scope else "vineta")]
+                _combined_failure(p,"entity_envelope_outside_reserved_area",
+                    "Envolvente fuera de región "+("papel declarada." if paper_scope else "viñeta declarada."),
+                    record=r,bbox=shp.bounds,regions=rows,
+                    allowed_region_indices=[row["index"] for row in allowed],
+                    allowed_region_kind="papel" if paper_scope else "vineta",
+                    bounds_method="conservative_stroke_or_text_envelope_not_glyph_fit")
             raise ValueError("Geometría o envolvente de texto excede el área reservada de viñeta/papel.")
     p.pop("confirmation_sha256")
     p["confirmation_sha256"]=proposal_id(p)
@@ -258,10 +310,19 @@ def compiler_sheet(spec, validated, meta, scale):
     warning={"kind":"TEXT","insert":component.get("draft_warning_insert_mm",[15,ph-10]),"height":2.5,"width":1,"rotation":0,"oblique":0,
              "halign":0,"valign":0,"text":DRAFT}
     envelope=_shape(warning)
-    if any(envelope.intersects(box(*r)) for r in [component["reserved_rect_mm"],component["viewport_rect_mm"],*component.get("paper_reserved_rects_mm",[])]):
+    warning_regions=_region_rows(component["reserved_rect_mm"],component.get("paper_reserved_rects_mm",[]),component["viewport_rect_mm"])
+    intersections=[r for r in warning_regions if envelope.intersects(box(*r["rect_mm"]))]
+    if intersections:
+        if component["schema"]==COMBINED_PLACEMENT:
+            _combined_failure(prepared["preview"],"draft_warning_intersection",
+                "Aviso de borrador invade región reservada; requiere franja libre.",
+                bbox=envelope.bounds,regions=intersections,draft_warning_insert_mm=warning["insert"],
+                bounds_method="conservative_stroke_or_text_envelope_not_glyph_fit")
         raise ValueError("El aviso de borrador necesita una franja libre de viñeta/papel y viewport.")
     if component["schema"]==COMBINED_PLACEMENT and not box(0,0,pw,ph).covers(envelope):
-        raise ValueError("Aviso de borrador fuera del formato de papel.")
+        _combined_failure(prepared["preview"],"draft_warning_outside_paper","Aviso de borrador fuera del formato de papel.",
+            bbox=envelope.bounds,regions=[{"region":"formato","index":0,"rect_mm":[0,0,pw,ph]}],
+            draft_warning_insert_mm=warning["insert"],bounds_method="conservative_stroke_or_text_envelope_not_glyph_fit")
     return prepared
 
 
@@ -316,7 +377,7 @@ def draw_template_pdf(page, prepared, pt):
             font=fitz.Font("helv")
             y+=size*{0:0,1:font.descender,2:(font.ascender+font.descender)/2,3:font.ascender}[r["valign"]]
             page.insert_text((x,y),value,fontsize=size,fontname="helv",color=color)
-            expected.append((value,x,y,r.get("source_scope")=="paper"))
+            expected.append((value,x,y,r))
     warning_insert=prepared["content_signature_component"].get("draft_warning_insert_mm",[15,ph-10])
     page.insert_text((warning_insert[0]*pt,(ph-warning_insert[1])*pt),DRAFT,fontsize=2.5*pt,color=(.1,.1,.1))
     # Do not rely solely on approximate width. Verify the actual PDF text
@@ -330,19 +391,31 @@ def draw_template_pdf(page, prepared, pt):
             chars=[c for span in line["spans"] for c in span["chars"]]
             lines.append(("".join(c["c"] for c in chars),chars))
     paper_reserved=[[a*pt,(ph-d)*pt,c*pt,(ph-b)*pt] for a,b,c,d in prepared["content_signature_component"].get("paper_reserved_rects_mm",[])]
-    for val,x,y,on_paper in expected:
+    for val,x,y,record in expected:
+        on_paper=record.get("source_scope")=="paper"
         regions=paper_reserved if on_paper and ir["schema"]==tb.COMBINED_SCHEMA else [reserved]
-        matched=False
+        matched=False;observed_bbox=None
         for text,chars in lines:
             start=text.find(val)
             while start>=0:
                 candidate=chars[start:start+len(val)]
                 cx,cy=candidate[0]["origin"]
                 if abs(cx-x)<.1 and abs(cy-y)<.1:
+                    observed_bbox=[min(c["bbox"][0] for c in candidate)/pt,ph-max(c["bbox"][3] for c in candidate)/pt,
+                                   max(c["bbox"][2] for c in candidate)/pt,ph-min(c["bbox"][1] for c in candidate)/pt]
                     if all(any(c["bbox"][0]>=region[0]-.1 and c["bbox"][1]>=region[1]-.1 and
                            c["bbox"][2]<=region[2]+.1 and c["bbox"][3]<=region[3]+.1 for region in regions) for c in candidate):
                         matched=True;break
                 start=text.find(val,start+1)
             if matched:break
-        if not matched:raise ValueError("Texto de viñeta no verificable en PDF o fuera de área reservada.")
+        if not matched:
+            if ir["schema"]==tb.COMBINED_SCHEMA:
+                rows=_region_rows(prepared["content_signature_component"]["reserved_rect_mm"],
+                                  prepared["content_signature_component"]["paper_reserved_rects_mm"],
+                                  prepared["content_signature_component"]["viewport_rect_mm"])
+                _combined_failure(prepared["preview"],"pdf_text_unverified_or_outside_reserved_area",
+                    "Texto PDF no verificable o fuera de región declarada.",record=record,bbox=observed_bbox,regions=rows,
+                    allowed_region_kind="papel" if on_paper else "vineta",
+                    bounds_method="pdf_extracted_character_bbox" if observed_bbox is not None else "no_matching_baseline_or_text")
+            raise ValueError("Texto de viñeta no verificable en PDF o fuera de área reservada.")
     if DRAFT not in page.get_text():raise ValueError("No se pudo verificar aviso de borrador en PDF.")

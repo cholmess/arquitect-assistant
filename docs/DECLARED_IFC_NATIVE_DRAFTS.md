@@ -197,3 +197,168 @@ The source+template and acceptance oracle are not bundled or published;
 the benchmark reproduces the engineering run from the separately supplied
 original operator files. The separately staffed blind acceptance remains
 the relevant check of the requested complete delivery.
+
+### Optional local portal execution
+
+Use the explicit loopback-only [local portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md)
+with the existing exact recipe, inventory and view declaration JSON, one original
+IFC, and exact original DXF template. The mixed-view panel is separate from an
+ordinary native drawing order or documentary change closure. It does not compose
+recipes or choose occurrence classes/context. Labels are only available with an explicit labelled recipe. Select
+all five files, prepare the read-only plan, inspect each view's selected, omitted
+and excluded occurrences and context, then explicitly confirm the exact plan.
+The download has the typed draft ZIP and matching coordinator receipt only;
+there is no automatic attachment, submission or historical reissue compatibility.
+The portal uses the same local admission and source caps (32 MiB of originals).
+The browser validates raw digest and declared scope/member evidence; it is not a
+CAD geometry, rendering, printing or professional review. Independent CLI
+verification still takes the original five inputs, plan, confirmation and ZIP.
+
+La validación de transporte del portal también descarta inventarios con
+identidades de ocurrencia duplicadas o contradictorias, recuentos sin
+triángulos pese a trazos emitidos y extents imposibles para la escala y
+viewport declarados. Comprueba el tipo léxico entero de identificadores y
+contadores relevantes, además de las huellas exactas. Antes de ofrecer un
+resultado, además del directorio ZIP y hashes de cada miembro, verifica
+las envolventes formatales simples que emiten los escritores (DXF textual
+SECTION/HEADER/EOF y PDF con encabezado, xref y EOF). No es un parser CAD,
+prueba de ausencia de etiquetas nativas ni replay geométrico en navegador:
+el trabajador aislado sigue verificando contenido real y procedencia. La
+prueba de navegador reutiliza un resultado sintético genuino y bloquea
+respuestas rehasheadas con miembro nativo no válido y planes materialmente
+imposibles, sin producir otra geometría ni guardar archivos en el portal.
+
+## Optional literal authored occurrence Tag labels
+
+The normal unlabelled recipe above remains unchanged. To label only exact
+existing IFC occurrence `Tag` values, use the optional local metadata command:
+
+```sh
+python scripts/declared_ifc_native.py tags mixed.ifc --output tag-catalog.json
+```
+
+The bounded existing authored-element metadata worker independently reads
+the same original source and its exact global occurrence Tag index. The
+catalogue includes original GUID/STEP/class, exact parsed literal `Tag`,
+SHA of the literal UTF-8 bytes and uniqueness outcome. Original raw IFC
+SHA binds the source including STEP string encoding. Nothing is trimmed,
+case-converted, reconstructed from names/labels or inferred from type.
+Missing/unsupported/ambiguous Tags are not eligible. Exact duplicates
+across IFC product occurrences and casefold duplicates among the observed
+authored literal candidates are refused; only simple ASCII literals
+(letters, digits, dot, underscore or hyphen, alphanumeric first character,
+1–40 characters) are supported.
+
+Add an explicit optional field to the recipe:
+
+```json
+{
+  "literal_tag_labels":{
+    "schema":"declared-ifc-literal-tag-labels/v1",
+    "tag_catalog_sha256":"<reviewed exact catalogue digest>",
+    "labels":[{
+      "view_id":"EQUIP",
+      "occurrence":{"step_id":224,"guid":"<exact occurrence GUID>","type":"IfcSanitaryTerminal"},
+      "tag":"<literal existing authored Tag>",
+      "placement":{"mode":"bbox_center_offset","offset_m":[0.5,-0.55]},
+      "height_m":0.12
+    }]
+  }
+}
+```
+
+No defaults: the operator chooses each primary view, actual emitted
+occurrence, literal value, and placement. Instead of a declared offset from
+the exact emitted XY bounding-box midpoint, one may choose
+`"placement":{"mode":"absolute_xy","anchor_m":[x,y]}`. Coordinates are
+original model metres, not estimated equipment centres or inferred
+annotation positions. An explicitly bounded local offset/anchor (within
+5 m per axis of the emitted occurrence midpoint), and text height
+that yields 1.5–6 mm of nominal paper text size, are required. A missing
+or omitted occurrence cannot produce a label. A conservative text footprint
+must fit entirely in the declared viewport and must not intersect/touch
+another selected label footprint on that sheet. This is **not** a guarantee
+against overlap with model lines, other drawing objects, pixel visibility
+under arbitrary CAD settings, or print quality. The existing titleblock
+and paper regions remain outside the viewport.
+
+The labelled variant has separate plan/archive/receipt schemas
+`declared-ifc-native-literal-tags-plan/v1`,
+`declared-ifc-native-literal-tags-draft/v1`, and
+`declared-ifc-native-literal-tags-receipt/v1`; it is not a legacy reissue
+format or an unlabelled receipt. Omitting the field preserves the existing
+unlabelled contract and behavior. Up to 100 explicit labels total; the
+existing authored Tag metadata worker cap of 3,000 candidate occurrences
+also applies and has not been increased. The source/geometry caps are unchanged. Plan and confirmation bind exact raw
+recipe, independently replayed Tag catalogue and exact label values,
+identity, offsets, resolved anchors and heights.
+
+The native DXF uses neutral `IFC_AUTHORED_TAGS` editable model-space TEXT
+entities with exact original source SHA/GUID/STEP XDATA and literal Tag.
+Selected geometry LINE entities and source-tagged endpoint signatures
+remain unchanged. The verifier checks exact text, source identity, native
+placement, layer/appearance and height, with no unselected or extra labels.
+PDF labels use explicit Helvetica text at the corresponding native model
+baseline; the strict independently generated stationery/label raw stream
+oracle admits only the exact expected suffix and plain page resources,
+with actual visible text trace at its declared origin and inside viewport.
+Existing independent native vector/viewport/paper/titleblock proof stays
+required. This does not authenticate authorship or establish engineering,
+approval, issue, full source coverage, or CAD print equivalence.
+
+### Labelled M52 engineering reproduction
+
+The frozen operator IFC contains globally exact unique authored occurrence
+Tags EQ-L01, EQ-L02, EQ-M01 for STEP 224, 242 and 260 respectively. The
+engineering benchmark has a separate explicit option:
+
+```sh
+python scripts/benchmark_declared_ifc_native_blind.py <operator-directory> --literal-tags
+```
+
+It selects those three literal occurrences for the equipment view only,
+with explicit local offsets from their emitted bounding-box midpoints
+(0.5, -0.55), (0.5, -0.55), (0.8, -0.55) m and height 0.12 m = nominal
+2.4 mm at 1:50. These are research operator choices, not product defaults.
+Actual frozen run retained 64 architecture LINE segments and 76 equipment
+sheet LINE segments (12 primary + 64 explicit context), and independently
+re-read exactly three additional source-linked editable native TEXT labels
+on the equipment sheet and the same three literal PDF labels. Architecture
+has none. Source and template untouched; no ambiguous ENTREPISO selected.
+No raw source, drawing or acceptance oracle is bundled or published and
+this is not an independent blind acceptance or approval.
+
+Final guarded engineering run (integration tree
+`edf8dda6a81a61c4614aafdb26e0554a7cb9d468`) independently verified the
+labelled four artifacts and three visible literal tags. Plan 20,996 bytes,
+SHA `7889b6fe9928c6875ce58e25135c42652aff012971305ca97b64c5a709200c20`;
+archive 23,143 bytes, SHA
+`cd57330ba7be9cbcc24214661ea8b28baa2277851152b9603e60f95cb576cabe`;
+receipt semantic SHA
+`c94ebe085319bce8d2bc8eb9422802a4822ff88c598789ebe60e3c9accc288a4`.
+Wall times 3.07/3.19/2.02 s plan/execute/verify on this tiny synthetic source.
+These hashes describe that run; native writer metadata can vary. The
+unlabelled frozen plan retained its prior exact SHA
+`ad87c27bd513fb8e9e03ae57def30d003205bf1faddb8e5ee5da03d919ebfb0d`.
+An independent local comparison of the previous and labelled-capable
+coordinators re-reading the same actual unlabelled synthetic archive
+produced identical 3,780-byte unlabelled receipts. No measured human savings.
+
+#### Explicit labelled variant in the local portal
+
+The same five-file selection admits the optional exact recipe
+`literal_tag_labels` declaration only when present. There is no label default
+and the ordinary unlabelled typed v1 plan, archive and receipt remain distinct.
+Review each selected primary view Tag, occurrence STEP identity, declared
+absolute anchor or emitted-bbox center offset, resolved anchor and height
+before confirming. Counts of labels are separate from geometry segment
+counts. The server recomputes the authored Tag catalogue from the exact IFC;
+the browser validates the literal declaration, resolved placement, exact
+scope and typed receipt/ZIP bytes. The labelled-only browser transport check
+also reads the generated textual DXF ENTITIES group pairs to match literal
+modelspace TEXT inventory, source SHA/GUID/STEP XDATA, anchor and height to
+the confirmed rows. This is not a general CAD parser, independent original
+IFC Tag/geometry reread, or PDF content/visibility verification. It cannot
+establish drawing semantics, infer equipment identity, or prove that labels are
+appropriate for a professional drawing. Exact independent CLI verification
+remains available and the labelled output is not a historical reissue package.

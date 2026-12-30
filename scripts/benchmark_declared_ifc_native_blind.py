@@ -27,7 +27,7 @@ STOREY={"step_id":31,"guid":"3EUqmq_8D2ZPzj2GdcUKHT"}
 
 def declared(rows):return [{"step_id":s,"guid":g,"type":k} for s,g,k in rows]
 
-def run(directory):
+def run(directory,literal_tags=False):
     source=(directory/MODEL).read_bytes();template=(directory/TEMPLATE).read_bytes()
     assert sha(source)==MODEL_SHA and sha(template)==TEMPLATE_SHA
     started=time.monotonic()
@@ -51,11 +51,22 @@ def run(directory):
             "title":"Planta de ubicacion de equipos","revision":"R0","date":"2026-12-29","prepared_by":"Research operator"})
     # 'otra' is explicitly only an existing presentation palette/layer role;
     # no discipline assignment or sanitary/electrical system inference.
-    recipe=op.work.canonical({"schema":op.RECIPE,"recipe_id":"M52-TWO-VIEWS-RESEARCH","source":inv["source"],
+    recipe_obj={"schema":op.RECIPE,"recipe_id":"M52-TWO-VIEWS-RESEARCH","source":inv["source"],
             "inventory_raw":op.work.ident(inv_raw),"declaration_raw":op.work.ident(d),"native_template":{"name":TEMPLATE,**op.work.ident(template)},
             "paper":"A3","scale":50,"native_titleblock":spec,"sheet_profile":profile,
             "view_bindings":[{"view_id":"AR","palette_role":"arquitectura","sheet_id":"M52-AR-101","context_view_ids":[]},
-                             {"view_id":"EQ","palette_role":"otra","sheet_id":"M52-EQ-101","context_view_ids":["AR"]}]})
+                             {"view_id":"EQ","palette_role":"otra","sheet_id":"M52-EQ-101","context_view_ids":["AR"]}]}
+    if literal_tags:
+        cat=json.loads(op.tag_labels.catalog(MODEL,source))
+        # Three explicitly observed original Tag values and deliberate local
+        # research-operator offsets from emitted equipment bbox midpoints.
+        # The product never selects these or chooses a default placement.
+        labels=[]
+        for occurrence,tag,offset in zip(declared(EQUIP),("EQ-L01","EQ-L02","EQ-M01"),([.5,-.55],[.5,-.55],[.8,-.55])):
+            labels.append({"view_id":"EQ","occurrence":occurrence,"tag":tag,
+                           "placement":{"mode":"bbox_center_offset","offset_m":offset},"height_m":.12})
+        recipe_obj["literal_tag_labels"]={"schema":op.tag_labels.LABELS,"tag_catalog_sha256":cat["catalog_sha256"],"labels":labels}
+    recipe=op.work.canonical(recipe_obj)
     args=(MODEL,source,inv_raw,d,template,recipe)
     plan=op.plan(*args);p=json.loads(plan);t_plan=time.monotonic()-started
     result={"scope":"engineering reproduction, not blind acceptance","source_sha256":MODEL_SHA,"template_sha256":TEMPLATE_SHA,
@@ -79,7 +90,7 @@ def run(directory):
             attrs={a.dxf.tag:a.dxf.text for a in ins.attribs}
             assert attrs=={"PROYECTO":"MIRADOR 52","LAMINA":s["sheet_metadata"]["sheet_id"],"REVISION":"R0","ESCALA":"1:50","PAPEL":"A3","ESTADO":"BORRADOR / REVISION"}
             assert tuple(layout.query("TEXT")[0].dxf.insert)[:2]==(20.,65.)
-            tags={(e.dxf.layer,*[t.value for t in e.get_xdata("ARQUITECT")]) for e in doc.modelspace()}
+            tags={(e.dxf.layer,*[t.value for t in e.get_xdata("ARQUITECT")]) for e in doc.modelspace().query("LINE")}
             assert all(t[1]==MODEL_SHA for t in tags)
             expected=set()
             wanted=[v for v in p["geometry_proof"]["views"] if v["view"]["view_id"] in [s["view_id"],*s["context_view_ids"]]]
@@ -87,17 +98,30 @@ def run(directory):
                 palette="arquitectura" if v["view"]["view_id"]=="AR" else "otra"
                 for row in v["selected"]:
                     if row["result"]=="emitted":expected.add((palette+"_"+row["type"].upper(),MODEL_SHA,row["guid"],row["step_id"]))
-            assert tags==expected and len(doc.modelspace())==s["segments"]
+            assert tags==expected and len(doc.modelspace().query("LINE"))==s["segments"]
+            if literal_tags:
+                text=list(doc.modelspace().query("TEXT"));wanted_labels=s["literal_tag_labels"]
+                assert {e.dxf.text for e in text}=={r["tag"] for r in wanted_labels} and len(text)==len(wanted_labels)
+                for e in text:
+                    row=next(r for r in wanted_labels if r["tag"]==e.dxf.text)
+                    assert [t.value for t in e.get_xdata("ARQUITECT")]==[MODEL_SHA,row["occurrence"]["guid"],row["occurrence"]["step_id"]]
+                import fitz
+                with fitz.open(stream=z.read(s["paths"][1]),filetype="pdf") as pdf:
+                    actual=pdf[0].get_text()
+                    assert all(r["tag"] in actual for r in wanted_labels)
+                    if s["view_id"]=="AR":assert all(t not in actual for t in ("EQ-L01","EQ-L02","EQ-M01"))
             block=doc.blocks.get(ins.dxf.name)
             assert len([e for e in block if e.dxftype() in ("LINE","LWPOLYLINE")])==5
             summaries.append({"sheet_id":attrs["LAMINA"],"view_id":s["view_id"],"context_view_ids":s["context_view_ids"],
                               "native_model_segments":s["segments"],"source_tagged_occurrences":len(tags),
                               "editable_title_attributes":len(attrs),"pdf_endpoint_multiset_rechecked":s["native_pdf_emission"]["endpoint_multiset_rechecked"],
                               "artifact_hashes":s["files"]})
+            if literal_tags:summaries[-1]["literal_tags"]=[r["tag"] for r in s["literal_tag_labels"]]
     assert (directory/MODEL).read_bytes()==source and (directory/TEMPLATE).read_bytes()==template
     result.update(sheets=summaries,source_and_template_unchanged=True,raw_artifacts_published=False)
+    if literal_tags:result["verified_literal_tag_labels"]=receipt["counts"]["verified_literal_tag_labels"]
     return result
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("directory",type=Path);a=p.parse_args()
-    print(json.dumps(run(a.directory),indent=2,ensure_ascii=False))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("directory",type=Path);p.add_argument("--literal-tags",action="store_true");a=p.parse_args()
+    print(json.dumps(run(a.directory,a.literal_tags),indent=2,ensure_ascii=False))

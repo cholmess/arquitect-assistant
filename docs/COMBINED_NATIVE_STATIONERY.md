@@ -186,3 +186,48 @@ and the ZIP manifest, member hashes and native audit. This is not a template
 composer, geometry or print/appearance proof, professional approval, or
 submission. The architecture-only synthetic browser test does not establish
 support for a particular office's models or multidisciplinary coverage.
+
+### Refusals with explicit original geometry and regions
+
+The combined composer still refuses the same uncovered conservative geometry/text
+envelope, sub-1 mm viewport clearance, or draft-warning intersection/outside-paper
+cases. It does not expand/reposition any selection or suggest a safe design.
+A refusal now identifies the original selected handle/type (and editable field
+role where relevant), observed conservative envelope in paper mm (XY from lower
+left), and applicable reserved-region indexes. The local composer writes a bounded
+`office-combined-placement-diagnostic/v1` JSON record to stderr after the Spanish
+error, with exact source SHA, layout, original INSERT, full-precision envelope and
+declared rectangles. No titleblock text or field values are printed. Review these
+coordinates in the original office drawing, explicitly revise the declared
+region if justified and submit a fresh review. An envelope is conservative, not a
+glyph-fit or print-equivalence certificate. The independent PDF glyph guard can
+also report an observed character bbox when the original baseline was matched;
+otherwise it explicitly does not invent one. No output file is written on
+refusal; legacy mode retains its original errors and behavior.
+
+Research replay on the unchanged frozen synthetic M52 stationery
+SHA-256 `93af5fff5fadcbab3ee470a4492455d0ad01a087123c372b3afd71ed578ae3f2`
+used the original two failed operator region choices, not a modified fixture.
+Both still refused and exposed original paper TEXT handle 51, observed envelope
+`[20,18.5,191,23]` mm contrasting with paper region 6
+`[15,15,170,30]` mm. The third existing conservative operator choice still
+returned precisely the original composition review confirmation
+`8021168bf0fe79899bf640be242d19f683c1bcf0c02fb11b048896d0297e61de`.
+No native drawing was generated or source changed. This makes a specific refusal
+actionable; it is not a measured reduction in human effort.
+
+### Repetición independiente de usabilidad (mismas fuentes congeladas)
+
+El operador reprodujo las tres elecciones originales de región rechazadas
+sin modificarlas. Las tres devolvieron el handle 51 de la entidad TEXT
+directa, layout e INSERT exactos y SHA de plantilla, la envolvente
+conservadora [20, 18.5, 191, 23] mm y la región declarada insuficiente
+(máximo X de 160 o 170 mm). Se distingue explícitamente la envolvente de
+seguridad de la anchura de glifos observada; la corrección corresponde a
+una región declarada por el operador, no a mover geometría o reducir
+márgenes automáticamente. Ninguna configuración rechazada publicó JSON.
+La misma selección conservadora anteriormente válida produjo inventario,
+preview y candidata byte a byte idénticos al flujo previo, sin invocar
+plan de geometría ni generar planos; cuatro fuentes/instrucciones
+originales permanecieron exactas. La prueba fue independiente y duró
+27 s de operación de agente sintético, no una medición humana o de ROI.

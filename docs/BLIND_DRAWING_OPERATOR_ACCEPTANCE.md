@@ -72,3 +72,48 @@ the documented two-confirmation flow requires several JSON artifacts.
 Prioritized follow-ups are explicit source-bound literal tag annotations and
 clearer field/handle-specific layout diagnostics, never automatic relocation
 or approval. The raw sources, artifacts and acceptance oracle remain private.
+
+## Final literal Tag rerun: bounded draft acceptance
+
+The independent operator reran the unchanged fourth fixture and rubric
+with explicit source-bound annotation support. No author-supplied
+prepared order or benchmark placements were used. An exact read-only
+catalogue showed sixteen unique authored occurrences; the operator
+selected only the three existing equipment Tags and chose three
+absolute model-space anchors and 0.14 m text height (2.8 mm nominal at
+the stated 1:50). The two native DXF/PDF drafts were independently reread
+and both actual PDFs visually inspected.
+
+- Architectural draft retained exactly 64 model LINE segments and no
+  equipment labels. Equipment draft retained exactly 76 LINE segments
+  (12 equipment + 64 explicit architectural context), identical
+  endpoint multisets to the earlier independent run, plus exactly
+  three editable TEXT labels for the three existing authored equipment
+  Tags, each appearing exactly once on the equipment PDF and never
+  on the architecture sheet. Their original IFC GUID/STEP/Tag and
+  source-hash evidence was independently cross-read.
+- The PDF labels had visible opaque text traces at the exact declared
+  transformed baselines (within 0.002 pt); all were readable below
+  their intended equipment boxes in the inspected rendered output,
+  without apparent overlap. This is an observation of this particular
+  rendered draft, not a general print, visual-fit or overlap guarantee.
+- Native units, exact 1:50 A3 viewport, original paper border/grid and
+  static text coordinates, six current editable title fields, visible
+  draft warning and exclusion of the nonprinting guide were preserved.
+  The native sheet organization remains an explicitly reconstructed
+  layout, not an identical copy of the source file organization.
+- The independently verified receipt reports two sheets, four
+  artifacts, 140 model segments and three verified literal tags,
+  with no selected omissions for the explicit 8+3 occurrence scope.
+  The ambiguous same-name storey still refused output, and all four
+  original input hashes remained unchanged. No professional approval,
+  technical design, issue or plot certification.
+
+**The frozen, bounded synthetic documentary draft rubric is now met;
+the previous visible equipment ID gap is closed.** This does not prove
+a real office template can be ingested, actual buyer adoption, broader
+engineering/production scope, or labor savings. The operator's active
+agent-operation interval was about 101 seconds, including reading and
+independent inspection, not a human completion-time comparison. Raw
+sources, exact output artifacts and the private acceptance oracle were
+not published.

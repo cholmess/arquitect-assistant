@@ -64,6 +64,7 @@ def main():
     os.environ["OPENBLAS_NUM_THREADS"]="1";os.environ["OMP_NUM_THREADS"]="1"
     sys.path.insert(0,str(ROOT/"backend"))
     from app.core import drawing_order_composer as op
+    from app.core.office_sheet_composition import CombinedPlacementError
     out=None
     try:
         out=destination(args.output,op.require)
@@ -89,6 +90,8 @@ def main():
             if result.get("required_template_confirmation_sha256"):
                 print("Revisa todas las decisiones y láminas. Confirmación de composición de plantilla: "+result["required_template_confirmation_sha256"])
         return 0
+    except CombinedPlacementError as exc:
+        parser.exit(1,"Operación rechazada: "+str(exc)+"\nDiagnóstico local: "+json.dumps(exc.diagnostic,ensure_ascii=False,sort_keys=True,allow_nan=False)+"\n")
     except (ValueError,TypeError,AttributeError,KeyError,UnicodeError,OSError,RecursionError) as exc:
         parser.exit(1,"Operación rechazada: "+str(exc)[:240]+"\n")
     finally:

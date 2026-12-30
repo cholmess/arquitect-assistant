@@ -27,7 +27,7 @@ if __name__=="__main__":
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from app.core import declared_ifc_native as op, office_titleblock as tb, office_sheet_composition as office
 from app.core import native_model_evidence as model_evidence, native_first_source_evidence as first
-from app.core import release_ledger
+from app.core import release_ledger, declared_ifc_tag_labels as tag_labels
 from app.core.cad_base import read_document
 from app.core.cad_revision import sha,proposal_id
 from app.core.native_pdf_vectors import verify as verify_vectors
@@ -61,9 +61,10 @@ def archive_members(raw,p):
         raise ValueError("Native view archive malformed.") from e
 
 
-def actual_tagged(doc,source_sha):
+def actual_tagged(doc,source_sha,labels_verified=False):
     records=[]
     for e in doc.modelspace():
+        if labels_verified and e.dxftype()=="TEXT":continue
         require(e.dxftype()=="LINE" and e.has_xdata("ARQUITECT") and set(e.xdata.data)=={"ARQUITECT"},
                 "Native source-view model contains untagged or foreign geometry.")
         tags=list(e.get_xdata("ARQUITECT"))
@@ -106,9 +107,12 @@ def verify_archive(raw,template,p,plan_raw):
                 "Native view titleblock audit contradicted.")
         doc=read_document(files[paths[0]]);layout=doc.layouts.get("LAMINA")
         require(doc.units==6 and tb._paper(layout)==preview["template"]["paper_mm"],"Native view DXF units or paper differ.")
-        require(model_evidence.actual_model_sha256(doc,{p["source"]["name"]:p["source"]["sha256"]})==s["native_model_sha256"],
-                "Native view model geometry/class/GUID differs.")
-        tagged,count=actual_tagged(doc,p["source"]["sha256"])
+        labelled=p["schema"]==op.TAG_PLAN
+        labels=s["literal_tag_labels"] if labelled else []
+        actual_model=(tag_labels.verify_dxf(doc,labels,p["source"]) if labelled else
+                      model_evidence.actual_model_sha256(doc,{p["source"]["name"]:p["source"]["sha256"]}))
+        require(actual_model==s["native_model_sha256"],"Native view model geometry/class/GUID differs.")
+        tagged,count=actual_tagged(doc,p["source"]["sha256"],labels_verified=labelled)
         require(tagged==s["source_tagged_endpoint_sha256"] and count==s["segments"],"Native view source-tagged endpoint multiset differs (SHA/GUID/STEP/class).")
         vp=office._viewport(layout,component);ins=list(layout.query("INSERT"))
         require(len(ins)==1 and vp.dxf.handle==audit["viewport_handle"] and ins[0].dxf.handle==audit["native_insert_handle"],"Native viewport or titleblock handle differs.")
@@ -125,7 +129,8 @@ def verify_archive(raw,template,p,plan_raw):
         legacy_sheet={"discipline":s["palette_role"],"sheet_metadata":s["sheet_metadata"],"native_titleblock":audit,"segments":s["segments"]}
         first.assert_paper(doc,layout,legacy_sheet,prepared)
         marker=verify_vectors(files[paths[1]],doc,component,op.compiler.PAPERS[p["paper"]],expected_palette_only=True)
-        require(marker==s["native_pdf_emission"],"Native source-view PDF endpoint evidence differs.")
+        require((op.work.canonical(marker)==op.work.canonical(s["native_pdf_emission"]) if labelled else marker==s["native_pdf_emission"]),
+                "Native source-view PDF endpoint evidence differs.")
         v=s["primary_view"]
         # Existing first-native PDF stationery oracle accepts an empty rooms
         # source report. Here this is solely an oracle adapter, not an IFC
@@ -133,22 +138,36 @@ def verify_archive(raw,template,p,plan_raw):
         layout_context={"source_models":[{"discipline":"arquitectura","room_labels":[]}],"warnings":[],
                         "level":{"level":s["sheet_metadata"]["level"],"section_z":v["plane_z"],"band_bottom":v["band_bottom"],"band_top":v["band_top"]},
                         "extent_m":extent}
-        first.assert_pdf_stationery(files[paths[1]],layout_context,legacy_sheet,prepared,{"paper":p["paper"],"scale":p["scale"]})
-        if prepared["preview"]["template"]["schema"]!=tb.COMBINED_SCHEMA:
-            # For this typed archive both stationery modes use the same
-            # plain generated PDF grammar (no labels, overlays or transforms).
-            # Apply the strict raw stream/resource oracle as well as the
-            # semantic endpoint and text proof. A clipping operator can hide
-            # a border while leaving MuPDF's extracted geometry unchanged.
-            import fitz
-            stationery=op.compiler.generate_pdf([],extent,s["sheet_metadata"]["level"],s["palette_role"],
+        if labels:
+            # The exact native stationery frame is independently rebuilt
+            # without any model geometry, then explicit Tag text is emitted
+            # as a distinct suffix. Strict raw streams/resource grammar and
+            # visible text origin, viewport and paint are checked alongside
+            # the independently re-read unchanged model endpoint multiset.
+            frame=op.compiler.generate_pdf([],extent,s["sheet_metadata"]["level"],s["palette_role"],
                 p["scale"],v["plane_z"],v["band_bottom"],v["band_top"],p["paper"],
                 sheet_meta=s["sheet_metadata"],native=prepared)
-            with fitz.open(stream=files[paths[1]],filetype="pdf") as actual,fitz.open(stream=stationery,filetype="pdf") as wanted:
-                first._assert_combined_pdf_streams(actual,wanted,None,legacy_sheet)
-        checked.append({"view_id":s["view_id"],"context_view_ids":s["context_view_ids"],"sheet_id":s["sheet_metadata"]["sheet_id"],
-                        "source_tagged_endpoint_sha256":tagged,"segments":count,"files":s["files"],"native_pdf_emission":marker})
-    receipt={"schema":op.RECEIPT,"status":"received_documentary_review_required","source":p["source"],"native_template":p["native_template"],
+            tag_labels.validate_layout(labels,component)
+            tag_labels.verify_pdf(files[paths[1]],frame,labels,component,op.compiler.PAPERS[p["paper"]],s["segments"])
+        else:
+            first.assert_pdf_stationery(files[paths[1]],layout_context,legacy_sheet,prepared,{"paper":p["paper"],"scale":p["scale"]})
+            if prepared["preview"]["template"]["schema"]!=tb.COMBINED_SCHEMA:
+                # For this typed archive both stationery modes use the same
+                # plain generated PDF grammar (no labels, overlays or transforms).
+                # Apply the strict raw stream/resource oracle as well as the
+                # semantic endpoint and text proof. A clipping operator can hide
+                # a border while leaving MuPDF's extracted geometry unchanged.
+                import fitz
+                stationery=op.compiler.generate_pdf([],extent,s["sheet_metadata"]["level"],s["palette_role"],
+                    p["scale"],v["plane_z"],v["band_bottom"],v["band_top"],p["paper"],
+                    sheet_meta=s["sheet_metadata"],native=prepared)
+                with fitz.open(stream=files[paths[1]],filetype="pdf") as actual,fitz.open(stream=stationery,filetype="pdf") as wanted:
+                    first._assert_combined_pdf_streams(actual,wanted,None,legacy_sheet)
+        verified_sheet={"view_id":s["view_id"],"context_view_ids":s["context_view_ids"],"sheet_id":s["sheet_metadata"]["sheet_id"],
+                        "source_tagged_endpoint_sha256":tagged,"segments":count,"files":s["files"],"native_pdf_emission":marker}
+        if labelled:verified_sheet["literal_tag_labels"]=labels
+        checked.append(verified_sheet)
+    receipt={"schema":op.TAG_RECEIPT if p["schema"]==op.TAG_PLAN else op.RECEIPT,"status":"received_documentary_review_required","source":p["source"],"native_template":p["native_template"],
              "recipe_raw":p["recipe_raw"],"inventory_raw":p["inventory_raw"],"declaration_raw":p["declaration_raw"],
              "plan_raw":op.work.ident(plan_raw),"archive":op.work.ident(raw),"confirmation_sha256":p["confirmation_sha256"],
              "manifest_sha256":sha(files["manifest.json"]),"geometry_proof_sha256":p["geometry_proof"]["proof_sha256"],"sheets":checked,
@@ -157,6 +176,10 @@ def verify_archive(raw,template,p,plan_raw):
              "pre_titleblock_source_dxf_hash_reproduced":False,"archive_bytes_reproduced":False,
              "professional_approval":False,"authorship_authenticated":False,"alignment_verified":False,"design_inferred":False,
              "legacy_reissue_compatible":False,"submission_performed":False,"limitations":op.LIMITATIONS}
+    if p["schema"]==op.TAG_PLAN:
+        receipt["literal_tag_label_evidence"]=p["literal_tag_label_evidence"]
+        receipt["literal_tags_rechecked"]=True
+        receipt["counts"]["verified_literal_tag_labels"]=sum(len(s["literal_tag_labels"]) for s in checked)
     receipt["receipt_sha256"]=proposal_id(receipt)
     out=op.work.canonical(receipt);require(len(out)<=op.MAX_RECEIPT,"Native view receipt cap exceeded.")
     return out
@@ -171,7 +194,7 @@ def main():
             and all(type(x) is int and x>0 for x in h["sizes"]) and h["sizes"][0]<=op.MAX_DXF and h["sizes"][1]<=op.MAX_ARCHIVE,
             "Native view verification framing invalid.")
     p=h["plan"];plan_raw=op.work.canonical(p)
-    require(op.work.ident(plan_raw)==h["plan_raw"] and p["schema"]==op.PLAN and p["status"]=="ready_for_exact_native_draft_confirmation"
+    require(op.work.ident(plan_raw)==h["plan_raw"] and p["schema"] in (op.PLAN,op.TAG_PLAN) and p["status"]=="ready_for_exact_native_draft_confirmation"
             and p["confirmation_sha256"]==proposal_id({k:v for k,v in p.items() if k!="confirmation_sha256"}),"Native view verification plan invalid.")
     template=sys.stdin.buffer.read(h["sizes"][0]);archive=sys.stdin.buffer.read(h["sizes"][1])
     require(len(template)==h["sizes"][0] and len(archive)==h["sizes"][1] and not sys.stdin.buffer.read(1),"Native view verification data truncated or extra.")

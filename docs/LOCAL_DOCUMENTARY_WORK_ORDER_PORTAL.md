@@ -238,15 +238,52 @@ cambio de archivo homónimo, confirmación manual y adjunto recibido sin revisi�
 ## Modo separado: primera producción nativa desde IFC
 
 En el mismo lanzamiento explícito, despliega **Primera producción de planos
-desde IFC nativo · modo separado**. Esta versión no compone órdenes de dibujo
-ni reutiliza la autorización de un cierre documental. Carga una orden
-existente `drawing-production-work-order/v1` preparada por el operador según
+desde IFC nativo · modo separado**. No reutiliza la autorización de un cierre
+documental. Carga una orden existente `drawing-production-work-order/v1` preparada por el operador según
 [DRAWING_PRODUCTION_WORK_ORDER](DRAWING_PRODUCTION_WORK_ORDER.md) y todos los
 IFC más la plantilla DXF exactos. El navegador verifica los nombres, tamaños
 y SHA-256; el servidor los vuelve a comprobar antes de procesar. La entrada
 total se limita a 32 MiB, incluso si el CLI admite más. Usa bytes JSON
 canónicos de Python para los números (la interfaz no los redondea ni
 reescribe).
+
+### Composición local guiada opcional
+
+Antes de seleccionar la orden, abre **Inventariar IFC/DXF y componer una orden
+de dibujo**. Elige 1–6 IFC y una plantilla DXF explícitos (máximo 32 MiB
+agregados, 16 MiB por IFC, 15 MiB por DXF). El inventario read-only enumera
+GUID/STEP de niveles, origen/unidad observados y candidatos de viñeta
+(INSERT, layout, tags y handles). No selecciona niveles por nombre o elevación
+ni confirma alineación. Elige modo bloque, plano o bloque+papel; para papel
+plano/combinado selecciona layout/capas observados (máximo ocho en combinado)
+y vuelve a inventariar. Los handles observados se muestran sin elegirlos.
+
+Edita el JSON de decisiones o importa uno explícito conforme a
+[DRAWING_ORDER_COMPOSER](DRAWING_ORDER_COMPOSER.md), donde está la sintaxis
+completa. El borrador inicial sólo copia las identidades de fuente ya
+seleccionadas y deja decisiones pendientes: declara una especialidad
+distinta por IFC (incluida arquitectura), los vínculos GUID/STEP para cada
+nivel, cortes, bandas, escala, papel, campos, perfil por lámina, áreas de
+reserva/viewport, y en modo combinado también handles seleccionados y
+excluidos. **No admite fuente IFC de especialidades mixtas en esta versión.**
+Los faltantes se muestran como rutas exactas, nunca se completa un valor
+por similitud. La interfaz es un editor explícito, no un asistente de diseño.
+
+Revisa la vista previa de composición de plantilla y todas sus láminas,
+confirma su huella exacta separadamente y descarga la orden JSON. Sólo con
+**Seleccionar orden y originales para el plan de dibujo** pasa la orden al
+flujo siguiente, sin ejecutarlo. Cualquier cambio en archivos, selección de
+papel o texto de decisiones invalida la composición anterior. El servidor
+relee inventario y originales para la composición confirmada, sin fuente
+implícita ni aprobación. Los tres endpoints nuevos viven sólo en el portal
+local (`/drawing-inventory`, `/drawing-compose-preview`, `/drawing-compose`),
+con idéntica admisión única, autenticación, encuadre exacto y límites de
+memoria; cada IFC se inventaría secuencialmente bajo su límite de 90 s y
+cada llamada CAD bajo su límite vigente de 120 s. Un caso mayor o con varias
+capas puede demorar minutos, incluso después de cancelar; no se promete
+latencia global ni se publica resultado parcial.
+
+### Plan y generación separados
 
 1. **Preparar plan de dibujo de sólo lectura:** muestra identidad declarada
    de niveles, corte/banda, láminas, omisiones y advertencias. Lee el JSON
@@ -312,3 +349,24 @@ de máquina local, no ahorro humano. Resultado agregado sin originales ni
 artefactos: `scripts/benchmark_results/drawing_portal_licensed.json`.
 Para repetir con la fuente licenciada exacta, Playwright y Chromium:
 `python scripts/benchmark_drawing_portal_licensed.py /ruta/A.ifc`.
+
+En la composición ordinaria de dibujo, el navegador también coteja el
+inventario y diagnóstico con las formas y límites esperados y conserva las
+representaciones numéricas exactas de Python. Antes de habilitar la
+confirmación, reconstruye la orden candidata sólo desde las decisiones
+locales explícitas, las identidades medidas de los originales y la receta
+de viñeta exacta; coteja los campos/handles elegidos, cada layout declarado,
+las huellas de geometría de plantilla y receta y la partición combinada de
+papel. Un digest de candidata del servidor por sí solo no autoriza una
+orden distinta con las mismas fuentes. La confirmación sigue siendo previa
+al plan, sin autenticación ni verificación de geometría. El servidor
+reproduce siempre inventario y composición independientemente.
+
+Si una orden compuesta ya se trasladó al operador de dibujo, un cambio de
+original, inventario o decisión en el compositor revoca aquella selección
+y su eventual plan. Una orden seleccionada explícitamente desde archivo en
+el operador directo permanece independiente. Se rechazan en el navegador
+inventarios/diagnósticos rehasheados con declaraciones adicionales,
+fuentes/selección contradichas o una candidata que cambia el corte sin
+cambiar los originales; el smoke local conserva la prueba con archivos
+sintéticos, sin planificación automática ni datos persistidos.
