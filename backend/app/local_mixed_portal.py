@@ -48,12 +48,13 @@ def routes(guard,gate):
     # deadline/framing and local guard; no duplicate app or network listener.
     from app.local_work_order_portal import (MAX_SOURCES,HASH,InputError,fail,values,header,length,
                                               FramedBody,bounded_thread,AdmittedResponse)
+    from app.local_readiness_portal import READINESS_HEADERS
     async def mixed(request):
         denied=guard(request,True)
         if denied is not None:return denied
         execution=request.url.path=="/mixed-drawing-execute"
         try:
-            if any(values(request,k) for k in ("x-order-length","x-closure-config-length","x-gate-config-length","x-selection-length","x-pins-length","x-drawing-spec-length","x-drawing-inventory-length","x-drawing-choices-length")):
+            if any(values(request,k) for k in ("x-order-length","x-closure-config-length","x-gate-config-length","x-selection-length","x-pins-length","x-drawing-spec-length","x-drawing-inventory-length","x-drawing-choices-length",*READINESS_HEADERS)):
                 raise InputError(400,"Typed source-view recipe only.")
             if header(request,"content-type")!="application/octet-stream":raise InputError(415,"Exact binary framing required.")
             if any(k.lower() in (b"transfer-encoding",b"content-encoding") for k,v in request.scope["headers"]):raise InputError(400,"Compressed or unframed body refused.")

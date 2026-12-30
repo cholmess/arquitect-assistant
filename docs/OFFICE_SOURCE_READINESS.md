@@ -44,3 +44,20 @@ solicitud. Respuestas contradictorias se bloquean sin reproducir su texto.
 Encabezados vacíos, bloques sin etiquetas observables y filas ocultas
 observadas también quedan en revisión manual; no se afirma que otras
 estructuras, fórmulas o dependencias sean editables.
+
+## Alternativa gráfica local (mismo diagnóstico)
+
+El operador local opt-in `python scripts/documentary_work_order_portal.py --enable-local-portal` incluye **Antes del caso: diagnóstico de fuentes de oficina**. Abre exclusivamente el enlace de sesión impreso en un navegador local de confianza y limpio. Añade cada declaración (nombre exacto, rol ASCII, propósito, permiso y opcionalmente localizador). El selector de archivo sólo se habilita con permiso declarado; al quitarlo se borra la selección. Una fila autorizada sin archivo queda pendiente; no se busca en el disco. Si un archivo seleccionado supera el límite, el navegador rechaza el lote antes de leer y permite corregirlo; para una fuente fuera de tamaño que deba figurar con su tamaño observado, usa el CLI. Los límites totales y por fuente son iguales al CLI.
+
+La pantalla liga el informe saneado a las huellas de los archivos seleccionados y al manifiesto exacto, valida su esquema cerrado, estados y conteos, y permite descargar sólo el JSON exacto. El navegador no reproduce las herramientas nativas ni autentica las observaciones; la identidad, el alcance del permiso y la revisión vigente siguen pendientes de verificación independiente. Si cambias una declaración o sustituyes un archivo con el mismo nombre, se invalida inmediatamente el informe anterior. No hay traspaso automático a ninguna orden, escritura, almacenamiento ni nueva ruta remota; se comparte la única admisión del operador. Para verificar independientemente un informe, conserva las declaraciones y los originales autorizados y reproduce con el CLI. Al cerrar la sesión no se guarda el diagnóstico, salvo la descarga explícita.
+
+En el portal, cambiar el nombre, rol o propósito de una declaración revoca
+el permiso de esa fila y elimina la selección local del archivo. Reemplazar
+explícitamente un archivo del mismo nombre invalida el diagnóstico anterior.
+Los localizadores inválidos se descartan antes de leer archivos; una revocación
+durante una lectura en curso impide enviar esa operación. El navegador coteja
+también límites y coherencia de los conteos/códigos por formato (por ejemplo,
+un CSV sin separador no puede declarar filas observadas, un encabezado vacío
+no es un registro pendiente de mapeo y hojas ocultas no pueden exceder las
+hojas observadas). Estas comprobaciones son integridad del transporte y no
+una segunda evaluación nativa independiente de los archivos originales.

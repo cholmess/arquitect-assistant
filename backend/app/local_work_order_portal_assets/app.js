@@ -10,10 +10,10 @@
  const eq=(a,b)=>stable(a)===stable(b),check=(ok,m)=>{if(!ok)throw Error(m);};
  const hex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s),name=s=>typeof s==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,135}$/.test(s)&&!s.endsWith('\n');
  let orderFile=null,sourceFiles=[],selection=null,plan=null,result=null,epoch=0,abort=null,busy=false,runnerFromComposer=false;
- let composeBusy=false,drawingBusy=false,drawingComposeBusy=false,dcUI=null,mixedBusy=false;let mButtons=()=>{};
+ let composeBusy=false,drawingBusy=false,drawingComposeBusy=false,dcUI=null,mixedBusy=false;let mButtons=()=>{},readinessButtons=()=>{},readinessBusy=false;
  const stepNames={literal_closure:'Cierre literal',drawing_metadata:'Metadatos de láminas (no contenido)',declared_sheet_links:'Vínculos declarados',manual_native_obligations:'Obligaciones nativas manuales',human_drawing_content_review:'Revisión humana de contenido'};
  const states={ready_for_exact_derivative_confirmation:'Listo para revisar/confirmar derivados exactos',blocked:'Bloqueado',metadata_ready_only:'Sólo metadatos coinciden',ready_for_human_drawing_review:'Vínculos preparados para revisión humana',none_declared:'Ninguna obligación declarada',manual_required:'Revisión humana obligatoria'};
- function buttons(){const ready=access&&!!selection&&!busy&&!composeBusy&&!drawingBusy&&!drawingComposeBusy&&!mixedBusy;$('prepare').disabled=!ready;$('execute').disabled=!ready||!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked;dButtons();dcUI?.refresh();mButtons();}
+ function buttons(){const ready=access&&!!selection&&!busy&&!composeBusy&&!drawingBusy&&!drawingComposeBusy&&!mixedBusy&&!readinessBusy;$('prepare').disabled=!ready;$('execute').disabled=!ready||!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked;dButtons();dcUI?.refresh();mButtons();readinessButtons();}
  function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=null;plan=null;result=null;$('plan-section').hidden=true;$('result-section').hidden=true;$('confirm').checked=false;$('error').textContent='';$('operation').textContent='';$('source-status').textContent='';$('inventory').textContent='';buttons();}
  function entries(order){
   check(order&&order.schema==='documentary-work-order/v1'&&order.sources&&Array.isArray(order.sources.closure)&&Array.isArray(order.sources.sheets)&&Array.isArray(order.manual_obligations),'La orden no tiene el esquema explícito admitido.');
@@ -68,7 +68,7 @@
   return {receipt,zip,r};
  }
  async function run(mode){
-  if(!selection||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!access)return;if(mode==='execute'&&(!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked))return;
+  if(!selection||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy||!access)return;if(mode==='execute'&&(!plan||plan.report.status!=='ready_for_exact_derivative_confirmation'||!$('confirm').checked))return;
   const s=selection,p=mode==='execute'?plan:null,v=++epoch,c=new AbortController();abort=c;busy=true;result=null;$('result-section').hidden=true;$('error').textContent='';$('operation').textContent=mode==='plan'?'Preparando plan exacto de sólo lectura…':'Reproduciendo el plan y preparando el paquete para revisión humana…';if(mode==='plan'){plan=null;$('plan-section').hidden=true;}$('confirm').checked=false;buttons();cButtons();
   try{const raw=await post(mode,s,p,c.signal);if(v!==epoch)return;if(mode==='plan'){const checked=await validatePlan(raw,s);if(v!==epoch)return;plan=checked;showPlan(plan);}else{const checked=await validateResult(raw,s,p);if(v!==epoch)return;result=checked;$('result-section').hidden=false;$('result-summary').textContent='ZIP SHA-256: '+result.r.package.sha256+'\nExpediente: '+result.r.ledger_manifest_sha256+'\nCambios: '+result.r.counts.changes+' · vínculos: '+result.r.counts.sheet_links+' · contenido revisado: 0\nRecibo SHA-256: '+result.r.run_sha256;}}
   catch(e){if(v===epoch&&!c.signal.aborted)$('error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;$('operation').textContent='';buttons();cButtons();}}
@@ -81,9 +81,9 @@
  let cClosure=null,cGate=null,cFiles=[],cDecl=null,cEpoch=0,cAbort=null,cPreview=null,cOrder=null,cClosureTicket=0,cGateTicket=0;
  const roles=['schedule','boq','spec_register','native_dxf'];
  function cButtons(){
-  $('compose-preview-button').disabled=!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!cClosure||!cGate||!cFiles.length||!cDecl||!$('compose-current-declared').checked||!$('compose-manual-declared').checked;
-  $('compose-button').disabled=!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!cPreview||!$('compose-confirm').checked;
-  $('compose-use-order').disabled=!cOrder||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy;buttons();dButtons();mButtons();
+  $('compose-preview-button').disabled=!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy||!cClosure||!cGate||!cFiles.length||!cDecl||!$('compose-current-declared').checked||!$('compose-manual-declared').checked;
+  $('compose-button').disabled=!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy||!cPreview||!$('compose-confirm').checked;
+  $('compose-use-order').disabled=!cOrder||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy;buttons();dButtons();mButtons();
  }
  function cInvalidate(resetDeclarations=true){
   cEpoch++;cAbort?.abort();cAbort=null;composeBusy=false;cPreview=null;cOrder=null;$('compose-preview-section').hidden=true;$('compose-result').hidden=true;$('compose-confirm').checked=false;$('compose-error').textContent='';$('compose-operation').textContent='';
@@ -188,7 +188,7 @@
  }
  function cShow(p){$('compose-preview-section').hidden=false;$('compose-preview-summary').textContent='Candidata de orden: '+p.report.mapped_sheet_links+' vínculo(s) declarado(s), '+p.report.order.manual_obligations.length+' obligación(es) manual(es). No se han analizado originales ni aprobado nada. Revisa antes de confirmar.';$('compose-preview-json').textContent=p.text;$('compose-selection-json').textContent=decode(p.s.selectionRaw);$('compose-confirm-hash').textContent='Confirmación exacta de composición SHA-256: '+p.report.confirmation_sha256;$('compose-confirm').checked=false;cButtons();}
  async function cRun(mode){
-  if(!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||mode==='compose'&&(!cPreview||!$('compose-confirm').checked))return;const past=cPreview,v=++cEpoch,c=new AbortController();cAbort=c;composeBusy=true;cOrder=null;$('compose-result').hidden=true;$('compose-error').textContent='';$('compose-operation').textContent=mode==='compose'?'Componiendo sólo la orden exacta confirmada…':'Comprobando declaraciones y huellas para candidata…';$('compose-confirm').checked=false;if(mode==='compose-preview'){cPreview=null;$('compose-preview-section').hidden=true;}cButtons();
+  if(!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy||mode==='compose'&&(!cPreview||!$('compose-confirm').checked))return;const past=cPreview,v=++cEpoch,c=new AbortController();cAbort=c;composeBusy=true;cOrder=null;$('compose-result').hidden=true;$('compose-error').textContent='';$('compose-operation').textContent=mode==='compose'?'Componiendo sólo la orden exacta confirmada…':'Comprobando declaraciones y huellas para candidata…';$('compose-confirm').checked=false;if(mode==='compose-preview'){cPreview=null;$('compose-preview-section').hidden=true;}cButtons();
   try{const s=await cSelection(v);if(v!==cEpoch)return;
    if(mode==='compose')check(eq(s.trans,past.s.trans)&&eq(s.closureID,past.s.closureID)&&eq(s.gateID,past.s.gateID)&&eq(s.selectionID,past.s.selectionID),'Declaraciones o fuentes cambiaron; revisa otra candidata.');
    const raw=await cPost(mode,s,mode==='compose'?past.report.confirmation_sha256:null,c.signal);if(v!==cEpoch)return;
@@ -197,7 +197,7 @@
  }
  $('compose-preview-button').addEventListener('click',()=>cRun('compose-preview'));$('compose-button').addEventListener('click',()=>cRun('compose'));
  $('compose-download-selection').addEventListener('click',()=>download(cPreview?.s.selectionRaw,'seleccion-documental.json','application/json'));$('compose-download-order').addEventListener('click',()=>download(cOrder?.raw,'orden-compuesta.json','application/json'));
- $('compose-use-order').addEventListener('click',()=>{if(!cOrder||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy)return;orderFile=new File([cOrder.raw],'orden-compuesta.json',{type:'application/json'});sourceFiles=[...cOrder.files];runnerFromComposer=true;invalidate();$('compose-panel').open=false;readSelection();});
+ $('compose-use-order').addEventListener('click',()=>{if(!cOrder||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy)return;orderFile=new File([cOrder.raw],'orden-compuesta.json',{type:'application/json'});sourceFiles=[...cOrder.files];runnerFromComposer=true;invalidate();$('compose-panel').open=false;readSelection();});
  // Drawing first issue is a distinct explicit workflow, not a documentary
  // closure/composer or project mutation. One server admission is shared.
  const DPLAN=2*MiB,DRECEIPT=128*1024,DZIP=32*MiB;
@@ -264,7 +264,7 @@
   return e;
  }
  let dOrderFile=null,dFiles=[],dSelected=null,dPlan=null,dResult=null,dEpoch=0,dAbort=null,dRunnerFromComposer=false;
- function dButtons(){const ready=access&&!!dSelected&&!busy&&!composeBusy&&!drawingBusy&&!drawingComposeBusy&&!mixedBusy;$('drawing-prepare').disabled=!ready;$('drawing-execute').disabled=!ready||!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked;}
+ function dButtons(){const ready=access&&!!dSelected&&!busy&&!composeBusy&&!drawingBusy&&!drawingComposeBusy&&!mixedBusy&&!readinessBusy;$('drawing-prepare').disabled=!ready;$('drawing-execute').disabled=!ready||!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked;}
  function dInvalidate(){dEpoch++;dAbort?.abort();dAbort=null;drawingBusy=false;dSelected=null;dPlan=null;dResult=null;$('drawing-plan-section').hidden=true;$('drawing-result-section').hidden=true;$('drawing-confirm').checked=false;$('drawing-error').textContent='';$('drawing-operation').textContent='';$('drawing-source-status').textContent='';$('drawing-inventory').textContent='';cButtons();}
  async function dRead(){const v=dEpoch,f=dOrderFile;if(!access||!f)return;try{
   check(f.size>0&&f.size<=MAX_ORDER,'Orden de dibujo fuera de 512 KiB.');const raw=await f.arrayBuffer(),text=decode(raw),parsed=dParse(text),order=parsed.value,entries=dEntries(order),ordSha=await hash(raw);
@@ -441,7 +441,7 @@
   for(const sh of r.projection?.sheets||[])line('Borrador propuesto: '+sh.sheet_metadata.sheet_id+' rev '+sh.sheet_metadata.revision+' · '+sh.discipline+' · '+sh.segments+' trazos.');
   line('Revisión profesional pendiente: no prueba diseño, alineación, normativa, impresión ni totalidad de planta.',true);dButtons();
  }
- async function dRun(mode){if(!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||!dSelected||mode==='drawing-execute'&&(!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked))return;
+ async function dRun(mode){if(!access||busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy||readinessBusy||!dSelected||mode==='drawing-execute'&&(!dPlan||dPlan.report.status!=='ready_for_exact_drawing_confirmation'||!$('drawing-confirm').checked))return;
   const s=dSelected,p=mode==='drawing-execute'?dPlan:null,v=++dEpoch,c=new AbortController();dAbort=c;drawingBusy=true;dResult=null;$('drawing-result-section').hidden=true;$('drawing-error').textContent='';$('drawing-operation').textContent=p?'Reproduciendo el plan y verificando borradores…':'Preparando plan exacto de sólo lectura…';$('drawing-confirm').checked=false;if(!p){dPlan=null;$('drawing-plan-section').hidden=true;}cButtons();
   try{const raw=await dPost(mode,s,p,c.signal);if(v!==dEpoch)return;if(!p){const result=await dValidatePlan(raw,s);if(v!==dEpoch)return;dPlan=result;dShow(result);}else{const result=await dValidateResult(raw,s,p,()=>v===dEpoch&&!c.signal.aborted);if(v!==dEpoch)return;dResult=result;$('drawing-result-section').hidden=false;$('drawing-result-summary').textContent='Borradores para revisión humana: '+result.r.counts.verified_sheets+' láminas · '+result.r.counts.verified_artifacts+' artefactos.\nZIP SHA-256: '+result.r.archive.sha256+'\nRecibo SHA-256: '+result.r.receipt_sha256+'\nSin aprobación ni revisión profesional del contenido.';}}
   catch(e){if(v===dEpoch&&!c.signal.aborted)$('drawing-error').textContent=e.message;}finally{if(v===dEpoch){drawingBusy=false;dAbort=null;$('drawing-operation').textContent='';cButtons();}}
@@ -450,10 +450,10 @@
  $('drawing-download-plan').addEventListener('click',()=>download(dPlan?.raw,'plan-dibujo.json','application/json'));$('drawing-download-package').addEventListener('click',()=>download(dResult?.zip,'borradores-dibujo.zip','application/zip'));$('drawing-download-receipt').addEventListener('click',()=>download(dResult?.receipt,'recibo-dibujo.json','application/json'));
 
 dcUI=window.setupDrawingComposer({access,token,hash,decode,enc,check,hex,readBounded,dParse,dEntries,dEq,dUnit,download,
-   externalBusy:()=>busy||composeBusy||drawingBusy||mixedBusy,
+   externalBusy:()=>busy||composeBusy||drawingBusy||mixedBusy||readinessBusy,
    setBusy:v=>{drawingComposeBusy=v;cButtons();},
    invalidateHandoff:()=>{if(dRunnerFromComposer){dRunnerFromComposer=false;dOrderFile=null;dFiles=[];$('drawing-order').value='';$('drawing-sources').value='';dInvalidate();}},
    useOrder:(raw,files)=>{dRunnerFromComposer=true;dOrderFile=new File([raw],'orden-dibujo-compuesta.json',{type:'application/json'});dFiles=[...files];dInvalidate();$('drawing-compose-panel').open=false;dRead();}});
 $('prepare').addEventListener('click',()=>run('plan'));$('execute').addEventListener('click',()=>run('execute'));$('confirm').addEventListener('change',buttons);
- $('download-plan').addEventListener('click',()=>download(plan?.raw,'plan-documental.json','application/json'));$('download-package').addEventListener('click',()=>download(result?.zip,'paquete-revision-documental.zip','application/zip'));$('download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-orden-documental.json','application/json'));mButtons=window.installMixedDrawingPortal({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,dCount,dString,dTuple,dHandle,dCombined,dCombinedDeclaration,dReadZipMembers,dUnit,otherBusy:()=>busy||composeBusy||drawingBusy||drawingComposeBusy,setBusy:v=>{mixedBusy=v;cButtons();}});buttons();dButtons();mButtons();
+ $('download-plan').addEventListener('click',()=>download(plan?.raw,'plan-documental.json','application/json'));$('download-package').addEventListener('click',()=>download(result?.zip,'paquete-revision-documental.zip','application/zip'));$('download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-orden-documental.json','application/json'));mButtons=window.installMixedDrawingPortal({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,dCount,dString,dTuple,dHandle,dCombined,dCombinedDeclaration,dReadZipMembers,dUnit,otherBusy:()=>busy||composeBusy||drawingBusy||drawingComposeBusy||readinessBusy,setBusy:v=>{mixedBusy=v;cButtons();}});readinessButtons=window.installSourceReadiness({$,access,token,enc,decode,hash,hex,check,readBounded,download,stable,otherBusy:()=>busy||composeBusy||drawingBusy||drawingComposeBusy||mixedBusy,setBusy:v=>{readinessBusy=v;cButtons();}});buttons();dButtons();mButtons();
 })();
