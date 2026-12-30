@@ -2,25 +2,26 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Divider,FormControl,FormControlLabel,LinearProgress,Paper,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
 import {Link} from 'react-router-dom';
+import NativePartialOperatorGuide from './NativePartialOperatorGuide';
 
 // Handoffs are explicit transient session choices or manual downloads/uploads.
 // Preparation marks never approve or submit a step.
 const TOOLS={
-  ifc:{title:'Evidencia IFC (opcional)',description:'Identifica dimensiones, tipos, relaciones y posiciones explícitas de productos o qué hechos cambiaron entre versiones.',
+  ifc:{title:'Evidencia IFC (opcional)',description:'Consulta dimensiones, tipos, relaciones y posiciones explícitas de productos o diferencias entre versiones. Sólo inventario/comparación, no produce planos editables.',
     input:'Un IFC STEP, o dos versiones IFC con GUID comparables.',output:'Registro de productos o historial de diferencias ZIP con evidencia JSON y CSV.',
     boundary:'No determina qué cambio adoptar, no sustituye revisión geométrica y no vincula automáticamente la evidencia IFC al contrato de cambio.',
     actions:[['Inventario IFC','/productos-ifc'],['Comparar revisiones IFC','/productos-ifc-revision']]},
-  closure:{title:'Cierre de cambios tabulares',description:'Un cambio concreto, un valor anterior y uno nuevo, todas las dependencias declaradas.',
-    input:'Contrato aprobado por el profesional, archivos CSV/XLSX/DOCX y mapeos explícitos de ID, valor y unidad por rol.',output:'cierre-documental.zip: recibo y copias revisadas de los documentos.',
-    boundary:'La relectura confirma valores escalares declarados; no aprueba ingeniería, no modifica planos y no emite cierre parcial cuando hay bloqueos.',
-    actions:[['Abrir cierre de cambios','/cierre-cambios']],check:'Tengo el ZIP de cierre tabular'},
+  closure:{title:'Cierre de cambios literales',description:'Un cambio concreto, valor anterior y nuevo, dependencias declaradas de registros o atributos existentes.',
+    input:'Contrato autorizado por el responsable competente, CSV/XLSX/DOCX o ATTRIB DXF literal visible admitido, mapeos explícitos de ID, valor y unidad por rol.',output:'cierre-documental.zip: recibo y copias verificadas de los documentos declarados.',
+    boundary:'Relee valores escalares y atributos DXF explícitos (sin modificar geometría, modelos ni PDF); no infiere texto libre, no aprueba ingeniería ni emite cierre parcial cuando hay bloqueos.',
+    actions:[['Abrir cierre de cambios','/cierre-cambios']],check:'Tengo el ZIP de cierre documental'},
   gate:{title:'Control de entrega externa',description:'Comprueba que código y revisión de las láminas PDF/DXF coincidan con el registro autorizado.',
     input:'Registro de láminas actual, vínculos de páginas/layouts, PDF y DXF, campos de viñeta explícitos.',output:'control-documental.json: reporte íntegro de metadatos, incluidos pendientes.',
     boundary:'Una coincidencia de metadatos no demuestra que el plano muestre el cambio ni que PDF y CAD sean geométricamente equivalentes.',
     actions:[['Abrir control de entrega','/control-entrega']],check:'Tengo el reporte JSON del control'},
-  ledger:{title:'Expediente exacto del cambio',description:'Relaciona los valores tabulares emitidos con las láminas cuyo contenido debe revisarse.',
+  ledger:{title:'Expediente exacto del cambio',description:'Relaciona los valores literales emitidos con las láminas cuyo contenido debe revisarse.',
     input:'ZIP de cierre, JSON de control, mismo registro actual y CSV que declara cambio, campo, lámina y revisión.',output:'expediente-cambio.json con hashes y revision-planos.csv con lista de decisiones.',
-    boundary:'Relee los documentos tabulares y comprueba consistencia del recibo de metadatos; no revisa de nuevo el PDF/DXF ni el contenido real de los planos.',
+    boundary:'Relee las copias documentales admitidas y comprueba consistencia del recibo de metadatos; no revisa de nuevo el PDF/DXF ni el contenido real de los planos.',
     actions:[['Abrir expediente','/expediente-cambio']],check:'Tengo el expediente y la lista de revisión'},
   human:{title:'Revisión humana de contenido',description:'El profesional comprueba el cambio en cada plano real e identifica la evidencia exacta de la decisión.',
     input:'ZIP exacto de revisión archivado, los planos/revisiones originales que consulta el profesional y sus referencias de evidencia.',output:'En Expediente, registra las declaraciones humanas por lámina: responsable, fecha, decisión y referencia concreta; descarga las declaraciones y su recibo exacto.',
@@ -33,8 +34,9 @@ const TOOLS={
 };
 const MODES=[
   {id:'full',name:'Cambio y entrega completa',description:'De evidencia opcional a expediente y QA humana.',steps:['ifc','closure','gate','ledger','human'],required:['closure','gate','ledger']},
-  {id:'ifc',name:'Solo evidencia IFC',description:'Inventario o diferencias entre versiones.',steps:['ifc'],required:[]},
-  {id:'closure',name:'Solo registros tabulares',description:'Actualizar dependencias aprobadas.',steps:['closure'],required:['closure']},
+  {id:'ifc',name:'Solo evidencia IFC',description:'Inventario o diferencias entre versiones; no genera planos.',steps:['ifc'],required:[]},
+  {id:'native',name:'Borrador IFC parcial editable',description:'Genera DXF/PDF de ocurrencias seleccionadas en el operador local dedicado.',steps:['native'],required:[]},
+  {id:'closure',name:'Solo cambios literales',description:'Actualizar CSV/XLSX/DOCX y atributos DXF existentes; no geometría.',steps:['closure'],required:['closure']},
   {id:'gate',name:'Solo control de entrega',description:'Validar códigos y revisiones PDF/DXF.',steps:['gate'],required:['gate']},
   {id:'ledger',name:'Ya tengo ambos recibos',description:'Unir evidencias y preparar revisión de planos.',steps:['ledger','human'],required:['ledger']},
   {id:'internal',name:'QA de emisión interna',description:'Revisar una emisión propia del proyecto.',steps:['internal'],required:[]},
@@ -97,14 +99,15 @@ export default function ReleaseCase(){
     activeSession?.kind==='project'?['Revisar requisitos del proyecto','/proyectos']:['Revisar contenido de planos','/verificacion-campos-pdf'];
 
   const needsDemoInputs=activeSession?.kind==='demo'&&!current?.demoInputs;
-  const firstDemo=release&&(!activeSession||needsDemoInputs);
+  const nativeMode=mode==='native';
+  const firstDemo=release&&!nativeMode&&(!activeSession||needsDemoInputs);
   const nextLabel= !linked.closure?'1 · Actualiza los registros':!linked.gate?'2 · Comprueba títulos de láminas':!e.mapping||!linked.ledger?'3 · Vincula cambios con láminas':activeSession?.kind==='project'?'4 · Registra y revisa evidencia':'4 · Revisa el contenido real de los planos';
   return <Stack spacing={{xs:1.5,sm:2}}>
     <Paper id="inicio-flujo" sx={{p:{xs:2,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}>
       <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
-      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>De un cambio aprobado a una entrega revisable</Typography>
-      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>Actualiza registros y verifica la entrega con evidencia.</Typography>
-      {activeSession&&!needsDemoInputs&&<Box sx={{mt:2}} aria-live="polite">
+      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>{nativeMode?'De un IFC a un borrador parcial revisable':'De un cambio aprobado a una entrega revisable'}</Typography>
+      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza registros y verifica la entrega con evidencia.'}</Typography>
+      {activeSession&&!needsDemoInputs&&!nativeMode&&<Box sx={{mt:2}} aria-live="polite">
         <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · siguiente paso</Typography>
         <Typography fontWeight={700}>{nextLabel}</Typography>
       </Box>}
@@ -112,17 +115,19 @@ export default function ReleaseCase(){
       {firstDemo&&<Typography sx={{color:'#c7d8e9',mt:1}} variant="body2">Ejemplo con archivos ficticios, sin datos propios ni proyecto.</Typography>}
       <Stack direction={{xs:'column',sm:'row'}} spacing={.75} sx={{mt:1.5}}>
         {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
-        {activeSession&&!needsDemoInputs&&<Button ref={nextActionRef} component={Link} to={nextSession[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{nextSession[0]}</Button>}
+        {activeSession&&!needsDemoInputs&&!nativeMode&&<Button ref={nextActionRef} component={Link} to={nextSession[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{nextSession[0]}</Button>}
+        {nativeMode&&<Button component="a" href="#operador-ifc-parcial" variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>Ver operador IFC parcial</Button>}
         {!activeSession&&<Button component={Link} to="/proyectos" variant="outlined" color="inherit">Trabajar con mi proyecto</Button>}
       </Stack>
-      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button><Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button></Stack>
-      {!activeSession&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" sx={{color:'#c7d8e9'}}>Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
+      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button>{!nativeMode&&<Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button>}</Stack>
+      {!activeSession&&!nativeMode&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" sx={{color:'#c7d8e9'}}>Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
       {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
       {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
-      {activeSession?.kind==='demo'&&current?.demoInputs&&<Typography variant="body2" sx={{mt:1,color:'#c7d8e9'}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
+      {activeSession?.kind==='demo'&&current?.demoInputs&&!nativeMode&&<Typography variant="body2" sx={{mt:1,color:'#c7d8e9'}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
     </Paper>
     {activeSession&&<ReleaseSessionBanner/>}
-    <Alert severity="warning">Sólo cambios autorizados. Metadatos no prueban contenido: revisión humana pendiente. No es aprobación profesional.</Alert>
+    {nativeMode&&activeSession&&<Alert severity="info">El operador IFC parcial es independiente de esta sesión de cierre documental; no consume ni conserva sus tres recibos.</Alert>}
+    <Alert severity="warning">{nativeMode?"Sólo originales autorizados y ocurrencias explícitas. La producción parcial no demuestra integridad de una planta ni sustituye la revisión humana.":"Sólo cambios autorizados. Metadatos no prueban contenido: revisión humana pendiente. No es aprobación profesional."}</Alert>
     <Paper component="section" id="elegir-flujo" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Typography component="h2" variant="h6">¿Qué necesitas hacer hoy?</Typography>
       <Typography color="text.secondary" variant="body2" sx={{mb:1.5}}>Selecciona solo el alcance que corresponde a tu trabajo.</Typography>
@@ -141,7 +146,7 @@ export default function ReleaseCase(){
         <Typography component="h2" variant="h6">{selected.name}</Typography>
         {!activeSession&&total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
       </Stack>
-      {activeSession?<><Typography fontWeight={700}>{Object.values(linked).filter(Boolean).length} de 3 recibos exactos conservados en esta sesión</Typography>
+      {nativeMode?<Typography variant="body2" color="text.secondary">Primera producción parcial separada. Revisa las instrucciones del operador, no se genera ni se conserva automáticamente ningún archivo.</Typography>:activeSession?<><Typography fontWeight={700}>{Object.values(linked).filter(Boolean).length} de 3 recibos exactos conservados en esta sesión</Typography>
         <LinearProgress variant="determinate" value={100*Object.values(linked).filter(Boolean).length/3} aria-label="Recibos exactos conservados"/>
         <Stack direction="row" spacing={.5} useFlexGap flexWrap="wrap">
           <Chip label={linked.closure?'Cierre conservado':'Cierre pendiente'} color={linked.closure?'info':'default'}/>
@@ -159,16 +164,16 @@ export default function ReleaseCase(){
         <Typography variant="caption" color="text.secondary">Las marcas existen solo mientras esta vista está abierta; no validan archivos, no se guardan en el navegador y no significan aprobación.</Typography>
       </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
     </Stack></Paper>
-    {selected.steps.map((id,index)=><StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} sessionLinked={activeSession?!!linked[id]:null}/>)}
-    <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
+    {selected.steps.map((id,index)=>id==='native'?<NativePartialOperatorGuide key={id} project={activeSession?.kind==='project'?{name:activeSession.name}:null} showReturnLink/>:<StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} sessionLinked={activeSession?!!linked[id]:null}/>)}
+    {!nativeMode&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
       <Typography variant="subtitle1" fontWeight={700}>¿El cambio proviene de un IFC?</Typography>
       <Typography variant="body2" color="text.secondary">Si conservaste el borrador IFC, vuelve a cargar ambas fuentes y el ZIP de cierre para reproducir sus hechos y comprobar las copias emitidas, incluidos atributos DXF declarados. No sustituye la revisión profesional.</Typography>
       <Button component={Link} to="/verificar-cierre-ifc" variant="outlined" sx={{alignSelf:'flex-start'}}>Reverificar origen IFC y copias</Button>
       <Typography variant="subtitle1" fontWeight={700}>¿Reemitiste las láminas PDF?</Typography>
       <Typography variant="body2" color="text.secondary">Vincula un campo de cambio a una caja explícita de una página y contrasta texto nativo con la versión aprobada. Si la evidencia gráfica es ambigua u oculta, queda revisión humana. No se valida el resto del plano.</Typography>
       <Button component={Link} to="/verificacion-campos-pdf" variant="outlined" sx={{alignSelf:'flex-start'}}>Contrastar campos de PDF</Button>
-    </Stack></Paper>
-    <Paper component="section" id="demo-sintetica" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
+    </Stack></Paper>}
+    {!nativeMode&&<Paper component="section" id="demo-sintetica" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
       <Stack spacing={1.5}>
         <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
         <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
@@ -207,6 +212,6 @@ export default function ReleaseCase(){
           </Stack></AccordionDetails>
         </Accordion>
       </Stack>
-    </Paper>
+    </Paper>}
   </Stack>;
 }

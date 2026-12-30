@@ -2,7 +2,10 @@
 // map, CRS, imagery metadata, source identity or site truth is consulted.
 // Both coordinate systems have X right and Y down; positive angles are
 // clockwise on screen. Only the first TWO anchors determine the transform.
+import {polygonRasterScope} from './plusPolygonScenarioModel';
+
 const KEYS=['imageWidthPx','imageHeightPx','parcel','localPointsM','imagePointsPx','tolerancePx'];
+const POLYGON_KEYS=['imageWidthPx','imageHeightPx','parcelVerticesM','footprintVerticesM','localPointsM','imagePointsPx','tolerancePx'];
 const RECT_KEYS=['x','y','width','depth'];
 const TRANSFORM_KEYS=['a','b','c','d','e','f','scalePxPerM','rotationDeg'];
 
@@ -46,29 +49,43 @@ function triangle(p){
  * a blocked diagnostic and NEVER a usable transform or projected parcel. */
 export function registerPlusContext(input){
   if(!exact(input,KEYS))throw new Error('Se requieren exactamente la imagen, parcela y tres controles explícitos.');
-  const {imageWidthPx:W,imageHeightPx:H,parcel,localPointsM,imagePointsPx,tolerancePx}=input;
+  const {parcel}=input;
+  if(!validRect(parcel)||parcel.x!==0||parcel.y!==0||parcel.width<.001||parcel.depth<.001)
+    throw new Error('Se requiere la parcela rectangular local de origen (0,0).');
+  return registerSimilarity(input,parcel.width,parcel.depth,p=>inside(p,parcel.width,parcel.depth),corners(parcel));
+}
+
+/** Existing explicit parcel and accepted footprint, not a fitted/estimated site. */
+export function registerPlusPolygonContext(input){
+  if(!exact(input,POLYGON_KEYS))throw new Error('Se requieren exactamente la imagen, los dos polígonos y tres controles explícitos.');
+  const {parcelVerticesM,footprintVerticesM}=input;
+  const scope=polygonRasterScope(parcelVerticesM,footprintVerticesM);
+  return registerSimilarity(input,scope.width,scope.depth,scope.contains,parcelVerticesM,footprintVerticesM);
+}
+
+function registerSimilarity(input,width,depth,contains,parcelVertices,footprintVertices=null){
+  const {imageWidthPx:W,imageHeightPx:H,localPointsM,imagePointsPx,tolerancePx}=input;
   const lim=PLUS_RASTER_LIMITS;
   if(!Number.isSafeInteger(W)||!Number.isSafeInteger(H)||W<1||H<1||
      W>lim.maxSidePx||H>lim.maxSidePx||W*H>lim.maxPixels)
     throw new Error('Dimensiones de imagen fuera del límite explícito.');
-  if(!validRect(parcel)||parcel.x!==0||parcel.y!==0||parcel.width<.001||parcel.depth<.001)
-    throw new Error('Se requiere la parcela rectangular local de origen (0,0).');
   if(!points(localPointsM)||!points(imagePointsPx))
     throw new Error('Se requieren exactamente tres pares de coordenadas numéricas finitas.');
   if(!finite(tolerancePx)||tolerancePx<lim.minTolerancePx||tolerancePx>lim.maxTolerancePx)
     throw new Error('Declara una tolerancia entre 0,25 y 50 píxeles naturales.');
-  const result=(reason,residualPx=null,transform=null,parcelPolygonPx=null)=>({
+  const result=(reason,residualPx=null,transform=null,parcelPolygonPx=null,footprintPolygonPx=null)=>({
     status:reason===null?'registration_ready':'blocked',reason,residualPx,tolerancePx,transform,parcelPolygonPx,
-    limitations:[...PLUS_RASTER_LIMITATIONS],
+    ...(footprintVertices===null?{}:{footprintPolygonPx}),
+    limitations:[...PLUS_RASTER_LIMITATIONS,...(footprintVertices===null?[]:['Sólo se proyectan los vértices de parcela y huella expresamente declaradas; ningún control puede caer fuera del polígono local ni se ajustan o recortan sus límites.'])],
   });
-  if(!localPointsM.every(p=>inside(p,parcel.width,parcel.depth))||
+  if(!localPointsM.every(contains)||
      !imagePointsPx.every(p=>inside(p,W,H)))
     return result('control_outside_bounds');
 
   const local=triangle(localPointsM),image=triangle(imagePointsPx);
   // A long baseline and an independently displaced control are prerequisites,
   // not fitted outcomes. Their tests are scale-relative on each domain.
-  if(local.baseline<Math.max(.001,.02*Math.hypot(parcel.width,parcel.depth)))
+  if(local.baseline<Math.max(.001,.02*Math.hypot(width,depth)))
     return result('local_baseline_too_short');
   if(image.baseline<Math.max(4,.005*Math.hypot(W,H)))
     return result('image_baseline_too_short');
@@ -95,15 +112,17 @@ export function registerPlusContext(input){
     return result('tolerance_too_large_for_controls',residualPx);
   if(residualPx>tolerancePx)return result('third_control_residual_exceeds_tolerance',residualPx);
 
-  const poly=corners(parcel).map(p=>project(p,t));
-  if(!poly.every(point))return result('nonfinite_transform',residualPx);
+  const poly=parcelVertices.map(p=>project(p,t)),foot=footprintVertices===null?null:footprintVertices.map(p=>project(p,t));
+  if(!poly.every(point)||(foot!==null&&!foot.every(point)))return result('nonfinite_transform',residualPx);
   // Entire conceptual parcel must be in the selected raster. This epsilon is
   // solely for binary floating arithmetic at an exact boundary, not the
   // user tolerance and not a clipping/relocation allowance.
   const epsilon=1e-9*Math.max(W,H);
-  if(!poly.every(p=>p[0]>=-epsilon&&p[0]<=W+epsilon&&p[1]>=-epsilon&&p[1]<=H+epsilon))
+  const within=p=>p[0]>=-epsilon&&p[0]<=W+epsilon&&p[1]>=-epsilon&&p[1]<=H+epsilon;
+  if(!poly.every(within))
     return result('parcel_outside_image',residualPx);
-  return result(null,residualPx,t,poly);
+  if(foot!==null&&!foot.every(within))return result('footprint_outside_image',residualPx);
+  return result(null,residualPx,t,poly,foot);
 }
 
 /** Map an existing local conceptual rectangle after successful registration.
@@ -111,7 +130,7 @@ export function registerPlusContext(input){
  * Reject out-of-scope rectangles rather than extending the conceptual overlay. */
 export function projectPlusRect(rect,registration){
   const t=registration?.transform,parcel=registration?.parcelPolygonPx;
-  if(!validRect(rect)||registration?.status!=='registration_ready'||registration.reason!==null||
+  if(!validRect(rect)||registration?.status!=='registration_ready'||registration.reason!==null||Object.hasOwn(registration,'footprintPolygonPx')||
      !exact(t,TRANSFORM_KEYS)||!Object.values(t).every(finite)||t.a!==t.d||t.c!==-t.b||
      t.scalePxPerM!==Math.hypot(t.a,t.b)||t.scalePxPerM<PLUS_RASTER_LIMITS.minScalePxPerM||
      t.scalePxPerM>PLUS_RASTER_LIMITS.maxScalePxPerM||

@@ -115,7 +115,7 @@ def run():
             full.focus();page.keyboard.press("ArrowRight")
             assert page.get_by_role("radio",name="Solo evidencia IFC",exact=False).is_checked()
             page.keyboard.press("ArrowLeft");assert full.is_checked()
-            check=page.get_by_role("checkbox",name="Tengo el ZIP de cierre tabular")
+            check=page.get_by_role("checkbox",name="Tengo el ZIP de cierre documental")
             check.focus();page.keyboard.press("Space");assert check.is_checked()
             page.get_by_text("1 de 3 entregables marcados como preparados (declaración personal)",exact=True).wait_for()
             demo=page.get_by_role("button",name="Abrir archivos e instrucciones del ejemplo")

@@ -12,7 +12,7 @@ test('full workflow declares only preparation, never approval, and links evidenc
  expect(screen.getByRole('link',{name:'Abrir cierre de cambios'}).getAttribute('href')).toBe('/cierre-cambios');
  expect(screen.getByRole('link',{name:'Abrir control de entrega'}).getAttribute('href')).toBe('/control-entrega');
  expect(screen.getByRole('link',{name:'Abrir expediente'}).getAttribute('href')).toBe('/expediente-cambio');
- ['Tengo el ZIP de cierre tabular','Tengo el reporte JSON del control','Tengo el expediente y la lista de revisión'].forEach(n=>fireEvent.click(screen.getByRole('checkbox',{name:n})));
+ ['Tengo el ZIP de cierre documental','Tengo el reporte JSON del control','Tengo el expediente y la lista de revisión'].forEach(n=>fireEvent.click(screen.getByRole('checkbox',{name:n})));
  expect(screen.getByText('3 de 3 entregables marcados como preparados (declaración personal)')).toBeTruthy();
  expect(screen.getByText('Contenido: revisión humana pendiente')).toBeTruthy();
  expect(screen.getByText('Los archivos están marcados como preparados. Verifica sus estados en las herramientas; la revisión profesional sigue pendiente.')).toBeTruthy();
@@ -47,10 +47,22 @@ test('demo has actual route handoffs and all synthetic inputs, with stale drawin
 test('preparation is volatile, not persisted to storage or private file upload',()=>{
  const storage=jest.spyOn(Storage.prototype,'setItem');
  const view=setup();
- fireEvent.click(screen.getByRole('checkbox',{name:'Tengo el ZIP de cierre tabular'}));
+ fireEvent.click(screen.getByRole('checkbox',{name:'Tengo el ZIP de cierre documental'}));
  expect(screen.getByText('1 de 3 entregables marcados como preparados (declaración personal)')).toBeTruthy();
  expect(view.container.querySelector('input[type=file]')).toBeNull();
  view.unmount();setup();
  expect(screen.getByText('0 de 3 entregables marcados como preparados (declaración personal)')).toBeTruthy();
  expect(storage).not.toHaveBeenCalled();storage.mockRestore();
+});
+test('literal DXF and partial editable IFC are distinct explicit scopes',()=>{
+ setup();
+ fireEvent.click(screen.getByRole('radio',{name:/Solo cambios literales/}));
+ expect(screen.getByRole('link',{name:'Abrir cierre de cambios'})).toBeTruthy();
+ expect(screen.getAllByText(/ATTRIB DXF|atributos DXF existentes/).length).toBeGreaterThan(0);
+ fireEvent.click(screen.getByRole('radio',{name:/Borrador IFC parcial editable/}));
+ expect(screen.getByRole('heading',{name:'De un IFC a un borrador parcial revisable'})).toBeTruthy();
+ expect(screen.getByText(/scripts\/large_selected_ifc_portal.py/)).toBeTruthy();
+ expect(screen.queryByRole('link',{name:'Abrir cierre de cambios'})).toBeNull();
+ expect(screen.queryByRole('checkbox')).toBeNull();
+ expect(screen.getByRole('link',{name:'Volver a la cartera y localizar el proyecto'}).getAttribute('href')).toBe('/proyectos');
 });

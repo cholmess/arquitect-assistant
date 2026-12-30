@@ -1,7 +1,8 @@
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {decodeAuthorizedRaster,RASTER_MAX} from './plusRasterFile';
-import {registerPlusContext,projectPlusRect} from './plusRasterRegistration';
+import {registerPlusContext,registerPlusPolygonContext,projectPlusRect} from './plusRasterRegistration';
+import {verifyPolygonGeometry,polygonRasterControlNumber} from './plusPolygonScenarioModel';
 
 const rect=r=>r&&['x','y','width','depth'].every(k=>typeof r[k]==='number'&&Number.isFinite(r[k]))&&r.width>0&&r.depth>0;
 const blank=()=>Array.from({length:3},()=>({px:'',py:'',x:'',y:''}));
@@ -17,7 +18,8 @@ const reasonText={
  nonfinite_transform:'No se pudo calcular una transformación finita.',
  tolerance_too_large_for_controls:'La tolerancia es demasiado amplia respecto a la separación de los controles.',
  third_control_residual_exceeds_tolerance:'El tercer control excede la tolerancia declarada.',
- parcel_outside_image:'La parcela completa quedaría parcialmente fuera de la imagen.'
+ parcel_outside_image:'La parcela completa quedaría parcialmente fuera de la imagen.',
+ footprint_outside_image:'La huella completa quedaría parcialmente fuera de la imagen.'
 };
 function RasterView({raster,fit,onPixel,pick}){
  const canvas=useRef(null);
@@ -32,9 +34,22 @@ function RasterView({raster,fit,onPixel,pick}){
  </Box>;
 }
 export default function PlusRasterContext({scenarioEnvelope,sourceStatus,scenarioKey}){
- const parcel=scenarioEnvelope?.rectangles?.parcel,footprint=scenarioEnvelope?.rectangles?.footprint;
  const key=JSON.stringify([sourceStatus,scenarioKey,scenarioEnvelope]);
- const valid=sourceStatus==='operator_declared'&&typeof scenarioKey==='string'&&/^[a-f0-9]{64}$/.test(scenarioKey)&&scenarioEnvelope?.status==='scenario_ready'&&rect(parcel)&&rect(footprint);
+ const geometry=useMemo(()=>{
+  if(sourceStatus!=='operator_declared'||typeof scenarioKey!=='string'||!/^[a-f0-9]{64}$/.test(scenarioKey)||scenarioEnvelope?.status!=='scenario_ready')return null;
+  if(scenarioEnvelope.schema==='plus-local-polygon-envelope/v1'||Object.hasOwn(scenarioEnvelope,'polygons')){
+   // Parent has already read/verified the exact report and raw digest; the
+   // overlay checks its complete geometric assumptions and ready footprint
+   // again locally. Neither this digest nor the fit authenticate a real site.
+   try{
+    if(!(verifyPolygonGeometry(scenarioEnvelope,scenarioEnvelope.assumptions)>0))return null;
+    return {polygon:true,parcel:scenarioEnvelope.polygons.parcel,footprint:scenarioEnvelope.polygons.accepted_footprint};
+   }catch{return null;}
+  }
+  const parcel=scenarioEnvelope.rectangles?.parcel,footprint=scenarioEnvelope.rectangles?.footprint;
+  return rect(parcel)&&rect(footprint)?{polygon:false,parcel,footprint}:null;
+ },[key,sourceStatus,scenarioKey,scenarioEnvelope]);
+ const valid=!!geometry,parcel=geometry?.parcel,footprint=geometry?.footprint,polygon=geometry?.polygon===true;
  const [scope,setScope]=useState(null),[file,setFile]=useState(null),[raster,setRaster]=useState(null),[points,setPoints]=useState(blank),[tolerance,setTolerance]=useState(''),[pick,setPick]=useState(null),[fit,setFit]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const current=useRef(key),permission=useRef(null),epoch=useRef(0),bitmap=useRef(null),alive=useRef(true),running=useRef(false);
  current.current=key;
@@ -64,12 +79,17 @@ export default function PlusRasterContext({scenarioEnvelope,sourceStatus,scenari
   if(!shown||permission.current!==key||!valid)return;
   setFit(null);setError('');
   if(!points.every(p=>Object.values(p).every(numeric))||!numeric(tolerance)){setError('Completa los tres pares de puntos y una tolerancia explícita, en píxeles.');return;}
-  try{const result=registerPlusContext({imageWidthPx:shown.width,imageHeightPx:shown.height,parcel,localPointsM:points.map(p=>[Number(p.x),Number(p.y)]),imagePointsPx:points.map(p=>[Number(p.px),Number(p.py)]),tolerancePx:Number(tolerance)});setPick(null);setFit({key,...result,footprintPolygonPx:result.status==='registration_ready'?projectPlusRect(footprint,result):null});}
+  try{
+   const number=polygon?polygonRasterControlNumber:Number;
+   const input={imageWidthPx:shown.width,imageHeightPx:shown.height,localPointsM:points.map(p=>[number(p.x),number(p.y)]),imagePointsPx:points.map(p=>[number(p.px),number(p.py)]),tolerancePx:number(tolerance)};
+   const result=polygon?registerPlusPolygonContext({...input,parcelVerticesM:parcel,footprintVerticesM:footprint}):registerPlusContext({...input,parcel});
+   setPick(null);setFit({key,...result,footprintPolygonPx:polygon?result.footprintPolygonPx:result.status==='registration_ready'?projectPlusRect(footprint,result):null});
+  }
   catch(e){setError(e.message||'No se pudo comprobar el registro manual.');}
  }
  const visibleFit=shown&&fit?.key===key?fit:null;
  if(!valid)return null;
- return <Paper component="section" aria-label="Contexto de imagen local autorizada" variant="outlined" sx={{p:{xs:1.5,sm:2},minWidth:0,overflowWrap:'anywhere'}}>
+ return <Paper component="section" aria-label={polygon?"Contexto de imagen local autorizada · polígono":"Contexto de imagen local autorizada"} variant="outlined" sx={{p:{xs:1.5,sm:2},minWidth:0,overflowWrap:'anywhere'}}>
   <Stack spacing={1.5}>
    <Typography component="h2" variant="h6" fontWeight={700}>Contexto visual local · experimental</Typography>
    <Alert severity="warning">La imagen no demuestra la ubicación, los límites ni la disponibilidad del terreno. El registro manual aproximado no es georreferenciación, levantamiento, diseño, deslinde ni comprobación normativa. Sólo tú declaras las correspondencias.</Alert>
@@ -84,7 +104,7 @@ export default function PlusRasterContext({scenarioEnvelope,sourceStatus,scenari
      <Typography variant="caption">Imagen leída y decodificada: {shown.width} × {shown.height} px. SHA-256 de bytes locales: {shown.sha}</Typography>
      <RasterView raster={shown} fit={visibleFit} pick={pick} onPixel={onPixel}/>
      {visibleFit?.status==='registration_ready'&&<Typography variant="caption" sx={{fontWeight:700}}>Amarillo: parcela supuesta. Cian: huella conceptual. Registro manual aproximado, no levantamiento ni diseño.</Typography>}
-     <Typography variant="body2">Declara tres correspondencias entre la imagen y la parcela rectangular supuesta, con origen local (0,0) ({parcel.width} × {parcel.depth} m). Los ejes locales y de píxel crecen hacia la derecha y hacia abajo. Dos controles ajustan rotación, escala y desplazamiento; el tercero, independiente y no colineal, comprueba el error. No elijas el tercero para forzar un ajuste.</Typography>
+     <Typography variant="body2">{polygon?'Declara tres correspondencias entre la imagen y la parcela poligonal declarada. Cada control local debe estar dentro o sobre el límite del polígono declarado, no en una concavidad exterior. No se desplazan ni ajustan vértices de la parcela o de la huella aceptada.':<>Declara tres correspondencias entre la imagen y la parcela rectangular supuesta, con origen local (0,0) ({parcel.width} × {parcel.depth} m).</>} Los ejes locales y de píxel crecen hacia la derecha y hacia abajo. Dos controles ajustan rotación, escala y desplazamiento; el tercero, independiente y no colineal, comprueba el error. No elijas el tercero para forzar un ajuste.</Typography>
      {points.map((p,i)=><Box key={i} component="fieldset" sx={{minWidth:0,border:'1px solid',borderColor:'divider',borderRadius:1,p:1,m:0}}><legend>Control {i+1}{i===2?' · comprobación independiente':''}</legend>
       <Button size="small" variant={pick===i?'contained':'outlined'} aria-pressed={pick===i} onClick={()=>{setPick(pick===i?null:i);setFit(null);}}> {pick===i?'Cancelar selección de píxel':'Marcar píxel del control '+(i+1)} </Button>
       {pick===i&&<Typography variant="caption" role="status" display="block">Haz clic en un punto de la imagen o escribe las coordenadas debajo.</Typography>}
