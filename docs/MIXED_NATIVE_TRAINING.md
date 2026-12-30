@@ -11,7 +11,9 @@ stationery with six attributes, native frame/grid/label and nonprinting guide.
 No private frozen operator source or output is copied. The synthetic date is
 intentional, not a current issue date.
 
-Run on Linux from the repository root with the existing backend Python environment (activate the backend virtual environment after installing `backend/requirements.txt`; the local operator commands here do not need a hosted service):
+If the main app is available, open **Preparar borradores de planos IFC en el operador local** in a project and download **IFC mixto y viñeta (ZIP)**. The fixed public source-only ZIP contains the four default files, not exemplar decisions or outputs. Save and unzip locally; it does not launch the operator or authorize any scope.
+
+For developer/admin regeneration, run on Linux from the repository root with the existing backend Python environment (activate the backend virtual environment after installing `backend/requirements.txt`; the local operator commands here do not need a hosted service):
 
 ```sh
 python scripts/generate_mixed_native_training.py --out /tmp/mixed-training
@@ -21,12 +23,12 @@ Choose a **new** directory under an existing parent; it is private (0700) and
 the four local files are private (0600). The generator will not overwrite
 anything. It writes only IFC, DXF, a source index and brief, never a source
 plan, confirmed recipe, generated native draft or receipt. Generated source
-GUIDs are stable synthetic identities; raw writer metadata and SHA may vary
-across runs. Review the exact files from your own run. The index records actual
+GUIDs are stable synthetic identities; raw writer metadata are fixed for this synthetic fixture under the pinned versions.
+Verify the exact source SHA from your own run; another writer version may differ. The index records actual
 generated STEP/GUID/class identities and sample stationery handle declarations,
 not inferred selections. In the default index the stationery and reserved-area confirmations are **false**. The Spanish brief describes the two intended practice views; no engineering scope is chosen on your behalf.
 
-If you are new to the typed JSON formats, use the separate guided exemplar command below first. If continuing from a source-only run, create your own inventory, declaration, reviewed template recipe and explicit selections using the [typed workflow schemas](DECLARED_IFC_NATIVE_DRAFTS.md). Do not reuse inventory, recipe or hashes from a different generated directory: the original writer metadata and resulting byte hashes can differ.
+If you are new to the typed JSON formats, use the separate guided exemplar command below first. If continuing from a source-only run, create your own inventory, declaration, reviewed template recipe and explicit selections using the [typed workflow schemas](DECLARED_IFC_NATIVE_DRAFTS.md). Do not reuse inventory, recipe or hashes from a different generated directory: different writer versions or modified source bytes can change those hashes.
 
 ## Source-only practice in the guided local portal
 

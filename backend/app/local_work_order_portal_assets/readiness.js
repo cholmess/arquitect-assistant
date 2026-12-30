@@ -1,5 +1,5 @@
 'use strict';
-window.installSourceReadiness=({$,access,token,enc,decode,hash,hex,check,readBounded,download,stable,otherBusy,setBusy})=>{
+window.installSourceReadiness=({$,access,token,enc,decode,hash,hex,check,readBounded,download,stable,otherBusy,setBusy,transfer,invalidateTransfer})=>{
  const MiB=1024*1024,MAX=32*MiB,ROOT='office-source-readiness/v1',REPORT='office-source-readiness-report/v1';
  const purposes={native_register:'Registro nativo editable',paper_template:'Plantilla de papel DXF',ifc_model:'Modelo IFC',pdf_issue:'PDF de emisión',other:'Otro / sin adaptador declarado'};
  const limits=['Only explicit named sources and roles. No directory discovery, network or raw content export.',
@@ -26,9 +26,9 @@ window.installSourceReadiness=({$,access,token,enc,decode,hash,hex,check,readBou
  const format=e=>e.name.split('.').pop().toLowerCase();
  const literalLocator=(v,max)=>typeof v==='string'&&Array.from(v).length>0&&Array.from(v).length<=max&&v.trim()===v&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(v)&&(!/^[=+@-]/.test(v.normalize('NFKC').replace(/^[\s\p{Cc}\p{Cf}]+/u,''))||/^-?\p{Nd}+(?:[.,]\p{Nd}+)?$/u.test(v));
  const cap=e=>e.purpose==='native_register'?MiB:e.purpose==='paper_template'?15*MiB:16*MiB;
- let rows=[],epoch=0,controller=null,busy=false,result=null;
- function refresh(){$('readiness-run').disabled=!access||otherBusy()||busy||rows.length===0;$('readiness-add').disabled=!access||rows.length>=12;$('readiness-download').disabled=!result;}
- function invalidate(){epoch++;controller?.abort();controller=null;busy=false;result=null;$('readiness-result').hidden=true;$('readiness-json').textContent='';$('readiness-rows-result').replaceChildren();$('readiness-error').textContent='';$('readiness-operation').textContent='';setBusy(false);refresh();}
+ let rows=[],epoch=0,controller=null,busy=false,result=null,verified=null,eligible=[];
+ function refresh(){$('readiness-run').disabled=!access||otherBusy()||busy||rows.length===0;$('readiness-add').disabled=!access||rows.length>=12;$('readiness-download').disabled=!result;$('readiness-handoff-use').disabled=!access||busy||otherBusy()||!selectionValid();}
+ function invalidate(){invalidateTransfer();verified=null;eligible=[];$('readiness-handoff').hidden=true;$('readiness-handoff-files').replaceChildren();$('readiness-handoff-mode').value='';$('readiness-handoff-status').textContent='';epoch++;controller?.abort();controller=null;busy=false;result=null;$('readiness-result').hidden=true;$('readiness-json').textContent='';$('readiness-rows-result').replaceChildren();$('readiness-error').textContent='';$('readiness-operation').textContent='';setBusy(false);refresh();}
  function element(tag,text){const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;}
  function label(parent,text,control){const l=element('label',text+' ');l.append(control);parent.append(l);return control;}
  function input(parent,key,text,type='text'){const x=element('input');x.type=type;x.dataset.key=key;if(type==='text')x.maxLength=136;label(parent,text,x);return x;}
@@ -134,7 +134,25 @@ window.installSourceReadiness=({$,access,token,enc,decode,hash,hex,check,readBou
   }
   check(equal(r.status_counts,statuses),'Resumen de conteos contradictorio.');return r;
  }
- function show(raw,r){
+ function selection(){const checked=eligible.filter(x=>x.control.checked),models=checked.filter(x=>x.entry.purpose==='ifc_model'),templates=checked.filter(x=>x.entry.purpose==='paper_template');return {models,templates,mode:$('readiness-handoff-mode').value};}
+ function selectionValid(){const {models,templates,mode}=selection();return !!verified&&templates.length===1&&models.length>0&&models.length<=(mode==='mixed'?1:6)&&['ordinary','mixed'].includes(mode)&&[...models,...templates].every(x=>mode==='mixed'?/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(x.file.name):/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.(ifc|dxf)$/i.test(x.file.name))&&new Set([...models,...templates].map(x=>x.identity.sha256)).size===models.length+1;}
+ function transferSelection(){
+  if(!access||busy||otherBusy()||!selectionValid())return;
+  try{const current=declare(),s=verified;check(equal(current.entries,s.entries)&&current.files.length===s.files.length&&current.files.every((x,i)=>x.f===s.files[i].f),'Declaraciones o originales cambiaron; vuelve a diagnosticar.');
+   const {models,templates,mode}=selection(),selected=[...models,...templates],files=selected.map(x=>x.file),ids=selected.map(x=>x.identity);
+   check(transfer(mode,files,ids),'Compositor ocupado; vuelve a intentar.');$('readiness-handoff-status').textContent='Selección transferida en memoria. Abre el compositor y realiza su inventario independiente. No se ha leído ni enviado ningún archivo en este paso.';
+  }catch(e){$('readiness-handoff-status').textContent=e.message;}refresh();
+ }
+ function show(raw,r,s){
+  verified=s;eligible=[];$('readiness-handoff-files').replaceChildren();
+  for(const row of r.sources){if(!row.permission_declared||!row.identity||!['observed_ifc_scope_pending','observed_template_selection_pending'].includes(row.status))continue;
+   const original=s.files.find(x=>x.e.name===row.name);if(!original)continue;
+   const control=element('input');control.type='checkbox';control.dataset.source=row.name;const identity={name:row.name,...row.identity};
+   label($('readiness-handoff-files'),row.name+' · '+row.role+' · '+row.identity.bytes+' bytes · SHA-256 '+row.identity.sha256,control);
+   eligible.push({control,identity,file:original.f,entry:original.e});control.addEventListener('change',changeSelection);
+  }
+  $('readiness-handoff').hidden=!eligible.some(x=>x.entry.purpose==='ifc_model')||!eligible.some(x=>x.entry.purpose==='paper_template');
+
   result=raw;$('readiness-result').hidden=false;$('readiness-summary').textContent=r.declared_sources+' fuentes declaradas · '+r.exact_source_hashes_observed+' huellas exactas · '+r.sources.reduce((n,x)=>n+(x.identity?.bytes||0),0)+' bytes leídos · sin evaluación de cobertura ni aprobación. Manifest SHA-256 '+r.manifest.sha256+' · informe SHA-256 '+r.report_sha256+'.';
   $('readiness-json').textContent=decode(raw);
   for(const row of r.sources){const box=element('section');box.append(element('h3',row.name+' · '+row.role),element('p',actions[row.status][0]),element('p',row.identity?row.identity.bytes+' bytes · SHA-256 '+row.identity.sha256:'No leído; sin SHA-256.'),element('p',row.next_action));
@@ -148,9 +166,11 @@ window.installSourceReadiness=({$,access,token,enc,decode,hash,hex,check,readBou
   try{const s=declare(),pins=[],parts=[s.raw];for(const {e,f} of s.files){if(v!==epoch)return;const raw=await f.arrayBuffer();if(v!==epoch)return;check(raw.byteLength===f.size,'Fuente cambió durante lectura.');const sha=await hash(raw);if(v!==epoch)return;pins.push({name:e.name,bytes:raw.byteLength,sha256:sha});parts.push(raw);}
    const pinsRaw=enc.encode(stable(pins)),body=new Blob([parts[0],pinsRaw,...parts.slice(1)]);
    const response=await fetch('/source-readiness',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-Readiness-Manifest-Length':String(s.raw.byteLength),'X-Readiness-Pins-Length':String(pinsRaw.byteLength)},body,signal:c.signal,cache:'no-store',credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'});
-   check(response.ok,'Diagnóstico rechazado o operador ocupado. Revisa declaraciones y límites.');check(response.headers.get('content-type')==='application/json','Formato de informe local inesperado.');const raw=await readBounded(response,128*1024,c.signal);if(v!==epoch)return;const r=await validate(raw,s,pins);if(v!==epoch)return;show(raw,r);
+   check(response.ok,'Diagnóstico rechazado o operador ocupado. Revisa declaraciones y límites.');check(response.headers.get('content-type')==='application/json','Formato de informe local inesperado.');const raw=await readBounded(response,128*1024,c.signal);if(v!==epoch)return;const r=await validate(raw,s,pins);if(v!==epoch)return;show(raw,r,s);
   }catch(e){if(v===epoch&&!c.signal.aborted)$('readiness-error').textContent=e.message;}finally{if(v===epoch){busy=false;controller=null;setBusy(false);$('readiness-operation').textContent='';refresh();}}
  }
+ function changeSelection(){invalidateTransfer();$('readiness-handoff-status').textContent='';refresh();}
+ $('readiness-handoff-mode').addEventListener('change',changeSelection);$('readiness-handoff-use').addEventListener('click',transferSelection);
  $('readiness-add').addEventListener('click',add);$('readiness-run').addEventListener('click',run);$('readiness-download').addEventListener('click',()=>download(result,'diagnostico-fuentes.json','application/json'));
  refresh();return refresh;
 };

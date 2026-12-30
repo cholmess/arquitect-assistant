@@ -86,3 +86,44 @@ terminado; no dejarlo como servicio permanente. Custodia o elimina únicamente
 descargas de prueba y datos del navegador conforme al procedimiento interno;
 este preflight no elimina archivos ni cambia políticas del equipo. No garantiza
 que el sistema operativo no use swap, cachés o telemetría.
+
+
+## 3. Alcance de instalación: Docker Desktop no calificado para el operador
+
+El [piloto Compose](../LOCAL_PILOT.md) empaqueta sólo la aplicación principal
+local. No incluye ni publica el portal opcional de órdenes y revisión de
+planos. Para éste sigue vigente el procedimiento Linux x86_64/Python de esta
+guía. No se ha calificado la operación en Windows, macOS, Docker Desktop,
+WSL ni emulación ARM; no cambiar la escucha local ni usar túneles para evitar
+esta limitación.
+
+El portal exige el par y la dirección del servidor **realmente** locales en
+ASGI, además del Host y Origin exactos, token efímero y rechazo de cabeceras de
+reenvío. [Docker Desktop describe](https://docs.docker.com/desktop/features/networking/)
+un reenvío desde el host hacia la IP interna del contenedor: publicar
+`127.0.0.1` no demuestra identidad del par local dentro del contenedor. Las
+[advertencias oficiales de publicación](https://docs.docker.com/engine/network/port-publishing/)
+incluyen acceso desde la red L2 en Engine anterior a 28 y efectos de rutas
+directas. El guard del portal no debe relajarse para acomodar NAT.
+
+Una futura prueba independiente necesitaría, antes de afirmar soporte:
+
+- Servicio y red dedicados opt-in (no proxy de la aplicación principal), Engine
+  28+, publicación IPv4 sólo loopback, sin red host, enrutamiento directo, socket
+  Docker ni montajes de fuentes. Un eventual relay de destino fijo al portal
+  loopback sería un nuevo límite de confianza, no prueba de identidad del par.
+- Token nuevo por sesión, sin registro ni persistencia; ejecución no root,
+  recursos y carga acotados, mismo cupo único hasta envío/limpieza, cancelación
+  y timeout con recolección de trabajadores. Sin archivos del cliente
+  persistentes, sin garantía de borrado de memoria/swap del anfitrión.
+- Pruebas reales de acceso desde navegador local y rechazo de Host/Origin/token
+  incorrectos, cabeceras de reenvío, visitantes externos, interfaces LAN/IPv6 y
+  otros contenedores/VM; pruebas de límite, cancelación, cierre y reinicio.
+  Verificar desde un segundo equipo, no sólo desde el anfitrión.
+- Validación presencial y de las políticas de red/recursos de cada combinación
+  Windows/macOS/Engine probada; un CI Linux sintético no la sustituye.
+
+Esta evaluación fue documental: no había motor/socket Docker disponible en el
+entorno de revisión, no se arrancaron contenedores ni se probaron esas
+plataformas. Es una condición de adopción del piloto, no un despliegue o
+soporte comercial confirmado.

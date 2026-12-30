@@ -1,7 +1,7 @@
 import React from 'react';
-import {Accordion,AccordionSummary,AccordionDetails,Alert,Box,Stack,Typography} from '@mui/material';
+import {Accordion,AccordionSummary,AccordionDetails,Alert,Box,Button,Stack,Typography} from '@mui/material';
 
-// Operator instructions only. No portal address, credential, source file,
+// Operator instructions and opt-in public synthetic static downloads only. No portal address, credential, customer source file,
 // project mutation or inferred requirement/discipline enters this component.
 export default function NativeProjectHandoffGuide(){
  return <Accordion disableGutters variant="outlined">
@@ -16,6 +16,14 @@ export default function NativeProjectHandoffGuide(){
     <Typography fontWeight={700} variant="body2">2. Elige el flujo según los originales autorizados</Typography>
     <Typography variant="body2"><strong>IFC separados por especialidad:</strong> en el operador abre «Primera producción de planos desde IFC nativo» y el inventario/composición de orden. Declara una especialidad por IFC, marco común, niveles, cortes y plantilla DXF. Completa las decisiones en el formulario guiado sin editar JSON; el editor avanzado o la importación son opcionales. Ninguna selección se deduce.</Typography>
     <Typography variant="body2" sx={{mt:.75}}><strong>Un único IFC con vistas de varias especialidades:</strong> abre «Preparar vistas IFC mixtas · asistente de decisiones explícitas». El formulario guía la elección de ocurrencias observadas, vistas, cortes, contexto, plantilla y, si corresponde, Tags literales y colocación. No dupliques un mismo IFC para simular varias especialidades.</Typography>
+    <Box sx={{mt:1}}>
+     <Typography variant="body2" fontWeight={700}>Practica sin archivos de clientes</Typography>
+     <Typography variant="body2">Descarga y descomprime localmente los originales sintéticos con su encargo. No incluyen orden, plan, láminas generadas ni confirmación. La descarga no selecciona fuentes, activa el portal, crea requisitos ni autoriza un caso.</Typography>
+     <Stack spacing={.75} sx={{mt:.75}} alignItems="flex-start">
+      <Button component="a" size="small" variant="outlined" href="/examples/native-training/aurora-ordinario-fuentes.zip" download="aurora-ordinario-fuentes.zip">Descargar fuentes sintéticas: dos IFC y viñeta (ZIP)</Button>
+      <Button component="a" size="small" variant="outlined" href="/examples/native-training/vistas-mixtas-fuentes.zip" download="vistas-mixtas-fuentes.zip">Descargar fuentes sintéticas: IFC mixto y viñeta (ZIP)</Button>
+     </Stack>
+    </Box>
     <Typography variant="caption" color="text.secondary" display="block" sx={{mt:.5}}>Necesitas el operador local opcional instalado en un equipo Linux confiable. Si aún no está habilitado, pide a tu administrador que lo inicie allí. Esta página no lo abre, conecta ni transfiere fuentes; el portal tiene su propio acceso de sesión.</Typography>
    </Box>
    <Box>

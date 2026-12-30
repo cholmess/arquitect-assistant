@@ -32,28 +32,156 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   if(f.has('conversion_chain')){const chain=splitArray(f.get('conversion_chain'));need(chain.length>=1&&chain.length<=12);f.set('conversion_chain','['+chain.map(x=>canonicalFields(remove(x))).join(',')+']');}
   return hash(enc.encode(canonicalFields(f)));
  }
- let files={prior:{},current:{}},state=null,result=null,revision=0,busy=false,abort=null;
+ let files={prior:{},current:{}},state=null,result=null,revision=0,busy=false,abort=null,pendingBatch=null,batchBusy=false;
  function input(s,k){return $('mr-'+s+'-'+k);}
- function refresh(){
-  const selects=[...$('mr-pairs').querySelectorAll('select')],values=selects.map(x=>x.value).filter(Boolean),unique=new Set(values);
-  $('mr-compare').disabled=!access||!state||busy||otherBusy()||!$('mr-frame').checked||!values.length||unique.size!==values.length;
-  $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
-  $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();
+ const batchEl=(s,k)=>$('mr-'+s+'-batch-'+k);
+ const extFor=k=>k==='source'?'.ifc':k==='template'?'.dxf':'.json';
+ const fileOk=(f,k)=>f&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=limits[k]&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(f.name)&&f.name.toLowerCase().endsWith(extFor(k));
+ function assigned(){
+  for(const s of SIDES){const root=$('mr-'+s+'-assigned');if(!root)continue;root.replaceChildren();const n=KEYS.filter(k=>files[s][k]).length;$('mr-'+s+'-assigned-title').textContent=n+'/6 archivos asignados a este lado';root.hidden=!n;
+   for(const k of KEYS){const f=files[s][k];add(root,'li',title[k]+': '+(f?f.name+' · '+f.size+' bytes':'sin seleccionar'));}
+  }
  }
- function invalidate(clearPairs=true){
-  revision++;abort?.abort();abort=null;busy=false;setBusy(false);result=null;$('mr-result').hidden=true;$('mr-error').textContent='';$('mr-operation').textContent='';
+ function clearBatch(keepPicker=null){
+  pendingBatch=null;batchBusy=false;
+  for(const s of SIDES){const picker=batchEl(s,'files');if(!picker)continue;if(s!==keepPicker)picker.value='';batchEl(s,'status').textContent='';batchEl(s,'proposal').replaceChildren();batchEl(s,'proposal').hidden=true;}
+ }
+ function revokeBatchForBusy(){
+  if(!pendingBatch||pendingBatch.invalidated)return;
+  revision++;batchBusy=false;pendingBatch.invalidated=true;pendingBatch.proposal=null;
+  const side=pendingBatch.side;batchEl(side,'files').value='';batchEl(side,'proposal').replaceChildren();batchEl(side,'proposal').hidden=true;
+  batchEl(side,'status').textContent='Otro modo se inició. La propuesta se invalidó; descarta el lote o selecciona nuevamente los seis archivos.';
+ }
+ function preflightBatch(side,chosen){
+  if(chosen.length!==KEYS.length)return 'Seleccionaste '+chosen.length+' archivos; '+(chosen.length<KEYS.length?(KEYS.length-chosen.length===1?'falta 1 archivo':'faltan '+(KEYS.length-chosen.length)+' archivos'):(chosen.length-KEYS.length===1?'hay 1 archivo de más':'hay '+(chosen.length-KEYS.length)+' archivos de más'))+'. Deben ser exactamente seis antes de leer.';
+  const other=side==='prior'?'current':'prior',previous=KEYS.map(k=>files[other][k]),zero='0'.repeat(64);
+  let total=previous.reduce((n,f)=>n+(f?.size||0),0);
+  for(const f of chosen){const k=f.name.toLowerCase().endsWith('.ifc')?'source':f.name.toLowerCase().endsWith('.dxf')?'template':'plan';if(!fileOk(f,k))return 'Archivo o tamaño fuera de límites: '+f.name+'.';total+=f.size;}
+  // If both sides have six selected files, even the shortest possible
+  // explicit pairing must fit. Role ordering does not affect metadata
+  // length; fixed-length SHA placeholders are used only for this lower
+  // bound, never assignment. Actual pairing length is checked in run().
+  let minimum=0;
+  if(previous.every(Boolean)){
+   const pin=f=>({name:f.name,bytes:f.size,sha256:zero}),pins=fs=>Object.fromEntries(KEYS.map((k,i)=>[k,pin(fs[i])]));
+   const pairBytes=enc.encode(stable({schema:'mixed-native-plan-pairing/v1',prior_plan:{bytes:1,sha256:zero},current_plan:{bytes:1,sha256:zero},confirm_same_project_frame_no_transform:true,view_pairs:[{prior_view_id:'A',current_view_id:'B'}]})).byteLength;
+   const meta={schema:'local-mixed-revision-inputs/v1',pairing_raw:{bytes:pairBytes,sha256:zero}};meta[side]=pins(chosen);meta[other]=pins(previous);
+   minimum=pairBytes+enc.encode(stable(meta)).byteLength;
+  }
+  return total>=CAP||total+minimum>CAP?'Los doce archivos y sus declaraciones deben caber en 32 MiB, antes de leer. Usa CLI si corresponde.':null;
+ }
+ const batchCurrent=(p,v)=>pendingBatch===p&&!p.invalidated&&revision===v&&!otherBusy()&&!busy;
+ async function proposeBatch(p,v){
+  const pre=preflightBatch(p.side,p.chosen);need(!pre,pre);
+  const records=[],plans=[];
+  for(const f of p.chosen){need(batchCurrent(p,v),'Selección de lote cambió.');const raw=await f.arrayBuffer();need(batchCurrent(p,v)&&raw.byteLength===f.size,'Archivo o selección de lote cambió.');
+   const pin={name:f.name,bytes:f.size,sha256:await hash(raw)};need(batchCurrent(p,v),'Selección de lote cambió.');
+   const record={file:f,pin};records.push(record);
+   if(!f.name.toLowerCase().endsWith('.json'))continue;
+   // Only a unique ready native plan with exact self digest is a role
+   // anchor. Other JSON roles are assigned by the plan's raw byte pins,
+   // never filenames or parsed content classification.
+   try{const parsed=dParse(decode(raw),true),q=parsed.value;
+    if(['declared-ifc-native-plan/v1','declared-ifc-native-literal-tags-plan/v1'].includes(q?.schema)&&q.status==='ready_for_exact_native_draft_confirmation'&&Array.isArray(q.blockers)&&!q.blockers.length&&hex(q.confirmation_sha256)&&['professional_approval','design_inferred','alignment_verified','drawing_written'].every(k=>q[k]===false)&&await hash(enc.encode(parsed.without('confirmation_sha256')))===q.confirmation_sha256)plans.push({record,q});
+   }catch{}
+   need(batchCurrent(p,v),'Selección de lote cambió.');
+  }
+  if(plans.length!==1)return {errors:[plans.length?'Planes JSON exactos ambiguos: hay '+plans.length+' candidatos.':'Falta un plan JSON nativo listo, canónico y con huella interna coherente.'],records};
+  const {record,q}=plans[0],map={plan:record},errors=[],used=new Set([record]);
+  for(const k of KEYS.filter(k=>k!=='plan')){
+   const named=k==='source'||k==='template',pin=named?q[k==='source'?'source':'native_template']:q[k+'_raw'];
+   if(!keys(pin,named?'name bytes sha256':'bytes sha256')||!Number.isSafeInteger(pin.bytes)||pin.bytes<1||pin.bytes>limits[k]||!hex(pin.sha256)||named&&(typeof pin.name!=='string'||!pin.name.toLowerCase().endsWith(extFor(k)))){
+    errors.push(title[k]+': huella ausente o fuera de límites en el plan.');continue;
+   }
+   const hits=records.filter(x=>fileOk(x.file,k)&&eq(named?x.pin:id(x.pin),pin));
+   if(hits.length!==1){errors.push(title[k]+': '+(hits.length?'ambiguo ('+hits.length+' archivos coinciden).':'falta coincidencia exacta.'));continue;}
+   if(used.has(hits[0])){errors.push(title[k]+': el mismo archivo coincide con más de un rol.');continue;}
+   map[k]=hits[0];used.add(hits[0]);
+  }
+  const excess=records.filter(x=>!used.has(x));if(excess.length)errors.push('Sin asignar: '+excess.map(x=>x.pin.name).join(', ')+'.');
+  return {errors,map,records};
+ }
+ function renderBatch(p,proposal){
+  const root=batchEl(p.side,'proposal');root.replaceChildren();root.hidden=false;
+  if(proposal.errors.length){for(const m of proposal.errors)add(root,'p',m,'warning');add(root,'p','Archivos elegidos: '+proposal.records.map(x=>x.pin.name).join(', ')+'.');add(root,'p','Ningún archivo se aplicó. Selecciona otra vez los seis exactos o usa la selección manual.');return;}
+  add(root,'p','Propuesta por huellas exactas; conserva tu revisión explícita. No verifica contenido ni reejecuta el plan.');
+  const list=document.createElement('ul');root.append(list);
+  for(const k of KEYS){const pin=proposal.map[k].pin;add(list,'li',title[k]+': '+pin.name+' · '+pin.bytes+' bytes · SHA-256 '+pin.sha256);}
+ }
+ function pickBatch(side,chosen){
+  invalidate(true,side);if(!chosen.length){void readSelection();return;}
+  const error=preflightBatch(side,chosen);
+  pendingBatch={side,chosen,invalidated:false,proposal:null,error};
+  batchEl(side,'status').textContent=error||'Seis archivos seleccionados. Revisa sus huellas antes de aplicar; la selección actual del lado aún no cambió.';
+  refresh();
+ }
+ async function reviewBatch(side){
+  const p=pendingBatch;if(!p||p.side!==side||p.invalidated||p.error||batchBusy||busy||otherBusy()||!access)return;
+  const v=revision;batchBusy=true;p.proposal=null;batchEl(side,'proposal').replaceChildren();batchEl(side,'proposal').hidden=true;
+  batchEl(side,'status').textContent='Calculando huellas de los seis archivos seleccionados, sin enviarlos…';refresh();
+  try{const proposal=await proposeBatch(p,v);if(!batchCurrent(p,v))return;
+   renderBatch(p,proposal);p.proposal=proposal.errors.length?null:proposal;
+   batchEl(side,'status').textContent=proposal.errors.length?'No hay una asignación exacta completa.':'Coinciden los seis archivos por huellas. Revisa la propuesta; aún no se aplicó.';
+  }catch(e){if(batchCurrent(p,v))batchEl(side,'status').textContent=e.message;}
+  finally{if(batchCurrent(p,v)){batchBusy=false;refresh();}}
+ }
+ async function applyBatch(side){
+  const p=pendingBatch;if(!p||p.side!==side||!p.proposal||p.invalidated||batchBusy||busy||otherBusy()||!access)return;
+  const v=revision,old=p.proposal;batchBusy=true;batchEl(side,'status').textContent='Recomprobando la propuesta exacta antes de aplicarla…';refresh();
+  try{const fresh=await proposeBatch(p,v);if(!batchCurrent(p,v))return;
+   need(!fresh.errors.length&&KEYS.every(k=>old.map[k].file===fresh.map[k].file&&eq(old.map[k].pin,fresh.map[k].pin)),'La propuesta cambió; vuelve a seleccionar.');
+   files[side]=Object.fromEntries(KEYS.map(k=>[k,fresh.map[k].file]));
+   // File inputs cannot safely be populated programmatically. Clear their
+   // old labels; the authoritative in-memory role list shows selected files.
+   for(const k of KEYS)input(side,k).value='';
+   $('mr-'+side+'-manual').open=false;invalidate();assigned();batchEl(side,'status').textContent='Seis archivos aplicados a este lado. Puedes reemplazar cada rol manualmente. Aún debes declarar pares y marco, y comparar.';
+   void readSelection();
+  }catch(e){if(batchCurrent(p,v)){p.proposal=null;batchEl(side,'proposal').replaceChildren();batchEl(side,'proposal').hidden=true;batchEl(side,'status').textContent=e.message;}}
+  finally{if(batchCurrent(p,v)){batchBusy=false;refresh();}}
+ }
+ function discardBatch(side){if(pendingBatch?.side!==side)return;invalidate();batchEl(side,'status').textContent='Lote descartado. Se conserva la selección anterior de este lado, si la había; vuelve a declarar pares y marco.';void readSelection();}
+
+ function refresh(){
+  if(otherBusy())revokeBatchForBusy();
+  const selects=[...$('mr-pairs').querySelectorAll('select')],values=selects.map(x=>x.value).filter(Boolean),unique=new Set(values);
+  $('mr-compare').disabled=!access||!state||busy||!!pendingBatch||batchBusy||otherBusy()||!$('mr-frame').checked||!values.length||unique.size!==values.length;
+  $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
+  $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();$('mr-frame').disabled=!!pendingBatch||batchBusy;
+  for(const s of SIDES){const p=pendingBatch?.side===s?pendingBatch:null;if(!batchEl(s,'files'))continue;const lock=!access||busy||otherBusy()||batchBusy;
+   batchEl(s,'files').disabled=!access||busy||otherBusy();batchEl(s,'review').disabled=lock||!p||p.invalidated||!!p.error;batchEl(s,'apply').disabled=lock||!p||p.invalidated||!p.proposal;batchEl(s,'discard').disabled=!p;
+  }
+ }
+ function clearReport(){
+  result=null;$('mr-result').hidden=true;$('mr-summary').textContent='';$('mr-report-sha').textContent='';
+  $('mr-pair-results').replaceChildren();$('mr-unpaired').textContent='';$('mr-raw').textContent='';$('mr-raw-details').open=false;
+ }
+ function invalidate(clearPairs=true,keepPicker=null){
+  revision++;abort?.abort();abort=null;busy=false;clearBatch(keepPicker);setBusy(false);clearReport();$('mr-error').textContent='';$('mr-operation').textContent='';
   if(clearPairs){state=null;$('mr-pairs').replaceChildren();$('mr-frame').checked=false;$('mr-pins').textContent='';}
   refresh();
  }
  function addInputs(){
-  for(const s of SIDES)for(const k of KEYS){
-   const l=document.createElement('label'),i=document.createElement('input');l.textContent=title[k]+' ';i.type='file';i.id='mr-'+s+'-'+k;i.accept=k==='source'?'.ifc':k==='template'?'.dxf':'.json,application/json';l.append(i);$('mr-'+s).append(l);
-   i.addEventListener('change',()=>{files[s][k]=i.files[0]||null;invalidate();void readSelection();});
-  }
+  for(const s of SIDES){
+   const parent=$('mr-'+s),panel=document.createElement('details');parent.append(panel);add(panel,'summary','Seleccionar los seis archivos juntos (opcional)');
+   add(panel,'p','Elige sólo los seis originales autorizados de este lado, incluido el plan JSON exacto. Se proponen roles por huellas, no nombres de archivos JSON. No se lee una carpeta, no se envía nada, no se aplica automáticamente. Cambiar el lote revoca el informe, pares y marco; puedes descartarlo sin sustituir los archivos asignados.');
+   const label=document.createElement('label'),picker=document.createElement('input');label.textContent='Lote de seis archivos ';picker.type='file';picker.multiple=true;picker.accept='.ifc,.dxf,.json,application/json';picker.id='mr-'+s+'-batch-files';label.append(picker);panel.append(label);
+   picker.addEventListener('change',()=>{const chosen=[...picker.files];pickBatch(s,chosen);});
+   for(const [key,caption,action] of [['review','Revisar lote exacto',()=>reviewBatch(s)],['discard','Descartar lote',()=>discardBatch(s)]]){const b=add(panel,'button',caption);b.type='button';b.id='mr-'+s+'-batch-'+key;b.disabled=true;b.addEventListener('click',action);}
+   const status=add(panel,'p','');status.id='mr-'+s+'-batch-status';status.setAttribute('role','status');
+   const proposed=document.createElement('div');proposed.id='mr-'+s+'-batch-proposal';proposed.hidden=true;panel.append(proposed);
+   const apply=add(panel,'button','Aplicar seis archivos propuestos');apply.type='button';apply.id='mr-'+s+'-batch-apply';apply.disabled=true;apply.addEventListener('click',()=>applyBatch(s));
+   const heading=add(parent,'h4','Archivos asignados a este lado');heading.id='mr-'+s+'-assigned-title';const active=document.createElement('ul');active.id='mr-'+s+'-assigned';parent.append(active);
+   const manual=document.createElement('details');manual.id='mr-'+s+'-manual';manual.open=true;parent.append(manual);add(manual,'summary','Seleccionar o reemplazar archivos individualmente');
+   add(manual,'p','Elige o reemplaza cualquier rol. La lista de arriba muestra los archivos realmente asignados, también si los aplicaste en lote.');
+   for(const k of KEYS){
+    const l=document.createElement('label'),i=document.createElement('input');l.textContent=title[k]+' ';i.type='file';i.id='mr-'+s+'-'+k;i.accept=k==='source'?'.ifc':k==='template'?'.dxf':'.json,application/json';l.append(i);manual.append(l);
+    i.addEventListener('change',()=>{files[s][k]=i.files[0]||null;invalidate();assigned();void readSelection();});
+   }
+  }assigned();
  }
  async function readSelection(){
   const now=revision,chosen={prior:{...files.prior},current:{...files.current}};
-  if(!access||!SIDES.every(s=>KEYS.every(k=>chosen[s][k])))return;
+  if(!access||pendingBatch||!SIDES.every(s=>KEYS.every(k=>chosen[s][k])))return;
   try{
    const pins={},plans={},invs={};let total=0;
    for(const s of SIDES){pins[s]={};
@@ -232,11 +360,84 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   need(eq(r.counts,{paired_views:r.view_pairs.length,comparable_selected_scope_pairs:count,scope_abstained_pairs:r.view_pairs.length-count,unpaired_prior_views:unpairedA.length,unpaired_current_views:unpairedB.length}));
   return r;
  }
+ // Presentation only, after validateReport and exact current selection
+ // checks. No source matching, new interpretation, or review state.
+ const reasonText={
+  different_explicit_frame_declaration:'Distinta declaración explícita del marco de proyecto',
+  different_authored_storey_guid:'Distinto GUID de nivel original',
+  storey_origin_unverified:'Origen del nivel no verificable',
+  different_observed_storey_origin:'Distinto origen observado del nivel',
+  storey_orientation_unverified:'Orientación del nivel no verificable',
+  different_observed_storey_orientation:'Distinta orientación observada del nivel',
+  different_ifc_schema:'Distinto esquema IFC',
+  different_unit_semantics_sha256:'Distinta semántica de unidades IFC',
+  different_declared_role:'Distinto rol declarado',
+  different_mode:'Distinto modo de vista',
+  different_plane_z:'Distinto plano Z declarado',
+  different_band_bottom:'Distinto límite inferior de banda',
+  different_band_top:'Distinto límite superior de banda'
+ };
+ const componentText={paper:'Papel',scale:'Escala',palette_role:'Rol de presentación',sheet_metadata:'Metadatos de lámina',template:'Plantilla exacta',titleblock_spec_sha256:'Especificación de viñeta',extent_m:'Extensión prevista',native_component:'Componente nativo',planned_paths:'Rutas previstas'};
+ const metadataText={project_code:'Código de proyecto',project_title:'Título del proyecto',office:'Oficina',purpose:'Propósito',sheet_id:'Código de lámina',title:'Título',revision:'Revisión',date:'Fecha',prepared_by:'Preparado por',discipline:'Especialidad',level:'Nivel'};
+ const labelText={tag:'Tag literal',tag_utf8_sha256:'Huella del Tag',placement:'Modo/posición declarada',emitted_bbox_m:'Caja emitida',anchor_m:'Ancla (m)',height_m:'Altura (m)'};
+ const contextText={context_pairing_incomplete:'Emparejamiento del contexto incompleto',same_declared_context_pairing_order:'Mismo orden de pares de contexto declarados',declared_context_pairing_order_or_selection_changed:'Cambió la selección u orden de pares de contexto declarados'};
+ const statusText={same_observed_selected_endpoints:'Extremos observados iguales',changed_observed_selected_endpoints:'Extremos observados distintos',omission_to_emitted:'Omisión → emisión',emitted_to_omission:'Emisión → omisión',both_omitted_reason_changed:'Omitidas en ambos · motivo distinto',both_omitted_same_reason:'Omitidas en ambos · mismo motivo',prior_selection_only:'Sólo seleccionadas antes',current_selection_only:'Sólo seleccionadas ahora'};
+ const tagStatusText={same_observed_label_evidence:'evidencia de Tag igual',label_evidence_differs:'evidencia de Tag distinta',prior_label_declaration_only:'Tag sólo declarado antes',current_label_declaration_only:'Tag sólo declarado ahora'};
+ const displayCount=x=>Number.isSafeInteger(x)&&x>=0?String(x):'no informado';
+ const list=x=>x.length?x.join(', '):'ninguno';
+ const value=x=>x===undefined||x===null?'no declarado':typeof x==='string'||typeof x==='number'||typeof x==='boolean'?String(x):JSON.stringify(x);
+ function add(parent,tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e;}
+ function countLine(c){return displayCount(c.selected_occurrences)+' seleccionadas · '+displayCount(c.emitted_occurrences)+' emitidas · '+displayCount(c.omitted_occurrences)+' omitidas · '+displayCount(c.excluded_nonopening_occurrences)+' excluidas · '+displayCount(c.selected_segments)+' segmentos seleccionados';}
+ function renderReport(r,raw,digest){
+  $('mr-summary').textContent=r.counts.paired_views+' pares declarados · '+r.counts.comparable_selected_scope_pairs+' comparables para extremos seleccionados · '+r.counts.scope_abstained_pairs+' abstenciones · '+r.counts.unpaired_prior_views+' anteriores y '+r.counts.unpaired_current_views+' vigentes sin par. Sin equivalencia visual, aprobación o reemisión.';
+  $('mr-report-sha').textContent='SHA-256 informe exacto: '+digest;
+  $('mr-unpaired').textContent='Vistas sin par declarado · anterior: '+list(r.unpaired_prior_view_ids)+' · vigente: '+list(r.unpaired_current_view_ids)+'. No se compararon; no implica adición ni retiro.';
+  const root=$('mr-pair-results');root.replaceChildren();
+  for(const row of r.view_pairs){
+   const comparable=row.selected_comparison_performed,card=document.createElement('details');card.open=true;card.className='mr-view-card';root.append(card);
+   add(card,'summary','Vista '+row.prior_view_id+' → '+row.current_view_id+' · '+(comparable?'Comparación acotada a extremos seleccionados':'Abstención por alcance'),!comparable?'mr-abstained':'');
+   const body=document.createElement('div');card.append(body);
+   if(!comparable){
+    add(body,'p','No se compararon extremos ni Tags por ocurrencia en este par. Motivos: '+row.scope_abstention_reasons.map(k=>(reasonText[k]||k)+' ('+k+')').join('; ')+'.','warning');
+   }else add(body,'p','Ámbito declarado comparable sólo para extremos 2D de ocurrencias seleccionadas. No prueba marco común, igualdad del modelo ni de la lámina.');
+   add(body,'p','Anterior: '+countLine(row.prior_counts));
+   add(body,'p','Vigente: '+countLine(row.current_counts));
+   add(body,'p','Geometría de las ocurrencias excluidas no comparada. Igual cantidad o motivo de omisión no prueba geometría igual.');
+   if(comparable){
+    add(body,'h4','Ocurrencias seleccionadas · comparación');
+    const c=row.selected_status_counts;
+    add(body,'p',statusText.same_observed_selected_endpoints+': '+displayCount(c.same_observed_selected_endpoints??0)+' · '+statusText.changed_observed_selected_endpoints+': '+displayCount(c.changed_observed_selected_endpoints??0));
+    add(body,'p',['omission_to_emitted','emitted_to_omission','both_omitted_reason_changed','both_omitted_same_reason'].map(k=>statusText[k]+': '+displayCount(c[k]??0)).join(' · ')+'. Sin comparación de extremos en estas omisiones.');
+    add(body,'p',['prior_selection_only','current_selection_only'].map(k=>statusText[k]+': '+displayCount(c[k]??0)).join(' · ')+'. Diferencia de selección, no elemento agregado o eliminado del modelo.');
+   }
+   add(body,'h4','Tags literales');
+   const observations=row.selected_rows.filter(x=>x.label_observation),counts={};
+   for(const x of observations){const k=x.label_observation.status;counts[k]=(counts[k]||0)+1;}
+   add(body,'p','Declarados en los planes: anterior '+displayCount(row.prior_label_count)+' · vigente '+displayCount(row.current_label_count)+'. '+(comparable?Object.keys(tagStatusText).map(k=>tagStatusText[k]+': '+displayCount(counts[k]??0)).join(' · ')+'. No prueba visibilidad ni impresión.':'No hubo comparación de Tags por ocurrencia debido a la abstención.'));
+   const changedLabels=observations.filter(x=>x.label_observation.status!=='same_observed_label_evidence');
+   if(changedLabels.length){const detail=document.createElement('details');body.append(detail);add(detail,'summary','Ver diferencias de evidencia de Tag ('+changedLabels.length+')');
+    for(const x of changedLabels){const o=x.label_observation;add(detail,'p',x.guid+' · '+x.type+' · '+tagStatusText[o.status]+': '+value(o.prior?.tag)+' → '+value(o.current?.tag)+(o.changed_fields?.length?' · campos distintos: '+o.changed_fields.map(k=>labelText[k]||k).join(', '):''));}
+   }
+   add(body,'h4','Contexto declarado');const ctx=row.context_comparison;
+   add(body,'p',(contextText[ctx.status]||ctx.status)+' · anterior: '+list(row.prior_context_view_ids)+' · vigente: '+list(row.current_context_view_ids)+'.');
+   if(ctx.prior_unpaired_context_view_ids.length||ctx.current_unpaired_context_view_ids.length)add(body,'p','Contexto sin par · anterior: '+list(ctx.prior_unpaired_context_view_ids)+' · vigente: '+list(ctx.current_unpaired_context_view_ids)+'.','warning');
+   if(ctx.any_paired_context_scope_abstained)add(body,'p','Al menos un par de vistas de contexto también se abstuvo.','warning');
+   add(body,'p','El contexto no verifica equivalencia de contenido de la lámina.');
+   add(body,'h4','Lámina y presentación declaradas');
+   const p=row.presentation,a=p.prior,b=p.current;
+   add(body,'p','Anterior: '+value(a.sheet_metadata.sheet_id)+' · REV '+value(a.sheet_metadata.revision)+' · '+value(a.paper)+' / 1:'+value(a.scale)+' · '+value(a.palette_role));
+   add(body,'p','Vigente: '+value(b.sheet_metadata.sheet_id)+' · REV '+value(b.sheet_metadata.revision)+' · '+value(b.paper)+' / 1:'+value(b.scale)+' · '+value(b.palette_role));
+   add(body,'p','Componentes distintos: '+(p.changed_components.length?p.changed_components.map(k=>componentText[k]||k).join(', '):'ninguno observado')+'. No compara los bytes del dibujo.');
+   if(p.sheet_metadata_changed_fields.length){const detail=document.createElement('details');body.append(detail);add(detail,'summary','Ver campos de lámina distintos ('+p.sheet_metadata_changed_fields.length+')');for(const k of p.sheet_metadata_changed_fields)add(detail,'p',(metadataText[k]||k)+': '+value(a.sheet_metadata[k])+' → '+value(b.sheet_metadata[k]));}
+   if(p.native_component_changed_fields.length)add(body,'p','Campos distintos del componente nativo: '+p.native_component_changed_fields.join(', ')+'.');
+  }
+  $('mr-raw').textContent=decode(raw);
+ }
  async function run(){
-  if(!state||busy||otherBusy()||!access||!$('mr-frame').checked)return;
+  if(!state||pendingBatch||batchBusy||busy||otherBusy()||!access||!$('mr-frame').checked)return;
   const s=state,pairs=[...$('mr-pairs').querySelectorAll('select')].filter(x=>x.value).map(x=>({prior_view_id:x.dataset.prior,current_view_id:x.value}));
   if(!pairs.length||new Set(pairs.map(x=>x.current_view_id)).size!==pairs.length)return;
-  const now=++revision,c=new AbortController();abort=c;busy=true;setBusy(true);result=null;$('mr-result').hidden=true;$('mr-error').textContent='';$('mr-operation').textContent='Reproduciendo los dos planes originales de forma secuencial…';refresh();
+  const now=++revision,c=new AbortController();abort=c;busy=true;setBusy(true);clearReport();$('mr-error').textContent='';$('mr-operation').textContent='Reproduciendo los dos planes originales de forma secuencial…';refresh();
   try{
    const pairing={schema:'mixed-native-plan-pairing/v1',prior_plan:id(s.pins.prior.plan),current_plan:id(s.pins.current.plan),confirm_same_project_frame_no_transform:true,view_pairs:pairs};
    const pr=enc.encode(stable(pairing)),pairID={bytes:pr.byteLength,sha256:await hash(pr)};
@@ -249,10 +450,8 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
    if(!response.ok){let msg='Comparación local no disponible.';try{msg=JSON.parse(decode(raw)).detail||msg;}catch{}throw Error(msg);}
    const r=await validateReport(raw,s,pairing,pairID);
    const digest=await hash(raw);if(now!==revision||c.signal.aborted)return;
-   result=raw;$('mr-result').hidden=false;
-   $('mr-summary').textContent=r.counts.paired_views+' pares declarados · '+r.counts.comparable_selected_scope_pairs+' comparables para endpoints seleccionados · '+r.counts.scope_abstained_pairs+' abstenciones · '+r.counts.unpaired_prior_views+' anteriores y '+r.counts.unpaired_current_views+' vigentes sin par. Sin equivalencia visual, aprobación o reemisión.';
-   $('mr-report-sha').textContent='SHA-256 informe exacto: '+digest;
-  }catch(e){if(now===revision&&!c.signal.aborted)$('mr-error').textContent=e.message;}
+   renderReport(r,raw,digest);result=raw;$('mr-result').hidden=false;
+  }catch(e){if(now===revision&&!c.signal.aborted){clearReport();$('mr-error').textContent=e.message;}}
   finally{if(now===revision){busy=false;abort=null;setBusy(false);$('mr-operation').textContent='';refresh();}}
  }
  $('mr-frame').addEventListener('change',()=>invalidate(false));$('mr-compare').addEventListener('click',run);$('mr-cancel').addEventListener('click',()=>invalidate(false));

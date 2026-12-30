@@ -177,3 +177,198 @@ el informe emitido por ASGI, y se bloquearon sustitución del resultado,
 cambio de archivo del mismo nombre, par duplicado, otro modo ocupado y
 cancelación; no se ejecutó ni se generó un dibujo. No se midió latencia/RSS
 máximos ni se certifica capacidad real de oficina con esta muestra pequeña.
+
+
+The local comparison panel summarizes only the verified report: one card per
+explicit pair with comparable selected endpoints or the exact scope abstention
+reasons; counts refer to selected occurrences (not additions/deletions of the
+model). Omission/selection, literal Tag evidence, declared context pairing,
+metadata/presentation and unpaired views remain distinct. An abstained pair
+does not display endpoint or per-occurrence Tag equality counts. The full
+unchanged JSON is available for inspection and download. Any input or pair
+change, new request or cancellation clears the displayed report, including the
+raw JSON. The cards do not establish alignment, sheet-byte/visual or model
+equivalence, approve content, generate drafts or authorize reissue.
+
+## Evidencia con dos revisiones de fuente publicadas (no sintéticas)
+
+Aalseth Residence, atribución al equipo completo de OpeningDesign,
+**CC BY-SA 4.0**, verificada en los README de ambos commits
+([A](https://github.com/OpeningDesign/Aalseth_Residence/blob/b39c36248d0c167eaf014ea25ca3af12ad074e17/README.md)
+y [B](https://github.com/OpeningDesign/Aalseth_Residence/blob/70e393fddbe19b5e1679150c99327367d3f7b48c/README.md)).
+Los cambios publicados [A](https://github.com/OpeningDesign/Aalseth_Residence/commit/b39c36248d0c167eaf014ea25ca3af12ad074e17)
+y [B](https://github.com/OpeningDesign/Aalseth_Residence/commit/70e393fddbe19b5e1679150c99327367d3f7b48c)
+actualizan el IFC con partes del mismo proyecto; mismo archivo
+`Models & CAD/BIM/3196 Aalseth Lane.ifc`. Las exportaciones originales
+indican 8 y 9 de noviembre de 2019, respectivamente. Identidad del
+proyecto IFC igual, no son archivos de especialidades distintas ni
+revisiones sintéticas plantadas. No se acredita emisión contractual,
+permiso o verificación profesional.
+
+- A: 16,368,508 B,
+  `25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b`.
+- B: 16,515,675 B,
+  `16890fd7fd4e2cbc23afebdd1b387e97d05bf189db574ceb2fb6f5c6c9d0abd3`.
+- Inspección independiente de los originales locales: ambos IFC2X3,
+  factor SI 0.3048 m/pie, mismo contexto 3D con matriz WCS identidad y
+  TrueNorth coincidente, mismo GUID de nivel #145 y matriz compuesta de
+  colocación del nivel. Testigo reproducido por el registro: origen SI
+  `[0,0,0.0603250000000001]`, vertical, rotación XY
+  `-2.380000000000001°` en ambos. Se declara explícitamente mismo marco
+  SI sin transformación **sólo para esta investigación**. Estas
+  observaciones no comprueban georreferenciación ni alineación profesional.
+
+Para repetir: usa sólo originales locales autorizados de los commits fijados
+y comprueba las huellas antes de leer. Se mantuvo la selección anterior
+de [la investigación de escala](MIXED_NATIVE_LICENSED_SCALE.md), sin buscar
+cambios a posteriori. En el inventario exacto de cada original selecciona
+explícitamente el nivel #145 y sus GUID/STEP; muros #31848, #125356,
+#132378 (A), #32810, #126448, #133533 (B) y un mueble #16826 (A),
+#17786 (B). Comprueba GUID único y clase igual de cada par antes de declarar
+la selección. Dos vistas explícitas AR (corte absoluto z=1.260325 m,
+banda 0.060325–2.460325 m) y EQ (proyección z=1.260325 m, banda
+0.060325–1.260325 m); roles de presentación arquitectura y otra
+respectivamente, **sin contexto** en ambas. La única etiqueta de EQ usa
+el Tag escalar literal único del mueble seleccionado, observado por el
+catálogo, offset XY [0,0.5] m respecto del bbox emitido, altura 0.25 m
+declarada por el investigador. No hay simbología ni diseño de equipos.
+Papel de práctica sintético combinado generado localmente con
+`generate_mixed_native_training.py:make_template()`, A3 1:100, mismos
+IDs de hoja R-A01/R-E01, metadatos explícitos de investigación
+RESEARCH-A/RESEARCH-B y fechas 2019-11-08/09 (no vigencia verificada).
+Usa la preparación de inventario y declaración, revisión exacta de
+plantilla y `plan` de [vistas nativas declaradas](DECLARED_IFC_NATIVE_DRAFTS.md)
+por separado. Declara dos pares AR→AR y EQ→EQ, y ejecuta el comando
+`timeout -k 2s 240s python scripts/mixed_plan_revision.py ...` de arriba
+con los doce originales exactos locales y el JSON de pares. No se requiere
+ejecutar ninguna lámina. No se publican IFC, JSON derivado ni Tag literal.
+
+**Resultado secuencial real**, código 1a87709; sin repetir ni ampliar
+límites, ni seleccionar cambios a posteriori. Máquinas/tiempos observados,
+no horas-hombre:
+
+| Medida | A | B |
+| --- | ---: | ---: |
+| Inventario (s) | 4.316 | 3.296 |
+| Catálogo Tag (s) | 3.086 | 2.816 |
+| Preparación plan (s) | 37.777 | 39.427 |
+| AR seleccionados / emitidos / segmentos | 3 / 3 / 74 | 3 / 3 / 74 |
+| EQ seleccionados / emitidos / segmentos | 1 / 1 / 7 | 1 / 1 / 7 |
+| AR excluidos | 1,049 | 1,118 |
+| EQ excluidos | 1,051 | 1,120 |
+| No resueltos por vista (incluidos en exclusión) | 471 | 471 |
+
+Registro CLI: 71.051 s (dentro del plazo 240 s), 25,679 B, huella raw
+`1e1f917e89f53fab21e42792db0f72ac8e62af81ee8ff384877f1630aaf89379`.
+Dos pares comparables, cero abstenciones de ámbito; cuatro ocurrencias
+con endpoints 2D seleccionados iguales, cero cambiadas, omitidas o
+seleccionadas de un solo lado. Una etiqueta literal con observación igual.
+Ambas hojas declaran distinto campo de fecha y revisión por decisión
+explícita de investigación: no son cambios deducidos del modelo.
+La evidencia de presentación/viñeta cambia aunque los endpoints seleccionados
+coincidan. Se registraron los STEP locales renumerados y aumentaron los
+excluidos. Las cuentas de segmentos de todo el trabajador también difieren
+(AR 5,889→5,873; EQ 6,640→6,647), pero su geometría **no fue comparada**.
+Este caso no valida detección de un cambio seleccionado real ni permite
+concluir que la lámina o el modelo no cambió.
+
+La entrada agregada exacta fue 33,585,464 B, bajo el límite CLI de 64 MiB,
+pero supera el límite de portal de 32 MiB por 31,032 B incluso antes del
+encuadre. **No se intentó el portal**, no se recortaron fuentes ni se
+aumentaron límites. Ambos originales quedaron byte por byte intactos;
+se eliminaron los temporales privados, sin producir DXF/PDF/ZIP ni publicar
+planes, registro derivado ni geometría. No se demuestra aceptación de
+oficina, cumplimiento técnico, diseño, ahorro humano o ROI.
+
+### Cohorte independiente predeclarada antes de evaluar su geometría
+
+El primer testigo seleccionado sólo mostró endpoints iguales. Como segunda
+prueba de falsación en las mismas dos revisiones públicas autorizadas se fija
+otra selección **antes** de observar los endpoints: nivel BASEMENT, STEP139
+y GUID `0fnU52hGXBsOesFaOVJqr6` en ambos inventarios. Tomar hasta los
+primeros doce GUID en orden lexicográfico ASCII, de la intersección de
+ocurrencias con identidad globalmente única, clase exacta idéntica
+`IfcWall` o `IfcWallStandardCase` y pertenencia directa comprobada al nivel
+en ambos inventarios. Excluir los tres GUID del primer corte. No filtrar por
+geometría, representación, omisión, extensión, cambio esperado o resultado
+de comparación. Si hay menos de doce, conservar los disponibles; si no hay
+ninguno o no se verifica el nivel, abstenerse. No sustituir miembros.
+
+Una vista independiente AR, corte absoluto z=-1.1 m y banda [-2.321,0.061] m
+(referencia del anterior ensayo acotado del sótano); mismo marco de proyecto
+declarado sin transformación, sin contexto ni etiquetas. Plantilla
+sintética combinada ya descrita, A3 1:200 (viewport 76.8×40.8 m en SI),
+seleccionada antes de evaluar esta cohorte en función de la escala anterior
+del sótano. Metadatos de investigación RESEARCH-A/RESEARCH-B, no emisiones
+aprobadas. Un solo intento secuencial de ambos planes y registro exacto
+CLI dentro de los límites existentes; si falla no cambiar banda, escala,
+papel, selección, marco, fuentes o límites para forzar éxito. Cualquier
+abstención o transición de omisión seguirá siendo un resultado legítimo.
+No se publicarán originales ni derivados.
+
+Resultado del único intento, código base 7548a80 y protocolo fijado
+en ca84e8e antes de evaluar geometría:
+
+| Medida | A | B |
+| --- | ---: | ---: |
+| Candidatos directos únicos con clase admitida (antes de intersección) | 65 | 63 |
+| Inventario (s) | 3.376 | 3.176 |
+| Plan (s) | 28.826 | 32.149 |
+| Seleccionados / emitidos / segmentos | 12 / 10 / 158 | 12 / 10 / 158 |
+| Excluidos | 1,040 | 1,109 |
+| Mismo nivel, no seleccionado | 145 | 193 |
+| Otro nivel directo | 424 | 445 |
+| No resueltos | 471 | 471 |
+
+Intersección exacta de 47 GUID/clase; se conservaron los primeros doce:
+once IfcWallStandardCase y un IfcWall. Los dos planes estuvieron sin
+bloqueos. Registro CLI exacto en 76.816 s, 23,211 B, huella raw
+`1982cdc1c9d7272f3f0c6560804d2881b925fa2e7e36d7111c55d912a60b7eba`.
+Un par comparable, cero abstenciones de ámbito. Testigo de ubicación
+coincidente (origen SI `[0,0,-2.320924999998722]`, orientación vertical,
+rotación XY `-2.380000000000001°`). Diez ocurrencias con los mismos
+endpoints 2D observados, dos con omisión en ambas revisiones por
+`outside_or_no_section` (una de cada clase; **no** se comparan sus
+endpoints ni se sabe si su geometría cambió). Cero endpoints seleccionados
+diferentes, selecciones unilaterales o transiciones de omisión.
+No se declararon etiquetas ni contexto; cambiaron explícitamente fecha y
+revisión de hoja, sin equivalencia de viñeta, bytes o imagen. Las cuentas
+del trabajador de todo el original fueron 3,251→3,232 segmentos; no se
+compararon esos endpoints excluidos. El aumento de miembros no seleccionados
+tampoco acredita creación/eliminación, modificación o conservación de
+geometría.
+
+La entrada agregada 33,583,364 B quedó dentro del máximo CLI de 64 MiB,
+fuera del portal de 32 MiB por 28,932 B antes de encuadre; no se ejecutó el
+portal. Originales locales exactos y atribución CC BY-SA 4.0 en la sección
+anterior, hashes verificados intactos al terminar, temporales privados
+eliminados. No se generan ni publican dibujos ni datos derivados.
+
+**Límite de la validación pública:** dos cohortes predefinidas, 16
+ocurrencias seleccionadas en total (14 comparaciones de endpoints
+iguales y dos omisiones sin comparación). Ninguna demuestra una diferencia
+real de endpoints seleccionados en estas revisiones. La detección de
+cambio seleccionado sigue demostrada por pruebas sintéticas, no por este
+holdout real. No se alteró el protocolo ni se eligió una tercera cohorte
+para obtener el resultado deseado. No mide aceptación de oficina,
+tiempo humano, ahorro o ROI.
+
+
+For each prior/current side, optionally select exactly six authorized files
+together (not a directory or additional files). Review the proposed roles:
+one unique ready canonical plan with its exact internal digest; IFC and
+template match the plan's name, size and hash; inventory, declaration and
+recipe match raw size/hash regardless of JSON filenames or selection order.
+A missing, ambiguous, excess or changed file blocks application. The
+proposal is not authorship or native replay verification. Explicit Apply
+selects only that side's file references; the authoritative assigned list
+shows them even when the individual input controls are empty. You can replace
+any role manually or discard a pending batch without replacing the existing
+assignment. New selections, another busy mode or cancellation invalidate a
+proposal/result; pair and frame decisions must be fresh. No files are sent
+before the explicit compare, whose original aggregate framing/file limits
+and independent server replay still apply. No browser storage, automatic
+pairs or attachment. Preserve the exact comparison JSON and both plan
+originals in the authorized office folder; if applicable, register the
+report as general received evidence for a manually chosen project requirement
+and revision, not as a native draft receipt or review.

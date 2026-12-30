@@ -18,7 +18,17 @@ test('native handoff is optional guidance, not an inferred task or a portal acti
   expect(screen.getByText(/descarga la orden de dibujo o candidata mixta/)).toBeTruthy();
   expect(screen.getByText(/No se coteja automáticamente/)).toBeTruthy();
   expect(screen.getByText(/Todavía se requiere revisión humana/)).toBeTruthy();
-  expect(screen.queryAllByRole('link')).toHaveLength(0);
+  const links=screen.getAllByRole('link');expect(links).toHaveLength(2);
+  for(const [label,file] of [
+   ['Descargar fuentes sintéticas: dos IFC y viñeta (ZIP)','aurora-ordinario-fuentes.zip'],
+   ['Descargar fuentes sintéticas: IFC mixto y viñeta (ZIP)','vistas-mixtas-fuentes.zip']
+  ]){
+   const link=screen.getByRole('link',{name:label});
+   expect(link.getAttribute('href')).toBe('/examples/native-training/'+file);
+   expect(link.getAttribute('download')).toBe(file);
+   expect(link.getAttribute('target')).toBeNull();
+  }
+  expect(screen.getByText(/La descarga no selecciona fuentes/)).toBeTruthy();
   expect(screen.getAllByRole('button')).toHaveLength(1);
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(toggle);expect(toggle.getAttribute('aria-expanded')).toBe('false');
