@@ -345,10 +345,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_combined_drawing_portal.py')==1
     assert 'python scripts/smoke_local_drawing_composer.py' in match[1]
     assert text.count('python scripts/smoke_local_drawing_composer.py')==1
-    assert 'python scripts/smoke_local_guided_ordinary.py' in match[1]
-    assert text.count('python scripts/smoke_local_guided_ordinary.py')==1
-    assert 'python scripts/smoke_local_native_stationery_profile.py' in match[1]
-    assert text.count('python scripts/smoke_local_native_stationery_profile.py')==1
+    assert 'python scripts/smoke_local_guided_ordinary.py' not in match[1]
+    assert 'python scripts/smoke_local_native_stationery_profile.py' not in match[1]
     # The mandatory raw drawing composer smoke already executes the exact
     # adversarial exercise, so intentionally do not launch it twice.
     composer=(ROOT/'scripts/smoke_local_drawing_composer.py').read_text()
@@ -359,16 +357,13 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_mixed_drawing_portal.py')==1
     assert 'python scripts/smoke_local_labelled_mixed_drawing_portal.py' in match[1]
     assert text.count('python scripts/smoke_local_labelled_mixed_drawing_portal.py')==1
-    assert 'python scripts/smoke_guided_mixed_composer_portal.py' in match[1]
-    assert text.count('python scripts/smoke_guided_mixed_composer_portal.py')==1
-    assert 'python scripts/smoke_local_mixed_revision_portal.py' in match[1]
-    assert text.count('python scripts/smoke_local_mixed_revision_portal.py')==1
+    assert 'python scripts/smoke_guided_mixed_composer_portal.py' not in match[1]
+    assert 'python scripts/smoke_local_mixed_revision_portal.py' not in match[1]
     assert 'python scripts/smoke_local_portal_privacy.py' in match[1]
     assert text.count('python scripts/smoke_local_portal_privacy.py')==1
     assert 'python scripts/smoke_local_readiness_handoff.py' in match[1]
     assert text.count('python scripts/smoke_local_readiness_handoff.py')==1
-    assert 'python scripts/smoke_mixed_stationery_profile.py' in match[1]
-    assert text.count('python scripts/smoke_mixed_stationery_profile.py')==1
+    assert 'python scripts/smoke_mixed_stationery_profile.py' not in match[1]
     for script in ('smoke_local_portal_composer.py','smoke_local_portal_composer_adversarial.py'):
         assert f'python scripts/{script}' in match[1]
         assert text.count(f'python scripts/{script}')==1
@@ -484,3 +479,19 @@ def test_three_shard_aggregate_rejects_wrong_or_incomplete_exact_proof():
                 'BROWSER_RESULT':'failure','SERVER_WORKSPACE_V2_RESULT':'skipped'}.items():
         assert run({**env,k:v})!=0,k
     assert run({**env,'BACKEND_C_SELECTED':'5','BACKEND_C_EXECUTED':'5'})!=0
+
+
+def test_rebalanced_native_operator_smokes_remain_exactly_once():
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    required={
+        'Guided mixed native composer independent portal': ('release-cad',(
+            'smoke_guided_mixed_composer_portal.py',)),
+        'Repeated ordinary and mixed native operator independent portals': ('workspace-v2',(
+            'smoke_local_guided_ordinary.py','smoke_local_native_stationery_profile.py',
+            'smoke_local_mixed_revision_portal.py','smoke_mixed_stationery_profile.py')),
+    }
+    for name,(group,scripts) in required.items():
+        step=text.split(f'      - name: {name}\n',1)[1].split('      - name:',1)[0]
+        assert step.startswith(f"        if: matrix.group == '{group}'\n        run: |\n")
+        assert step.splitlines()[2:]==[f'          python scripts/{script}' for script in scripts]
+        assert all(text.count(f'python scripts/{script}')==1 for script in scripts)

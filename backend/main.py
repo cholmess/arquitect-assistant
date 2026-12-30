@@ -53,6 +53,9 @@ mount_optional_workspace(app)
 # Independent opt-in metadata-only V2 namespace; disabled unless operator explicitly enables it.
 from app.api.server_workspace_v2 import mount_if_enabled as mount_optional_workspace_v2
 mount_optional_workspace_v2(app)
+# Experimental, stateless Plus scenario evaluator; explicit local opt-in only.
+from app.api.plus_feasibility import mount_if_enabled as mount_optional_plus
+mount_optional_plus(app)
 
 @app.get("/")
 async def root():

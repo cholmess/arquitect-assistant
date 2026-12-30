@@ -1,0 +1,10 @@
+.plus-retail-fields,.plus-retail-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.plus-retail-fields>*{min-width:0}
+.plus-retail-metric{padding:.6rem;border:1px solid #dce8e3;background:#f6f9f8;border-radius:.5rem;min-width:0;display:flex;flex-direction:column}
+.plus-retail-diagram-box{border:1px solid #d6e3df;border-radius:.6rem;background:#fafcfb;padding:.75rem;min-width:0}
+.plus-retail-diagram{width:100%;height:clamp(13rem,34vw,24rem);display:block;background:#f4f7f5;border-radius:.4rem;margin:.5rem 0}
+.plus-retail-legend{list-style:none;display:flex;gap:.65rem;flex-wrap:wrap;padding:0;font-size:.8rem}
+.plus-retail-legend li{display:flex;align-items:center;gap:.3rem}.plus-retail-legend i{width:.8rem;height:.8rem;border:1px solid #344d53;display:inline-block}
+.plus-retail-parcel{background:#e6ebec}.plus-retail-envelope{background:#e9f2ed;border-style:dashed!important}.plus-retail-footprint{background:white}.plus-retail-unit{background:#91c9b4}.plus-retail-aisle{background:#f9e7a9}.plus-retail-parking{background:#d8e1f4;border-style:dashed!important}
+.plus-retail-details summary{cursor:pointer;font-weight:600}.plus-retail-details summary:focus-visible{outline:2px solid #246b85;outline-offset:2px}
+@media(max-width:600px){.plus-retail-fields{grid-template-columns:1fr}.plus-retail-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

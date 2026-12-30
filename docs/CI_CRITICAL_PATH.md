@@ -135,3 +135,53 @@ Local focused static/runner tests 43/43 passed; collection-only check of
 the actual tree above does **not** substitute for the complete hosted run.
 Accept only after exact hosted complete-green checks and compare subsequent
 runs before claiming a measured benefit.
+
+## First hosted three-shard result and same-five browser balance (PR95)
+
+Exact product run `52662331424`, PR95 head `7bffa0dae7c91e382fca582bd5961eb9e3142ed9`,
+checkout merge `9436f7d`: **all 13 jobs succeeded**. Backend collection
+1,994 exact IDs, A/B/C 553/680/761 all selected/executed; matching full
+collection SHA-256
+`69d829659c0043884abc5e36a1ffac9acaebe3f48109ab7f3df83405614fa87d`
+and partition SHA-256
+`d85d071f59958704f6415ec4c28d84a6ff1129ac1b99a5768e32b397d56ebee4`;
+aggregate logged all three equal proofs and exact counts. Pytest A/B/C
+345.40/293.60/396.08s, job wall 388/347/706s. Max actual pytest fell
+from PR94 594.29s to 396.08s despite more tests. However C's dependency
+step spent ~308s before pytest, with signed apt package download of
+9,478 kB in 3m56s (40.1 kB/s), recovered without intervention. First
+job start 02:23:04.798 UTC to aggregate finish 02:34:59.087 (~714s);
+PR94 product ~10m43s. Thus no end-to-end speed gain in this first run.
+The extra dependency runner creates exposure to unpredictable mirror
+latency; do not weaken signed OCR installs, add an unqualified cache
+or rerun a successful job to improve the metric.
+
+A separate, structural bottleneck is browser workload growth. PR95
+coordination-ifc job 634s (active ~573s, normal setup ~61s); notably
+not a dependency stall. Exact PR95 vs PR94 workflow added four independent
+smokes (18→22 coordination scripts); raw PASS timestamp interval estimates:
+
+| Added local operator script | Seconds |
+|---|---:|
+| smoke_local_guided_ordinary.py | 78.5 |
+| smoke_local_native_stationery_profile.py | 49.6 |
+| smoke_local_mixed_revision_portal.py | 26.6 |
+| smoke_mixed_stationery_profile.py | 56.4 |
+| Total | 211.1 |
+
+Existing guided mixed composer interval 46.1s. Each script creates its own
+ephemeral loopback server, token and browser, independent of earlier
+invocations. The same-five-runner change moves the four newly added
+scripts unchanged into a dedicated mandatory `workspace-v2` step and the
+guided mixed composer into a dedicated mandatory `release-cad` step.
+No site/source/credential state is shared across scripts or groups.
+PR95 other browser jobs: workspace-v2 151s, release-cad 193s, workspace
+238s, native-office 224s. With those same timings and no other variation,
+workload arithmetic suggests workspace-v2 ~362s, release-cad ~239s,
+coordination ~377s, max browser job ~377s instead of634s. This is not a
+measured new hosted timing; subsequent added scripts and backend critical
+path may alter aggregate impact. No extra runner, altered timeout, install,
+artifact, checkout, security/feature flag, or skipped test. All prior
+mandatory invocation lines including environment mode flags are preserved
+as an exact multiset; static checks pin the new groups and single
+occurrence. Host all-green remains required.

@@ -1,0 +1,64 @@
+{
+  "schema": "public-historical-image-preview/v1",
+  "catalog_item_id": "65c05f8eacb04c0001db20a1",
+  "title": "Plaza de Bolsillo Santo Domingo con Teatinos",
+  "provider": "Ariel López",
+  "publisher": "Open Imagery Network contributors via OpenAerialMap",
+  "attribution": "Ariel López / Open Imagery Network contributors, via OpenAerialMap, acquired 22 Oct 2023; resized JPEG preview (Edivetra).",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "publisher_terms_url": "https://openaerialmap.org/legal/",
+  "license_evidence": "Exact item API response declares CC-BY 4.0 in response meta; OAM official terms state imagery contributed to OIN is licensed CC BY 4.0. Separate item metadata has no different license field; do not claim an individual signed release.",
+  "catalog_item_url": "https://api.openaerialmap.org/meta/65c05f8eacb04c0001db20a1",
+  "catalog_item_response_sha256": "5829e2f5dfc05b9789e0b3b1fda6826a7297765d159b241239a2f08a869b1895",
+  "item_metadata_url": "https://oin-hotosm-temp.s3.us-east-1.amazonaws.com/65c05eb0acb04c0001db209f/0/65c05eb0acb04c0001db20a0_meta.json",
+  "item_metadata_response_sha256": "62f0083bcb21e05a396f62d69f7988640d38d9ab5a5ea631023cb7f29e3cefef",
+  "source_url": "https://oin-hotosm-temp.s3.us-east-1.amazonaws.com/65c05eb0acb04c0001db209f/0/65c05eb0acb04c0001db20a0.tif",
+  "source_etag": "d3376746163492ec5eac8c08d6feae90",
+  "source_bytes": 4343873,
+  "source_sha256": "b8c16e9bc339d32f010e198250fb372529c1fa95981c6d5f29fd1080f8bfce36",
+  "source_dimensions_px": [
+    5131,
+    4656
+  ],
+  "source_format": "RGB TIFF",
+  "source_raw_retained_in_repo": false,
+  "acquisition_start_utc": "2023-10-22T03:00:00.000Z",
+  "acquisition_end_utc": "2023-10-22T04:21:41.201Z",
+  "catalog_uploaded_at": "2024-02-05T04:09:50.061Z",
+  "consulted_date_utc": "2026-12-30",
+  "source_platform": "uav",
+  "source_nominal_gsd_m": 0.049993481372764506,
+  "source_bbox_west_south_east_north": [
+    -70.656736,
+    -33.438025,
+    -70.653938,
+    -33.435889
+  ],
+  "source_crs_reported": "EPSG:32719 (WGS 84 / UTM 19S); catalog bbox geographic longitude/latitude",
+  "preview_file": "plaza-preview.jpg",
+  "preview_dimensions_px": [
+    960,
+    871
+  ],
+  "preview_bytes": 204701,
+  "preview_sha256": "d6a8c50490440017439c795d296ee3a64e7e4d5f80930a06b9f5559c9907c66e",
+  "transform": {
+    "operation": "whole raster thumbnail, no crop or invented imagery, converted to RGB, no georeferencing metadata retained",
+    "pillow_version": "10.1.0",
+    "resample": "LANCZOS",
+    "max_dimensions_px": [
+      960,
+      960
+    ],
+    "jpeg_quality": 85,
+    "jpeg_optimize": true,
+    "jpeg_progressive": false,
+    "jpeg_subsampling": 2
+  },
+  "historical_reference_only": true,
+  "georeferenced_preview": false,
+  "current_conditions_verified": false,
+  "parcel_boundary_or_site_availability_verified": false,
+  "site_recommendation": null
+}

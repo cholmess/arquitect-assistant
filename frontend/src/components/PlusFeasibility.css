@@ -1,0 +1,26 @@
+.plus-feasibility{max-width:1160px;margin:0 auto;min-width:0;overflow-wrap:anywhere}
+.plus-hero{padding:clamp(1.1rem,3vw,2.2rem);border-radius:1rem!important;background:linear-gradient(120deg,#173841,#173a35 68%,#285044)!important;color:#f6fbf7!important}
+.plus-hero-chip{align-self:flex-start;background:rgba(255,255,255,.14)!important;color:inherit!important;font-weight:700!important;letter-spacing:.06em}
+.plus-hero-secondary{border-color:#a8d2c0!important;color:#f6fbf7!important}
+.plus-panel,.plus-result-head{padding:clamp(1rem,2vw,1.5rem);border-radius:.85rem!important}
+.plus-result-head{background:#f1f7f5!important;border-color:#97c4b5!important}
+.plus-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem .85rem}
+.plus-fields>*{min-width:0}
+.plus-status-chip{align-self:flex-start}
+.plus-metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.65rem}
+.plus-metric{background:#f5f8f7;border:1px solid #dfe9e4;border-radius:.55rem;padding:.65rem;display:flex;flex-direction:column;min-width:0;gap:.2rem}
+.plus-metric-wide{grid-column:1/-1}
+.plus-visual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
+.plus-visual{border:1px solid #d6e2df;border-radius:.6rem;background:#f9fbfa;padding:.85rem;min-width:0}
+.plus-diagram{display:block;width:100%;height:clamp(12rem,28vw,20rem);margin:.5rem 0;background:#f4f7f5;border-radius:.4rem}
+.plus-legend{list-style:none;display:flex;gap:.65rem;flex-wrap:wrap;padding:0;margin:.4rem 0;font-size:.8rem}
+.plus-legend li{display:flex;align-items:center;gap:.25rem}
+.plus-legend span{width:.75rem;height:.75rem;display:inline-block;border:1px solid #50666b}
+.plus-parcel-dot{background:#e6ebee}.plus-envelope-dot{background:#e8f2ee;border-style:dashed!important}.plus-footprint-dot{background:#1f7867}
+.plus-scenario-input,.plus-economic-card{padding:1rem;border-radius:.7rem!important;min-width:0}
+.plus-economic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:.85rem}
+.plus-reasons{margin:.3rem 0;padding-left:1.35rem}
+.plus-limitations summary{cursor:pointer;font-weight:600}
+.plus-limitations summary:focus-visible{outline:2px solid #246b85;outline-offset:2px}
+.plus-limitations li{margin:.3rem 0}
+@media(max-width:700px){.plus-fields,.plus-visual-grid{grid-template-columns:1fr}.plus-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plus-hero h1{font-size:1.9rem}}

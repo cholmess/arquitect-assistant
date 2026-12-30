@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {AppBar, Box, Button, Collapse, Container, Paper, Stack, Toolbar, Typography} from '@mui/material';
 import {Link, useLocation} from 'react-router-dom';
+import {plusEnabled} from './plusProjectDraft';
 import FolderOpenOutlined from '@mui/icons-material/FolderOpenOutlined';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp';
@@ -50,6 +51,7 @@ export default function WorkspaceNavigation() {
           </Stack>
           <Box component="nav" aria-label="Navegación principal" sx={{display:'flex',gap:{xs:.25,sm:1},flexWrap:'wrap'}}>
             {routeButton('Cartera','/proyectos',projects,<FolderOpenOutlined />)}
+            {plusEnabled()&&routeButton('Plus experimental','/plus',pathname==='/plus')}
             {routeButton('Flujo de entrega','/caso-entrega',pathname==='/caso-entrega')}
             <Button color="inherit" id="tools-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open} aria-controls="tools-panel"
               endIcon={open?<KeyboardArrowUp/>:<KeyboardArrowDown/>}
