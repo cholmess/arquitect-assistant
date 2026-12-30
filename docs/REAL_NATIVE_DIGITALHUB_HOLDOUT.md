@@ -57,3 +57,21 @@ second original was approximately 20.9 MB. Source bytes remained unchanged.
 
 No full building or discipline production, plot legibility, source identity
 authentication, design, professional approval or human ROI is asserted.
+
+## Larger predeclared selected cohorts
+
+The larger authorized release was evaluated with frozen nested selected
+cohorts; source frame and declared cut remained unchanged, with no
+hindsight selection and no limit increase.
+
+| Selected | Emitted | Omitted | Projected lines | Preparation seconds | Peak summed RSS MiB |
+|---|---:|---:|---:|---:|---:|
+| 25 | 25 | 0 | 1,118 | 6.09 | 513.6 |
+| 100 | 100 | 0 | 4,589 | 8.76 | 533.8 |
+| 250 | 250 | 0 | 12,104 | 17.76 | 537.1 |
+
+The 100-occurrence cohort additionally produced an actual editable DXF/PDF
+pair and independently reproduced receipt, 37.92 seconds total from
+pre-existing inventory. The original was unchanged. This is partial
+selected-scope empirical evidence, not full capacity, engineering or
+office-readability validation, nor proof of human savings.
