@@ -1,4 +1,40 @@
-# Arquitect Assistant: coordinación de especialidades
+# Edivetra — agente de producción documental para arquitectura
+
+## Dirección vigente — piloto comercial, no validación de mercado
+
+La hipótesis actual es **cerrar cambios documentales entre fuentes independientes y producir/reemitir
+borradores nativos editables verificables**, para responsables de proyectos y especialidades que ya
+trabajan con documentos heterogéneos. El punto de entrada no es reemplazar todo CAD/BIM,
+ni aprobar un expediente, ni otro dashboard. Chile es el primer mercado a validar; mantener contratos
+de archivo, unidades, permisos y alcance que no dependan de una normativa nacional.
+
+- La persona declara una decisión ya tomada, alcance, fuentes y revisiones. El agente puede preparar
+  un plan o una propuesta limitada; el operador local comprueba entradas exactas, presenta
+  abstenciones y solicita una confirmación separada. La salida conserva originales y reporta
+  copias/recibos, no autorizaciones ni decisiones de ingeniería.
+- Un conjunto explícitamente seleccionado de geometría IFC puede generar un DXF editable y PDF,
+  con alcance parcial y revisión profesional pendiente. El ensayo real con dos emisiones de una
+  especialidad produjo 112 y 152 segmentos verificados; no prueba dibujos completos ni productividad
+  de oficina. La transferencia de candidatas se abstuvo al cambiar la ascendencia escrita, sin
+  reutilizar una selección ni emitir automáticamente.
+- La interfaz estándar MCP ofrece seis herramientas locales de propuestas/validación sin escritura,
+  lectura de originales, red ni ejecución. Un cliente sintético real demuestra el paso de una
+  instrucción controlada a una orden reproducible y una revisión manual. No se ejecuta un LLM ni se
+  demuestra que el sistema resuelve solicitudes abiertas.
+- **Edivetra Plus** es un experimento opt-in separado: geometría local declarada y escenarios de
+  costos/ingresos, evidencia territorial de alcance limitado. No es un producto de expansión
+  comercial ni un clasificador de terrenos. No hay inventario real de disponibilidad licenciado.
+
+El siguiente criterio de decisión es observar cuatro episodios reales consecutivos en dos oficinas,
+con autorización de fuentes, inventario congelado de obligaciones y D/E/M/P, medir esfuerzo humano
+total contra el mejor flujo actual y exigir ≥25% de reducción, cero falsos verdes y continuación
+pagada. Son umbrales de descarte, **no resultados**. El número inicial de precio y revisión PDF del
+historial de abajo fue una hipótesis exploratoria anterior, no el precio ni la tesis comercial vigente.
+Ver [visión de piloto](docs/EDIVETRA_PILOT_OVERVIEW.md),
+[protocolo de evaluación](PILOT_EVALUATION.md), [MCP local](docs/LOCAL_AGENT_MCP.md) y
+[experimento Plus](docs/EDIVETRA_PLUS_EXPERIMENTAL.md).
+
+## Historial de la hipótesis original (mantener como contexto, no como compromiso vigente)
 
 ## Producto y tesis
 Chile primero. El cliente inicial es el coordinador de proyectos de una oficina de arquitectura o inmobiliaria que recibe entregables PDF de múltiples consultores y debe descubrir inconsistencias antes de obra/permisos. Arquitectura, estructura, electricidad, agua potable, alcantarillado, aguas lluvias, residuos, clima/ventilación, gas, protección contra incendios y telecomunicaciones son disciplinas configurables; no son requisitos universales de todo proyecto.
