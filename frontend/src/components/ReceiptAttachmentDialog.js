@@ -1,4 +1,5 @@
 import {finishMutation} from './awaitMutation';
+import AgentDossierHandoffDialog from './AgentDossierHandoffDialog';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,Typography} from '@mui/material';
 import {evidenceMetadata,readFile,sha256Bytes} from './dossierModel';
@@ -183,7 +184,8 @@ async function bindSelectedDeclaration(report,selected){
  await bindSpecialtyDeclaration(report,raw,parsed);
  await bindFullContractDeclaration(report,raw,parsed);
 }
-export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null}){
+export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
+ const [agentMode,setAgentMode]=useState(false);
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
  const [source,setSource]=useState(null),[attaching,setAttaching]=useState(false),[attachedOriginal,setAttachedOriginal]=useState(null);
  const epoch=useRef(0),controller=useRef(null),mounted=useRef(true);
@@ -245,6 +247,7 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
   const u=URL.createObjectURL(attachedOriginal.file),a=document.createElement('a');a.href=u;a.download=attachedOriginal.file.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
  }
  const r=verified?.report;
+ if(agentMode)return <AgentDossierHandoffDialog item={item} onClose={close} onBack={()=>setAgentMode(false)} onAttach={(meta,guard)=>onAttach(meta,null,guard)} scopeCurrent={projectScopeCurrent} projectReadOnly={projectReadOnly}/>;
  return <Dialog open onClose={attaching?undefined:close} fullWidth maxWidth="sm">
   <DialogTitle>Inspeccionar y adjuntar recibo</DialogTitle>
   <DialogContent><Stack spacing={1.5} sx={{pt:1}}>
@@ -252,6 +255,7 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
    <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
    {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
+   {!attachedOriginal&&<Button variant="outlined" disabled={attaching} onClick={()=>{choose(null);setAgentMode(true);}}>Verificar paquete del agente (ZIP + recibo)</Button>}
    {!attachedOriginal&&<><Button component="label" variant="outlined" disabled={attaching}>Seleccionar recibo JSON<input hidden disabled={attaching} type="file" accept=".json,application/json" aria-label="Recibo JSON para inspección" onChange={e=>choose(e.target.files[0]||null)}/></Button>
    {file&&<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>{file.name} · {file.size.toLocaleString()} bytes</Typography>}
    <Button variant="contained" disabled={!file||busy||attaching} onClick={()=>run()}>Inspeccionar JSON</Button></>}

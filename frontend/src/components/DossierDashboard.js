@@ -140,8 +140,12 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   }
   setReceipt({item,basis,candidate});
  }
- function attachReceipt(meta,candidate){
-  if(!candidate)return update(d=>attachEvidence(d,receipt.item.id,meta,actor),receipt.basis);
+ function receiptProjectCurrent(){return !!receipt&&mounted.current&&ref.current===receipt.basis&&!receipt.basis.project.archivedAt&&receipt.basis.items.some(i=>i===receipt.item&&!i.archived&&i.revision&&i.status!=='not_applicable');}
+ function attachReceipt(meta,candidate,agentGuard=null){
+  if(!candidate){
+   if(agentGuard&&(!receiptProjectCurrent()||!agentGuard()))throw new Error('El expediente o la selección del agente cambió; no se adjuntó.');
+   return update(d=>attachEvidence(d,receipt.item.id,meta,actor),receipt.basis,agentGuard?()=>{if(!receiptProjectCurrent()||!agentGuard())throw new Error('El expediente o la selección del agente cambió antes del guardado; no se adjuntó.');}:null);
+  }
   if(candidate!==receipt.candidate||!candidate.isCurrent()||meta.sha256!==candidate.sha256||meta.bytes!==candidate.file.size||meta.revision!==receipt.item.revision)
    throw new Error('La sesión, proyecto o revisión del requisito cambió. No se adjuntó.');
   // V2 rechecks the selected dossier and session immediately before the
@@ -236,7 +240,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   </Stack></AccordionDetails></Accordion>
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
   {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
-  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} sessionReceipt={receipt.candidate} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
+  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} sessionReceipt={receipt.candidate} projectScopeCurrent={receiptProjectCurrent} projectReadOnly={readonly} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
   {status&&<StatusDialog key={status.item.id+'-'+status.archive+'-'+status.applicabilityOnly} item={status.item} actor={actor} archive={status.archive} applicabilityOnly={status.applicabilityOnly} readOnly={readonly||status.basis!==ref.current} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{const result=update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note),status.basis,()=>{
     if(!mounted.current||ref.current!==status.basis)throw new Error('El expediente cambió antes del guardado. No se registró la decisión.');
    });if(result&&typeof result.then==='function')return result.then(()=>{if(mounted.current)onActorChange?.(declared);});onActorChange?.(declared);}}/>}
