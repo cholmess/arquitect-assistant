@@ -1,0 +1,76 @@
+name: Verify optional local MCP
+on:
+  pull_request:
+    paths:
+      - 'backend/app/core/**'
+      - 'backend/tests/test_local_agent_jsonrpc.py'
+      - 'scripts/local_agent_mcp.py'
+      - 'scripts/tests_optional_mcp/**'
+      - 'requirements-local-mcp.txt'
+      - 'docs/LOCAL_AGENT_MCP.md'
+      - '.github/workflows/local-mcp.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'backend/app/core/**'
+      - 'backend/tests/test_local_agent_jsonrpc.py'
+      - 'scripts/local_agent_mcp.py'
+      - 'scripts/tests_optional_mcp/**'
+      - 'requirements-local-mcp.txt'
+      - 'docs/LOCAL_AGENT_MCP.md'
+      - '.github/workflows/local-mcp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-mcp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  stdio:
+    name: Official SDK stdio interoperability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install isolated optional SDK and verify official wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/edivetra-mcp"
+          PY="$RUNNER_TEMP/edivetra-mcp/bin/python"
+          mkdir -p "$RUNNER_TEMP/edivetra-mcp-wheel"
+          "$PY" -m pip download --no-deps --only-binary=:all: --index-url https://pypi.org/simple --dest "$RUNNER_TEMP/edivetra-mcp-wheel" mcp==1.26.0
+          printf '%s  %s\n' 904a21c33c25aa98ddbeb47273033c435e595bbacfdb177f4bd87f6dceebe1ca "$RUNNER_TEMP/edivetra-mcp-wheel/mcp-1.26.0-py3-none-any.whl" | sha256sum -c -
+          "$PY" -m pip install --only-binary=:all: --index-url https://pypi.org/simple "$RUNNER_TEMP/edivetra-mcp-wheel/mcp-1.26.0-py3-none-any.whl" -r requirements-local-mcp.txt
+          "$PY" -m pip check
+      - name: Execute real MCP ClientSession tests, no skips
+        shell: bash
+        env:
+          PYTHONPATH: backend:backend/tests
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          test -z "${PYTEST_ADDOPTS:-}"
+          PY="$RUNNER_TEMP/edivetra-mcp/bin/python"
+          "$PY" -m pytest -q -o xfail_strict=true --junitxml "$RUNNER_TEMP/edivetra-mcp-tests.xml" scripts/tests_optional_mcp/test_local_agent_mcp.py
+          "$PY" - "$RUNNER_TEMP/edivetra-mcp-tests.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          cases = root.findall('.//testcase')
+          # A missing/skipped/xfail SDK test must not turn this optional check green.
+          required = {'test_official_stdio_client_handshake_closed_tools_and_exact_parity',
+                      'test_strict_sdk_stream_adapters_frame_count_and_wire_bounds'}
+          required.update(f'test_bad_outer_frame_closes_without_reflecting_payload[{kind}]' for kind in
+                          ('oversize','duplicate-key','boolean-id','depth','invalid-utf8'))
+          names = [case.get('name') for case in cases]
+          if not required.issubset(names) or len(names) != len(set(names)) or any(case.find(tag) is not None for case in cases for tag in ('skipped','failure','error')):
+              raise SystemExit('MCP interoperability suite incomplete or not entirely passing.')
+          print(f'Executed and passed {len(cases)} optional MCP tests.')
+          PY

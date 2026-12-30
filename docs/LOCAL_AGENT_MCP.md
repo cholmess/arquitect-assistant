@@ -96,7 +96,7 @@ Run the optional test in the separate environment:
 
 ```sh
 PYTHONPATH=backend:backend/tests "$HOME/.venvs/edivetra-local-mcp/bin/python" -m pytest -q \
-  backend/tests/test_local_agent_mcp.py
+  scripts/tests_optional_mcp/test_local_agent_mcp.py
 ```
 
 The actual subprocess handshake, tools list and all six calls compare each
@@ -104,5 +104,4 @@ canonical result exactly with the existing deterministic adapter. Test also
 covers unknown read/execute, extra path arguments, bounded byte/Unicode input,
 invalid literal commands, duplicate embedded JSON and malformed outer frames.
 It uses only synthetic declarations in an empty temporary directory; no actual
-native sources or derivatives are created. Main tests skip the optional suite
-when the SDK is not installed. The earlier JSON-RPC adapter remains unchanged.
+native sources or derivatives are created. The dedicated test suite is outside the main backend collection; missing or wrong SDK is a hard failure in its separately triggered CI. The earlier JSON-RPC adapter remains unchanged.

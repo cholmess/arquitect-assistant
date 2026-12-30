@@ -1,14 +1,12 @@
-"""Optional official SDK interoperability; main backend can run without MCP."""
+"""Optional official SDK interoperability, collected only in the dedicated environment."""
 import json
 from pathlib import Path
 import subprocess
 import sys
 
 import pytest
-pytest.importorskip("mcp")
 from importlib.metadata import version
-if version("mcp") != "1.26.0":
-    pytest.skip("Only the pinned official SDK environment is tested", allow_module_level=True)
+assert version("mcp") == "1.26.0", "Install the pinned optional SDK environment"
 import anyio
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
