@@ -154,3 +154,42 @@ def test_request_rejects_duplicate_pair_alias_and_malformed_pin(tmp_path):
     assert command("request",{**paths,"current-archive":paths["prior-archive"]},target,*args).returncode!=0 and not target.exists()
     with paths["current-archive"].open("wb") as f:f.truncate(op.native.MAX_ARCHIVE+1)
     assert command("request",paths,target,*args).returncode!=0 and not target.exists()
+
+
+def test_inspect_plan_declared_only_blocked_no_confirmation_or_other_reads(tmp_path):
+    pin={"bytes":1,"sha256":"1"*64}
+    bundle={"plan_raw":pin,"archive_raw":pin,"receipt_raw":pin}
+    row={"prior_view_id":"A","current_view_id":"B","origin":"HISTORICAL","choice_compatible":False,
+         "planned_origin":None,"historical_reference_eligible":False,
+         "historical_abstention_reasons":["selected_endpoints_not_all_emitted_and_equal"],
+         "scope_status":"explicit_scope_comparable_for_selected_endpoints","scope_abstention_reasons":[],
+         "selected_status_counts":{"changed_observed_selected_endpoints":1},"presentation_changed_components":[],
+         "prior_context_view_ids":[],"current_context_view_ids":[],
+         "context_pairing_status":"same_declared_context_pairing_order","members":[],"sheet_id":None,"sheet_revision":None}
+    plan={"schema":op.PLAN,"status":"blocked","request_raw":pin,"pairing_raw":pin,"comparison_raw":pin,
+          "comparison_report_sha256":"2"*64,"origin_bundles":{"CURRENT":bundle,"HISTORICAL":bundle},
+          "decisions":[row],"counts":{"view_pairs":1,"requested_current":0,"requested_historical":1,
+          "blocked_historical_choices":1,"planned_members":0},"limitations":op.LIMITATIONS,
+          **{k:False for k in ("current_issue","native_reissue_supported","professional_approval","authorship_authenticated",
+          "alignment_verified","geometry_outside_selection_compared","source_replaced","retirement_performed","submission_performed")}}
+    def reseal(p):
+        return op.work.canonical({**p,"confirmation_sha256":op.proof_id(p)})
+    file=tmp_path/"plan.json";raw=reseal(plan);file.write_bytes(raw)
+    def inspect(path=file,permission=True):
+        return subprocess.run([sys.executable,str(SCRIPT),"inspect-plan","--review-plan",str(path),
+                               *(["--authorize-original-read"] if permission else [])],capture_output=True,timeout=15)
+    r=inspect();assert r.returncode==0,r.stderr
+    assert b"DECLARED PLAN ONLY" in r.stdout and b"A -> B: requested HISTORICAL; planned NONE" in r.stdout
+    assert b"selected_endpoints_not_all_emitted_and_equal" in r.stdout and b"Blocked as declared" in r.stdout
+    assert op.work.ident(raw)["sha256"].encode() in r.stdout and json.loads(raw)["confirmation_sha256"].encode() not in r.stdout
+    assert file.read_bytes()==raw and list(tmp_path.iterdir())==[file]
+    assert inspect(permission=False).returncode!=0
+    for altered in (reseal({**plan,"professional_approval":True}),
+                    reseal({**plan,"status":"ready_for_exact_review_package_confirmation"}),
+                    reseal({**plan,"counts":{**plan["counts"],"planned_members":2}}),
+                    reseal({**plan,"decisions":[{**row,"prior_view_id":"A\x1b[2J"}]}),
+                    raw+b" ",raw.replace(b'"blocked"',b'"ready"')):
+        file.write_bytes(altered);r=inspect()
+        assert r.returncode!=0 and b"Declared confirmation" not in r.stdout and file.read_bytes()==altered
+    link=tmp_path/"linked.json";link.symlink_to(file)
+    assert inspect(link).returncode!=0

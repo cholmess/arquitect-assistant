@@ -174,7 +174,23 @@ timeout -k 5s 900s python scripts/mixed_historical_current_review.py plan \
 ```
 
 Review the actual saved plan, all origin decisions, historical abstention
-reasons, and per-member source/plan/archive/receipt pins. For the synthetic
+reasons, and per-member source/plan/archive/receipt pins. For a compact
+local console review without opening raw JSON, explicitly read only the
+saved plan:
+
+```bash
+python scripts/mixed_historical_current_review.py inspect-plan \
+  --review-plan /trusted/new-review-plan.json --authorize-original-read
+```
+
+This prints the exact raw plan SHA-256, declared counts, origin pairs,
+scope/historical reasons, selected counts, context/presentation changes,
+sheet revisions, and member hashes. It checks canonical JSON, self-digest
+and basic structural consistency, not original-source or artifact
+eligibility. It does not contact workers, read paths embedded in the plan,
+write any files, or authenticate the document. A declared blocked plan
+prints no confirmation. An unblocked plan displays the *declared* token
+only; independent original replay still occurs in export and verify. For the synthetic
 Patio example, the request decisions are separately declared in exact
 pairing order: AR HISTORICAL, EL CURRENT, EQ HISTORICAL. A blocked plan is
 only a diagnostic; it does not print a confirmation, and cannot export.
