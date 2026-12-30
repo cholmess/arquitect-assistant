@@ -101,3 +101,82 @@ changed EL HISTORICAL instead yielded explicit endpoint, label and
 presentation reasons, zero planned members, and export refusal.
 Total including the negative replay: 36.05 s; minimum observed available
 host memory 3,314 MiB. No prior/current issue or professional approval.
+
+## Trusted local operator CLI (separate commands)
+
+Use `scripts/mixed_historical_current_review.py` on a trusted Linux host with
+the existing offline workers. Specify each of the sixteen named input files
+(two sets of original source, inventory, declaration, template, recipe,
+plan, archive, receipt) and the pairing/request files explicitly. Even
+byte-identical copied templates must be distinct regular files; aliases,
+symlinks, hardlinks, non-regular files and ascending parent segments are
+refused. The comparison family and original-input aggregate limits are
+preflighted before *any* file read, in addition to the aggregate operation
+limit. The exact source/template basenames must match the original plans.
+No file locations are taken from JSON. Each command needs current explicit
+`--authorize-original-read`; a previous confirmation is not file permission.
+
+Example with the exact synthetic A/B bundle directory layout produced by
+`verify_office_floor_revision.py` and a separately authored request file
+containing explicit origin choices:
+
+```bash
+ROOT=/trusted/new-AB-QA
+ARGS=()
+for side in prior current; do
+  ARGS+=(--"$side"-source "$ROOT/$side/demo-patio-floor.ifc"
+         --"$side"-inventory "$ROOT/$side/inventory.json"
+         --"$side"-declaration "$ROOT/$side/declaration.json"
+         --"$side"-template "$ROOT/$side/demo-patio-paper.dxf"
+         --"$side"-recipe "$ROOT/$side/recipe.json"
+         --"$side"-plan "$ROOT/$side/plan.json"
+         --"$side"-archive "$ROOT/$side/native-demo.zip"
+         --"$side"-receipt "$ROOT/$side/native-demo-receipt.json")
+done
+ARGS+=(--pairing "$ROOT/pairing.json" --request /trusted/explicit-request.json
+       --authorize-original-read)
+timeout -k 5s 900s python scripts/mixed_historical_current_review.py plan \
+  "${ARGS[@]}" --output /trusted/new-review-plan.json
+```
+
+Review the actual saved plan, all origin decisions, historical abstention
+reasons, and per-member source/plan/archive/receipt pins. For the synthetic
+Patio example, the request decisions are separately declared in exact
+pairing order: AR HISTORICAL, EL CURRENT, EQ HISTORICAL. A blocked plan is
+only a diagnostic; it does not print a confirmation, and cannot export.
+
+Only after explicit documentary plan review, enter the exact displayed
+confirmation SHA-256 in a **separate** command (the placeholder is not a
+valid token; there is no automatic plan-to-confirm step):
+
+```bash
+timeout -k 5s 900s python scripts/mixed_historical_current_review.py export \
+  "${ARGS[@]}" --review-plan /trusted/new-review-plan.json \
+  --confirm REVIEWED_EXACT_SHA256 --output /trusted/new-review.zip
+```
+
+Independently re-read the exported review package against both original
+source bundles and the exact reviewed plan, with the same explicit token:
+
+```bash
+timeout -k 5s 900s python scripts/mixed_historical_current_review.py verify \
+  "${ARGS[@]}" --review-plan /trusted/new-review-plan.json \
+  --confirm REVIEWED_EXACT_SHA256 --review-package /trusted/new-review.zip \
+  --output /trusted/new-review-receipt.json
+```
+
+Each command runs with a bounded 3 GiB parent address space, 90 CPU seconds
+and unchanged isolated worker limits. The recommended external Linux timeout
+bounds the sequential multi-worker operation; large or unsupported inputs
+may still abstain. Run in a new private trusted directory; no automatic
+retry. Each output path must be absent; private 0600 atomic publication,
+with original source and artifact files read only. An interrupted process
+cannot publish a partial result; a forced kill may leave a private staging
+file in the trusted destination directory. No remote service, paid
+dependency, submission, issue or professional approval.
+
+Actual local synthetic Patio CLI witness: separate plan 9.53s, confirmed
+export 9.10s and independent verify 8.99s produced exactly the earlier core
+plan, package and receipt bytes. Changed EL historical plan blocked (9.45s);
+attempted export refused, stale receipt request and missing read permission
+produced no output. All 18 named original inputs remained byte-identical.

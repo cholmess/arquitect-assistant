@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 FLAGS=os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW
 
 
-def capture_unique(paths,caps,aggregate,require):
+def capture_unique(paths,caps,aggregate,require,*,aggregate_groups=()):
     """Same guarded FD capture as work orders; reject aliases before reads."""
     dirs={};seen={};inodes=set();data={}
     try:
@@ -25,6 +25,13 @@ def capture_unique(paths,caps,aggregate,require):
                     and inode not in inodes,"Distinct regular bounded original inputs required; aliases not admitted.")
             inodes.add(inode);seen[key]=signature(st)
         require(sum(x[2] for x in seen.values())<=aggregate,"Combined selected-native pair exceeds 240 MiB.")
+        # Optional nested aggregate scopes let a later operator bound both
+        # original-input families and the enclosing operation before any
+        # bytes are read. Existing comparison call has no extra groups.
+        for keys,limit in aggregate_groups:
+            require(len(keys)==len(set(keys)) and all(k in seen for k in keys)
+                    and sum(seen[k][2] for k in keys)<=limit,
+                    "Combined original input family exceeds its declared cap.")
         for key,path in paths.items():
             d=dirs[path.parent];sig=seen[key];fd=os.open(path.name,FLAGS,dir_fd=d)
             try:
