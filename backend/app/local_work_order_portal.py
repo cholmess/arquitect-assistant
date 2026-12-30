@@ -6,7 +6,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request,ClientDisconnect
 from starlette.responses import Response,JSONResponse
 from starlette.routing import Route
-from app.core import documentary_work_order as op,documentary_work_order_composer as composer,release_review_package as package,drawing_production_work_order as drawing
+from app.core import documentary_work_order as op,documentary_work_order_composer as composer,release_review_package as package,drawing_production_work_order as drawing,drawing_order_composer as drawing_composer
 
 MAX_SOURCES=32*1024*1024
 MAX_BODY=op.MAX_ORDER+MAX_SOURCES+op.MAX_PLAN
@@ -14,6 +14,9 @@ MAX_RECEIPT=64*1024
 DRAWING_MAX_OUTPUT=32*1024*1024
 MAX_COMPOSE_PINS=32*1024
 MAX_COMPOSE_BODY=MAX_SOURCES+composer.MAX_CLOSURE_CONFIG+composer.MAX_GATE_CONFIG+composer.MAX_SELECTION+MAX_COMPOSE_PINS
+DRAWING_SPEC_MAX=16*1024
+DRAWING_PINS_MAX=16*1024
+DRAWING_COMPOSE_BODY=MAX_SOURCES+drawing_composer.MAX_INVENTORY+drawing_composer.MAX_CHOICES
 UPLOAD_WALL=60
 RESPONSE_WALL=30
 TOKEN=re.compile(r'[A-Za-z0-9_-]{43}\Z',re.ASCII)
@@ -133,11 +136,33 @@ def _compose_pins(raw_closure,raw_gate,raw_selection,pins_raw):
     op.require([p["name"] for p in pins]==[n for n,_ in items],"Orden de transporte no coincide con selección exacta.")
     return pins
 
+def _drawing_inventory_pins(raw_spec,raw_pins):
+    spec=drawing.decode(raw_spec,DRAWING_SPEC_MAX);pins=drawing.decode(raw_pins,DRAWING_PINS_MAX)
+    drawing.require(drawing.exact(spec,("models","template","flat_selection","combined_selection")),"Selección de inventario inválida.")
+    names=drawing_composer._names(spec["models"],spec["template"])
+    drawing_composer._flat(spec["flat_selection"]);drawing_composer._combined(spec["combined_selection"])
+    drawing.require(spec["flat_selection"] is None or spec["combined_selection"] is None,"Selecciona un solo modo de papel.")
+    drawing.require(isinstance(pins,list) and len(pins)==len(names),"Identidades de inventario inválidas.")
+    ids=[drawing.source_identity(x,".dxf" if i==len(names)-1 else ".ifc",drawing_composer.MAX_DXF if i==len(names)-1 else drawing_composer.compiler.MAX_FILE) for i,x in enumerate(pins)]
+    drawing.require([x["name"] for x in ids]==names and len({x["sha256"] for x in ids})==len(ids),"Identidades de inventario repetidas o distintas a selección.")
+    if sum(x["bytes"] for x in ids)>MAX_SOURCES:raise InputError(413,"Fuentes superan 32 MiB del portal local.")
+    drawing.require(sum(x["bytes"] for x in ids[:-1])<=drawing_composer.compiler.MAX_TOTAL,"IFC fuera de límites ordinarios.")
+    return spec,ids
+
+
+def _drawing_inventory(spec,files):
+    return drawing_composer.inventory(spec["models"],spec["template"],files,spec["flat_selection"],spec["combined_selection"])
+
+
+def _drawing_compose(inventory,choices,files,confirmation):
+    return drawing_composer.compose(inventory,choices,files,confirmation)
+
+
 def create_app(token_digest=None,*,port=8765):
     """No valid digest means disabled, even if accidentally served."""
     if type(port) is not int or not 1<=port<=65535:raise ValueError('Puerto local inválido.')
     host=f'127.0.0.1:{port}';origin='http://'+host;gate=threading.BoundedSemaphore(1)
-    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
+    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/drawing-compose.js":((ASSETS/'drawing-compose.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
     def guard(request,post=False):
         if not isinstance(token_digest,str) or not HASH.fullmatch(token_digest):return fail(404,'Portal local deshabilitado.')
         scope=request.scope;hs=scope.get('headers',[])
@@ -167,7 +192,7 @@ def create_app(token_digest=None,*,port=8765):
         operator=drawing if is_drawing else op
         max_body=operator.MAX_ORDER+MAX_SOURCES+(operator.MAX_PLAN if execute else 0)
         try:
-            if any(values(request,k) for k in ('x-closure-config-length','x-gate-config-length','x-selection-length','x-pins-length')):raise InputError(400,'Plan o ejecución no admite declaraciones de composición.')
+            if any(values(request,k) for k in ('x-closure-config-length','x-gate-config-length','x-selection-length','x-pins-length','x-drawing-spec-length','x-drawing-inventory-length','x-drawing-choices-length')):raise InputError(400,'Plan o ejecución no admite declaraciones de composición.')
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
             total=length(request,'content-length',max_body)
@@ -209,7 +234,7 @@ def create_app(token_digest=None,*,port=8765):
         try:
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
-            if values(request,'x-order-length') or values(request,'x-plan-length'):raise InputError(400,'Composición no admite orden o plan previo.')
+            if any(values(request,k) for k in ('x-order-length','x-plan-length','x-drawing-spec-length','x-drawing-inventory-length','x-drawing-choices-length')):raise InputError(400,'Composición no admite orden, plan ni inventario de dibujo.')
             total=length(request,'content-length',MAX_COMPOSE_BODY)
             clen=length(request,'x-closure-config-length',composer.MAX_CLOSURE_CONFIG);glen=length(request,'x-gate-config-length',composer.MAX_GATE_CONFIG)
             slen=length(request,'x-selection-length',composer.MAX_SELECTION);plen=length(request,'x-pins-length',MAX_COMPOSE_PINS)
@@ -241,4 +266,48 @@ def create_app(token_digest=None,*,port=8765):
         except Exception:return fail(422,'No se pudo comprobar la composición local.')
         finally:
             if not transferred:gate.release()
-    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST'])])
+    async def drawing_compose(request:Request):
+        denied=guard(request,True)
+        if denied is not None:return denied
+        inventory=request.url.path=='/drawing-inventory';confirmed=request.url.path=='/drawing-compose'
+        try:
+            if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
+            if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
+            forbidden=('x-order-length','x-plan-length','x-closure-config-length','x-gate-config-length','x-selection-length')+(('x-drawing-inventory-length','x-drawing-choices-length') if inventory else ('x-drawing-spec-length','x-pins-length'))
+            if any(values(request,k) for k in forbidden):raise InputError(400,'Encuadre de inventario/composición de dibujo inválido.')
+            total=length(request,'content-length',MAX_SOURCES+DRAWING_SPEC_MAX+DRAWING_PINS_MAX if inventory else DRAWING_COMPOSE_BODY)
+            alen=length(request,'x-drawing-spec-length',DRAWING_SPEC_MAX) if inventory else length(request,'x-drawing-inventory-length',drawing_composer.MAX_INVENTORY)
+            blen=length(request,'x-pins-length',DRAWING_PINS_MAX) if inventory else length(request,'x-drawing-choices-length',drawing_composer.MAX_CHOICES)
+            if alen+blen>=total:raise InputError(400,'Longitudes contradictorias.')
+            if confirmed:
+                confirmation=header(request,'x-confirmation-sha256')
+                if not HASH.fullmatch(confirmation):raise InputError(400,'Confirmación exacta requerida.')
+            elif values(request,'x-confirmation-sha256'):raise InputError(400,'Inventario o candidata no admite confirmación.')
+            else:confirmation=None
+        except InputError as e:return fail(e.status,e.message)
+        if not gate.acquire(False):return fail(429,'Operador local ocupado. Espera a que termine la operación anterior.')
+        transferred=False
+        try:
+            body=FramedBody(request,total);a=await body.take(alen);b=await body.take(blen)
+            if inventory:spec,ids=await bounded_thread(_drawing_inventory_pins,a,b)
+            else:
+                _,ids,_=await bounded_thread(drawing_composer.inventory_inputs,a)
+                if sum(x['bytes'] for x in ids)>MAX_SOURCES:raise InputError(413,'Fuentes superan 32 MiB del portal local.')
+            if alen+blen+sum(x['bytes'] for x in ids)!=total:raise InputError(400,'Longitudes no coinciden con fuentes declaradas.')
+            files={}
+            for x in ids:
+                raw=await body.take(x['bytes'])
+                if not hmac.compare_digest(await bounded_thread(op.raw_sha,raw),x['sha256']):raise InputError(422,'Fuente exacta no coincide con SHA declarado.')
+                files[x['name']]=raw
+            await body.finish()
+            data=await bounded_thread(_drawing_inventory,spec,files) if inventory else await bounded_thread(_drawing_compose,a,b,files,confirmation)
+            cap=drawing_composer.MAX_INVENTORY if inventory else drawing_composer.MAX_DIAGNOSTIC
+            if not isinstance(data,bytes) or not 0<len(data)<=cap:raise ValueError('Resultado de composición de dibujo fuera de límite.')
+            response=AdmittedResponse(data,gate,'application/json');transferred=True;return response
+        except InputError as e:return fail(e.status,e.message)
+        except ClientDisconnect:return fail(400,'Carga interrumpida.')
+        except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError,OverflowError) as e:return fail(422,str(e)[:240] or 'Composición de dibujo no verificable.')
+        except Exception:return fail(422,'No se pudo comprobar la composición local de dibujo.')
+        finally:
+            if not transferred:gate.release()
+    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST']),Route('/drawing-inventory',drawing_compose,methods=['POST']),Route('/drawing-compose-preview',drawing_compose,methods=['POST']),Route('/drawing-compose',drawing_compose,methods=['POST'])])

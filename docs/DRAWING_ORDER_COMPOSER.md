@@ -3,8 +3,13 @@
 Complementa la orden local de primera generación IFC nativa descrita en
 `DRAWING_PRODUCTION_WORK_ORDER.md`. Evita que el operador o agente escriba
 manualmente hashes/tamaños, replique la asignación de especialidades o copie
-valores de viñeta de una lámina de muestra. No añade rutas, no lee directorios
+valores de viñeta de una lámina de muestra. El CLI no añade rutas, no lee directorios
 por búsqueda automática, no ejecuta geometría ni modifica archivos fuente.
+
+El portal local optativo ofrece el mismo inventario y compositor mediante
+selección de originales, catálogo observado y editor JSON explícito de decisiones.
+Ver [guía del portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md); no habilita
+ninguna ruta pública ni producción por defecto.
 
 ## 1. Inventariar sólo fuentes explícitamente elegidas
 
