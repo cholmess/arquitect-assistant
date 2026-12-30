@@ -197,3 +197,33 @@ The source+template and acceptance oracle are not bundled or published;
 the benchmark reproduces the engineering run from the separately supplied
 original operator files. The separately staffed blind acceptance remains
 the relevant check of the requested complete delivery.
+
+### Optional local portal execution
+
+Use the explicit loopback-only [local portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md)
+with the existing exact recipe, inventory and view declaration JSON, one original
+IFC, and exact original DXF template. The mixed-view panel is separate from an
+ordinary native drawing order or documentary change closure. It does not compose
+recipes, choose occurrence classes/context, or generate equipment tags. Select
+all five files, prepare the read-only plan, inspect each view's selected, omitted
+and excluded occurrences and context, then explicitly confirm the exact plan.
+The download has the typed draft ZIP and matching coordinator receipt only;
+there is no automatic attachment, submission or historical reissue compatibility.
+The portal uses the same local admission and source caps (32 MiB of originals).
+The browser validates raw digest and declared scope/member evidence; it is not a
+CAD geometry, rendering, printing or professional review. Independent CLI
+verification still takes the original five inputs, plan, confirmation and ZIP.
+
+La validación de transporte del portal también descarta inventarios con
+identidades de ocurrencia duplicadas o contradictorias, recuentos sin
+triángulos pese a trazos emitidos y extents imposibles para la escala y
+viewport declarados. Comprueba el tipo léxico entero de identificadores y
+contadores relevantes, además de las huellas exactas. Antes de ofrecer un
+resultado, además del directorio ZIP y hashes de cada miembro, verifica
+las envolventes formatales simples que emiten los escritores (DXF textual
+SECTION/HEADER/EOF y PDF con encabezado, xref y EOF). No es un parser CAD,
+prueba de ausencia de etiquetas nativas ni replay geométrico en navegador:
+el trabajador aislado sigue verificando contenido real y procedencia. La
+prueba de navegador reutiliza un resultado sintético genuino y bloquea
+respuestas rehasheadas con miembro nativo no válido y planes materialmente
+imposibles, sin producir otra geometría ni guardar archivos en el portal.

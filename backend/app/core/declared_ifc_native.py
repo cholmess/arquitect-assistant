@@ -252,11 +252,24 @@ def verify_isolated(archive,template,p,plan_raw):
     return bytes(reply[1:])
 
 
-def execute(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation):
+def _source_replayed_receipt(raw):
+    # Only the source-bound coordinator calls this after exact confirmed().
+    verified=work.decode(raw,MAX_RECEIPT)
+    verified["source_plan_reproduced"]=True
+    verified["receipt_sha256"]=proposal_id({k:v for k,v in verified.items() if k!="receipt_sha256"})
+    return work.canonical(verified)
+
+
+def execute_with_receipt(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation):
     p,prepared=confirmed(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation)
     archive=_render(p,prepared,plan_raw)
-    verify_isolated(archive,template,p,plan_raw)
-    return archive
+    # No duplicate native worker replay. The same isolated verification
+    # used by execute produces the exact source-bound coordinator receipt.
+    return archive,_source_replayed_receipt(verify_isolated(archive,template,p,plan_raw))
+
+
+def execute(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation):
+    return execute_with_receipt(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation)[0]
 
 
 def verify(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation,archive):
@@ -264,7 +277,4 @@ def verify(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,
     # Isolated worker only sees an independently supplied plan, not original
     # IFC bytes; it must never itself claim source replay. This public local
     # coordinator has just reproduced that exact plan from the original.
-    verified=work.decode(verify_isolated(archive,template,p,plan_raw),MAX_RECEIPT)
-    verified["source_plan_reproduced"]=True
-    verified["receipt_sha256"]=proposal_id({k:v for k,v in verified.items() if k!="receipt_sha256"})
-    return work.canonical(verified)
+    return _source_replayed_receipt(verify_isolated(archive,template,p,plan_raw))
