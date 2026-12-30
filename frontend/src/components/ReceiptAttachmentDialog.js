@@ -5,10 +5,12 @@ import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Lin
 import {evidenceMetadata,readFile,sha256Bytes} from './dossierModel';
 import {parseReleaseJSON} from './releaseConfigJSON';
 import {bindNativeDraftDeclaration,NATIVE_KIND,NATIVE_STATUS} from './nativeDraftReceiptBinding';
+import {bindLargeSelectedNativeDeclaration,SELECTED_NATIVE_KIND} from './largeSelectedNativeReceiptBinding';
+const isNativeDraftKind=kind=>kind===NATIVE_KIND||kind===SELECTED_NATIVE_KIND;
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator',NATIVE_KIND];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator',NATIVE_KIND,SELECTED_NATIVE_KIND];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -44,7 +46,8 @@ const NEW_KIND_STATUSES={
  document_review_declarations:['received_only_human_declarations'],
  large_specialty_portable:['documentary_draft_review_required'],
  full_contract_operator:['documentary_review_required'],
- [NATIVE_KIND]:[NATIVE_STATUS]
+ [NATIVE_KIND]:[NATIVE_STATUS],
+ [SELECTED_NATIVE_KIND]:[NATIVE_STATUS]
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -187,6 +190,7 @@ async function bindSelectedDeclaration(report,selected){
  await bindSpecialtyDeclaration(report,raw,parsed);
  await bindFullContractDeclaration(report,raw,parsed);
  bindNativeDraftDeclaration(report,raw,parsed);
+ await bindLargeSelectedNativeDeclaration(report,raw,parsed);
 }
 const STALE_REQUIREMENT="El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual. No se adjuntó el recibo anterior.";
 export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,onNativeReceived,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
@@ -253,14 +257,14 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
   if(!guard()){setVerified(null);setError(STALE_REQUIREMENT);return;}
   return finishMutation(()=>{
    if(!guard()||chosen.source&&!chosen.source.isCurrent())throw new Error('La sesión, proyecto o requisito cambió. No se adjuntó.');
-   return chosen.report.kind===NATIVE_KIND?onAttach(chosen.meta,chosen.source,guard):onAttach(chosen.meta,chosen.source);
+   return isNativeDraftKind(chosen.report.kind)?onAttach(chosen.meta,chosen.source,guard):onAttach(chosen.meta,chosen.source);
   },()=>{
    if(!mounted.current)return;
    if(chosen.source){
     setAttachedOriginal({file:chosen.source.file,sha256:chosen.meta.sha256,scopeCurrent:chosen.source.scopeCurrent});
     setVerified(null);setFile(null);setSource(null);setError('');
    }else{
-    if(chosen.report.kind===NATIVE_KIND)onNativeReceived?.(chosen.meta);
+    if(isNativeDraftKind(chosen.report.kind))onNativeReceived?.(chosen.meta,chosen.report.kind);
     close();
    }
   },e=>{if(mounted.current){setError(e.message);setVerified(null);}},pending=>{if(mounted.current)setAttaching(pending);});
@@ -292,7 +296,8 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
      {r.metrics.map((m,i)=><Box key={i} sx={{p:1,bgcolor:'#f0f5fa',borderRadius:1}}><Typography variant="h6" fontWeight={700}>{m.value}</Typography><Typography variant="caption">{m.label}</Typography></Box>)}
     </Box>
     <Typography variant="body2">{r.scope}</Typography>
-    {r.kind===NATIVE_KIND&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
+    {isNativeDraftKind(r.kind)&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
+    {r.kind===SELECTED_NATIVE_KIND&&<Alert severity="warning">Alcance parcial de ocurrencias seleccionadas: no equivale a planta, sistema ni especialidad completa. Antes de revisar, contrasta selección, omisiones y prueba geométrica con el IFC exacto y el encargo; este recibo no contiene esos conteos.</Alert>}
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 del archivo seleccionado: {r.file_sha256}</Typography>
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Hash interno del recibo ({r.embedded_digest.field}): {r.embedded_digest.sha256}</Typography>
     {r.references.map((x,i)=><Typography key={i} variant="caption" sx={{overflowWrap:'anywhere'}}>{x.label}: {x.sha256}</Typography>)}

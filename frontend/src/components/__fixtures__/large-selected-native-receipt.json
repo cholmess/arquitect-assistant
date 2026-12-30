@@ -1,0 +1,93 @@
+{
+  "raw": "{\"alignment_verified\":false,\"archive\":{\"bytes\":10845,\"sha256\":\"6d87906af06078c09f704e214a0a9630a9dd4fd81a78874d3d0ce9aa840025e5\"},\"archive_bytes_reproduced\":false,\"authorship_authenticated\":false,\"confirmation_sha256\":\"fa1e23722505aafc25bc44f4d6f8bce376493fe71b50f4bccea77ab125f7523c\",\"counts\":{\"source_tagged_segments\":8,\"verified_artifacts\":2,\"verified_sheets\":1},\"declaration_raw\":{\"bytes\":831,\"sha256\":\"a7f2f0c7b6258d14cca587a24714daac5feda5954e886aa9795ec8a498e8ba86\"},\"design_inferred\":false,\"geometry_proof_raw\":{\"bytes\":4044,\"sha256\":\"270bd227cab410f5773aced536e5b7e92218319ffd30b4d4362e5a492296f619\"},\"geometry_proof_sha256\":\"91d0618bc82bf182da1a90dafd322b10f2647950028a062aa8cf96cd657977a9\",\"inventory_raw\":{\"bytes\":4672,\"sha256\":\"3f7a7559521173a90aed0c0f8b05401912147f606e40e2f8b7956359a668d1be\"},\"legacy_reissue_compatible\":false,\"limitations\":[\"Separate local experimental native first draft of one exact explicitly selected authored IFC view. Not whole-level, system, room coverage, or ordinary native reissue input.\",\"Original source, inventory, exact selection/frame declaration and plan are independently replayed for each execution and verification. Native kernel iterator is requested only for selected represented occurrences; internal dependencies may still be evaluated.\",\"Selected omissions and all nonselected identities are evidence, not geometry comparison or technical judgment. No automatic context, source transforms, installation design, quantities, safety, supervision or professional approval.\",\"Actual editable DXF source SHA/GUID/STEP/class and endpoint multiset, reviewed office template, paper and viewport, and actual PDF endpoint/stationery proof. Not CAD plot/pixel equivalence or writer byte reproduction.\",\"Partial scope visibly stated in the explicit purpose field. No source rewriting, authority, alignment, issue, submission, signature or historical reissue compatibility.\"],\"manifest_sha256\":\"b48868721ea0fd8748da00b97dcc5501e6940821de71da20e9dd9974434ed5ef\",\"native_artifacts_semantically_rechecked\":true,\"native_template\":{\"bytes\":20757,\"name\":\"paper.dxf\",\"sha256\":\"42130c3f72f93022677c84eedd066bfff8e9801116a01fe32720d4d1e8b7fde3\"},\"partial_scope\":\"PARTIAL SELECTED OCCURRENCES\",\"plan_raw\":{\"bytes\":9517,\"sha256\":\"b13c25477a7451471cdc326ae0112e89abf1cce90257f972466aacf8a7970e89\"},\"pre_titleblock_source_dxf_hash_reproduced\":false,\"professional_approval\":false,\"receipt_sha256\":\"a93c4440834cd8c7e77650c6d43195031e3ea0539c24a0fb101e8205214482f6\",\"recipe_raw\":{\"bytes\":2193,\"sha256\":\"6ae8a88774eb7590946bc916d23a566d32b9e2d56f758c8f7ad1c0eb935c1c04\"},\"schema\":\"large-selected-ifc-native-receipt/v1\",\"sheet\":{\"files\":{\"views/AR/P-A01.dxf\":\"34134a467d8c5a42e483954cfb102c0db10ac9cd5e6f211efd908416ec5cccab\",\"views/AR/P-A01.pdf\":\"fea858c1cdbe88fb3077c1d623244609ab6a6ff2ffb5b1bd5ce0a8f430d14309\"},\"native_pdf_emission\":{\"endpoint_multiset_rechecked\":true,\"endpoint_tolerance_pt\":0.002,\"line_occurrences\":8,\"pixel_visibility_verified\":false,\"schema\":\"native-ifc-pdf-vector-emission/v2\"},\"segments\":8,\"sheet_id\":\"P-A01\",\"source_tagged_endpoint_sha256\":\"d6be9d5dc2561cfdb4cbfb72aa05084ca8a1ad75adb068e107ca6fc856fc60d9\",\"view_id\":\"AR\"},\"source\":{\"bytes\":17830358,\"name\":\"Source selections.ifc\",\"sha256\":\"2348a33669b8c6ecffb5e7d0218df83632c2169d355e0405c2fd522e5c787c11\"},\"source_plan_reproduced\":true,\"source_tagged_endpoints_rechecked\":true,\"status\":\"received_documentary_review_required\",\"submission_performed\":false}",
+  "inspection": {
+    "schema": "dossier-receipt-inspection/v1",
+    "file_sha256": "2e2d175c666ec19499a4317019cb00149e62fd3476a1a9d17127bbb26bf86d7c",
+    "bytes": 3459,
+    "kind": "large_selected_native_draft",
+    "label": "Recibo de borrador IFC parcial · ocurrencias seleccionadas",
+    "declared_status": "received_documentary_review_required",
+    "embedded_digest": {
+      "field": "receipt_sha256",
+      "sha256": "a93c4440834cd8c7e77650c6d43195031e3ea0539c24a0fb101e8205214482f6"
+    },
+    "metrics": [
+      {
+        "label": "Láminas parciales declaradas",
+        "value": 1
+      },
+      {
+        "label": "Artefactos declarados",
+        "value": 2
+      },
+      {
+        "label": "Trazos seleccionados declarados",
+        "value": 8
+      }
+    ],
+    "references": [
+      {
+        "label": "IFC declarado",
+        "sha256": "2348a33669b8c6ecffb5e7d0218df83632c2169d355e0405c2fd522e5c787c11"
+      },
+      {
+        "label": "Plantilla declarada",
+        "sha256": "42130c3f72f93022677c84eedd066bfff8e9801116a01fe32720d4d1e8b7fde3"
+      },
+      {
+        "label": "Receta declarada",
+        "sha256": "6ae8a88774eb7590946bc916d23a566d32b9e2d56f758c8f7ad1c0eb935c1c04"
+      },
+      {
+        "label": "Inventario declarado",
+        "sha256": "3f7a7559521173a90aed0c0f8b05401912147f606e40e2f8b7956359a668d1be"
+      },
+      {
+        "label": "Selección declarada",
+        "sha256": "a7f2f0c7b6258d14cca587a24714daac5feda5954e886aa9795ec8a498e8ba86"
+      },
+      {
+        "label": "Plan declarado",
+        "sha256": "b13c25477a7451471cdc326ae0112e89abf1cce90257f972466aacf8a7970e89"
+      },
+      {
+        "label": "Prueba geométrica cruda declarada",
+        "sha256": "270bd227cab410f5773aced536e5b7e92218319ffd30b4d4362e5a492296f619"
+      },
+      {
+        "label": "Prueba geométrica declarada",
+        "sha256": "91d0618bc82bf182da1a90dafd322b10f2647950028a062aa8cf96cd657977a9"
+      },
+      {
+        "label": "ZIP declarado",
+        "sha256": "6d87906af06078c09f704e214a0a9630a9dd4fd81a78874d3d0ce9aa840025e5"
+      },
+      {
+        "label": "Manifiesto declarado",
+        "sha256": "b48868721ea0fd8748da00b97dcc5501e6940821de71da20e9dd9974434ed5ef"
+      },
+      {
+        "label": "Confirmación declarada",
+        "sha256": "fa1e23722505aafc25bc44f4d6f8bce376493fe71b50f4bccea77ab125f7523c"
+      },
+      {
+        "label": "Contenido de trazos declarado",
+        "sha256": "d6be9d5dc2561cfdb4cbfb72aa05084ca8a1ad75adb068e107ca6fc856fc60d9"
+      },
+      {
+        "label": "views/AR/P-A01.dxf",
+        "sha256": "34134a467d8c5a42e483954cfb102c0db10ac9cd5e6f211efd908416ec5cccab"
+      },
+      {
+        "label": "views/AR/P-A01.pdf",
+        "sha256": "fea858c1cdbe88fb3077c1d623244609ab6a6ff2ffb5b1bd5ce0a8f430d14309"
+      }
+    ],
+    "scope": "Selección parcial declarada, no planta completa: vista AR, lámina P-A01. El recibo no contiene conteos de ocurrencias seleccionadas, incluidas, omitidas o no seleccionadas; consulta la selección, prueba geométrica y plan originales. Sólo se inspeccionó el JSON y su estructura; no se recibió ni releyó IFC, DXF, PDF, ZIP, plantilla, receta, inventario, declaración, prueba geométrica o plan. La reproducción de fuente y comprobaciones nativas son declaraciones previas, no verificación actual de fuentes, cobertura, vigencia, visibilidad, diseño, autoría o aprobación. Adjuntar conserva únicamente evidencia recibida.",
+    "receipt_integrity": "self_digest_and_declared_structure_consistent",
+    "source_artifact_bytes_reread": false,
+    "current_project_revision_verified": false,
+    "authorship_authenticated": false,
+    "professional_approval": false
+  }
+}

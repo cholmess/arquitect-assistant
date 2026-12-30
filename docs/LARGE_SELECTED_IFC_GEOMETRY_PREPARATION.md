@@ -237,3 +237,26 @@ dense-model performance, construction, permitting, office acceptance or
 ROI. Real licensed sources require their own explicit source/selection/
 stationery decisions and resource checks; do not retry with changed scopes
 or caps just to obtain a drawing.
+
+## Recibir un borrador nativo parcial en un expediente
+
+Después de preparar y verificar un borrador nativo seleccionado mediante la
+herramienta local dedicada `scripts/large_selected_ifc_native.py`, conserva
+el JSON canónico exacto del recibo
+`large-selected-ifc-native-receipt/v1` junto con el ZIP, plan, prueba
+geométrica, selección y originales autorizados. En el requisito y revisión
+correctos del proyecto, elige **Inspeccionar recibo JSON** y luego decide
+explícitamente **Adjuntar como recibido**. El flujo usa el alcance actual y
+guardado condicionado del expediente; no importa planos, no cambia
+aplicabilidad ni registra revisión/aprobación/presentación.
+
+La inspección de este formato es distinta de los recibos IFC ordinarios o
+mixtos: una lámina **parcial** declarada, dos artefactos y trazos seleccionados
+declarados. El recibo incluye las huellas de selección, prueba geométrica,
+plan y ZIP, pero no el detalle de ocurrencias incluidas, omitidas o fuera de
+alcance. Consulta la evidencia original para esas cifras y contrasta el
+borrador nativo con el requisito: no es cobertura de planta o sistema
+completo ni entrada de reemisión histórica. Aquí se valida sólo el JSON
+canónico y su estructura; no se releen los originales o los artefactos ni se
+verifica la correspondencia real con el proyecto o la revisión. El expediente
+conserva exclusivamente los metadatos de evidencia recibida y SHA del archivo.
