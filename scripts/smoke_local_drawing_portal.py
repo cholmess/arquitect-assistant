@@ -99,6 +99,25 @@ def run():
             blocked=copy.deepcopy(order);blocked['sources'][0]['level_bindings'][0]['storey_step_id']=123456789
             choose(drawing.canonical(blocked),files);ready();report=json.loads(plan());assert report['status']=='blocked' and report['blockers']
             expect(page.locator('#drawing-confirm-label')).to_be_hidden();expect(page.locator('#drawing-execute')).to_be_disabled();expect(page.locator('#drawing-result-section')).to_be_hidden()
+            expect(page.locator('#drawing-steps')).not_to_contain_text('No fuerces una superposición')
+            # Distinct authorized synthetic copy with a genuinely disjoint
+            # specialty extent, not a forged warning or invalid unit.
+            import ifcopenshell,ifcopenshell.api,numpy as np
+            shifted=ifcopenshell.file.from_string(files['san.ifc'].decode())
+            pipe=shifted.by_type('IfcPipeSegment')[0];matrix=np.eye(4);matrix[:3,3]=[500,0,2]
+            ifcopenshell.api.run('geometry.edit_object_placement',shifted,product=pipe,matrix=matrix,is_si=True)
+            shifted_files={**files,'san.ifc':shifted.to_string().encode()}
+            shifted_order=copy.deepcopy(order);next(x for x in shifted_order['sources'] if x['identity']['name']=='san.ifc')['identity']={'name':'san.ifc',**drawing.ident(shifted_files['san.ifc'])}
+            shifted_raw=drawing.canonical(shifted_order);choose(shifted_raw,shifted_files);ready();blocked_raw=plan();blocked_report=json.loads(blocked_raw)
+            assert blocked_raw==drawing.plan(shifted_raw,shifted_files) and blocked_report['status']=='blocked'
+            assert any(w['reason']=='empty_or_disjoint_extent_no_overlay' and w['discipline']=='alcantarillado' for l in blocked_report['projection']['levels'] for w in l['warnings'])
+            extents={m['discipline']:m['extent_m'] for m in blocked_report['projection']['levels'][0]['source_models']}
+            assert extents['arquitectura'] and extents['alcantarillado'] and extents['alcantarillado'][0]>extents['arquitectura'][2]
+            expect(page.locator('#drawing-steps')).to_contain_text('extensión observada de alcantarillado está vacía o no intersecta la extensión de arquitectura')
+            expect(page.locator('#drawing-steps')).to_contain_text('No fuerces una superposición')
+            expect(page.locator('#drawing-steps')).to_contain_text('No resuelve este bloqueo ni habilita este plan')
+            expect(page.locator('#drawing-confirm-label')).to_be_hidden();expect(page.locator('#drawing-execute')).to_be_disabled();expect(page.locator('#drawing-result-section')).to_be_hidden()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             assert files==original and page.evaluate('localStorage.length===0&&sessionStorage.length===0') and all(x.startswith(base+'/') for x in urls)
             assert token not in '\n'.join(urls)
             # Reuse the exact already verified tiny draft/plan in a separate

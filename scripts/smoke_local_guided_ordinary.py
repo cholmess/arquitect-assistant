@@ -49,13 +49,24 @@ def run():
                     page.locator('#dc-paper').click()
                 page.locator('#dc-choices-section').wait_for();expect(page.locator('#dc-operation')).to_be_empty()
                 assert not page.locator('#dc-advanced').is_checked() and page.locator('#dc-choices').is_hidden()
-                return download('#dc-download-inventory')
+                raw=download('#dc-download-inventory');observed=json.loads(raw)
+                unit_summary=page.locator('#dc-unit-summary')
+                for src in observed['sources']:
+                    u=src['unit_evidence'];assert u['prefix']=='MILLI' and u['name']=='METRE' and u['metres_per_unit']==0.001
+                    expect(unit_summary).to_contain_text(src['identity']['name']+' · Unidad IFC observada: MILLI METRE (IfcSIUnit) · factor informado: 1 unidad = 0.001 m.')
+                expect(unit_summary).to_contain_text('Niveles, corte y banda se declaran en metros')
+                expect(unit_summary).to_contain_text('ni se acredita alineación o marco común')
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                return raw
             def control(k,parent=None):return (parent or page.locator('#dc-guided-form')).locator(f'[data-key="{k}"]')
             def fill(q,mode,demonstrate=False):
                 g=page.locator('#dc-guided-form');profile=q['sheet_profile'];tpl=q['template_selection'];req=tpl['request'];place=tpl['placement']
                 assert control('work_order_id').input_value()=='' and control('paper').input_value()=='' and control('sample_sheet_id').input_value()==''
                 if demonstrate:
+                    group=page.locator('#dc-guided-form > div > details').first;group.locator('summary').first.press('Space');assert not group.evaluate('e=>e.open')
+                    expect(group.locator('summary').first).to_contain_text('decisiones pendientes')
                     before=len(requests);page.locator('#dc-preview').click();expect(page.locator('#dc-error')).to_contain_text('Completa');assert len(requests)==before
+                    assert group.evaluate('e=>e.open');expect(control('work_order_id')).to_be_focused()
                 for k,v in [('work_order_id',q['work_order_id']),('reference',q['frame_declaration']['reference']),('project_code',profile['project_code']),('project_title',profile['project_title']),('office',profile['office']),('purpose',profile['purpose'])]:control(k).fill(v)
                 control('confirm_common').check();control('paper').select_option(q['paper']);control('scale').select_option(str(q['scale']));control('room_tags').select_option('yes' if q['room_tags'] else 'no')
                 for i,s in enumerate(q['sources']):
@@ -110,6 +121,16 @@ def run():
                     reject(rev,lambda e:e.select_option(''))
                     reject(control('reserved0'),lambda e:e.fill(''))
                     reject(control('band_bottom').first,lambda e:e.evaluate("e=>{e.value='1e-999';e.dispatchEvent(new Event('input',{bubbles:true}));}"))
+                    row=g.locator('[data-level]').first;detail=row.locator('xpath=../..');before=len(posts)
+                    low=control('band_bottom',row);old=low.input_value();low.fill('')
+                    detail.locator('summary').first.press('Space');assert not detail.evaluate('e=>e.open')
+                    expect(detail.locator('summary').first).to_contain_text('Nivel 1')
+                    expect(detail.locator('summary').first).to_contain_text('decisiones pendientes')
+                    page.locator('#dc-preview').click();expect(page.locator('#dc-error')).to_contain_text('banda inferior');assert len(posts)==before
+                    assert detail.evaluate('e=>e.open');expect(low).to_be_focused();low.fill(old)
+                    detail.locator('summary').first.press('Space');expect(detail.locator('summary').first).to_contain_text('sin verificar')
+                    detail.locator('summary').first.press('Enter');assert detail.evaluate('e=>e.open')
+                    assert low.input_value()==old and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                 # Shared portable neutral profile roundtrip in all three
                 # stationery modes; explicit current approvals must be new.
                 panel=page.locator('#dc-profile-panel')
@@ -154,12 +175,28 @@ def run():
                 assert json.loads(choices_raw)==q,(json.loads(choices_raw),q)
                 preview=core.compose(inv,choices_raw,files)
                 assert page.locator('#dc-preview-json').text_content().encode()==preview
+                summary=page.locator('#dc-review-summary')
+                expect(summary).to_contain_text(q['sheet_profile']['project_code'])
+                for src in q['sources']:
+                    expect(summary).to_contain_text(src['discipline']+' · '+src['name'])
+                    for binding in src['level_bindings']:
+                        expect(summary).to_contain_text('STEP '+str(binding['storey_step_id'])+' · GUID '+binding['storey_guid'])
+                for sheet in q['sheet_profile']['sheets']:
+                    expect(summary).to_contain_text('Lámina '+sheet['sheet_id']+' · REV '+sheet['revision']+' · '+sheet['title'])
+                expect(summary).to_contain_text(drawing.sha(files['office.dxf']))
+                expect(summary).to_contain_text('Pendiente: plan de geometría y alcance real')
+                assert page.locator('#dc-preview-json').is_hidden() and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                assert download('#dc-download-preview')==preview
+                page.locator('#dc-preview-json').locator('xpath=..').locator('summary').first.press('Enter')
+                expect(page.locator('#dc-preview-json')).to_be_visible()
+                assert page.locator('#dc-preview-json').text_content().encode()==preview
+                page.locator('#dc-preview-json').locator('xpath=..').locator('summary').first.press('Space')
                 assert page.locator('#dc-compose').is_disabled() and page.locator('#drawing-plan-section').is_hidden()
                 return choices_raw,preview
             def compose(inv,q,execute=False):
                 c,preview=compose_preview(inv,q);page.locator('#dc-confirm').check()
                 # An edit after review hides/revokes the confirmed candidate.
-                project=control('office');old=project.input_value();project.fill(old+' edit');assert page.locator('#dc-confirm-section').is_hidden() and page.locator('#dc-compose').is_disabled();project.fill(old)
+                project=control('office');old=project.input_value();project.fill(old+' edit');assert page.locator('#dc-confirm-section').is_hidden() and page.locator('#dc-compose').is_disabled();expect(page.locator('#dc-review-summary')).to_be_empty();expect(page.locator('#dc-download-preview')).to_be_disabled();project.fill(old)
                 c,preview=compose_preview(inv,q);page.locator('#dc-confirm').check();page.locator('#dc-compose').click();page.locator('#dc-result').wait_for()
                 out=download('#dc-download-order');assert out==core.compose(inv,c,files,json.loads(preview)['required_template_confirmation_sha256'])
                 if execute:
