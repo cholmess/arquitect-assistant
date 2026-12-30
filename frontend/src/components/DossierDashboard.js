@@ -75,7 +75,7 @@ function GroupRows({title,items,field}){
   <LinearProgress variant="determinate" value={s.required?100*s.reviewed/s.required:0}/><Typography variant="caption" color="text.secondary">{s.received} recibidos · {s.submitted} presentados · {s.notApplicable} N/A</Typography>
  </Box>)}</Paper>;
 }
-function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onApplicability,onArchive,lastEvent}){
+function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onApplicability,onArchive,lastEvent,nativeReceived=false}){
  const current=currentEvidence(item);
  return <Paper component="section" id={'dossier-requirement-'+item.id} tabIndex={-1} aria-label={item.title} variant="outlined" sx={{p:1.5,scrollMarginTop:12,borderColor:item.status==='review_required'?'error.light':'divider'}}>
   <Stack spacing={1}>
@@ -84,6 +84,7 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
     <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.5}><Chip size="small" label={STATUS[item.status]} color={statusColor(item.status)}/><Chip size="small" variant="outlined" label={item.required?'Requerido':'Opcional'}/>{item.applicability==='conditional'&&item.status!=='not_applicable'&&<Chip size="small" color={item.applicabilityDecision?'info':'warning'} label={item.applicabilityDecision?'Aplicabilidad declarada':'Aplicabilidad por confirmar'}/>}{item.archived&&<Chip size="small" label="Archivado"/>}</Stack>
    </Stack>
    {item.description&&<Typography variant="body2">{item.description}</Typography>}
+   {nativeReceived&&<Alert severity="info" role="status"><Typography fontWeight={700} variant="body2">Recibo de borrador nativo recibido · revisión humana pendiente</Typography><Typography variant="body2">Comprueba en CAD/PDF los borradores y contrástalos con los originales, el plan y el encargo: identidad/revisión, alcance, omisiones, geometría, etiquetas, viñeta e impresión. Al adjuntar el recibo no se releyeron esos archivos ni se comprobó su correspondencia con este requisito. {pendingApplicability(item)?(!item.owner?'Asigna el responsable en «Editar requisito» y después usa «Decidir aplicabilidad».':'Primero usa «Decidir aplicabilidad».'):!item.owner?'Asigna el responsable en «Editar requisito» antes de registrar la revisión.':'Después de comprobarlos, usa «Registrar estado» para declarar la revisión documental manual o dejar correcciones pendientes.'} No se ha registrado aprobación ni presentación.</Typography></Alert>}
    <Typography variant="body2" color="text.secondary">Responsable: {item.owner||'sin asignar'}{item.role?' · '+item.role:''} · Revisión: {item.revision||'sin declarar'} · Fecha: {item.dueDate||'sin fijar'}</Typography>
    {pendingApplicability(item)&&<Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={.75} sx={{bgcolor:'#fff8eb',border:'1px solid',borderColor:'warning.light',p:1,borderRadius:1}}>
     <Box sx={{flex:1,minWidth:0}}><Typography variant="body2" fontWeight={700}>Siguiente decisión: ¿aplica este requisito?</Typography>
@@ -114,7 +115,7 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
 }
 export default function DossierDashboard({dossier,onChange,actor='',onActorChange,readOnly=false,initialApplicabilityFilter=false,initialWorkPlanFocus=null}){
  const release=useReleaseSession();
- const [filters,setFilters]=useState(()=>({...initialFilters(),applicability:initialApplicabilityFilter?'pending':''})),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20),[pendingWorkFocus,setPendingWorkFocus]=useState(null);
+ const [filters,setFilters]=useState(()=>({...initialFilters(),applicability:initialApplicabilityFilter?'pending':''})),[edit,setEdit]=useState(null),[status,setStatus]=useState(null),[receipt,setReceipt]=useState(null),[intake,setIntake]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[discipline,setDiscipline]=useState(''),[historyCount,setHistoryCount]=useState(20),[pendingWorkFocus,setPendingWorkFocus]=useState(null),[nativeReceived,setNativeReceived]=useState(null);
  const ref=useRef(dossier),mounted=useRef(true),readOnlyRef=useRef(readOnly);ref.current=dossier;readOnlyRef.current=readOnly;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const update=(f,expected=ref.current,beforeCommit=null)=>{
@@ -142,6 +143,14 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   setReceipt({item,basis,candidate});
  }
  function receiptProjectCurrent(){return !!receipt&&mounted.current&&ref.current===receipt.basis&&!receipt.basis.project.archivedAt&&receipt.basis.items.some(i=>i===receipt.item&&!i.archived&&i.revision&&i.status!=='not_applicable');}
+ function showNativeReceived(meta){
+  const d=ref.current;
+  if(!mounted.current||!receipt||d.project.archivedAt||projectKey(d)!==projectKey(receipt.basis))return;
+  const i=d.items.find(x=>x.id===receipt.item.id&&!x.archived&&x.status==='received'&&x.revision===receipt.item.revision&&x.revision===meta.revision&&currentEvidence(x).some(e=>e.sha256===meta.sha256&&e.bytes===meta.bytes));
+  if(!i)return;
+  setNativeReceived({project:projectKey(d),id:i.id,revision:i.revision,sha256:meta.sha256,bytes:meta.bytes});
+  setFilters(initialFilters());setPendingWorkFocus({id:i.id});
+ }
  function attachReceipt(meta,candidate,agentGuard=null){
   if(!candidate){
    if(agentGuard&&(!receiptProjectCurrent()||!agentGuard()))throw new Error('El expediente o la selección del agente cambió; no se adjuntó.');
@@ -232,7 +241,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    <Typography variant="body2" color="text.secondary">{filtered.length} de {active.length} requisitos activos · {dossier.items.length-active.length} archivados</Typography>
    {busy&&<LinearProgress aria-label="Procesando evidencia"/>}{error&&<Alert severity="error">{error}</Alert>}
    {!filtered.length&&<Typography color="text.secondary">No hay requisitos con estos filtros.</Typography>}
-   {filtered.map(i=><ItemCard key={i.id} item={i} actor={actor} busy={busy} readOnly={readonly} lastEvent={[...dossier.history].reverse().find(e=>e.itemId===i.id&&e.type==='status_changed')}
+   {filtered.map(i=><ItemCard key={i.id} item={i} actor={actor} busy={busy} readOnly={readonly} nativeReceived={!readonly&&nativeReceived?.project===projectKey(dossier)&&nativeReceived.id===i.id&&nativeReceived.revision===i.revision&&i.status==='received'&&currentEvidence(i).some(e=>e.sha256===nativeReceived.sha256&&e.bytes===nativeReceived.bytes)} lastEvent={[...dossier.history].reverse().find(e=>e.itemId===i.id&&e.type==='status_changed')}
     onEdit={()=>setEdit({item:i})} onAttach={f=>attach(i.id,f)} onReceipt={()=>openReceipt(i)} onStatus={()=>setStatus({item:i,archive:false,basis:ref.current})} onApplicability={()=>setStatus({item:i,applicabilityOnly:true,basis:ref.current})} onArchive={()=>setStatus({item:i,archive:true,basis:ref.current})}/>)}
   </Stack></Paper>
   <Accordion disableGutters><AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Historial local ({dossier.history.length} eventos)</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
@@ -242,7 +251,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   </Stack></AccordionDetails></Accordion>
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
   {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
-  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} project={receipt.basis.project} sessionReceipt={receipt.candidate} projectScopeCurrent={receiptProjectCurrent} projectReadOnly={readonly} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
+  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} project={receipt.basis.project} sessionReceipt={receipt.candidate} projectScopeCurrent={receiptProjectCurrent} projectReadOnly={readonly} onClose={()=>setReceipt(null)} onAttach={attachReceipt} onNativeReceived={showNativeReceived}/>}
   {status&&<StatusDialog key={status.item.id+'-'+status.archive+'-'+status.applicabilityOnly} item={status.item} actor={actor} archive={status.archive} applicabilityOnly={status.applicabilityOnly} readOnly={readonly||status.basis!==ref.current} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{const result=update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note),status.basis,()=>{
     if(!mounted.current||ref.current!==status.basis)throw new Error('El expediente cambió antes del guardado. No se registró la decisión.');
    });if(result&&typeof result.then==='function')return result.then(()=>{if(mounted.current)onActorChange?.(declared);});onActorChange?.(declared);}}/>}

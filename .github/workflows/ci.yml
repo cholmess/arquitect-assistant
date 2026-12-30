@@ -203,7 +203,6 @@ jobs:
           python scripts/smoke_local_combined_drawing_portal.py
           python scripts/smoke_local_drawing_composer.py
           python scripts/smoke_local_guided_ordinary.py
-          python scripts/smoke_local_drawing_composer_adversarial.py
           python scripts/smoke_local_mixed_drawing_portal.py
           python scripts/smoke_local_labelled_mixed_drawing_portal.py
           python scripts/smoke_guided_mixed_composer_portal.py

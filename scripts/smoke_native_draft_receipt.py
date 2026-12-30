@@ -109,6 +109,11 @@ def run():
                 assert stored()==before  # no hidden attachment/status mutation
                 d.get_by_role("button",name="Adjuntar como recibido").click()
                 page.get_by_role("region",name=REQUIREMENT).get_by_text("Recibido · sin revisar",exact=True).wait_for()
+                region=page.get_by_role("region",name=REQUIREMENT)
+                hint=region.get_by_text("Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)
+                expect(hint).to_be_visible(timeout=15000)
+                expect(region.get_by_text("Comprueba en CAD/PDF los borradores",exact=False)).to_be_visible()
+                expect(region).to_be_focused(timeout=15000)
                 after=stored();current=record(after,pid)
                 assert after["selectedId"]==pid and current["revision"]=="R1"
                 assert current["status"]=="received" and current["review"] is None and current["submission"] is None
@@ -151,6 +156,7 @@ def run():
             # to R3 after a successful inspection. The old dialog may retain the declared
             # report for reading but may not append against its stale basis.
             revise(page,"R2");baseline=stored()
+            expect(page.get_by_text("Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)).to_have_count(0)
             assert record(baseline,pid)["revision"]=="R2"
             d,result=inspect_raw(page,second,"stale-revision.json");actual_report(second,result);show(d)
             expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()

@@ -1,5 +1,8 @@
 import React from 'react';
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {render,screen,fireEvent,waitFor,within,act} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
+import DossierDashboard from './DossierDashboard';
+import {createDossier,editItem,editable} from './dossierModel';
 import {createHash} from 'crypto';
 import {TextEncoder as NodeTextEncoder} from 'util';
 import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
@@ -352,4 +355,42 @@ test('native inspection refuses boolean per-sheet count despite coherent echoed 
  select(changed);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
  await screen.findByText(/La respuesta no coincide con el recibo exacto de borrador nativo/);
  expect(attach).not.toHaveBeenCalled();
+});
+
+test('committed native receipt returns only to its exact requirement with manual review next step',async()=>{
+ const initial=createDossier({id:'native-next-test',name:'Proyecto ficticio'},'Ana');
+ const before=editItem(initial,'register',{...Object.fromEntries(editable.map(k=>[k,initial.items.find(i=>i.id==='register')[k]])),revision:'A',owner:'Ana'},'Ana','Asignación');
+ const {raw,response}=nativeDraftFixture('declared-ifc-native-literal-tags-receipt/v1');
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ let current=before,releaseCommit,commitStarted;
+ function Harness(){
+  const [state,setState]=React.useState(before),[busy,setBusy]=React.useState(false);
+  return <MemoryRouter><DossierDashboard dossier={state} actor="Ana" readOnly={busy} onChange={(next,expected)=>{
+   expect(expected).toBe(current);setBusy(true);commitStarted=true;
+   return new Promise(resolve=>{releaseCommit=()=>{current=next;setState(next);setBusy(false);resolve(next);};});
+  }}/></MemoryRouter>;
+ }
+ render(<Harness/>);
+ const card=screen.getByRole('region',{name:before.items.find(i=>i.id==='register').title});
+ fireEvent.click(within(card).getByRole('button',{name:'Inspeccionar recibo JSON'}));
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText('Recibo de borrador nativo IFC declarado');
+ expect(screen.queryByText(/Recibo de borrador nativo recibido · revisión humana pendiente/)).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(commitStarted).toBe(true);
+ expect(current).toBe(before);
+ expect(screen.queryByText(/Recibo de borrador nativo recibido · revisión humana pendiente/)).toBeNull();
+ await act(async()=>releaseCommit());
+ await screen.findByText('Recibo de borrador nativo recibido · revisión humana pendiente');
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(document.activeElement).toBe(card);
+ expect(within(card).getByText(/Comprueba en CAD\/PDF/)).toBeTruthy();
+ expect(within(card).getByText(/usa «Registrar estado»/)).toBeTruthy();
+ expect(current.items.find(i=>i.id==='register')).toMatchObject({status:'received',review:null,submission:null});
+ expect(current.history.length).toBe(before.history.length+1);
+ expect(current.history.at(-1).type).toBe('evidence_attached');
+ fireEvent.click(within(card).getByRole('button',{name:'Registrar estado'}));
+ expect(screen.getByRole('dialog',{name:'Registrar estado documental'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'Confirmar registro'}).disabled).toBe(true);
+ expect(current.history.length).toBe(before.history.length+1);
 });

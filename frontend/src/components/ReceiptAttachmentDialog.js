@@ -189,7 +189,7 @@ async function bindSelectedDeclaration(report,selected){
  bindNativeDraftDeclaration(report,raw,parsed);
 }
 const STALE_REQUIREMENT="El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual. No se adjuntó el recibo anterior.";
-export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
+export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,onNativeReceived,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
  const [agentMode,setAgentMode]=useState(false);
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
  const [source,setSource]=useState(null),[attaching,setAttaching]=useState(false),[attachedOriginal,setAttachedOriginal]=useState(null);
@@ -259,7 +259,10 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
    if(chosen.source){
     setAttachedOriginal({file:chosen.source.file,sha256:chosen.meta.sha256,scopeCurrent:chosen.source.scopeCurrent});
     setVerified(null);setFile(null);setSource(null);setError('');
-   }else close();
+   }else{
+    if(chosen.report.kind===NATIVE_KIND)onNativeReceived?.(chosen.meta);
+    close();
+   }
   },e=>{if(mounted.current){setError(e.message);setVerified(null);}},pending=>{if(mounted.current)setAttaching(pending);});
  }
  function downloadOriginal(){
