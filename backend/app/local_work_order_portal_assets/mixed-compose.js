@@ -15,7 +15,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   "Conservative label-label footprint and viewport checks; not a guarantee of no overlap with drawing lines, physical objects, typography/plot equivalence, or label suitability."
  ];
  const MODE={block:'office-native-titleblock/v1',flat:'office-native-titleblock-flat/v1',combined:'office-native-titleblock-combined/v1'};
- const COLORS={arquitectura:[.15,.15,.15],estructura:[.8,.1,.1],electricidad:[.8,.45,0],alcantarillado:[.1,.2,.8],agua_potable:[0,.5,.7],hvac:[.1,.5,.1],residuos:[.6,.1,.6],aguas_lluvias:[.1,.4,.6],incendios:[.8,.1,.1],otra:[.3,.3,.3]};
+ const COLORS={arquitectura:[.15,.15,.15],estructura:[.8,.1,.1],electricidad:[.8,.45,0],alcantarillado:[.1,.2,.8],agua_potable:[0,.5,.7],hvac:[.1,.5,.1],calefaccion:[.7,.25,.05],ventilacion:[0,.45,.35],gas:[.55,.35,.08],telecomunicaciones:[.35,.15,.65],residuos:[.6,.1,.6],aguas_lluvias:[.1,.4,.6],incendios:[.8,.1,.1],otra:[.3,.3,.3]};
  const ROLES=['project_code','project_title','office','sheet_id','title','revision','date','prepared_by','discipline','level','scale','purpose'];
  let source=null,template=null,base=null,inventory=null,preview=null,bundle=null,epoch=0,abort=null,busy=false,views=[],uid=0,templateControls=null,project=null,profileBusy=false,pendingProfile=null,readinessPins=null,manualGrantRequired=false;
  const profiles=window.nativeStationeryProfile({dParse,hash,enc});

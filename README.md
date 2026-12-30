@@ -2,9 +2,13 @@
 
 **The AI production agent for architecture**
 
+[**Edivetra Plus experimental**](docs/EDIVETRA_PLUS_EXPERIMENTAL.md): prefactibilidad comercial declarada, referencias territoriales acotadas, esquema editable no constructivo y preparación explícita de expedientes. Módulo separado, deshabilitado por defecto; no valida ubicación, normativa, rentabilidad ni diseño profesional.
+
 Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
 
 **[Alcance y criterios del piloto de oficina](docs/EDIVETRA_PILOT_OVERVIEW.md):** qué tareas documentales aborda, límites y cómo medir resultados reales sin prometer ahorros.
+
+**[Interfaz experimental para agentes locales](docs/LOCAL_AGENT_JSONRPC.md):** seis herramientas de preparación/validación por stdin/stdout, sin ejecución ni acceso a fuentes. Protocolo JSON-RPC local, no MCP.
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 

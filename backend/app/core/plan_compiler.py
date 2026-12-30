@@ -8,9 +8,9 @@ from app.core.ifc_runtime import run_json_worker,IFCWorkerError,cached_views,pre
 
 MAX_FILE=16*1024*1024
 MAX_TOTAL=60*1024*1024
-DISCIPLINES={'arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'}
-COLORS={'arquitectura':7,'estructura':1,'electricidad':2,'alcantarillado':5,'agua_potable':4,'hvac':3,'residuos':6,'aguas_lluvias':140,'incendios':10,'otra':8}
-PDF_COLORS={'arquitectura':(.15,.15,.15),'estructura':(.8,.1,.1),'electricidad':(.8,.45,0),'alcantarillado':(.1,.2,.8),'agua_potable':(0,.5,.7),'hvac':(.1,.5,.1),'residuos':(.6,.1,.6),'aguas_lluvias':(.1,.4,.6),'incendios':(.8,.1,.1),'otra':(.3,.3,.3)}
+DISCIPLINES={'arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'}
+COLORS={'arquitectura':7,'estructura':1,'electricidad':2,'alcantarillado':5,'agua_potable':4,'hvac':3,'calefaccion':30,'ventilacion':90,'gas':42,'telecomunicaciones':200,'residuos':6,'aguas_lluvias':140,'incendios':10,'otra':8}
+PDF_COLORS={'arquitectura':(.15,.15,.15),'estructura':(.8,.1,.1),'electricidad':(.8,.45,0),'alcantarillado':(.1,.2,.8),'agua_potable':(0,.5,.7),'hvac':(.1,.5,.1),'calefaccion':(.7,.25,.05),'ventilacion':(0,.45,.35),'gas':(.55,.35,.08),'telecomunicaciones':(.35,.15,.65),'residuos':(.6,.1,.6),'aguas_lluvias':(.1,.4,.6),'incendios':(.8,.1,.1),'otra':(.3,.3,.3)}
 PT=72/25.4
 PAPERS={'A3':(420,297),'A2':(594,420),'A1':(841,594)}
 # Internal-only capability for the source-bound native reissue orchestrator.

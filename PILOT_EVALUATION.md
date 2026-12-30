@@ -78,3 +78,7 @@ Un ticket enterprise de USD 3.000/mes exige un ahorro económico que supere USD 
 ### Prospective operator capture (no observed customer results)
 
 The [pilot operator kit](examples/pilot-acceptance/operator/README.md) adds an authorized local office onboarding checklist, frozen blind truth CSV, all-required-role denominator, exact automatic/final outcome capture, and separately timed office/seller support/customization. Its proposed thresholds are falsification criteria, not observed labor results or commercial validation. Existing machine and synthetic acceptance results are unchanged.
+
+### Consecutive office cohort (no synthetic ROI)
+
+The [local cohort companion](examples/pilot-acceptance/cohort/README.md) binds the exact existing four operator inputs to the prospectively enrolled sequence and records per-required-role D/E/M/P modality, office identity, declared authorization/comparable scope, reviewed artifact counts, and machine wall time separately. It withholds aggregate savings for synthetic, incomplete, noncomparable or failed-quality cohorts, including abandoned episodes. The initial office-wide 25% total active effort goal is a separate wedge test, not a replacement for the stronger eligible-task, coverage, repeat or paid validation criteria above. The companion authenticates neither office records nor human outcomes.

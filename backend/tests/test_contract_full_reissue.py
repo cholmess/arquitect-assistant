@@ -5,11 +5,11 @@ from app.core.cad_revision import sha,proposal_id
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"scripts"))
-from benchmark_all_discipline_contract import spec,operation,artifacts,audit,DISCIPLINES,LEVELS
+from benchmark_all_discipline_contract import spec,operation,artifacts,LEGACY_DISCIPLINES
 
 @pytest.fixture(scope="module")
 def initial():
-    a=spec()
+    a=spec(LEGACY_DISCIPLINES)
     raw=dc.generate_spec(a,dc.preview_spec(a)["spec_sha256"])
     b=copy.deepcopy(a);b["revision"]="B";operation(b,"L1","electricidad","polyline")["points"][1][1]+=.2;operation(b,"L2","residuos","label")["text"]="DOC NEW L2"
     delta=dc.regenerate_contract(a,b,dc.compare_contracts(a,b)["diff_sha256"])

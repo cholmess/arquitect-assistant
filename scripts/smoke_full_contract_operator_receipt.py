@@ -9,11 +9,11 @@ from tests.test_release_review_package import inputs
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend/tests"))
-from benchmark_all_discipline_contract import spec,operation
+from benchmark_all_discipline_contract import spec,operation,LEGACY_DISCIPLINES
 from app.core import contract_full_operator as operator,contract_full_reissue as full,draft_contract as dc,receipt_inspector as inspector
 
 def run():
-    a=spec();prior=dc.generate_spec(a,dc.preview_spec(a)['spec_sha256']);b=copy.deepcopy(a);b['revision']='B';operation(b,'L1','electricidad','polyline')['points'][1][1]+=.2;b['operations']=[o for o in b['operations'] if not(o['level']=='L2' and o['discipline']=='otra')]
+    a=spec(LEGACY_DISCIPLINES);prior=dc.generate_spec(a,dc.preview_spec(a)['spec_sha256']);b=copy.deepcopy(a);b['revision']='B';operation(b,'L1','electricidad','polyline')['points'][1][1]+=.2;b['operations']=[o for o in b['operations'] if not(o['level']=='L2' and o['discipline']=='otra')]
     delta=dc.regenerate_contract(a,b,dc.compare_contracts(a,b)['diff_sha256']);current=full.canonical(b);retired=b'[["L2","otra"]]';plan=operator.plan(prior,current,delta,retired);confirm=json.loads(plan)['operator_confirmation_sha256'];output=operator.assemble(prior,current,delta,retired,plan,confirm);proof=json.loads(operator.verify(prior,current,delta,retired,plan,confirm,output))
     raw=json.dumps(proof,ensure_ascii=False,separators=(",",":")).encode()
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]

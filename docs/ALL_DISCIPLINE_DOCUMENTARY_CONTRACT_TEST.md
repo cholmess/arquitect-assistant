@@ -2,7 +2,7 @@
 
 Actual existing `/api/v1/plan-compiler/contract/{preview,generate,compare,regenerate}`
 ASGI APIs exercised with one synthetic two-level explicitly authored contract.
-All 10 supported disciplines: architecture, structure, electrical,
+The historical 10-role fixture: architecture, structure, electrical,
 alcantarillado, agua potable, HVAC, residuos, aguas lluvias, incendios, otra.
 Only literal polyline coordinates and labels, no inferred routing, sizing,
 engineering, geometry validation or approval.
@@ -39,3 +39,19 @@ Reproduce with `python scripts/benchmark_all_discipline_contract.py`.
 Aggregate `scripts/benchmark_results/all_discipline_contract_synthetic.json`.
 No externally authored source, actual engineering artifacts, real human
 time/ROI or technical approval asserted; no generated plans persisted.
+
+## Fixed historical fixture vs expanded synthetic roles
+
+The archived counts/hash observations above refer to the explicit historical
+10-role fixture, preserved unchanged in scope. It is not a dynamic enumeration
+of every role admitted by future compiler versions. `python
+scripts/benchmark_all_discipline_contract.py` retains that exact fixture and
+its assertions. The separate `--expanded-14` mode explicitly adds
+`calefaccion`, `ventilacion`, `gas` and `telecomunicaciones`, retaining HVAC;
+its initial expected inventory is 28 sheets / 56 artifacts (108 DXF entities,
+164 PDF line occurrences and 54 labels), with 52 unchanged prior artifacts
+for the two-sheet specialty delta, and 14 L1 sheets / 28 unchanged L2
+artifacts for the L1 architecture delta. This is a synthetic explicit
+contract exercise, not a claim that all specialties were engineered or that
+14 independent IFC sources can be combined (the ordinary input cap is unchanged).
+No historical benchmark artifact or recorded observation is rewritten.

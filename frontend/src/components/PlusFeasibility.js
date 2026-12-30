@@ -7,6 +7,7 @@ import PlusCandidateScreen from './PlusCandidateScreen';
 import PlusTransitReference from './PlusTransitReference';
 import PlusHistoricalAerial from './PlusHistoricalAerial';
 import PlusRetailLayout from './PlusRetailLayout';
+import PlusRasterContext from './PlusRasterContext';
 import './PlusFeasibility.css';
 
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
@@ -245,5 +246,6 @@ export default function PlusFeasibility(){
   </Box>
   {resultCurrent&&<Results result={result} onDownload={download} onPrepare={prepare}/>}
   {resultCurrent&&result.report.status==='scenario_ready'&&<PlusRetailLayout geometry={result.report.geometry.assumptions} scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}
+  {resultCurrent&&result.report.status==='scenario_ready'&&result.report.site.source_status==='operator_declared'&&<PlusRasterContext scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}
  </Stack>;
 }

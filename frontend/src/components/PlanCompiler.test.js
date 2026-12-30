@@ -72,3 +72,17 @@ test('confirmed native template and explicit paper rectangles are required and s
   expect(req.native_titleblock.placement).toEqual({schema:'office-sheet-placement/v1',reserved_rect_mm:[295,2,405,50],viewport_rect_mm:[15,60,405,250],confirm_reserved_area:true});
   expect(req.sheet_profile.sheets[0].sheet_id).toBe('ARQ-01');
 });
+
+test('separate heating ventilation gas and telecom are explicit source selections, with legacy HVAC and no inferred frame',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,blob:async()=>new Blob(['x'])}));
+ URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();
+ jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ const roles=['arquitectura','hvac','calefaccion','ventilacion','gas','telecomunicaciones'];
+ render(<PlanCompiler/>);fireEvent.change(screen.getByLabelText('Modelos IFC para planos'),{target:{files:roles.map(r=>new File([r],r+'.ifc'))}});
+ for(const role of roles){fireEvent.mouseDown(screen.getByRole('combobox',{name:'Especialidad '+role+'.ifc'}));fireEvent.click(await screen.findByRole('option',{name:role}));}
+ const button=screen.getByRole('button',{name:'Generar paquete de planos PDF + DXF'});expect(button.disabled).toBe(true);expect(fetch).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo que los IFC/}));expect(button.disabled).toBe(false);fireEvent.click(button);
+ await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));const req=JSON.parse(fetch.mock.calls[0][1].body.get('manifest'));
+ expect(req.disciplines).toEqual(Object.fromEntries(roles.map(r=>[r+'.ifc',r])));
+ await screen.findByText(/ZIP generado/);
+});

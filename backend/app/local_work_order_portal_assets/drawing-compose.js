@@ -98,7 +98,7 @@ function observedUnitText(source){
 }
 function ordinaryGuidedChoices(root,report,mode,changed){
  const ROLES=['project_code','project_title','office','sheet_id','title','revision','date','prepared_by','discipline','level','scale','purpose'];
- const DISC=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+ const DISC=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'];
  const schemas={block:'office-native-titleblock/v1',flat:'office-native-titleblock-flat/v1',combined:'office-native-titleblock-combined/v1'};
  const make=(tag,attrs={})=>Object.assign(document.createElement(tag),attrs);
  const group=(parent,title)=>{const e=make('details',{open:true,className:'dc-guide-group'});e.dataset.title=title;e.append(make('summary',{textContent:title}));const b=make('div');e.append(b);parent.append(e);return b;};
@@ -480,7 +480,7 @@ window.setupDrawingComposer=function({access,token,hash,decode,enc,check,hex,rea
   check(obj(request,reqKeys)&&obj(q.frame_declaration,['reference','confirm_common_project_coordinates'])&&str(q.frame_declaration.reference,250)&&boundedList(q.levels,8)&&q.levels.length>0&&q.levels.every(l=>obj(l,['level','section_z','band_bottom','band_top'])&&str(l.level,40)&&[l.section_z,l.band_bottom,l.band_top].every(Number.isFinite)&&l.band_bottom<l.section_z&&l.section_z<l.band_top&&l.band_top-l.band_bottom<=20)&&obj(profile,['schema','project_code','project_title','office','purpose','sheets'])&&profile.schema==='office-sheet-profile/v1'&&boundedList(profile.sheets,72)&&profile.sheets.every(x=>obj(x,['level','discipline','sheet_id','title','revision','date','prepared_by']))&&request.fields.every(x=>obj(x,flat?['source_handle','tag','role']:['tag','role'])),'Campos de decisión no admitidos.');
   const specRaw=await validateNativeTemplate(choice,inv,native,layouts,{t,profile,scale:q.scale,paper:q.paper});
   check(Array.isArray(q.sources),'Declara fuentes IFC explícitas.');
-  const labels=q.levels.map(l=>l.level),rolesList=q.sources.map(x=>x.discipline),allowed=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+  const labels=q.levels.map(l=>l.level),rolesList=q.sources.map(x=>x.discipline),allowed=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'];
   check(typeof q.work_order_id==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}(?![\s\S])/.test(q.work_order_id)&&labels.every(l=>/^[A-Za-z0-9 _.-]{1,40}(?![\s\S])/.test(l))&&new Set(labels.map(l=>l.toLowerCase())).size===labels.length
        &&q.levels.every(l=>[l.section_z,l.band_bottom,l.band_top].every(x=>Math.abs(x)<=1e6))&&[20,25,50,75,100,150,200,250,500].includes(q.scale),
        'Cortes, escala o alias de nivel no admitidos.');

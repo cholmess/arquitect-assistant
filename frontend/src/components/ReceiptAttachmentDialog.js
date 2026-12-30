@@ -114,7 +114,7 @@ async function bindSpecialtyDeclaration(report,raw,parsed){
  const expanded=p.draft_schema==='large-specialty-space-documentary-draft/v1';
  const paper={A3:[420,297],A2:[594,420],A1:[841,594]}[cfg.paper],extent=p.nominal_extent_m;
  if(!/^[A-Za-z0-9 _.-]{1,40}$/.test(p.displayed_ifc_level)||typeof p.displayed_ifc_level!=='string'||!Number.isSafeInteger(cfg.storey_step_id)||cfg.storey_step_id<1||cfg.storey_step_id>2147483647||
-    !['estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'].includes(cfg.discipline)||!['section','projection'].includes(cfg.mode)||!Array.isArray(paper)||![20,25,50,75,100,150,200,250,500].includes(cfg.scale)||
+    !['estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'].includes(cfg.discipline)||!['section','projection'].includes(cfg.mode)||!Array.isArray(paper)||![20,25,50,75,100,150,200,250,500].includes(cfg.scale)||
     !Array.isArray(extent)||extent.length!==4||extent.some(v=>!Number.isFinite(v)||Math.abs(v)>1e7)||extent[0]>extent[2]||extent[1]>extent[3]||(extent[0]===extent[2]&&extent[1]===extent[3])||
     (extent[2]-extent[0])*1000/cfg.scale>paper[0]-30||(extent[3]-extent[1])*1000/cfg.scale>paper[1]-72)throw fail();
  if(p.draft_schema!==(expanded?'large-specialty-space-documentary-draft/v1':'large-specialty-documentary-draft/v1')||cfg.schema!==(expanded?'large-specialty-storey-spaces-draft/v1':'large-specialty-draft/v1')||
@@ -153,7 +153,7 @@ async function bindFullContractDeclaration(report,raw,parsed){
  const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$(?![\s\S])/.test(v);
  const revision=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,48}$(?![\s\S])/.test(v)&&v!=='.'&&v!=='..';
  const level=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,48}$(?![\s\S])/.test(v);
- const discipline=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+ const discipline=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'];
  const M=1024*1024,identity=(x,cap,min=1)=>exact(x,['bytes','sha256'])&&Number.isSafeInteger(x.bytes)&&x.bytes>=min&&x.bytes<=cap&&hash(x.sha256);
  if(!exact(p,fields)||canonicalArchive(p.limitations)!==canonicalArchive(limitations)||!['operator_confirmation_sha256','manifest_sha256','core_confirmation_sha256','current_contract_sha256','receipt_sha256'].every(k=>hash(p[k]))||
     !revision(p.baseline_revision)||!revision(p.current_revision)||p.baseline_revision===p.current_revision||
