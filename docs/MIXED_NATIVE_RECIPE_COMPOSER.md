@@ -37,6 +37,13 @@ choices are preselected.
 - If desired, select authored Tags only on their primary view and declare
   absolute anchor or emitted-bbox center offsets and a height. The form
   displays the measured literal; no inferred identifier or placement.
+  Optional per-view text-height batching fills only blank height fields of
+  already explicitly chosen Tags, after entering metres and reviewing the
+  exact target list (positive height up to 1 m; nominal 1.5–6 mm at the
+  declared scale). Existing heights, literal values, inclusion, placement
+  mode and X/Y are untouched. Changing the view selection or scale clears
+  the pending batch value; applying invalidates the previous composition
+  review and handoff and still requires the exact plan and confirmation.
 - Select the observed template INSERT/static handles, editable field roles,
   paper entity decisions (including exclusions), reserved regions and
   viewport. Choose the sample sheet and confirm neutral stationery.
