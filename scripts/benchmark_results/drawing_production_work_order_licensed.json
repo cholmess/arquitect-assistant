@@ -1,0 +1,99 @@
+{
+  "source_sha256": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+  "source_bytes": 16368508,
+  "license": "CC BY-SA 4.0 OpeningDesign entire project team",
+  "source_revision": "b39c36248d0c167eaf014ea25ca3af12ad074e17",
+  "plan_seconds": 33.210982322001655,
+  "status": "received_documentary_review_required",
+  "blockers": [],
+  "plan_bytes": 4820,
+  "professional_approval": false,
+  "execute_seconds": 31.376697458999843,
+  "verify_seconds": 29.487061881001864,
+  "archive_bytes": 149019,
+  "receipt_bytes": 2644,
+  "counts": {
+    "model_line_occurrences": 3417,
+    "verified_artifacts": 2,
+    "verified_sheets": 1
+  },
+  "exact_source_tags_rechecked": true,
+  "pdf_emission": {
+    "endpoint_multiset_rechecked": true,
+    "endpoint_tolerance_pt": 0.002,
+    "line_occurrences": 3417,
+    "pixel_visibility_verified": false,
+    "schema": "native-ifc-pdf-vector-emission/v2"
+  },
+  "archive_bytes_reproduced": false,
+  "source_plan_reproduced": true,
+  "source_level_evidence": [
+    {
+      "discipline": "arquitectura",
+      "ifc_schema": "IFC2X3",
+      "level_binding": {
+        "level": "BASEMENT",
+        "storey_guid": "0fnU52hGXBsOesFaOVJqr6",
+        "storey_step_id": 139
+      },
+      "source": {
+        "bytes": 16368508,
+        "name": "Aalseth-A.ifc",
+        "sha256": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b"
+      },
+      "source_step_entities": 304245,
+      "source_storey_name": "BASEMENT",
+      "source_storey_origin_m": [
+        0.0,
+        0.0,
+        -2.320924999998722
+      ],
+      "terminal_ancestry_sha256": "b320047c01a18b2a3c29ffa05f4911b197e87b69bcd93e15443f9d19b183e786",
+      "unit_evidence": {
+        "assignment_step_id": 99,
+        "conversion_chain": [
+          {
+            "component_unit_step_id": 42,
+            "conversion_factor_step_id": 44,
+            "dimension_exponents": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "dimensions_step_id": 43,
+            "factor_ifc_type": "IfcRatioMeasure",
+            "factor_raw_numeric_repr": "0.3048",
+            "ifc_class": "IfcConversionBasedUnit",
+            "metres_per_unit_decimal": "0.30480",
+            "name": "FOOT",
+            "unit_step_id": 45,
+            "unit_type": "LENGTHUNIT"
+          },
+          {
+            "ifc_class": "IfcSIUnit",
+            "metres_per_unit_decimal": "1.0",
+            "name": "METRE",
+            "prefix": null,
+            "unit_step_id": 42,
+            "unit_type": "LENGTHUNIT"
+          }
+        ],
+        "ifc_class": "IfcConversionBasedUnit",
+        "metres_per_unit": 0.3048,
+        "metres_per_unit_decimal": "0.30480",
+        "name": "FOOT",
+        "prefix": null,
+        "status": "explicit",
+        "unit_step_id": 45
+      }
+    }
+  ],
+  "omissions": {
+    "no_representation": 29,
+    "outside_or_no_section": 902
+  }
+}
