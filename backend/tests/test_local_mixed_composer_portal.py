@@ -77,7 +77,14 @@ async def test_cross_mode_admission_cancel_and_response_send(frame,monkeypatch):
 
 def test_no_main_mixed_composer_mount():
     from main import app
-    assert not {"/mixed-inventory","/mixed-compose","/mixed-compose-preview","/mixed-compose.js"} & {r.path for r in app.routes}
+    # FastAPI now retains included routers lazily. Test the exposed HTTP
+    # boundary rather than relying on private router objects having .path.
+    from fastapi.testclient import TestClient
+    with TestClient(app) as client:
+        for path in ('/mixed-inventory','/mixed-compose','/mixed-compose-preview','/mixed-compose.js'):
+            assert path not in app.openapi()["paths"]
+            assert client.get(path).status_code == 404
+            assert client.post(path).status_code == 404
 
 @pytest.mark.asyncio
 async def test_readiness_holds_shared_mixed_composition_admission(frame,monkeypatch):

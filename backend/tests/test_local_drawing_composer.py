@@ -63,7 +63,14 @@ async def test_shared_admission_until_cancelled_inventory_worker_released(monkey
 
 def test_new_drawing_routes_not_mounted_in_main():
     from main import app
-    assert not {'/drawing-inventory','/drawing-compose-preview','/drawing-compose'}&{r.path for r in app.routes}
+    # FastAPI now retains included routers lazily. Test the exposed HTTP
+    # boundary rather than relying on private router objects having .path.
+    from fastapi.testclient import TestClient
+    with TestClient(app) as client:
+        for path in ('/drawing-inventory','/drawing-compose-preview','/drawing-compose'):
+            assert path not in app.openapi()["paths"]
+            assert client.get(path).status_code == 404
+            assert client.post(path).status_code == 404
 
 @pytest.mark.asyncio
 async def test_combined_paper_explicit_layer_inventory_and_exclusion_via_local_only_routes():
