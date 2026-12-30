@@ -4,6 +4,7 @@ import {Link} from 'react-router-dom';
 import {finishMutation} from './awaitMutation';
 import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
 import NativeProjectHandoffGuide from './NativeProjectHandoffGuide';
+import ProjectWorkflowDispatcher from './ProjectWorkflowDispatcher';
 import {useReleaseSession} from './ReleaseSession';
 import RegisterIntake from './RegisterIntake';
 import {approvedRegister} from './registerIntakeModel';
@@ -220,6 +221,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    <Alert severity="warning">Estados documentales declarados, no aprobación técnica ni legal. Adjuntar un archivo sólo registra su SHA-256, nombre, revisión y tamaño; no se interpreta, no se almacena ni se envía el contenido.</Alert>
    {readonly&&<Alert severity="info">{dossier.project.archivedAt?'Proyecto archivado. Restaura desde la cartera para editar.':'Cartera de sólo lectura o con operación pendiente. No se pueden registrar cambios en esta copia.'}</Alert>}
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}><TextField fullWidth label="Tu nombre declarado" value={actor} onChange={e=>onActorChange?.(e.target.value)} disabled={busy} helperText="No autenticado; se registra con las decisiones."/><Button variant="outlined" disabled={busy} onClick={exportFile}>Exportar proyecto JSON</Button><Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button></Stack>
+   <ProjectWorkflowDispatcher key={projectKey(dossier)} project={dossier.project} readOnly={readonly||busy} onReturn={focusRequirements}/>
    <Summary items={dossier.items} onPending={showPending}/>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'minmax(0,1fr) minmax(0,1fr)'},gap:1}}><GroupRows title="Avance por fase" items={dossier.items} field="phase"/><GroupRows title="Avance por especialidad" items={dossier.items} field="discipline"/></Box>
   </Stack></Paper>

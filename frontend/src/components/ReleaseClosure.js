@@ -1,3 +1,4 @@
+import {hasUnsubmittedClosureDraft,useUnsubmittedClosureGuard} from './closureDraftGuard';
 import {verifyGeneratedClosure} from './closureArchiveSource';
 import {closureConfigBytes,downloadConfig} from './agentConfigExport';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -181,6 +182,9 @@ export default function ReleaseClosure() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [downloaded, setDownloaded] = useState(false);
+
+  const unsubmittedDraft=hasUnsubmittedClosureDraft({contract,artifacts,importText,result,sourceClass});
+  useUnsubmittedClosureGuard(unsubmittedDraft);
 
   const required = useMemo(() => Object.fromEntries(
     Object.keys(ROLES).map(role => [role, [...new Set(contract.changes
@@ -436,6 +440,7 @@ export default function ReleaseClosure() {
       </Typography>
     </Box>
     <ReleaseSessionBanner/>
+    {unsubmittedDraft&&<Alert severity="warning">Borrador manual no enviado: estos campos y selecciones no se guardan. Salir, usar el historial o recargar puede perderlos. Los enlaces de navegación internos avisan antes de salir; no se conservan originales ni valores automáticamente.</Alert>}
     <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. DXF nativo: solo atributos de equipo literales declarados, visibles por flags y capa; no modifica geometría, modelos ni PDF, no efectúa cálculos ni certifica aprobación profesional.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
       <Typography variant="h6">Opcional · reutiliza el mapeo de tu oficina</Typography>
