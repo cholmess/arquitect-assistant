@@ -1,0 +1,59 @@
+# Edivetra Plus · experimento de factibilidad comercial e inmobiliaria
+
+Módulo **experimental separado** de la producción documental. No cambia el
+módulo histórico de cabidas ni sus rutas. La hipótesis es conectar una
+oportunidad de terreno, un escenario de cabida y supuestos económicos
+con el proyecto técnico que el equipo profesional decidirá desarrollar.
+
+## Alcance de este prototipo
+
+- Terreno representado por **rectángulo hipotético en metros locales**:
+  dimensiones, retiros, ocupación, constructibilidad, pisos, altura y
+  objetivo bruto son supuestos explícitos del usuario. Una huella
+  conceptual centrada respeta esos límites; si no cabe, se bloquea.
+  No es una lectura del CIP, parcela georreferenciada, verificación OGUC,
+  diseño de accesos, estacionamientos, estructura o permisos.
+- Hasta tres escenarios de ingresos y costos declarados: área arrendable,
+  ocupación, renta por m², inversión, NOI anual, yield on cost simple
+  y umbral de ocupación opcional. No se estima tasa de ocupación, ventas,
+  demanda, deuda/impuestos, precio de salida ni IRR. No es consejo de inversión.
+- Filtro explícito de hasta 30 terrenos **declarados** con disponibilidad,
+  superficie, precio y condición urbanística opcionales. No sugiere
+  ubicaciones reales, no ordena por atractivo ni trata lo desconocido
+  como dato verificado.
+- [Fuentes territoriales públicas y límites](EDIVETRA_PLUS_PUBLIC_SOURCES.md):
+  muestra de seis comunas con población residente oficial del Censo 2024
+  atribuida a INE, CC BY-SA 4.0. No equivale a área de influencia, tráfico,
+  demanda, disponibilidad de terrenos ni ventas. No se descarga cartografía
+  SII para uso comercial sin autorización específica. No hay consulta
+  satelital ni mapa de predios en vivo; el esquema no es un render real.
+
+## Activación local explícita
+
+El API experimental permanece sin montar por defecto. En una máquina
+local de confianza, activar deliberadamente `ARCHITECT_PLUS_ENABLED=true`
+para el proceso backend y `REACT_APP_ENABLE_EDIVETRA_PLUS=true` en la
+compilación frontend. La ruta experimental sólo acepta solicitudes directas
+de loopback, Host/origen local y sin cabeceras de proxy. No usar proxy o
+túnel, ni publicarla como servicio. No se consulta la web, ni se persisten
+los datos o se ejecuta diseño. La entrada JSON tiene límite de 32 KiB,
+claves exactas, números finitos y controles de identidad de la respuesta.
+Los escenarios son declaraciones y no autentican la fuente.
+
+`POST /api/v1/plus-feasibility/evaluate` devuelve un informe de escenario
+con huellas raw y de la solicitud; `POST /screen` sólo filtra hechos
+declarados; `GET /context` sólo expone la muestra pública atribuida.
+Descargar el JSON y conservar las fuentes/estimaciones en el sistema
+autorizado de la oficina. Convertir un escenario en un nuevo proyecto es
+otra decisión explícita de la persona; no verifica la relación entre
+informe, terreno y expediente ni registra revisión/permiso automáticamente.
+
+## Evaluación pendiente
+
+El siguiente ensayo requiere un sitio autorizado, información municipal
+vigente y una prefactibilidad alternativa realizada por un profesional.
+Medir error de los escenarios frente a sus supuestos, preparación manual,
+fuentes faltantes, y verificar que el paso a proyecto conserva decisiones
+sin hacer pasar hipótesis por cumplimiento. Una cifra censal o una
+visualización llamativa no demuestra capacidad de predecir ventas ni
+validación de mercado.

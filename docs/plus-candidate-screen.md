@@ -1,0 +1,15 @@
+# Edivetra Plus — experimental candidate screen (offline, declarative)
+
+A pure, opt-in comparison of up to 30 user-supplied candidate records. There is no search, geocoding, spatial query, provider integration, parcel discovery, claim of site availability or investment recommendation. Neither the core architecture workflow nor a public API is changed.
+
+`app.core.plus_candidate_screen.screen_candidates(candidates, criteria)` accepts the exact JSON-shaped candidate keys `id, label, commune, latitude, longitude, area_m2, availability, zoning_status, asking_land_price_clp, source_status, source_note, source_date`. Location and amounts may be null; lat/lon must both be supplied or both null. Bounds: 90° latitude, 180° longitude, area >0 through 1e9 m², asking land price integer CLP 0 through 1e15. These are representation limits, not plausible-market or project size assumptions. ID is ASCII, bounded and case-insensitively unique. Commune is an explicit label, not a geographic proof. Source notes are bounded literal text; date is Gregorian ISO YYYY-MM-DD or null.
+
+- `availability`: unknown / operator_declared_available / operator_declared_unavailable.
+- `zoning_status`: unknown / operator_declared_reviewed_compatible / operator_declared_reviewed_incompatible. These mean what the operator declared, not legal verification.
+- `source_status`: synthetic / operator_declared. Synthetic records must be treated as fictional, never actual properties. All data, including source notes/dates, remain unverified.
+
+Exact criteria keys: `commune, max_land_price_clp, min_area_m2, require_declared_available, require_declared_zoning_reviewed`. First three are optional (explicit null), last two are booleans. Commune comparison is NFC+casefold literal equality, no geocoding, accent stripping, aliases or approximate match. Numeric inclusive comparisons are only against supplied facts. Known declared unavailable/incompatible always blocks; missing facts needed for an explicit filter remain unresolved even if other facts match. If any known blocker exists status is blocked, with missing facts still exposed. Optional unknown availability/zoning remain visible warnings even when other filters pass. No requested filters produces a warning, not a recommendation.
+
+Output schema `plus-candidate-screen/v1`: criteria, method, status counts, synthetic/declared source counts, input-order rows containing untouched facts, matched filters, blocking reasons, missing required information, warnings, and explicit false verification/approval/ranking/ROI flags. The statuses are `passes_declared_filters`, `blocked_by_declared_constraint`, `needs_information`. Passing means only literal comparison against selected criteria, not permission, development rights, feasibility, market value or a best-site decision. Invalid schema or duplicate IDs reject the whole request. No candidate data is persisted, no network/file access, no external model use.
+
+Test: `PYTHONPATH=backend python -m pytest -q backend/tests/test_plus_candidate_screen.py` (synthetic declarations only). No real listings supplied or retrieved.

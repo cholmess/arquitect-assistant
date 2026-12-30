@@ -1,0 +1,157 @@
+import asyncio
+import json
+import math
+import os
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from app.core.plus_feasibility import canonical, context_raw, evaluate_raw, screen_raw, sha, MAX_BODY
+from app.api.plus_feasibility import mount_if_enabled
+
+
+def sample():
+    return {
+        "schema":"edivetra-plus-scenario/v1",
+        "site":{"label":"Strip center ficticio","latitude":None,"longitude":None,"lot_reference":None,
+                "source_status":"synthetic","source_note":"Supuestos ficticios; sin terreno real.",
+                "planned_use":"strip_center","availability":"unknown","zoning_status":"unknown"},
+        "geometry":{"width_m":100,"depth_m":80,"setback_left_m":5,"setback_right_m":5,
+                    "setback_front_m":5,"setback_back_m":5,"max_coverage_ratio":.55,
+                    "max_floor_area_ratio":1.2,"floors":2,"floor_height_m":4,
+                    "max_height_m":10,"target_gross_m2":6000},
+        "financial_scenarios":[{"label":"Base ficticia","net_leasable_ratio":.8,"occupancy_ratio":.9,
+                                "rent_clp_m2_month":10000,"land_cost_clp":650000000,
+                                "build_cost_clp_m2_gross":800000,"soft_cost_ratio":.12,
+                                "contingency_ratio":.1,"operating_cost_ratio_of_effective_rent":.2,
+                                "hurdle_yield_ratio":.09}]
+    }
+
+
+def screen_sample():
+    candidate={"id":"demo-1","label":"Lote ficticio","commune":None,"latitude":None,"longitude":None,"area_m2":8000,
+               "availability":"unknown","zoning_status":"unknown","asking_land_price_clp":None,"source_status":"synthetic",
+               "source_note":"Ficción, sin mercado real.","source_date":None}
+    return {"schema":"edivetra-plus-screen-request/v1","candidates":[candidate],
+            "criteria":{"commune":None,"max_land_price_clp":1000000000,"min_area_m2":1000,
+                        "require_declared_available":True,"require_declared_zoning_reviewed":True}}
+
+
+def assert_report(raw,report):
+    body=json.loads(report)
+    assert body["request_sha256"]==sha(raw)
+    assert body["report_sha256"]==sha(canonical({k:v for k,v in body.items() if k!="report_sha256"}))
+    return body
+
+
+def test_exact_scenario_geometry_and_declared_economics():
+    raw=canonical(sample());out=evaluate_raw(raw);body=assert_report(raw,out)
+    assert out==evaluate_raw(raw)
+    assert body["schema"]=="edivetra-plus-report/v1" and body["status"]=="scenario_ready"
+    assert body["geometry"]["parcel_area_m2"]==8000 and body["geometry"]["gross_floor_area_m2"]==6000
+    row=body["economics"]["scenarios"][0]
+    assert row["gross_floor_area_m2"]==6000 and row["net_leasable_area_m2"]==4800
+    assert row["potential_rent_clp_annual"]==576000000
+    assert row["effective_rent_clp_annual"]==518400000 and row["noi_clp_annual"]==414720000
+    assert all(body[k] is False for k in ("investment_recommendation","professional_approval","zoning_compliance_verified"))
+    assert all(v is False for v in body["site_evidence"].values())
+    assert body["site"]["availability"]=="unknown" and body["site"]["zoning_status"]=="unknown"
+
+
+@pytest.mark.parametrize("key,value,reason",[
+    ("availability","operator_declared_unavailable","site_declared_unavailable"),
+    ("zoning_status","operator_declared_incompatible","site_declared_incompatible"),
+])
+def test_known_declared_constraint_blocks_readiness(key,value,reason):
+    request=sample();request["site"][key]=value
+    raw=canonical(request);body=assert_report(raw,evaluate_raw(raw))
+    assert body["status"]=="scenario_blocked" and reason in body["reasons"]
+    assert body["investment_recommendation"] is False
+
+
+def test_impossible_geometry_no_silent_reduction():
+    request=sample();request["geometry"]["max_height_m"]=3
+    raw=canonical(request);body=assert_report(raw,evaluate_raw(raw))
+    assert body["status"]=="scenario_blocked"
+    assert body["geometry"]["rectangles"]["footprint"] is None
+    assert body["geometry"]["gross_floor_area_m2"] is None
+    assert body["economics"]["status"]=="blocked"
+    assert body["economics"]["scenarios"][0]["yield_on_cost_ratio"] is None or body["economics"]["scenarios"][0]["yield_on_cost_ratio"]==0
+
+
+@pytest.mark.parametrize("bad",[
+    b'{"schema":"x","schema":"edivetra-plus-scenario/v1"}',
+    b'{"latitude":NaN}',
+    b'{"latitude":Infinity}',
+    b'[]',
+    b'\xff',
+    b' '* (MAX_BODY+1),
+])
+def test_malformed_raw_rejected(bad):
+    with pytest.raises((ValueError,UnicodeError)):evaluate_raw(bad)
+
+
+def test_site_extra_or_unpaired_coordinate_rejected():
+    s=sample();s["site"]["latitude"]=-33.5
+    with pytest.raises(ValueError):evaluate_raw(canonical(s))
+    s["site"]["longitude"]=-70.6;s["site"]["verified"]=True
+    with pytest.raises(ValueError):evaluate_raw(canonical(s))
+
+
+def test_screen_does_not_rank_missing_or_claim_source_verified():
+    raw=canonical(screen_sample());b=assert_report(raw,screen_raw(raw))
+    assert b["schema"]=="plus-candidate-screen/v1"
+    assert b["candidates"][0]["status"]=="needs_information"
+    assert b["ranked"] is False and b["roi_estimated"] is False
+
+
+def test_attributed_actual_context_not_land_selection():
+    b=json.loads(context_raw())
+    assert b["source"]["license"]=="CC-BY-SA-4.0" and len(b["communes"])==6
+    assert next(r for r in b["communes"] if r["commune"]=="Santiago")["resident_population_count"]==438856
+    assert all(b[k] is False for k in ("ranked","land_inventory","sales_prediction","actual_site_geometry"))
+
+
+async def _http(enabled,method,path,**kwargs):
+    app=FastAPI();mount_if_enabled(app,enabled)
+    import httpx
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app,client=kwargs.pop("peer",("127.0.0.1",23456))),
+                                 base_url="http://127.0.0.1:8769") as client:
+        return await client.request(method,path,**kwargs)
+
+
+def test_default_unmounted_and_opt_in_exact_response_header():
+    path="/api/v1/plus-feasibility/evaluate"
+    assert asyncio.run(_http(False,"POST",path,json=sample())).status_code==404
+    r=asyncio.run(_http(True,"POST",path,json=sample()))
+    assert r.status_code==200 and r.headers["x-plus-report-sha256"]==sha(r.content)
+    assert r.headers["cache-control"]=="no-store"
+
+
+@pytest.mark.parametrize("kwargs",[
+    {"headers":{"Origin":"https://outside.example"}},
+    {"headers":{"Host":"outside.example"}},
+    {"headers":{"X-Forwarded-For":"127.0.0.1"}},
+    {"peer":("192.0.2.10",23456)},
+])
+def test_opt_in_reject_nonlocal_origin_host_forwarding_peer(kwargs):
+    r=asyncio.run(_http(True,"POST","/api/v1/plus-feasibility/evaluate",json=sample(),**kwargs))
+    assert r.status_code==403
+
+
+def test_body_cap_before_parse_and_content_type():
+    path="/api/v1/plus-feasibility/evaluate"
+    r=asyncio.run(_http(True,"POST",path,content=b"x"*(MAX_BODY+1),headers={"content-type":"application/json"}))
+    assert r.status_code==413
+    r=asyncio.run(_http(True,"POST",path,content=b"{}"))
+    assert r.status_code==415
+
+
+def test_context_and_screen_are_also_opt_in():
+    for enabled,expected in [(False,404),(True,200)]:
+        r=asyncio.run(_http(enabled,"GET","/api/v1/plus-feasibility/context"))
+        assert r.status_code==expected
+        if enabled:assert r.headers["x-plus-report-sha256"]==sha(r.content)
+        r=asyncio.run(_http(enabled,"POST","/api/v1/plus-feasibility/screen",json=screen_sample()))
+        assert r.status_code==expected
