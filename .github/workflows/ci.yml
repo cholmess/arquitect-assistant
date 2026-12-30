@@ -16,6 +16,8 @@ jobs:
     outputs:
       shard: ${{ steps.tests.outputs.shard }}
       collection_sha256: ${{ steps.tests.outputs.collection_sha256 }}
+      partition_sha256: ${{ steps.tests.outputs.partition_sha256 }}
+      shard_count: ${{ steps.tests.outputs.shard_count }}
       collected: ${{ steps.tests.outputs.collected }}
       selected: ${{ steps.tests.outputs.selected }}
       executed: ${{ steps.tests.outputs.executed }}
@@ -38,7 +40,9 @@ jobs:
       - name: Backend full collection and shard execution
         id: tests
         working-directory: backend
-        run: python ../scripts/run_backend_shard.py --shard 0
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python ../scripts/run_backend_shard.py --shard 0
 
   backend-remaining:
     name: Backend full tests / shard B
@@ -47,6 +51,8 @@ jobs:
     outputs:
       shard: ${{ steps.tests.outputs.shard }}
       collection_sha256: ${{ steps.tests.outputs.collection_sha256 }}
+      partition_sha256: ${{ steps.tests.outputs.partition_sha256 }}
+      shard_count: ${{ steps.tests.outputs.shard_count }}
       collected: ${{ steps.tests.outputs.collected }}
       selected: ${{ steps.tests.outputs.selected }}
       executed: ${{ steps.tests.outputs.executed }}
@@ -69,7 +75,44 @@ jobs:
       - name: Backend full collection and shard execution
         id: tests
         working-directory: backend
-        run: python ../scripts/run_backend_shard.py --shard 1
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python ../scripts/run_backend_shard.py --shard 1
+
+  backend-third:
+    name: Backend full tests / shard C
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      shard: ${{ steps.tests.outputs.shard }}
+      collection_sha256: ${{ steps.tests.outputs.collection_sha256 }}
+      partition_sha256: ${{ steps.tests.outputs.partition_sha256 }}
+      shard_count: ${{ steps.tests.outputs.shard_count }}
+      collected: ${{ steps.tests.outputs.collected }}
+      selected: ${{ steps.tests.outputs.selected }}
+      executed: ${{ steps.tests.outputs.executed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install backend and OCR engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa
+          tesseract --list-langs | grep -Fx eng
+          tesseract --list-langs | grep -Fx spa
+          python -m pip install -r backend/requirements.txt
+          python -m pip check
+      - name: Backend full collection and shard execution
+        id: tests
+        working-directory: backend
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python ../scripts/run_backend_shard.py --shard 2
 
   frontend-tests:
     name: Frontend full tests
@@ -464,7 +507,7 @@ jobs:
     # Preserve the existing required check's name. It cannot go green unless
     # every non-conditional suite and every browser matrix shard succeeds.
     name: backend, frontend and browser
-    needs: [backend, backend-remaining, frontend-tests, frontend, browser, verify-server-workspace, verify-server-workspace-v2]
+    needs: [backend, backend-remaining, backend-third, frontend-tests, frontend, browser, verify-server-workspace, verify-server-workspace-v2]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -473,16 +516,28 @@ jobs:
         env:
           BACKEND_RESULT: ${{ needs.backend.result }}
           BACKEND_REMAINING_RESULT: ${{ needs['backend-remaining'].result }}
+          BACKEND_THIRD_RESULT: ${{ needs['backend-third'].result }}
           BACKEND_A_SHARD: ${{ needs.backend.outputs.shard }}
           BACKEND_B_SHARD: ${{ needs['backend-remaining'].outputs.shard }}
+          BACKEND_C_SHARD: ${{ needs['backend-third'].outputs.shard }}
           BACKEND_A_DIGEST: ${{ needs.backend.outputs.collection_sha256 }}
           BACKEND_B_DIGEST: ${{ needs['backend-remaining'].outputs.collection_sha256 }}
+          BACKEND_C_DIGEST: ${{ needs['backend-third'].outputs.collection_sha256 }}
+          BACKEND_A_PARTITION: ${{ needs.backend.outputs.partition_sha256 }}
+          BACKEND_A_SHARD_COUNT: ${{ needs.backend.outputs.shard_count }}
+          BACKEND_B_PARTITION: ${{ needs['backend-remaining'].outputs.partition_sha256 }}
+          BACKEND_B_SHARD_COUNT: ${{ needs['backend-remaining'].outputs.shard_count }}
+          BACKEND_C_PARTITION: ${{ needs['backend-third'].outputs.partition_sha256 }}
+          BACKEND_C_SHARD_COUNT: ${{ needs['backend-third'].outputs.shard_count }}
           BACKEND_A_TOTAL: ${{ needs.backend.outputs.collected }}
           BACKEND_B_TOTAL: ${{ needs['backend-remaining'].outputs.collected }}
+          BACKEND_C_TOTAL: ${{ needs['backend-third'].outputs.collected }}
           BACKEND_A_SELECTED: ${{ needs.backend.outputs.selected }}
           BACKEND_B_SELECTED: ${{ needs['backend-remaining'].outputs.selected }}
+          BACKEND_C_SELECTED: ${{ needs['backend-third'].outputs.selected }}
           BACKEND_A_EXECUTED: ${{ needs.backend.outputs.executed }}
           BACKEND_B_EXECUTED: ${{ needs['backend-remaining'].outputs.executed }}
+          BACKEND_C_EXECUTED: ${{ needs['backend-third'].outputs.executed }}
           FRONTEND_TESTS_RESULT: ${{ needs['frontend-tests'].result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
@@ -491,17 +546,28 @@ jobs:
         run: |
           test "$BACKEND_RESULT" = success
           test "$BACKEND_REMAINING_RESULT" = success
+          test "$BACKEND_THIRD_RESULT" = success
           test "$BACKEND_A_SHARD" = 0
           test "$BACKEND_B_SHARD" = 1
+          test "$BACKEND_C_SHARD" = 2
+          test "$BACKEND_A_SHARD_COUNT" = 3
+          test "$BACKEND_B_SHARD_COUNT" = 3
+          test "$BACKEND_C_SHARD_COUNT" = 3
           [[ "$BACKEND_A_DIGEST" =~ ^[a-f0-9]{64}$ ]]
           test "$BACKEND_A_DIGEST" = "$BACKEND_B_DIGEST"
-          for count in "$BACKEND_A_TOTAL" "$BACKEND_B_TOTAL" "$BACKEND_A_SELECTED" "$BACKEND_B_SELECTED" "$BACKEND_A_EXECUTED" "$BACKEND_B_EXECUTED"; do
+          test "$BACKEND_A_DIGEST" = "$BACKEND_C_DIGEST"
+          [[ "$BACKEND_A_PARTITION" =~ ^[a-f0-9]{64}$ ]]
+          test "$BACKEND_A_PARTITION" = "$BACKEND_B_PARTITION"
+          test "$BACKEND_A_PARTITION" = "$BACKEND_C_PARTITION"
+          for count in "$BACKEND_A_TOTAL" "$BACKEND_B_TOTAL" "$BACKEND_C_TOTAL" "$BACKEND_A_SELECTED" "$BACKEND_B_SELECTED" "$BACKEND_C_SELECTED" "$BACKEND_A_EXECUTED" "$BACKEND_B_EXECUTED" "$BACKEND_C_EXECUTED"; do
             [[ "$count" =~ ^[1-9][0-9]{0,6}$ ]]
           done
           test "$BACKEND_A_TOTAL" = "$BACKEND_B_TOTAL"
+          test "$BACKEND_A_TOTAL" = "$BACKEND_C_TOTAL"
           test "$BACKEND_A_SELECTED" = "$BACKEND_A_EXECUTED"
           test "$BACKEND_B_SELECTED" = "$BACKEND_B_EXECUTED"
-          test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED))" = "$BACKEND_A_TOTAL"
+          test "$BACKEND_C_SELECTED" = "$BACKEND_C_EXECUTED"
+          test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED + BACKEND_C_SELECTED))" = "$BACKEND_A_TOTAL"
           test "$FRONTEND_TESTS_RESULT" = success
           test "$FRONTEND_RESULT" = success
           test "$BROWSER_RESULT" = success

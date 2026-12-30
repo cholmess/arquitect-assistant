@@ -1,4 +1,4 @@
-"""Run one exact complementary backend pytest shard, no new dependency.
+"""Run one exact three-way complementary backend pytest shard, no new dependency.
 
 Each invocation collects the complete suite with the normal working directory,
 then deterministically partitions whole modules; only a fully executed shard
@@ -14,27 +14,65 @@ import sys
 
 import pytest
 
-# Historical hosted timing brackets: early IFC/CAD files have fewer test IDs
-# but much more native processing than the later Office/workspace modules.
-CUT_AFTER='tests/test_issue_archive_safety.py'
-# Hosted runs 52604427614 and 52605753087 showed substantial B imbalance.
-# Transfer two measured native-heavy modules together, keeping all other
-# assignments and the exact full-collection/aggregate proof unchanged.
-MOVED_TO_A=frozenset({
-    'tests/test_native_reissue.py',
-    'tests/test_specialty_candidate_bridge.py',
-})
-# Hosted runs 52642200966, 52643545063 and 52644748817:
-# A/B pytest seconds 403.61/265.71, 295.08/223.01, 430.15/221.45.
-# Move the newly added drawing composer as one whole module to B.
-MOVED_TO_B=frozenset({
-    'tests/test_drawing_order_composer.py',
-})
+# Balancing estimates only; these never decide whether a test runs.
+# Latest observed hosted run 52658816720: 686 A IDs in 594.29s,
+# 1236 B IDs in 491.74s, with reported slowest-20 totals 140.54s/150.32s.
+# Rounded residual per-test weight after subtracting those phase times.
+SHARD_COUNT=3
+HISTORICAL_A_CUT='tests/test_issue_archive_safety.py'
+HISTORICAL_A_EXTRAS=frozenset({'tests/test_native_reissue.py','tests/test_specialty_candidate_bridge.py'})
+HISTORICAL_B_EXTRAS=frozenset({'tests/test_drawing_order_composer.py'})
+# Reported top-20 phase sums from same run, milliseconds, not full
+# measured module runtimes. Add a conservative residual for all IDs.
+OBSERVED_SLOW_MS={
+    'tests/test_combined_native_stationery.py': 11190,
+    'tests/test_declared_ifc_literal_tags_cli.py': 10790,
+    'tests/test_drawing_production_work_order.py': 16260,
+    'tests/test_native_reissue.py': 7970,
+    'tests/test_declared_ifc_native.py': 19460,
+    'tests/test_full_contract_operator_receipt_inspector.py': 7730,
+    'tests/test_ifc_cross_guid.py': 7650,
+    'tests/test_contract_full_reissue.py': 7480,
+    'tests/test_documentary_work_order_composer.py': 6550,
+    'tests/test_ifc_product_closure.py': 6360,
+    'tests/test_contract_full_operator.py': 11190,
+    'tests/test_declared_ifc_literal_tags.py': 11200,
+    'tests/test_documentary_work_order.py': 5600,
+    'tests/test_guided_release_independent.py': 5570,
+    'tests/test_foodservice_substitution_demo.py': 5540,
+    'tests/test_local_drawing_composer.py': 33780,
+    'tests/test_mixed_native_composer.py': 23960,
+    'tests/test_mixed_native_training.py': 10330,
+    'tests/test_drawing_order_composer.py': 32900,
+    'tests/test_native_pdf_vectors.py': 7520,
+    'tests/test_local_work_order_portal_independent.py': 7290,
+    'tests/test_native_reissue_numeric_roundtrip.py': 5950,
+    'tests/test_local_work_order_portal.py': 4960,
+    'tests/test_native_pdf_review_policy.py': 4230,
+    'tests/test_sheet_profile.py': 4150,
+    'tests/test_selected_space_draft.py': 4140,
+    'tests/test_local_portal_composer.py': 4060,
+    'tests/test_space_membership_worklist.py': 3730,
+    'tests/test_receipt_inspector.py': 3320,
+}
+
+# New modules absent from that hosted run: local focused suite wall observations
+# (mixed plan revision 24/134.27s, selected revision 25/89.66s across two
+# modules, selected native 16/25.38s, selected portal 5/18.92s).
+# Rounded per-ID proxies include setup; cross-host timings are NOT forecasts.
+LOCAL_WEIGHT_MS_PER_ID={
+    'tests/test_mixed_plan_revision.py': 5600,
+    'tests/test_large_selected_ifc_native_revision.py': 3600,
+    'tests/test_large_selected_ifc_native_revision_cli.py': 3600,
+    'tests/test_large_selected_ifc_native.py': 1600,
+    'tests/test_local_large_selected_portal.py': 3800,
+}
 
 
-def shard_for(nodeid):
-    module=nodeid.split('::',1)[0]
-    return 0 if module not in MOVED_TO_B and (module<=CUT_AFTER or module in MOVED_TO_A) else 1
+def module_weight(module, count):
+    if module in LOCAL_WEIGHT_MS_PER_ID:return count*LOCAL_WEIGHT_MS_PER_ID[module]
+    historical_a=module not in HISTORICAL_B_EXTRAS and (module<=HISTORICAL_A_CUT or module in HISTORICAL_A_EXTRAS)
+    return count*(680 if historical_a else 280)+OBSERVED_SLOW_MS.get(module,0)
 
 
 def partition(nodeids):
@@ -42,13 +80,27 @@ def partition(nodeids):
         raise ValueError('Empty or duplicate full collection.')
     ordered=sorted(nodeids)
     digest=hashlib.sha256(json.dumps(ordered,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
-    return digest,[[n for n in nodeids if shard_for(n)==i] for i in (0,1)]
+    counts=Counter(n.split('::',1)[0] for n in nodeids)
+    # Deterministic greedy longest-estimated-module first. Never split a
+    # module or consult timing at runtime; every collected ID has one owner.
+    loads=[0]*SHARD_COUNT
+    owners={}
+    for module in sorted(counts,key=lambda m:(-module_weight(m,counts[m]),m)):
+        shard=min(range(SHARD_COUNT),key=lambda i:(loads[i],i))
+        owners[module]=shard
+        loads[shard]+=module_weight(module,counts[module])
+    return digest,[[n for n in nodeids if owners[n.split('::',1)[0]]==i] for i in range(SHARD_COUNT)]
+
+
+def partition_digest(groups):
+    return hashlib.sha256(json.dumps([sorted(g) for g in groups],ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
 
 
 class CompleteShard:
     def __init__(self,shard):
         self.shard=shard
         self.digest=None
+        self.partition_digest=None
         self.all_count=0
         self.selected=[]
         self.executed=Counter()
@@ -68,6 +120,7 @@ class CompleteShard:
         try:self.digest,groups=partition(original)
         except ValueError as exc:raise pytest.UsageError(str(exc)) from exc
         self.all_count=len(original)
+        self.partition_digest=partition_digest(groups)
         self.selected=groups[self.shard]
         wanted=set(self.selected)
         if not wanted:
@@ -93,16 +146,17 @@ class CompleteShard:
             self.executed[report.nodeid]+=1
 
     def complete(self):
-        if (not self.digest or not self.selected or self.early_deselection or self.unexpected_outcome
+        if (not self.digest or not self.partition_digest or not self.selected or self.early_deselection or self.unexpected_outcome
                 or self.executed!=Counter(self.selected)):
             raise ValueError('Backend shard did not execute every selected test exactly once, all passing.')
         return {'shard':str(self.shard),'collection_sha256':self.digest,
+                'partition_sha256':self.partition_digest,'shard_count':str(SHARD_COUNT),
                 'collected':str(self.all_count),'selected':str(len(self.selected)),'executed':str(sum(self.executed.values()))}
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--shard',type=int,required=True,choices=(0,1))
+    parser.add_argument('--shard',type=int,required=True,choices=range(SHARD_COUNT))
     args=parser.parse_args()
     if os.environ.get('PYTEST_ADDOPTS'):
         print('Unexpected PYTEST_ADDOPTS; refuse hidden selection.',file=sys.stderr)

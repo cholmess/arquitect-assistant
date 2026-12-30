@@ -16,18 +16,17 @@ def test_whole_module_complement_and_order_independent_full_collection_digest():
              'tests/test_specialty_candidate_bridge.py::test_a', 'tests/test_specialty_candidate_bridge.py::test_b[1]',
              'tests/test_drawing_order_composer.py::test_a', 'tests/test_drawing_order_composer.py::test_b[1]']
     digest,groups=runner.partition(nodeids)
-    assert len(digest)==64 and set(groups[0]).isdisjoint(groups[1])
-    assert set(groups[0])|set(groups[1])==set(nodeids)
-    assert len({runner.shard_for(n) for n in nodeids if 'test_office' in n})==1
-    assert runner.MOVED_TO_A=={'tests/test_native_reissue.py','tests/test_specialty_candidate_bridge.py'}
-    assert all(runner.shard_for(n)==0 for n in nodeids if n.split('::')[0] in runner.MOVED_TO_A)
-    assert runner.MOVED_TO_B=={'tests/test_drawing_order_composer.py'}
-    assert runner.MOVED_TO_A.isdisjoint(runner.MOVED_TO_B)
-    assert all(runner.shard_for(n)==1 for n in nodeids if n.split('::')[0] in runner.MOVED_TO_B)
-    assert all(runner.shard_for(n)==1 for n in nodeids if 'test_office' in n)
-    assert all(runner.shard_for(n)==(0 if n.split('::')[0]<=runner.CUT_AFTER else 1)
-               for n in nodeids if n.split('::')[0] not in runner.MOVED_TO_A|runner.MOVED_TO_B)
-    assert runner.partition(list(reversed(nodeids)))[0]==digest
+    assert len(digest)==64 and len(groups)==runner.SHARD_COUNT==3
+    assert all(groups)
+    assert all(set(g).isdisjoint(h) for i,g in enumerate(groups) for h in groups[i+1:])
+    assert set().union(*map(set,groups))==set(nodeids)
+    owner={m.split('::')[0]:i for i,group in enumerate(groups) for m in group}
+    assert all(owner[m.split('::')[0]]==i for i,group in enumerate(groups) for m in group)
+    reordered=runner.partition(list(reversed(nodeids)))
+    assert reordered[0]==digest
+    assert [set(g) for g in reordered[1]]==[set(g) for g in groups]
+    assert runner.partition_digest(reordered[1])==runner.partition_digest(groups)
+    assert runner.partition_digest([groups[1],groups[0],groups[2]])!=runner.partition_digest(groups)
     with pytest.raises(ValueError):runner.partition(nodeids+[nodeids[0]])
     with pytest.raises(ValueError):runner.partition([])
 
@@ -35,7 +34,7 @@ def test_whole_module_complement_and_order_independent_full_collection_digest():
 def fixture_shard():
     shard=runner.CompleteShard(0)
     shard.selected=['tests/test_anchor.py::test_a','tests/test_anchor.py::test_b']
-    shard.all_count=3;shard.digest='a'*64
+    shard.all_count=3;shard.digest='a'*64;shard.partition_digest='b'*64
     return shard
 
 
@@ -60,4 +59,22 @@ def test_no_manifest_for_incomplete_duplicate_or_skipped_execution(failure):
 def test_completed_shard_proof():
     shard=fixture_shard()
     for nodeid in shard.selected:shard.pytest_runtest_logreport(report(nodeid))
-    assert shard.complete()=={'shard':'0','collection_sha256':'a'*64,'collected':'3','selected':'2','executed':'2'}
+    assert shard.complete()=={'shard':'0','collection_sha256':'a'*64,'partition_sha256':'b'*64,'shard_count':'3','collected':'3','selected':'2','executed':'2'}
+
+
+def test_actual_miniature_full_collection_runs_three_complementary_shards(tmp_path):
+    import os,subprocess,sys,json
+    for i in range(7):
+        (tmp_path/f"test_module_{i}.py").write_text("def test_a(): pass\ndef test_b(): pass\n")
+    proofs=[]
+    env={**os.environ,"PYTEST_ADDOPTS":"","GITHUB_OUTPUT":""}
+    for i in range(3):
+        r=subprocess.run([sys.executable,str(ROOT/'scripts/run_backend_shard.py'),'--shard',str(i)],
+                         cwd=tmp_path,env=env,capture_output=True,text=True,timeout=20)
+        assert r.returncode==0,r.stdout+r.stderr
+        line=next(l for l in r.stdout.splitlines() if l.startswith('Backend full-collection proof: '))
+        proofs.append(json.loads(line.split(': ',1)[1]))
+    assert [p['shard'] for p in proofs]==['0','1','2']
+    assert len({p['collection_sha256'] for p in proofs})==len({p['partition_sha256'] for p in proofs})==1
+    assert all(p['collected']=='14' and p['shard_count']=='3' and p['selected']==p['executed'] for p in proofs)
+    assert sum(int(p['executed']) for p in proofs)==14
