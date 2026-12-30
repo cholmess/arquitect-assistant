@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const $=id=>document.getElementById(id),M=1024*1024,CAPS={source:96*M,template:15*M,inventory:2*M,declaration:512*1024,recipe:512*1024,request:512*1024,plan:2*M,archive:48*M},PARTIAL='PARTIAL SELECTED OCCURRENCES';
+const $=id=>document.getElementById(id),M=1024*1024,CAPS={source:96*M,template:15*M,inventory:2*M,declaration:512*1024,recipe:512*1024,request:512*1024,plan:2*M,archive:48*M,prior_inventory:2*M,current_inventory:2*M,prior_declaration:512*1024},PARTIAL='PARTIAL SELECTED OCCURRENCES';
 const token=location.hash.slice(1),access=/^[A-Za-z0-9_-]{43}$/.test(token)&&location.hostname==='127.0.0.1'&&location.protocol==='http:'&&!!crypto.subtle&&!navigator.serviceWorker?.controller;
 history.replaceState(null,'','/');$('access').textContent=access?'Sesión local de selección parcial habilitada.':'Sesión no habilitada. Usa el enlace del operador en un perfil limpio.';
 const enc=new TextEncoder(),decode=b=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(b),check=(v,m='Evidencia exacta no verificable.')=>{if(!v)throw Error(m);};
@@ -41,6 +41,7 @@ for(const region of ['reserved','viewport'])for(const [i,axis] of ['X mín','Y m
 }
 let permission=false,sourceFile=null,templateFile=null,inventory=null,catalog=null,selected=new Set(),page=0,preview=null,plan=null,result=null,epoch=0,controller=null,busy=false;
 let profilePermission=false,profileFile=null,profileCandidate=null;
+let transferPermission=false,priorInventoryFile=null,priorDeclarationFile=null,transferReport=null,transferChoices=new Set(),transferPage=0;
 const show=(id,yes)=>$(id).hidden=!yes;
 function controls(){
  $('permission').disabled=!access;$('source').disabled=!access||!permission;$('template').disabled=!access||!permission;
@@ -48,12 +49,12 @@ function controls(){
  $('template-preview').disabled=!access||!permission||!inventory||!catalog||busy;
  $('prepare').disabled=!preview||!$('preview-confirm').checked||busy;
  $('execute').disabled=!plan||plan.value.status!=='ready_for_exact_selected_native_confirmation'||!$('confirm').checked||busy;
- profileControls();
+ profileControls();transferControls();
 }
 function clearPlan(){clearViewportDiagnostic();plan=null;result=null;show('plan-section',false);show('result-section',false);$('confirm').checked=false;$('plan-json').textContent='';$('plan-ledger').replaceChildren();$('plan-summary').textContent='';$('plan-confirm-sha').textContent='';$('result-summary').textContent='';}
 function clearPreview(){preview=null;show('preview-section',false);$('preview-confirm').checked=false;$('preview-json').textContent='';$('preview-summary').textContent='';clearPlan();}
-function invalidate(){epoch++;controller?.abort();controller=null;busy=false;clearPreview();clearProfilePreview();$('operation').textContent='';$('error').textContent='';controls();}
-function clearAll(){invalidate();clearProfileSelection();inventory=null;catalog=null;selected.clear();page=0;show('selection',false);show('stationery',false);$('inventory-json').textContent='';$('inventory-summary').textContent='';$('template-json').textContent='';$('storey-summary').textContent='';$('occurrences').replaceChildren();$('selected-rows').textContent='';$('selection-count').textContent='';$('mapping').replaceChildren();resetSelect($('storey'),'Elige un GUID/STEP exacto');resetSelect($('insert'),'Elige explícitamente');for(const el of document.querySelectorAll('#selection input,#selection select,#stationery input,#stationery select')){if(el.type==='checkbox')el.checked=false;else el.value='';}controls();}
+function invalidate(){epoch++;controller?.abort();controller=null;busy=false;clearPreview();clearProfilePreview();clearTransferResult();$('operation').textContent='';$('error').textContent='';controls();}
+function clearAll(){invalidate();clearProfileSelection();clearTransferSelection();inventory=null;catalog=null;selected.clear();page=0;show('selection',false);show('stationery',false);$('inventory-json').textContent='';$('inventory-summary').textContent='';$('template-json').textContent='';$('storey-summary').textContent='';$('occurrences').replaceChildren();$('selected-rows').textContent='';$('selection-count').textContent='';$('mapping').replaceChildren();resetSelect($('storey'),'Elige un GUID/STEP exacto');resetSelect($('insert'),'Elige explícitamente');for(const el of document.querySelectorAll('#selection input,#selection select,#stationery input,#stationery select')){if(el.type==='checkbox')el.checked=false;else el.value='';}controls();}
 function withdraw(){permission=false;$('permission').checked=false;sourceFile=null;templateFile=null;$('source').value='';$('template').value='';$('pins').textContent='';clearAll();}
 $('permission').addEventListener('change',()=>{if(!access)return;if(!$('permission').checked){withdraw();return;}permission=true;controls();});
 $('forget').addEventListener('click',withdraw);$('cancel').addEventListener('click',()=>{invalidate();$('operation').textContent='Operación cancelada. No se conserva resultado ni confirmación.';});
@@ -76,16 +77,17 @@ async function responseBytes(response,cap,current,mime){
 }
 const input=(name,raw)=>({name,raw,size:raw instanceof Blob?raw.size:raw.byteLength});
 async function post(route,parts,current,signal,confirmation=null){
- check(current()&&Object.entries(parts).every(([k,x])=>CAPS[k]&&x.size>0&&x.size<=CAPS[k]),'Archivo vacío o fuera del límite de su rol.');
- const sum=Object.values(parts).reduce((a,x)=>a+x.size,0);check(sum+4096<=166*M,'Selección agregada fuera de 166 MiB.');
+ const transfer=route==='selection-transfer',totalCap=transfer?4.5*M+20*1024:166*M;
+ check(current()&&Object.entries(parts).every(([k,x])=>CAPS[k]&&x.size>0&&x.size<=(transfer&&k==='request'?4096:CAPS[k])),'Archivo vacío o fuera del límite de su rol.');
+ const sum=Object.values(parts).reduce((a,x)=>a+x.size,0);check(sum+4096<=totalCap,'Selección agregada fuera del límite de la operación.');
  const identities={},raws=[];for(const [k,x] of Object.entries(parts)){
   check(current());const b=x.raw instanceof Blob?await x.raw.arrayBuffer():x.raw;check(current()&&b.byteLength===x.size);
   const digest=await sha(b);check(current());identities[k]={name:x.name,bytes:x.size,sha256:digest};raws.push(x.raw);
  }
  const metadata={schema:'large-selected-local-inputs/v1',parts:identities};if(confirmation!==null)metadata.confirmation_sha256=confirmation;
- const declared=enc.encode(stable(metadata));check(declared.byteLength+sum<=166*M&&current());
+ const declared=enc.encode(stable(metadata));check(declared.byteLength+sum<=totalCap&&declared.byteLength<=16*1024&&current());
  const response=await fetch('/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-Large-Selected-Meta-Length':String(declared.byteLength)},body:new Blob([declared,...raws],{type:'application/octet-stream'}),signal,cache:'no-store',credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'});
- const raw=await responseBytes(response,response.ok?(route==='execute'?48*M+128*1024+4:route==='verify'?128*1024:2*M):65536,current,response.ok&&route==='execute'?'application/octet-stream':'application/json');
+ const raw=await responseBytes(response,response.ok?(route==='execute'?48*M+128*1024+4:route==='verify'?128*1024:route==='selection-transfer'?4*M:2*M):65536,current,response.ok&&route==='execute'?'application/octet-stream':'application/json');
  if(!response.ok){let message='Operación local no verificable.';try{const e=JSON.parse(decode(raw));if(typeof e.detail==='string')message=e.detail;}catch{}throw Error(message);}
  return {raw,identities};
 }
@@ -152,6 +154,219 @@ function renderCount(){
 }
 $('storey').addEventListener('change',()=>{invalidate();selected.clear();page=0;$('filter').value='';renderSelection();});
 $('filter').addEventListener('input',()=>{page=0;renderSelection();});$('prev-page').addEventListener('click',()=>{page--;renderSelection();});$('next-page').addEventListener('click',()=>{page++;renderSelection();});
+const TRANSFER_REQUEST='large-selected-ifc-selection-transfer-request/v1',TRANSFER_REPORT='large-selected-ifc-selection-transfer-worklist/v1';
+const TRANSFER_LIMITATIONS=[
+ 'Supplied canonical inventory records and prior declaration only. Original IFC bytes were not reread or authenticated; hashes bind supplied records, not source truth.',
+ 'Candidate requires a unique exact GUID/class and authored storey and membership ancestry. Source-local STEP may differ; GUID continuity is not proof of object equivalence.',
+ 'No geometry, alignment, frame, engineering, or revision equality comparison. Missing means not observed in supplied inventory, not deleted.',
+ 'No selection or new declaration is generated. Individually review each candidate and explicitly declare fresh source, storey, role, frame, cut/band and plan. No approval or prior decisions transfer.'
+];
+const TRANSFER_REASONS={
+ candidate_requires_individual_review:'Candidata compatible en los registros; requiere revisión individual',
+ chosen_storey_guid_differs:'El GUID del nivel actual elegido es distinto',
+ authored_storey_ancestry_changed:'Cambió la ascendencia escrita del nivel',
+ guid_not_observed:'GUID no observado en inventario actual (no prueba eliminación)',
+ ambiguous_guid:'GUID ambiguo o no único en inventario actual',
+ class_changed:'Cambió la clase literal IFC',
+ membership_unresolved:'Pertenencia actual no resuelta o ascendencia no única',
+ other_authored_storey:'Ocurrencia en otro nivel escrito',
+ authored_membership_scope_changed:'Cambió el ámbito de pertenencia escrita'
+};
+function transferControls(){
+ const ready=access&&permission&&!!inventory;
+ $('transfer-permission').disabled=!ready;
+ for(const id of ['transfer-inventory','transfer-declaration'])$(id).disabled=!ready||!transferPermission||busy;
+ const complete=ready&&transferPermission&&priorInventoryFile&&priorDeclarationFile&&currentStorey()?.eligible_explicit_storey;
+ $('transfer-confirm').disabled=!complete||busy;$('transfer-run').disabled=!complete||!$('transfer-confirm').checked||busy;
+ $('transfer-forget').disabled=!transferPermission&&!priorInventoryFile&&!priorDeclarationFile;
+ $('transfer-apply').disabled=!ready||!transferPermission||!transferReport||!transferChoices.size||busy;
+}
+function clearTransferResult(){
+ transferReport=null;transferChoices.clear();transferPage=0;show('transfer-result',false);$('transfer-confirm').checked=false;
+ for(const id of ['transfer-status','transfer-summary','transfer-json','transfer-count','transfer-page'])$(id).textContent='';
+ $('transfer-rows').replaceChildren();
+}
+function clearTransferSelection(){
+ clearTransferResult();transferPermission=false;priorInventoryFile=null;priorDeclarationFile=null;$('transfer-permission').checked=false;$('transfer-inventory').value='';$('transfer-declaration').value='';
+}
+$('transfer-permission').addEventListener('change',()=>{
+ if(!permission||!inventory)return;
+ const yes=$('transfer-permission').checked;invalidate();transferPermission=yes;
+ if(!yes){priorInventoryFile=null;priorDeclarationFile=null;$('transfer-inventory').value='';$('transfer-declaration').value='';}controls();
+});
+$('transfer-forget').addEventListener('click',()=>{invalidate();clearTransferSelection();controls();});
+for(const id of ['transfer-inventory','transfer-declaration'])$(id).addEventListener('change',e=>{
+ if(!permission||!inventory||!transferPermission)return;
+ const inventoryFile=id==='transfer-inventory',replaced=!!(inventoryFile?priorInventoryFile:priorDeclarationFile);invalidate();
+ const f=e.target.files.length===1?e.target.files[0]:null;if(inventoryFile)priorInventoryFile=f;else priorDeclarationFile=f;
+ if(replaced){transferPermission=false;$('transfer-permission').checked=false;$('transfer-status').textContent='Registro anterior reemplazado: vuelve a declarar permiso antes de leer ambos.';}controls();
+});
+$('transfer-confirm').addEventListener('change',()=>{if(!$('transfer-confirm').checked)invalidate();controls();});
+function priorDeclaration(raw){
+ // Prior declaration may be the raw CLI or browser exported JSON, not a
+ // canonical Python response. Reject duplicate keys, excessive depth, unsafe
+ // numbers, and trailing bytes before any matching; preserve original bytes.
+ const s=decode(raw);let at=0;const ws=()=>{while(at<s.length&&/[ \t\r\n]/.test(s[at]))at++;};
+ function string(){check(s[at]==='"');const start=at++;while(at<s.length){const c=s[at++];if(c==='\\'){at++;continue;}if(c==='"')return JSON.parse(s.slice(start,at));}throw Error('Cadena incompleta.');}
+ function node(depth,key){check(depth<=32,'Declaración anterior demasiado profunda.');ws();const c=s[at];
+  if(c==='{'){at++;ws();const seen=new Set();if(s[at]==='}'){at++;return;}while(true){ws();const k=string();check(!seen.has(k),'Clave duplicada en declaración anterior.');seen.add(k);ws();check(s[at++]===':');node(depth+1,k);ws();if(s[at]==='}'){at++;return;}check(s[at++]===',');}}
+  if(c==='['){at++;ws();if(s[at]===']'){at++;return;}while(true){node(depth+1,null);ws();if(s[at]===']'){at++;return;}check(s[at++]===',');}}
+  if(c==='"'){string();return;}
+  const re=/(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;re.lastIndex=at;const m=re.exec(s);check(m);at=re.lastIndex;
+  if(!['true','false','null'].includes(m[0])){const n=Number(m[0]);check(Number.isFinite(n)&&(!integerKeys.has(key)||Number.isSafeInteger(n)&&!/[.eE]/.test(m[0])));}
+ }
+ node(0,null);ws();check(at===s.length);return JSON.parse(s);
+}
+const sourceRecord=x=>keys(x,['name','bytes','sha256'])&&typeof x.name==='string'&&/^[\p{L}\p{N}_ .()\-]{1,120}\.ifc$/iu.test(x.name)&&int(x.bytes,CAPS.source)&&x.bytes>0&&hex(x.sha256);
+const semantic=x=>({guid:x.guid,type:x.type});
+// Conservative union of the IFC2X3/IFC4/IFC4X3 spatial parent classes;
+// the worker validates the exact declared IFC schema hierarchy independently.
+const TERMINAL_PARENT_TYPES=new Set(['IfcBuilding','IfcBuildingStorey','IfcProject','IfcSite','IfcSpatialStructureElement','IfcExternalSpatialElement','IfcExternalSpatialStructureElement','IfcSpatialElement','IfcBridge','IfcBridgePart','IfcFacility','IfcFacilityPart','IfcFacilityPartCommon','IfcMarineFacility','IfcMarinePart','IfcRailway','IfcRailwayPart','IfcRoad','IfcRoadPart']);
+function transferEvidence(inv){
+ // Independently reproduce the core's visible STEP/global GUID registry,
+ // terminal/space authored aggregation chain and containment target guards.
+ // This checks supplied records only, not the actual prior IFC.
+ const steps=new Map(),guidsteps=new Map(),byGuid=new Map(),ancestry=new Map(),terminal=new Map(),targets=new Map(),relationParents=new Map(),childParents=new Map(),terminalRoots=new Set();
+ function record(r,unique=false){
+  check(keys(r,['step_id','guid','type'])&&step(r.step_id)&&typeof r.type==='string'&&/^Ifc[A-Za-z0-9]{1,100}$/.test(r.type)&&(r.guid===null||typeof r.guid==='string'&&r.guid.length<=22)&&(!unique||guid(r.guid)),'Nodo de identidad no verificable.');
+  const old=steps.get(r.step_id);check(!old||eq(old,r),'Identidad STEP contradictoria en registro.');steps.set(r.step_id,r);
+  const g=guidsteps.get(r.guid)||new Set();g.add(r.step_id);guidsteps.set(r.guid,g);
+ }
+ function chain(rows,start,end=null){
+  check(Array.isArray(rows)&&rows.length<=31&&(!end||rows.length>0),'Cadena escrita no verificable.');
+  let current=start;const seen=new Set([start.step_id]),out=[];
+  for(const hop of rows){
+   check(keys(hop,['child','aggregation_relationship','parent']),'Salto de ascendencia inválido.');
+   for(const node of Object.values(hop))record(node,true);
+   const {child,aggregation_relationship:rel,parent}=hop;
+   check(eq(child,current)&&rel.type==='IfcRelAggregates'&&!seen.has(parent.step_id)&&parent.step_id!==rel.step_id&&child.step_id!==rel.step_id,'Cadena de ascendencia contradictoria.');
+   if(end)check(child.type==='IfcSpace'&&['IfcSpace','IfcBuildingStorey'].includes(parent.type),'Ascendencia de espacio no admitida.');
+   else check(TERMINAL_PARENT_TYPES.has(parent.type),'Ascendencia terminal de nivel no admitida.');
+   check((!relationParents.has(rel.step_id)||relationParents.get(rel.step_id)===parent.step_id)&&(!childParents.has(child.step_id)||eq(childParents.get(child.step_id),[rel.step_id,parent.step_id])),'Relación o padre de agregación contradictorio.');
+   relationParents.set(rel.step_id,parent.step_id);childParents.set(child.step_id,[rel.step_id,parent.step_id]);
+   seen.add(parent.step_id);current=parent;out.push({child:semantic(child),aggregation_relationship:semantic(rel),parent:semantic(parent)});
+  }
+  check(!end||eq(current,end),'Ascendencia no termina en nivel declarado.');if(!end)terminalRoots.add(current.step_id);return out;
+ }
+ for(const st of inv.storeys.values()){
+  const start={...ref(st),type:'IfcBuildingStorey'};record(start);
+  if(st.eligible_explicit_storey){check(keys(st.terminal_storey_guard,['status','aggregation_chain'])&&st.terminal_storey_guard.status==='unique_terminal_storey_boundary');terminal.set(st.step_id,chain(st.terminal_storey_guard.aggregation_chain,start));}
+ }
+ for(const {row:s} of inv.spaces.values()){record(occ(s),true);ancestry.set(s.step_id,chain(s.aggregation_chain,occ(s),{...s.storey,type:'IfcBuildingStorey'}));}
+ check([...terminalRoots].every(x=>!childParents.has(x)),'Límite terminal de nivel contradictorio.');
+ for(const r of inv.rows.values()){
+  record(occ(r));const matches=byGuid.get(r.guid)||[];matches.push(r);byGuid.set(r.guid,matches);
+  if(!eligible.includes(r.membership))continue;
+  record(r.containment_relationship,true);
+  const target=r.membership===eligible[0]?r.storey:r.space,prior=targets.get(r.containment_relationship.step_id);
+  check(target&&step(target.step_id)&&(prior===undefined||prior===target.step_id),'Relación de pertenencia contradictoria.');targets.set(r.containment_relationship.step_id,target.step_id);
+ }
+ const unique=g=>guidsteps.get(g)?.size===1;
+ function uniqueMembership(r){
+  const nodes=[r.containment_relationship,r.storey];if(r.space!==null){const s=inv.spaces.get(r.space.step_id)?.row;check(s);for(const hop of s.aggregation_chain)nodes.push(...Object.values(hop));}
+  return nodes.every(x=>x&&unique(x.guid));
+ }
+ const scope=r=>[r.membership,r.storey.guid,r.space===null?null:[r.space.guid,ancestry.get(r.space.step_id)]];
+ return {byGuid,unique,terminal,uniqueMembership,scope};
+}
+function declaredPrior(d,old,evidence){
+ check(keys(d,['schema','source','inventory_sha256','frame_declaration','view'])&&d.schema==='large-selected-ifc-view-declaration/v1'&&eq(d.source,old.value.source)&&d.inventory_sha256===old.value.inventory_sha256,'La declaración anterior no corresponde al inventario anterior exacto.');
+ const f=d.frame_declaration,v=d.view;
+ check(keys(f,['reference','confirm_project_si_coordinates_no_transform'])&&typeof f.reference==='string'&&f.reference.trim().length>=1&&f.reference.trim().length<=250&&f.confirm_project_si_coordinates_no_transform===true);
+ check(keys(v,['view_id','declared_role','palette_role','storey','mode','plane_z','band_bottom','band_top','selected_occurrences'])&&typeof v.view_id==='string'&&TOKEN.test(v.view_id)&&typeof v.declared_role==='string'&&TOKEN.test(v.declared_role)&&PALETTES.includes(v.palette_role)&&storeyRef(v.storey));
+ const st=old.storeys.get(v.storey.step_id);check(st?.eligible_explicit_storey&&eq(ref(st),v.storey)&&evidence.unique(v.storey.guid),'Nivel anterior no verificable.');
+ const z=v.plane_z,lo=v.band_bottom,hi=v.band_top;check([z,lo,hi].every(x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=1e6)&&lo<hi&&hi-lo<=20&&(v.mode==='section'&&lo<z&&z<hi||v.mode==='projection'&&z===hi));
+ check(Array.isArray(v.selected_occurrences)&&v.selected_occurrences.length>=1&&v.selected_occurrences.length<=3500);
+ const out=[],seen=new Set();
+ for(const r of v.selected_occurrences){const m=old.rows.get(r.step_id);check(keys(r,['step_id','guid','type','membership'])&&identity(occ(r))&&m&&m.identity_unique&&eligible.includes(m.membership)&&eq(member(m),r)&&eq(m.storey,v.storey)&&!seen.has(r.step_id)&&evidence.byGuid.get(r.guid)?.length===1&&evidence.unique(r.guid)&&evidence.uniqueMembership(m),'Selección anterior no corresponde a identidad/pertenencia única.');seen.add(r.step_id);out.push(m);}
+ return out.sort((a,b)=>a.step_id-b.step_id);
+}
+function expectedTransfer(old,dec,newInv,currentRef){
+ const a=transferEvidence(old),b=transferEvidence(newInv),prior=declaredPrior(dec,old,a),oldSt=dec.view.storey,st=newInv.storeys.get(currentRef.step_id);
+ check(st?.eligible_explicit_storey&&eq(ref(st),currentRef)&&b.unique(currentRef.guid),'Nivel actual declarado no único.');
+ const sameTerminal=eq(a.terminal.get(oldSt.step_id),b.terminal.get(currentRef.step_id)),counts={},rows=[];
+ for(const p of prior){
+  const matches=b.byGuid.get(p.guid)||[],r=matches[0],row={prior_occurrence:{...member(p),storey:p.storey,space:p.space},current_candidate:null,individual_confirmation_required:true};let status;
+  if(currentRef.guid!==oldSt.guid)status='chosen_storey_guid_differs';
+  else if(!sameTerminal)status='authored_storey_ancestry_changed';
+  else if(!matches.length)status='guid_not_observed';
+  else if(matches.length!==1||!b.unique(p.guid)||r.identity_unique!==true)status='ambiguous_guid';
+  else if(r.type!==p.type)status='class_changed';
+  else if(!eligible.includes(r.membership)||!b.uniqueMembership(r))status='membership_unresolved';
+  else if(!eq(r.storey,currentRef))status='other_authored_storey';
+  else if(!eq(a.scope(p),b.scope(r)))status='authored_membership_scope_changed';
+  else{status='candidate_requires_individual_review';row.current_candidate={...member(r),storey:r.storey,space:r.space,containment_relationship:r.containment_relationship};row.containment_relationship_guid_changed=p.containment_relationship.guid!==r.containment_relationship.guid;}
+  row.status=status;rows.push(row);counts[status]=(counts[status]||0)+1;
+ }
+ return {rows,counts};
+}
+async function authorizedRecord(f,cap,current){
+ check(current()&&f instanceof File&&f.size>0&&f.size<=cap&&/\.json$/i.test(f.name)&&(!f.type||f.type==='application/json'),'Registro JSON vacío, formato no admitido o fuera del límite.');
+ const raw=new Uint8Array(await f.arrayBuffer());check(current()&&raw.byteLength===f.size,'Registro o permiso anterior cambió.');return raw;
+}
+async function validateTransferResponse(raw,expected,old,dec,inv,currentRef,inputs){
+ const p=parse(raw),r=p.value;
+ check(keys(r,['schema','status','inputs','prior_source_record','current_source_record','prior_storey','current_storey','rows','counts','original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval','limitations','report_sha256'])&&r.schema===TRANSFER_REPORT&&r.status==='individual_candidate_review_required'&&eq(r.inputs,inputs)&&eq(r.prior_source_record,old.value.source)&&eq(r.current_source_record,inv.value.source)&&eq(r.prior_storey,dec.view.storey)&&eq(r.current_storey,currentRef)&&eq(r.rows,expected.rows)&&eq(r.counts,expected.counts)&&['original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval'].every(k=>r[k]===false)&&eq(r.limitations,TRANSFER_LIMITATIONS)&&await self(p,'report_sha256'),'Informe de candidatas no reproduce los registros, ámbito, filas o límites exactos.');
+ return p;
+}
+function renderTransferRows(){
+ const p=transferReport;if(!p)return;const rows=p.value.rows,size=50;
+ transferPage=Math.min(transferPage,Math.max(0,Math.ceil(rows.length/size)-1));$('transfer-rows').replaceChildren();
+ for(const row of rows.slice(transferPage*size,(transferPage+1)*size)){
+  const wrap=document.createElement('div');wrap.className='occurrence';const prior=document.createElement('p'),old=row.prior_occurrence;
+  prior.textContent='Anterior: #'+old.step_id+' · '+old.type+' · '+old.guid+' · '+old.membership;wrap.append(prior);
+  const status=document.createElement('p');status.textContent=TRANSFER_REASONS[row.status];status.className=row.current_candidate?'':'warning';wrap.append(status);
+  const m=row.current_candidate;
+  if(m){
+   const l=document.createElement('label'),c=document.createElement('input'),existing=selected.has(m.step_id);c.type='checkbox';c.dataset.currentStep=String(m.step_id);c.checked=transferChoices.has(m.step_id);c.disabled=existing;
+   l.append(c,document.createTextNode((existing?'Ya declarada explícitamente: ':'Elegir candidata provisional: ')+'#'+m.step_id+' · '+m.type+' · '+m.guid+' · '+m.membership));wrap.append(l);
+   if(m.space){const sp=document.createElement('small');sp.textContent='Espacio actual escrito #'+m.space.step_id+' · '+m.space.guid;wrap.append(sp);}
+   if(row.containment_relationship_guid_changed){const note=document.createElement('small');note.className='warning';note.textContent='Cambió el GUID de la relación de contención. Es una candidata de ámbito, no equivalencia.';wrap.append(note);}
+   c.addEventListener('change',()=>{
+    if(!transferReport||transferReport!==p||busy){c.checked=false;return;}
+    if(c.checked){if(selected.size+transferChoices.size>=3500){c.checked=false;$('transfer-status').textContent='Máximo 3500 ocurrencias explícitas en la selección actual.';}else transferChoices.add(m.step_id);}else transferChoices.delete(m.step_id);
+    renderTransferCount();
+   });
+  }
+  $('transfer-rows').append(wrap);
+ }
+ $('transfer-page').textContent=rows.length?((transferPage*size+1)+'–'+Math.min(rows.length,(transferPage+1)*size)+' de '+rows.length):'Sin filas';
+ $('transfer-prev').disabled=transferPage===0;$('transfer-next').disabled=(transferPage+1)*size>=rows.length;renderTransferCount();
+}
+function renderTransferCount(){
+ $('transfer-count').textContent=transferChoices.size+' candidatas elegidas provisionalmente · '+selected.size+' ocurrencias ya declaradas en la selección actual (sin cambios automáticos).';controls();
+}
+$('transfer-prev').addEventListener('click',()=>{transferPage--;renderTransferRows();});$('transfer-next').addEventListener('click',()=>{transferPage++;renderTransferRows();});
+$('transfer-run').addEventListener('click',()=>{
+ if(busy||!permission||!transferPermission||!priorInventoryFile||!priorDeclarationFile||!inventory||!currentStorey()?.eligible_explicit_storey||!$('transfer-confirm').checked)return;
+ const inv=inventory,st=ref(currentStorey()),fi=priorInventoryFile,fd=priorDeclarationFile;clearPreview();clearTransferResult();
+ run('Comparando únicamente registros anteriores y actuales…',async(current,signal)=>{
+  const still=()=>current()&&transferPermission&&priorInventoryFile===fi&&priorDeclarationFile===fd&&inventory===inv&&eq(ref(currentStorey()||{}),st);
+  check(still()&&fi.size>0&&fi.size<=CAPS.prior_inventory&&fd.size>0&&fd.size<=CAPS.prior_declaration,'Registros anteriores fuera de sus límites.');
+  const a=await authorizedRecord(fi,CAPS.prior_inventory,still),d=await authorizedRecord(fd,CAPS.prior_declaration,still);
+  const body=parse(a);check(sourceRecord(body.value.source),'Identidad de registro anterior no verificable.');
+  const old=await validateInventory(a,body.value.source),dec=priorDeclaration(d),expected=expectedTransfer(old,dec,inv,st);check(still());
+  const req={schema:TRANSFER_REQUEST,prior_inventory:await ident(a),prior_declaration:await ident(d),current_inventory:await ident(inv.raw),current_storey:st,confirm_candidate_review_only:true};
+  const request=enc.encode(stable(req)),inputs={prior_inventory:req.prior_inventory,prior_declaration:req.prior_declaration,current_inventory:req.current_inventory,request:await ident(request)};
+  check(still()&&request.byteLength<=4096);
+  const res=await post('selection-transfer',{prior_inventory:rawPart('prior_inventory.json',a),prior_declaration:rawPart('prior_declaration.json',d),current_inventory:rawPart('current_inventory.json',inv.raw),request:rawPart('request.json',request)},still,signal);
+  const checked=await validateTransferResponse(res.raw,expected,old,dec,inv,st,inputs);check(still());
+  transferReport={...checked,inventory:inv,currentStorey:st};show('transfer-result',true);
+  $('transfer-summary').textContent='Registro anterior '+old.value.source.name+' · SHA '+old.value.source.sha256+' / actual '+inv.value.source.name+' · SHA '+inv.value.source.sha256+' · '+checked.value.rows.length+' filas · '+(checked.value.counts.candidate_requires_individual_review||0)+' candidatas que requieren revisión y selección explícita.';
+  $('transfer-json').textContent=checked.text;$('transfer-status').textContent='Informe de registros exacto; no se ha cambiado ninguna selección ni generado declaración o plan.';renderTransferRows();
+ });
+});
+$('transfer-apply').addEventListener('click',()=>{
+ if(busy||!permission||!transferPermission||!transferReport||!transferChoices.size)return;
+ try{
+  const p=transferReport,inv=inventory,st=currentStorey();check(inv===p.inventory&&st&&eq(ref(st),p.currentStorey),'Inventario o nivel actual cambió.');
+  const candidates=new Map(p.value.rows.filter(r=>r.status==='candidate_requires_individual_review').map(r=>[r.current_candidate.step_id,r.current_candidate]));
+  const add=[...transferChoices];check(add.length>0&&selected.size+add.length<=3500&&add.every(n=>{const c=candidates.get(n),m=inv.rows.get(n);return c&&m&&!selected.has(n)&&eligible.includes(m.membership)&&m.identity_unique===true&&eq({...member(m),storey:m.storey,space:m.space,containment_relationship:m.containment_relationship},c)&&eq(m.storey,ref(st));}),'Una candidata ya no coincide con la ocurrencia vigente.');
+  // All individual choices are explicitly declared at this single action.
+  // No role, frame, cut, scale, template, consent, prior STEP, or plan is copied.
+  invalidate();for(const n of add)selected.add(n);renderSelection();$('transfer-status').textContent='Añadidas '+add.length+' ocurrencias actuales elegidas individualmente. Declara tus demás decisiones actuales y prepara un nuevo plan exacto; no se generó nada.';
+ }catch(e){invalidate();$('error').textContent=e.message;}
+});
 function selectedInsert(){return $('insert').value===''?null:catalog?.choices[Number($('insert').value)];}
 function renderMapping(){
  const c=selectedInsert();$('mapping').replaceChildren();$('insert-summary').textContent=c?'Layout '+c.layout+' · INSERT #'+c.insert_handle+' · '+c.block_name+' · papel observado '+c.paper_mm.join(' × ')+' mm.':'Elige la viñeta observada.';
@@ -177,7 +392,7 @@ $('inventory-read').addEventListener('click',()=>{
   renderSelection();renderMapping();if(!cat.choices.length)$('error').textContent='No hay INSERT de viñeta de bloque admisible. No se infiere otra plantilla; revisa el original o usa el CLI para una receta explícita compatible.';
  });
 });
-for(const el of document.querySelectorAll('#selection input,#selection select,#stationery input,#stationery select'))if(!['storey','filter','insert','preview-confirm','profile-permission','profile-file'].includes(el.id))el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',invalidate);
+for(const el of document.querySelectorAll('#selection input,#selection select,#stationery input,#stationery select'))if(!['storey','filter','insert','preview-confirm','profile-permission','profile-file','transfer-permission','transfer-inventory','transfer-declaration','transfer-confirm'].includes(el.id))el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',invalidate);
 function value(id){return $(id).value.trim();}
 function number(id){const s=value(id);check(/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)&&s.length<=32&&Number.isFinite(Number(s))&&Math.abs(Number(s))<=1e6&&(!/[1-9]/.test(s)||Number(s)!==0),'Número explícito inválido: '+id);return Number(s);}
 function code(id,re=TOKEN){const x=value(id);check(re.test(x)&&x!=='.'&&x!=='..','ID explícito sin espacios inválido: '+id);return x;}
@@ -272,7 +487,7 @@ $('profile-inspect').addEventListener('click',()=>{
 });
 $('profile-apply').addEventListener('click',()=>{
  if(busy||!permission||!profilePermission||!profileCandidate||profileCandidate.file!==profileFile)return;
- const snap=profileCandidate;clearPreview();run('Comprobando plantilla y perfil antes de aplicar…',async(current)=>{
+ const snap=profileCandidate;clearPreview();clearTransferResult();run('Comprobando plantilla y perfil antes de aplicar…',async(current)=>{
   const inspected=await inspectProfile(snap.raw,current);check(current()&&profilePermission&&profileFile===snap.file);
   const {request,placement}=inspected.profile,c=validateNeutralProfile(request,placement),index=catalog.choices.indexOf(c),values=new Map(request.fields.map(x=>[x.tag,x.role])),labels=new Set(request.static_text_handles);
   const coords=[...placement.reserved_rect_mm,...placement.viewport_rect_mm].map(profileCoordinates);check(index>=0&&current());

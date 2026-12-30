@@ -223,3 +223,40 @@ alineación, igualdad de revisión ni prueba de eliminación. Se requiere
 volver a inventariar el IFC actual auténtico y elegir explícitamente cada
 ocurrencia y los demás campos del nuevo plano. No heredar confirmaciones
 del anterior.
+
+### Review prior occurrence candidates (not automatic selection)
+
+After the current IFC has been independently inventoried and an eligible
+current storey explicitly chosen, open the optional prior-selection panel.
+Authorize, then select the exact prior inventory and prior declaration JSON
+(2 MiB and 512 KiB respectively). No prior IFC is sent or reread. Confirm
+candidate-only review and explicitly request it. The narrow record-only
+endpoint receives just those two records, the current inventory and an
+exact bound request; the browser independently validates their canonical
+identities, visible STEP/GUID and authored aggregation/containment
+consistency, reconstructs the expected row statuses, counts and digest,
+and refuses a contradictory result. The underlying declared IFC schema
+hierarchy is checked by the bounded worker.
+
+Every prior occurrence is listed, including class change, missing GUID,
+ambiguous GUID, changed membership, different chosen storey and changed
+authored storey ancestry. A matching GUID or record is not proof of source
+truth, object equivalence, geometry, alignment or deletion. Candidate
+checkboxes are initially unchecked and provisional; an explicit separate
+add action copies **only** the individually chosen exact current step/identity
+into the current manual selection. Existing explicit choices are never
+silently replaced. A file, scope, edit or permission change invalidates the
+candidate display and provisional choices. No prior role, frame, cut,
+stationery, scale, approval or confirmation is transferred. The new exact
+plan must replay the original current IFC, using fresh current decisions
+and independent review.
+
+The actual synthetic browser regression
+`scripts/smoke_large_selected_transfer_ui.py` exercises renumbered STEP
+identities, changed class, missing and duplicate GUIDs, changed space
+membership and a different explicitly chosen storey. It refuses rehashed
+false candidate responses and contradictory resealed ancestry records, and
+holds a prior File read across permission withdrawal. It then prepares a
+real current-source selected plan only after an explicit current selection
+and fresh declarations. It does not execute or assert professional
+approval, revision equivalence or elapsed-time savings.
