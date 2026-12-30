@@ -54,4 +54,4 @@ PDF text includes actual selected Tags, required title/code, scale and
 synthetic/draft warnings. Rendered example inspected locally: exterior and
 partition shapes appear distinct, markers and labels legible at the inspected
 preview size. This is not a print/pixel equivalence or professional layout
-guarantee. No raw production output checked into the repository.
+guarantee. No raw real-project production output is checked into the repository. The separately reviewed static demo gallery packages only this original fictional witness in `frontend/public/demo/assets/patio/`, with exact artifact/source/receipt pins and PDF-derived raster visualizations. It is a prerecorded exhibit, not a live runner; see `STATIC_GUIDED_DEMO.md`.

@@ -40,6 +40,7 @@ gratuito o permiso de alojamiento.
   plan y archivo de salida reales, recibo y PDF/DXF exactos, PNG derivado
   del PDF, dos seleccionados/uno emitido/uno omitido/uno no seleccionado,
   ocho segmentos. El ejemplo no prueba procesamiento de tamaño máximo.
+- Patio Norte: galería opcional ampliada, IFC y papelería originalmente ficticios, tres láminas A3 1:50 del flujo mixto declarado. 96/120/120 líneas, 12 Tags explícitos, recibo independiente anterior idéntico. Las tres vistas PNG a hoja completa derivan directamente de los PDF archivados; no son prueba de impresión o diseño. Los marcadores y objetos son decorativos; se excluye cualquier instalación, ingeniería, normativa o aprobación. El manifiesto exacto incluye procedencia, archivos originales y QA previa. Ver `docs/OFFICE_FLOOR_SYNTHETIC_DEMO.md` y `python scripts/static_patio_exhibit.py` para verificar el witness estático fijado sin reejecutar geometría.
 - Exportación de proyecto de demostración desde el modelo real de dossier V1;
   el requisito de expediente tiene estado recibido, aplicabilidad pendiente,
   SHA exacto del JSON y ninguna revisión/presentación. No se vincula
