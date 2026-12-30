@@ -58,6 +58,15 @@ choices are preselected.
   explicit five-file selection, rather than retaining four old composer
   files in a detached manual session. You can also explicitly reselect
   the complete current candidate from the composer.
+  After a ready verified plan, explicitly download its exact source
+  inventory, view declaration, and native recipe JSON files (the three
+  submitted byte streams, not a regenerated copy). Together with the
+  original IFC, original DXF stationery and downloaded exact plan, these
+  are the six required inputs for one side of the read-only revision
+  comparison. Save them before changing the current selection; changing
+  the selection revokes their download controls. Downloading does not
+  confirm a draft or compare revisions. For historical/current packaging
+  also retain the independently verified native ZIP and receipt.
 
 The project, each view and the stationery/region/confirmation groups can
 be collapsed explicitly after editing. Summaries keep the view ID,
