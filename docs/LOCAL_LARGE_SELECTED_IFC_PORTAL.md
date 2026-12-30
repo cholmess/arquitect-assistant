@@ -149,3 +149,15 @@ incomplete ledger and a rehashed receipt claiming approval. It tests a
 390 px viewport and replacement permission revocation. All data is
 synthetic; no real-project performance, professional or office acceptance
 follows from this test.
+
+The ready-plan view also reports a read-only utilization diagnostic. It
+converts the exact emitted bounding extent in metres into nominal paper
+millimetres at the declared scale, divides each dimension and its rectangular
+bounding area by the reviewed viewport, and flags when both dimensions use
+less than 25% of that viewport (explicit attention heuristic, not an
+acceptance criterion). The optional list enumerates the other supported
+scales whose same bounding extent fits the same viewport with the plan's
+existing 1 mm dimensional margin. It does **not** choose or apply a scale;
+any operator edit invalidates the sample and plan and requires an exact new
+review/confirmation. Neither fit nor occupancy measures legibility, drawing
+density, label placement, plot correctness or office acceptance.

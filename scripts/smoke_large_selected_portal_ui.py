@@ -105,6 +105,27 @@ def run():
             plan_raw=page.locator("#plan-json").text_content().encode();plan=json.loads(plan_raw)
             assert plan["geometry_proof"]["counts"]["selected"]==2 and plan["geometry_proof"]["counts"]["selected_omitted"]==1 and plan["geometry_proof"]["counts"]["unselected"]==2
             assert plan["status"]=="ready_for_exact_selected_native_confirmation" and page.locator("#execute").is_disabled()
+            # Display-only viewport math against exact native plan (not a
+            # readability oracle and not alternate scale auto-selection).
+            vp=page.get_by_role("region",name="Ocupación geométrica de viewport");vp.wait_for()
+            sh=plan["sheets"][0];x0,y0,x1,y1=sh["extent_m"];u0,v0,u1,v1=sh["native_component"]["viewport_rect_mm"]
+            w,h=x1-x0,y1-y0;vw,vh=u1-u0,v1-v0;n=plan["scale"]
+            pw,ph=w*1000/n,h*1000/n;xp,yp=pw/vw*100,ph/vh*100
+            def number(text):return float(text.strip().replace(".","").replace(",",".").replace("%",""))
+            def pair(id,sep="×"):return [number(x) for x in page.locator(id).inner_text().split(" · ")[0].split(sep)]
+            for id,expected in [("#vp-extent",[w,h]),("#vp-viewport",[vw,vh]),("#vp-paper",[pw,ph]),("#vp-axes",[xp,yp])]:
+                actual=pair(id,"/" if id=="#vp-axes" else "×")
+                assert all(abs(a-b)<=0.000001 for a,b in zip(actual,expected)),(id,actual,expected)
+            assert abs(number(page.locator("#vp-area").inner_text().split(" (")[0])-xp*yp/100)<=.000001
+            expected_scales=[s for s in (20,25,50,75,100,150,200,250,500) if s!=n and w*1000/s<=vw-1 and h*1000/s<=vh-1]
+            vp.get_by_text("Otras escalas admitidas que cabrían matemáticamente",exact=True).click()
+            entries=page.locator("#vp-alternatives li").all_inner_texts()
+            assert [int(entry.split(" · ")[0].split(":")[1]) for entry in entries if entry.startswith("1:")]==expected_scales
+            for entry,s in zip(entries,expected_scales):
+                dims=[number(x) for x in entry.split(" · ")[1].removesuffix(" mm").split("×")]
+                assert all(abs(a-b)<=.000001 for a,b in zip(dims,[w*1000/s,h*1000/s]))
+            assert ("Atención:" in page.locator("#vp-attention").inner_text())==(xp<25 and yp<25)
+            assert page.locator("#scale").input_value()==str(n) and page.locator("#confirm").is_checked() is False
             assert page.locator("#download-zip").is_hidden() and calls[-1]=="/plan"
             page.locator("#confirm").check();page.locator("#execute").click()
             wait_result("#result-section",180)
@@ -132,7 +153,7 @@ def run():
             # plan, no generation, no download merely because hashes re-sealed.
             page.route(base+"/plan",lambda route:route.fulfill(status=200,content_type="application/json",body=native.work.canonical(forged)))
             page.locator("#prepare").click();wait_result("#plan-section",15)
-            assert page.locator("#plan-section").is_hidden() and page.locator("#execute").is_disabled() and page.locator("#result-section").is_hidden()
+            assert page.locator("#plan-section").is_hidden() and page.locator("#viewport-diagnostic").is_hidden() and page.locator("#execute").is_disabled() and page.locator("#result-section").is_hidden()
             page.unroute(base+"/plan")
             # Exact plan limitations cannot be replaced by a coherent rehash,
             # and the binary transport requires the expected response media type.
@@ -181,6 +202,12 @@ def run():
                 page.locator("#confirm").check();page.locator("#execute").click();wait_result("#result-section",15)
                 assert page.locator("#result-section").is_hidden() and page.locator("#download-zip").is_hidden()
                 page.unroute(base+"/execute")
+            # Alternate-scale exploration is read-only until the operator
+            # explicitly changes the field. That edit revokes the exact plan
+            # and sample consent, never chooses an alternate automatically.
+            prior_calls=list(calls)
+            page.locator("#scale").select_option("250" if n!=250 else "50")
+            assert page.locator("#viewport-diagnostic").is_hidden() and page.locator("#plan-section").is_hidden() and page.locator("#preview-section").is_hidden() and page.locator("#execute").is_disabled() and calls==prior_calls
             # Explicit current source edit revokes all output and permissions
             # cannot authorize a replacement implicitly.
             assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")

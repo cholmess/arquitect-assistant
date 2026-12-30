@@ -48,7 +48,7 @@ function controls(){
  $('prepare').disabled=!preview||!$('preview-confirm').checked||busy;
  $('execute').disabled=!plan||plan.value.status!=='ready_for_exact_selected_native_confirmation'||!$('confirm').checked||busy;
 }
-function clearPlan(){plan=null;result=null;show('plan-section',false);show('result-section',false);$('confirm').checked=false;$('plan-json').textContent='';$('plan-ledger').replaceChildren();$('plan-summary').textContent='';$('plan-confirm-sha').textContent='';$('result-summary').textContent='';}
+function clearPlan(){clearViewportDiagnostic();plan=null;result=null;show('plan-section',false);show('result-section',false);$('confirm').checked=false;$('plan-json').textContent='';$('plan-ledger').replaceChildren();$('plan-summary').textContent='';$('plan-confirm-sha').textContent='';$('result-summary').textContent='';}
 function clearPreview(){preview=null;show('preview-section',false);$('preview-confirm').checked=false;$('preview-json').textContent='';$('preview-summary').textContent='';clearPlan();}
 function invalidate(){epoch++;controller?.abort();controller=null;busy=false;clearPreview();$('operation').textContent='';$('error').textContent='';controls();}
 function clearAll(){invalidate();inventory=null;catalog=null;selected.clear();page=0;show('selection',false);show('stationery',false);$('inventory-json').textContent='';$('inventory-summary').textContent='';$('template-json').textContent='';$('storey-summary').textContent='';$('occurrences').replaceChildren();$('selected-rows').textContent='';$('selection-count').textContent='';$('mapping').replaceChildren();resetSelect($('storey'),'Elige un GUID/STEP exacto');resetSelect($('insert'),'Elige explícitamente');for(const el of document.querySelectorAll('#selection input,#selection select,#stationery input,#stationery select')){if(el.type==='checkbox')el.checked=false;else el.value='';}controls();}
@@ -260,8 +260,36 @@ async function validatePlan(raw,s,inv){
  return {...p,raw,rawIdent:await ident(raw),s};
 }
 function planParts(s){return {source:sourcePart(),inventory:rawPart('inventory.json',s.inventoryRaw),declaration:rawPart('declaration.json',s.declarationRaw),template:templatePart(),recipe:rawPart('recipe.json',s.recipeRaw)};}
+// This is a display-only geometric diagnostic, not a gate or recommendation.
+function clearViewportDiagnostic(){
+ show('viewport-diagnostic',false);
+ for(const id of ['vp-extent','vp-viewport','vp-paper','vp-axes','vp-area','vp-attention'])$(id).textContent='';
+ $('vp-attention').className='';$('vp-alternatives').replaceChildren();
+}
+const vpFormat=new Intl.NumberFormat('es-CL',{maximumFractionDigits:6});
+function renderViewportDiagnostic(report){
+ clearViewportDiagnostic();
+ if(report.status!=='ready_for_exact_selected_native_confirmation'||report.sheets.length!==1)return;
+ const sheet=report.sheets[0],e=sheet.extent_m,r=sheet.native_component.viewport_rect_mm,scale=report.scale;
+ const w=e[2]-e[0],h=e[3]-e[1],vw=r[2]-r[0],vh=r[3]-r[1];
+ if(![w,h,vw,vh,scale].every(Number.isFinite)||w<0||h<0||vw<=0||vh<=0||scale<=0)return;
+ const paperWidth=w*1000/scale,paperHeight=h*1000/scale,xp=paperWidth/vw*100,yp=paperHeight/vh*100;
+ const pair=(x,y)=>vpFormat.format(x)+' × '+vpFormat.format(y);
+ $('vp-extent').textContent=pair(w,h);$('vp-viewport').textContent=pair(vw,vh);
+ $('vp-paper').textContent=pair(paperWidth,paperHeight)+' · 1:'+scale;
+ $('vp-axes').textContent=vpFormat.format(xp)+'% / '+vpFormat.format(yp)+'%';
+ $('vp-area').textContent=vpFormat.format(xp*yp/100)+'% (sólo caja envolvente)';
+ const small=xp<25&&yp<25;
+ $('vp-attention').className=small?'warning':'';
+ $('vp-attention').textContent=small?'Atención: la caja ocupa menos del 25% en ambos ejes del viewport. Es un umbral heurístico de atención, no un fallo, evaluación de lectura ni recomendación de escala.':'Umbral heurístico informativo: menos del 25% en ambos ejes marcaría una caja pequeña; superarlo no implica legibilidad.';
+ if(w===0||h===0)$('vp-attention').textContent+=' Una dimensión de la caja es cero: no equivale a ausencia de trazos ni a cobertura.';
+ const alternatives=[20,25,50,75,100,150,200,250,500].filter(n=>n!==scale&&w*1000/n<=vw-1&&h*1000/n<=vh-1);
+ for(const n of alternatives){const li=document.createElement('li');li.textContent='1:'+n+' · '+pair(w*1000/n,h*1000/n)+' mm';$('vp-alternatives').append(li);}
+ if(!alternatives.length){const li=document.createElement('li');li.textContent='Ninguna otra escala admitida cabe con el margen del plan.';$('vp-alternatives').append(li);}
+ show('viewport-diagnostic',true);
+}
 function showPlan(p){
- plan=p;show('plan-section',true);$('plan-json').textContent=p.text;const r=p.value,g=r.geometry_proof,ready=r.status==='ready_for_exact_selected_native_confirmation';
+ plan=p;show('plan-section',true);$('plan-json').textContent=p.text;renderViewportDiagnostic(p.value);const r=p.value,g=r.geometry_proof,ready=r.status==='ready_for_exact_selected_native_confirmation';
  $('plan-summary').textContent=(ready?'Plan exacto listo para revisión explícita.':'Plan bloqueado, no se habilita generación.')+' · '+g.counts.selected+' seleccionadas, '+g.counts.emitted+' emitidas, '+g.counts.selected_omitted+' omitidas, '+g.counts.unselected+' no seleccionadas, '+g.counts.opening_elements_excluded+' aperturas excluidas · '+g.counts.segments+' segmentos.';
  $('plan-confirm-sha').textContent='SHA-256 de confirmación exacta: '+r.confirmation_sha256;
  const ledger=$('plan-ledger');ledger.replaceChildren();
