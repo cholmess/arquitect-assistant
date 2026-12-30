@@ -8,9 +8,13 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Alcance y criterios del piloto de oficina](docs/EDIVETRA_PILOT_OVERVIEW.md):** qué tareas documentales aborda, límites y cómo medir resultados reales sin prometer ahorros.
 
-**[Interfaz experimental para agentes locales](docs/LOCAL_AGENT_JSONRPC.md):** seis herramientas de preparación/validación por stdin/stdout, sin ejecución ni acceso a fuentes. Protocolo JSON-RPC local, no MCP.
+**[Interfaz experimental MCP para agentes locales](docs/LOCAL_AGENT_MCP.md):** seis herramientas acotadas de preparación y validación por stdio con el SDK oficial de MCP, en un entorno separado; sin acceso a archivos fuente, red, ejecución nativa ni aprobación. El [adaptador JSON-RPC anterior](docs/LOCAL_AGENT_JSONRPC.md) permanece independiente. Un operador confirma y ejecuta los trabajos documentales por separado.
 
 **[Producción parcial IFC de mayor tamaño](docs/LARGE_SELECTED_IFC_GEOMETRY_PREPARATION.md):** operador local separado con selección literal y recibo independiente ([portal dedicado](docs/LOCAL_LARGE_SELECTED_IFC_PORTAL.md)); [evidencia técnica con IFC reales licenciados](docs/REAL_NATIVE_DIGITALHUB_HOLDOUT.md), sin garantía de planta completa ni validación de oficina.
+
+**[Comparación de revisiones y paquete de revisión histórica/actual](docs/MIXED_NATIVE_HISTORICAL_CURRENT_REVIEW.md):** pares explícitos de láminas y elección de origen; el operador local reproduce fuentes y recibos, conserva los bytes de cada origen y bloquea la reutilización no sustentada. No convierte láminas históricas en actuales ni acredita una emisión completa.
+
+**[Demostración web de resultados de un caso ficticio](docs/STATIC_GUIDED_DEMO.md):** recorrido estático autocontenido de cierres y planos ejecutados previamente a partir de fuentes sintéticas, con descargas exactas y sin servidor ni simulación de procesado. Preparado para alojamiento estático separado; no desplegado.
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
