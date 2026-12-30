@@ -26,6 +26,19 @@ not inferred selections. In the default index the stationery and reserved-area c
 
 If you are new to the typed JSON formats, use the separate guided exemplar command below first. If continuing from a source-only run, create your own inventory, declaration, reviewed template recipe and explicit selections using the [typed workflow schemas](DECLARED_IFC_NATIVE_DRAFTS.md). Do not reuse inventory, recipe or hashes from a different generated directory: the original writer metadata and resulting byte hashes can differ.
 
+## Source-only practice in the guided local portal
+
+If the guided composer is available, use the **default** four generated
+files; no exemplar JSON is needed. Open the opt-in local portal and its
+mixed views composer, select the two originals, consult the Tag catalogue,
+choose the combined paper layout/layers listed in SOURCE-INDEX.json, and
+fill the explicit views, fields and reserved regions from the Spanish brief.
+Review the candidate and confirm composition, then explicitly select the
+candidate and originals for the separate mixed source plan. Review its
+scope and omissions before confirming draft production. The browser smoke
+uses the actual default-generated exercise and the form only, not prepared
+choices. See [guided composer](MIXED_NATIVE_RECIPE_COMPOSER.md).
+
 ## Optional exemplar inputs for a guided dry run
 
 Use a separate new directory if you also want exact fixture-specific learning

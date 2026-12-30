@@ -163,8 +163,9 @@ def create_app(token_digest=None,*,port=8765):
     if type(port) is not int or not 1<=port<=65535:raise ValueError('Puerto local inválido.')
     from app.local_mixed_portal import routes as mixed_routes,MIXED_HEADERS
     from app.local_readiness_portal import routes as readiness_routes,READINESS_HEADERS
+    from app.local_mixed_composer_portal import routes as mixed_composer_routes,HEADERS as MIXED_COMPOSE_HEADERS
     host=f'127.0.0.1:{port}';origin='http://'+host;gate=threading.BoundedSemaphore(1)
-    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/drawing-compose.js":((ASSETS/'drawing-compose.js').read_bytes(),'application/javascript'),"/mixed-drawing.js":((ASSETS/'mixed-drawing.js').read_bytes(),'application/javascript'),"/readiness.js":((ASSETS/'readiness.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
+    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/drawing-compose.js":((ASSETS/'drawing-compose.js').read_bytes(),'application/javascript'),"/mixed-drawing.js":((ASSETS/'mixed-drawing.js').read_bytes(),'application/javascript'),"/readiness.js":((ASSETS/'readiness.js').read_bytes(),'application/javascript'),"/mixed-compose.js":((ASSETS/'mixed-compose.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
     def guard(request,post=False):
         if not isinstance(token_digest,str) or not HASH.fullmatch(token_digest):return fail(404,'Portal local deshabilitado.')
         scope=request.scope;hs=scope.get('headers',[])
@@ -194,7 +195,7 @@ def create_app(token_digest=None,*,port=8765):
         operator=drawing if is_drawing else op
         max_body=operator.MAX_ORDER+MAX_SOURCES+(operator.MAX_PLAN if execute else 0)
         try:
-            if any(values(request,k) for k in ('x-closure-config-length','x-gate-config-length','x-selection-length','x-pins-length','x-drawing-spec-length','x-drawing-inventory-length','x-drawing-choices-length',*MIXED_HEADERS,*READINESS_HEADERS)):raise InputError(400,'Plan o ejecución no admite declaraciones de composición.')
+            if any(values(request,k) for k in ('x-closure-config-length','x-gate-config-length','x-selection-length','x-pins-length','x-drawing-spec-length','x-drawing-inventory-length','x-drawing-choices-length',*MIXED_HEADERS,*READINESS_HEADERS,*MIXED_COMPOSE_HEADERS)):raise InputError(400,'Plan o ejecución no admite declaraciones de composición.')
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
             total=length(request,'content-length',max_body)
@@ -236,7 +237,7 @@ def create_app(token_digest=None,*,port=8765):
         try:
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
-            if any(values(request,k) for k in ('x-order-length','x-plan-length','x-drawing-spec-length','x-drawing-inventory-length','x-drawing-choices-length',*MIXED_HEADERS,*READINESS_HEADERS)):raise InputError(400,'Composición no admite orden, plan ni inventario de dibujo.')
+            if any(values(request,k) for k in ('x-order-length','x-plan-length','x-drawing-spec-length','x-drawing-inventory-length','x-drawing-choices-length',*MIXED_HEADERS,*READINESS_HEADERS,*MIXED_COMPOSE_HEADERS)):raise InputError(400,'Composición no admite orden, plan ni inventario de dibujo.')
             total=length(request,'content-length',MAX_COMPOSE_BODY)
             clen=length(request,'x-closure-config-length',composer.MAX_CLOSURE_CONFIG);glen=length(request,'x-gate-config-length',composer.MAX_GATE_CONFIG)
             slen=length(request,'x-selection-length',composer.MAX_SELECTION);plen=length(request,'x-pins-length',MAX_COMPOSE_PINS)
@@ -275,7 +276,7 @@ def create_app(token_digest=None,*,port=8765):
         try:
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
-            forbidden=('x-order-length','x-plan-length','x-closure-config-length','x-gate-config-length','x-selection-length',*MIXED_HEADERS,*READINESS_HEADERS)+(('x-drawing-inventory-length','x-drawing-choices-length') if inventory else ('x-drawing-spec-length','x-pins-length'))
+            forbidden=('x-order-length','x-plan-length','x-closure-config-length','x-gate-config-length','x-selection-length',*MIXED_HEADERS,*READINESS_HEADERS,*MIXED_COMPOSE_HEADERS)+(('x-drawing-inventory-length','x-drawing-choices-length') if inventory else ('x-drawing-spec-length','x-pins-length'))
             if any(values(request,k) for k in forbidden):raise InputError(400,'Encuadre de inventario/composición de dibujo inválido.')
             total=length(request,'content-length',MAX_SOURCES+DRAWING_SPEC_MAX+DRAWING_PINS_MAX if inventory else DRAWING_COMPOSE_BODY)
             alen=length(request,'x-drawing-spec-length',DRAWING_SPEC_MAX) if inventory else length(request,'x-drawing-inventory-length',drawing_composer.MAX_INVENTORY)
@@ -312,4 +313,4 @@ def create_app(token_digest=None,*,port=8765):
         except Exception:return fail(422,'No se pudo comprobar la composición local de dibujo.')
         finally:
             if not transferred:gate.release()
-    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST']),Route('/drawing-inventory',drawing_compose,methods=['POST']),Route('/drawing-compose-preview',drawing_compose,methods=['POST']),Route('/drawing-compose',drawing_compose,methods=['POST'])]+mixed_routes(guard,gate)+readiness_routes(guard,gate))
+    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST']),Route('/drawing-inventory',drawing_compose,methods=['POST']),Route('/drawing-compose-preview',drawing_compose,methods=['POST']),Route('/drawing-compose',drawing_compose,methods=['POST'])]+mixed_routes(guard,gate)+readiness_routes(guard,gate)+mixed_composer_routes(guard,gate))

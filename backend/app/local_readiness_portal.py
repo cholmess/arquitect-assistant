@@ -9,13 +9,14 @@ READINESS_HEADERS=("x-readiness-manifest-length","x-readiness-pins-length")
 def routes(guard,gate):
     from app.local_work_order_portal import (InputError,fail,values,header,length,FramedBody,bounded_thread,AdmittedResponse)
     from app.local_mixed_portal import MIXED_HEADERS
+    from app.local_mixed_composer_portal import HEADERS as MIXED_COMPOSE_HEADERS
     async def readiness_route(request):
         denied=guard(request,True)
         if denied is not None:return denied
         try:
             if any(values(request,k) for k in ("x-order-length","x-plan-length","x-confirmation-sha256","x-closure-config-length",
                     "x-gate-config-length","x-selection-length","x-pins-length","x-drawing-spec-length",
-                    "x-drawing-inventory-length","x-drawing-choices-length",*MIXED_HEADERS)):
+                    "x-drawing-inventory-length","x-drawing-choices-length",*MIXED_HEADERS,*MIXED_COMPOSE_HEADERS)):
                 raise InputError(400,"Sólo encuadre de diagnóstico explícito.")
             if header(request,"content-type")!="application/octet-stream":raise InputError(415,"Carga binaria de longitud exacta requerida.")
             if any(k.lower() in (b"transfer-encoding",b"content-encoding") for k,v in request.scope["headers"]):raise InputError(400,"No se admite compresión ni carga sin longitud.")

@@ -117,9 +117,33 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   }
   fail(!section&&!awaitSection&&entitiesSections===1&&found.size===expected.length);
  }
- const files={recipe:null,inventory:null,declaration:null,source:null,template:null};let epoch=0,selection=null,plan=null,result=null,busy=false,abort=null;
+ const files={recipe:null,inventory:null,declaration:null,source:null,template:null};let epoch=0,selection=null,plan=null,result=null,busy=false,abort=null,fromComposer=false;
  function buttons(){const ready=access&&selection&&!busy&&!otherBusy();$('mixed-prepare').disabled=!ready;$('mixed-execute').disabled=!ready||!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked;}
  function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=plan=result=null;setBusy(false);$('mixed-plan-section').hidden=true;$('mixed-result-section').hidden=true;$('mixed-confirm').checked=false;$('mixed-source-status').textContent='';$('mixed-error').textContent='';$('mixed-operation').textContent='';$('mixed-pins').textContent='';buttons();}
+ async function validateInventory(parsed,source){
+  const i=parsed.value;
+   need(keys(i,'schema status source ifc_schema source_step_entities unit_evidence membership_worklist_sha256 storeys nonopening_elements counts geometry_evaluated selection_inferred professional_approval limitations inventory_sha256')&&i.schema==='declared-ifc-source-view-inventory/v1'&&i.status==='explicit_occurrence_choices_required'&&same(i.source,source)&&hex(i.inventory_sha256)&&await hash(enc.encode(parsed.without('inventory_sha256')))===i.inventory_sha256&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>i[k]===false)&&same(i.limitations,VIEW_LIMITS));
+   need(dString(i.ifc_schema)&&stepId(i.source_step_entities)&&hex(i.membership_worklist_sha256)&&dUnit(i.unit_evidence)&&Array.isArray(i.storeys)&&i.storeys.length>=1&&i.storeys.length<=100&&Array.isArray(i.nonopening_elements)&&i.nonopening_elements.length<=3500&&unique(i.nonopening_elements.map(x=>x.step_id))&&unique(i.storeys.map(x=>x.step_id))&&keys(i.counts,'nonopening_elements opening_elements_excluded membership')&&i.counts.nonopening_elements===i.nonopening_elements.length&&dCount(i.counts.opening_elements_excluded)&&same(i.counts.membership,tally(i.nonopening_elements,'membership')));
+   const members=new Map(i.nonopening_elements.map(x=>[x.step_id,x])),floors=new Map(i.storeys.map(x=>[x.step_id,x]));
+   const allGuids=tally([...i.nonopening_elements,...i.storeys],'guid'),floorGuids=allGuids;
+   need(i.storeys.every(x=>!members.has(x.step_id)),'Identidades STEP de nivel y ocurrencia contradictorias.');
+   const relationSteps=new Map(),relationGuids=new Map();
+   for(const floor of i.storeys){
+    need(keys(floor,'step_id guid name placement_origin_m raw_elevation eligible_explicit_direct_storey direct_members')&&stepId(floor.step_id)&&(floor.guid===null||typeof floor.guid==='string')&&(floor.name===null||typeof floor.name==='string')&&(floor.raw_elevation===null||Number.isFinite(floor.raw_elevation))&&(floor.placement_origin_m===null||dTuple(floor.placement_origin_m,3))&&typeof floor.eligible_explicit_direct_storey==='boolean'&&(!floor.eligible_explicit_direct_storey||guid(floor.guid)&&floorGuids[floor.guid]===1&&dTuple(floor.placement_origin_m,3))&&dCount(floor.direct_members)&&floor.direct_members===i.nonopening_elements.filter(x=>x.membership==='unique_direct_storey'&&x.storey?.step_id===floor.step_id).length);
+   }
+   for(const member of i.nonopening_elements){
+    const unresolved=member.membership==='unresolved',direct=member.membership==='unique_direct_storey',room=member.membership==='space_member_not_admitted';
+    need((unresolved||direct||room)&&keys(member,'step_id guid type identity_unique representation_declared membership storey'+(unresolved?' reason':' containment_relationship'))&&stepId(member.step_id)&&(member.guid===null||typeof member.guid==='string')&&dString(member.type)&&typeof member.identity_unique==='boolean'&&typeof member.representation_declared==='boolean'&&(!member.identity_unique||guid(member.guid)&&allGuids[member.guid]===1));
+    if(unresolved)need(member.storey===null&&dString(member.reason));
+    else {const floor=floors.get(member.storey?.step_id),rel=member.containment_relationship;need(member.identity_unique&&floor&&same(member.storey,{step_id:floor.step_id,guid:floor.guid})&&keys(rel,'step_id guid type')&&stepId(rel.step_id)&&guid(rel.guid)&&rel.type==='IfcRelContainedInSpatialStructure');
+     const link={guid:rel.guid,membership:member.membership,storey:member.storey};
+     need(!members.has(rel.step_id)&&!floors.has(rel.step_id)&&!allGuids[rel.guid]&&(!relationSteps.has(rel.step_id)||same(relationSteps.get(rel.step_id),link))&&(!relationGuids.has(rel.guid)||relationGuids.get(rel.guid)===rel.step_id),'Identidades de relación espacial contradictorias.');
+     relationSteps.set(rel.step_id,link);relationGuids.set(rel.guid,rel.step_id);
+    }
+   }
+
+  return {i,members,floors};
+ }
  async function readSelection(){
   const now=epoch,f={...files};if(!access||Object.values(f).some(x=>!x))return;
   try{
@@ -129,20 +153,7 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
    const r=parsed.recipe.value,i=parsed.inventory.value,d=parsed.declaration.value;
    need(keys(r,'schema recipe_id source inventory_raw declaration_raw native_template paper scale native_titleblock sheet_profile view_bindings'+(isLabelled(r)?' literal_tag_labels':''))&&r.schema==='declared-ifc-native-recipe/v1'&&safeName(r.recipe_id)&&pin(r.source,'.ifc')&&pin(r.native_template,'.dxf')&&r.source.name===f.source.name&&r.native_template.name===f.template.name&&r.source.bytes===f.source.size&&r.native_template.bytes===f.template.size&&r.source.sha256!==r.native_template.sha256&&same(r.inventory_raw,pins.inventory)&&same(r.declaration_raw,pins.declaration)&&['A3','A2','A1'].includes(r.paper)&&[20,25,50,75,100,150,200,250,500].includes(r.scale));
    for(const [k,p] of [['source',r.source],['template',r.native_template]]){const b=await f[k].arrayBuffer();need(b.byteLength===p.bytes&&await hash(b)===p.sha256,'Original IFC/DXF exacto no coincide con SHA declarado.');if(now!==epoch)return;}
-   need(keys(i,'schema status source ifc_schema source_step_entities unit_evidence membership_worklist_sha256 storeys nonopening_elements counts geometry_evaluated selection_inferred professional_approval limitations inventory_sha256')&&i.schema==='declared-ifc-source-view-inventory/v1'&&i.status==='explicit_occurrence_choices_required'&&same(i.source,r.source)&&hex(i.inventory_sha256)&&await hash(enc.encode(parsed.inventory.without('inventory_sha256')))===i.inventory_sha256&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>i[k]===false)&&same(i.limitations,VIEW_LIMITS));
-   need(dString(i.ifc_schema)&&stepId(i.source_step_entities)&&hex(i.membership_worklist_sha256)&&dUnit(i.unit_evidence)&&Array.isArray(i.storeys)&&i.storeys.length>=1&&i.storeys.length<=100&&Array.isArray(i.nonopening_elements)&&i.nonopening_elements.length<=3500&&unique(i.nonopening_elements.map(x=>x.step_id))&&unique(i.storeys.map(x=>x.step_id))&&keys(i.counts,'nonopening_elements opening_elements_excluded membership')&&i.counts.nonopening_elements===i.nonopening_elements.length&&dCount(i.counts.opening_elements_excluded)&&same(i.counts.membership,tally(i.nonopening_elements,'membership')));
-   const members=new Map(i.nonopening_elements.map(x=>[x.step_id,x])),floors=new Map(i.storeys.map(x=>[x.step_id,x]));
-   const allGuids=tally(i.nonopening_elements,'guid'),floorGuids=tally(i.storeys,'guid');
-   for(const floor of i.storeys){
-    need(keys(floor,'step_id guid name placement_origin_m raw_elevation eligible_explicit_direct_storey direct_members')&&stepId(floor.step_id)&&(floor.guid===null||typeof floor.guid==='string')&&(floor.name===null||typeof floor.name==='string')&&(floor.raw_elevation===null||Number.isFinite(floor.raw_elevation))&&(floor.placement_origin_m===null||dTuple(floor.placement_origin_m,3))&&typeof floor.eligible_explicit_direct_storey==='boolean'&&(!floor.eligible_explicit_direct_storey||guid(floor.guid)&&floorGuids[floor.guid]===1&&dTuple(floor.placement_origin_m,3))&&dCount(floor.direct_members)&&floor.direct_members===i.nonopening_elements.filter(x=>x.membership==='unique_direct_storey'&&x.storey?.step_id===floor.step_id).length);
-   }
-   for(const member of i.nonopening_elements){
-    const unresolved=member.membership==='unresolved',direct=member.membership==='unique_direct_storey',room=member.membership==='space_member_not_admitted';
-    need((unresolved||direct||room)&&keys(member,'step_id guid type identity_unique representation_declared membership storey'+(unresolved?' reason':' containment_relationship'))&&stepId(member.step_id)&&(member.guid===null||typeof member.guid==='string')&&dString(member.type)&&typeof member.identity_unique==='boolean'&&typeof member.representation_declared==='boolean'&&(!member.identity_unique||guid(member.guid)&&allGuids[member.guid]===1));
-    if(unresolved)need(member.storey===null&&dString(member.reason));
-    else {const floor=floors.get(member.storey?.step_id),rel=member.containment_relationship;need(member.identity_unique&&floor&&same(member.storey,{step_id:floor.step_id,guid:floor.guid})&&keys(rel,'step_id guid type')&&stepId(rel.step_id)&&guid(rel.guid)&&rel.type==='IfcRelContainedInSpatialStructure');}
-   }
-
+   const {members,floors}=await validateInventory(parsed.inventory,r.source);
    need(keys(d,'schema source inventory_sha256 frame_declaration views')&&d.schema==='declared-ifc-source-views/v1'&&same(d.source,r.source)&&d.inventory_sha256===i.inventory_sha256&&keys(d.frame_declaration,'reference confirm_project_si_coordinates_no_transform')&&d.frame_declaration.confirm_project_si_coordinates_no_transform===true&&dString(d.frame_declaration.reference)&&Array.isArray(d.views)&&d.views.length>=1&&d.views.length<=8&&unique(d.views.map(x=>x.view_id.toLowerCase())));
    const viewMap=new Map(d.views.map(x=>[x.view_id,x]));
    for(const v of d.views){
@@ -169,7 +180,13 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
    $('mixed-source-status').textContent='Cinco archivos exactos seleccionados · '+d.views.length+' vistas declaradas. Sin análisis todavía.';buttons();
   }catch(e){if(now===epoch){selection=null;$('mixed-error').textContent=e.message;buttons();}}
  }
- for(const k of Object.keys(files))$('mixed-'+k).addEventListener('change',e=>{files[k]=e.target.files[0]||null;e.target.value='';invalidate();readSelection();});
+ for(const k of Object.keys(files))$('mixed-'+k).addEventListener('change',e=>{
+  const next=e.target.files[0]||null;
+  // A single manual replacement cannot silently detach the remaining
+  // composer-derived files. Start a fresh explicit five-file selection.
+  if(fromComposer){for(const key of Object.keys(files)){files[key]=null;$('mixed-'+key).value='';}}
+  fromComposer=false;files[k]=next;e.target.value='';invalidate();readSelection();
+ });
  $('mixed-confirm').addEventListener('change',buttons);
  async function post(s,p,signal){
   const h={'Authorization':'Bearer '+token,'Content-Type':'application/octet-stream','X-View-Recipe-Length':String(s.raw.recipe.byteLength),'X-View-Inventory-Length':String(s.raw.inventory.byteLength),'X-View-Declaration-Length':String(s.raw.declaration.byteLength)},parts=[s.raw.recipe,s.raw.inventory,s.raw.declaration,s.f.source,s.f.template];
@@ -272,5 +289,14 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
  }
  $('mixed-prepare').addEventListener('click',()=>run(false));$('mixed-execute').addEventListener('click',()=>run(true));
  $('mixed-download-plan').addEventListener('click',()=>download(plan?.raw,'plan-vistas.json','application/json'));$('mixed-download-package').addEventListener('click',()=>download(result?.zip,'borradores-vistas.zip','application/zip'));$('mixed-download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-vistas.json','application/json'));
+ buttons.validateInventory=(raw,source)=>validateInventory(dParse(decode(raw),true),source);
+ buttons.useCandidate=(candidate,originals)=>{
+  fromComposer=true;
+  files.recipe=new File([candidate.recipe],'receta-vistas-compuesta.json',{type:'application/json'});
+  files.inventory=new File([candidate.source_inventory],'inventario-vistas-compuesto.json',{type:'application/json'});
+  files.declaration=new File([candidate.view_declaration],'vistas-compuestas.json',{type:'application/json'});
+  files.source=originals[0];files.template=originals[1];invalidate();$('mixed-panel').open=true;readSelection();
+ };
+ buttons.invalidateHandoff=()=>{if(fromComposer){fromComposer=false;for(const k of Object.keys(files)){files[k]=null;$('mixed-'+k).value='';}invalidate();}};
  return buttons;
 };

@@ -4,8 +4,63 @@ This is a shorter way to prepare the existing typed
 [mixed-native source-view draft](DECLARED_IFC_NATIVE_DRAFTS.md) inputs.
 It neither replaces the geometry planner nor chooses engineering scope.
 One original IFC and one native template, never fabricated duplicate
-sources or historical reissue compatibility. No route, default activation,
+sources or historical reissue compatibility. No main API route, default activation,
 LLM selection, source rewrite, geometry plan or generation.
+
+## Guided local portal (optional)
+
+Use the explicitly enabled, loopback-only [local portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md).
+Open **Preparar vistas IFC mixtas · asistente de decisiones explícitas**.
+Select the exact original IFC and template and explicitly choose whether to
+read the authored Tag catalogue. Read the source and stationery inventory.
+For flat or combined stationery, choose the observed layout and layer(s)
+and read the scoped entities before filling the form. No scopes or label
+choices are preselected.
+
+- Enter project/recipe, explicit SI frame and format/scale.
+- Add each view; choose the observed STEP/GUID storey and selected direct
+  occurrence checkboxes, mode and plane/band; choose the palette and
+  explicit context or none. Enter each sheet's identity and revision.
+- If desired, select authored Tags only on their primary view and declare
+  absolute anchor or emitted-bbox center offsets and a height. The form
+  displays the measured literal; no inferred identifier or placement.
+- Select the observed template INSERT/static handles, editable field roles,
+  paper entity decisions (including exclusions), reserved regions and
+  viewport. Choose the sample sheet and confirm neutral stationery.
+- Review the exact resolved candidate, source identities, context, literals
+  and every native layout. Composition confirmation creates only the typed
+  candidate bundle, not a geometry plan or native draft.
+- Explicitly select the candidate and originals in the separate mixed-view
+  panel. Prepare and review its exact source+geometry plan, then separately
+  confirm draft output. Changing composer choices revokes that in-memory
+  handoff; no automatic plan, source mutation, approval or submission.
+  Manually replacing any file in a composed selection starts a fresh
+  explicit five-file selection, rather than retaining four old composer
+  files in a detached manual session. You can also explicitly reselect
+  the complete current candidate from the composer.
+
+The project, each view and the stationery/region/confirmation groups can
+be collapsed explicitly after editing. Summaries keep the view ID,
+selected occurrence/Tag/context counts and pending entry counts visible;
+a filled group is still unverified. Collapsing never changes choices,
+confirms anything or skips review. A missing/invalid guided value reopens
+and focuses its relevant group before composition.
+
+An advanced exact JSON editor/import and a decisions-only download remain
+available. The browser independently binds reviewed catalogue bytes and
+constructs the canonical candidate from the actual explicit choices,
+including template fields/layouts and original Tag catalogue literals.
+The browser also rejects internally contradictory inventory claims: eligible
+Tag rows must match observed occurrence identity and be unique among
+case-folded literal rows, Tag occurrence counts must be lexical JSON
+integers, and observed storey/member/relationship STEP/GUID identities
+cannot contradict one another. None of these report consistency checks
+re-read actual IFC geometry or authenticate a catalogue.
+It validates the confirmed bundle against that candidate and passes only
+its exact typed bytes and original files to the mixed runner. It does not
+parse native geometry, prove label visibility or assess technical design.
+The portal uses the same single local admission and 32 MiB original source
+cap. The CLI paths below remain available and are not activated by default.
 
 ## 1. One read-only inventory
 
