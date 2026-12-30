@@ -1,4 +1,5 @@
 import {verifyGeneratedClosure} from './closureArchiveSource';
+import {closureConfigBytes,downloadConfig} from './agentConfigExport';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {Link} from 'react-router-dom';
 import {readFile,sha256Bytes} from './dossierModel';
@@ -175,6 +176,7 @@ export default function ReleaseClosure() {
   const [profileOpen,setProfileOpen]=useState(false),[profileBinding,setProfileBinding]=useState(null);
   const handoffAllowed=release?.state.session&&(release.state.session.kind==='demo'?sourceClass==='session-demo':sourceClass==='manual');
   const [result, setResult] = useState(null);
+  const [configBasis,setConfigBasis]=useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -185,7 +187,7 @@ export default function ReleaseClosure() {
       .filter(ch => ch.required_roles.includes(role) && validCanonicalToken(ch.field)).map(ch => ch.field))]])
   ), [contract.changes]);
   const roles = Object.keys(ROLES).filter(r => required[r].length > 0);
-  const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null); setConfirmed(false); setError(''); setDownloaded(false); };
+  const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null);setConfigBasis(null); setConfirmed(false); setError(''); setDownloaded(false); };
   function changeContract(patch) { setContract(c => ({ ...c, ...patch, approved: false })); setArtifacts(a=>Object.fromEntries(Object.entries(a).map(([role,old])=>[role,old.candidateBinding?{...old,id_column:'',fields:Object.fromEntries(Object.entries(old.fields).map(([f,b])=>[f,{...b,value_column:''}])),candidateBinding:null}:old]))); clear(); }
   function editChange(index, patch) {
     changeContract({ changes: contract.changes.map((ch, i) => i === index ? { ...ch, ...patch } : ch) });
@@ -379,11 +381,12 @@ export default function ReleaseClosure() {
         throw new Error(typeof detail.detail === 'string' ? detail.detail : 'No se pudo verificar el cierre documental.');
       }
       if (action === 'preview') {
-        const review = await r.json();
+        const rawReport=typeof r.text==='function'?await r.text():null;
+        const review=rawReport===null?await r.json():parseReleaseJSON(rawReport,8*1024*1024);
         if(epoch!==sourceEpoch.current)return;
         if (!Array.isArray(review.blockers) || !Array.isArray(review.proposals) || !Array.isArray(review.coverage) ||
             !review.preview_sha256 || !review.sources) throw new Error('Respuesta de revisión incompleta.');
-        setResult(review);
+        setResult(review);setConfigBasis(rawReport===null?null:{form,report:review,rawReport,epoch,ticket});
       } else {
         const blob=await r.blob();
         if(epoch!==sourceEpoch.current)return;
@@ -400,6 +403,15 @@ export default function ReleaseClosure() {
       }
     } catch (e) { if(epoch===sourceEpoch.current){setError(e.message); if (action === 'export') setConfirmed(false);} }
     finally { setBusy(''); }
+  }
+
+  const configCurrent=()=>{const current=release?.capture();return configBasis&&configBasis.report===result&&configBasis.epoch===sourceEpoch.current&&
+    (configBasis.ticket?.id??null)===(current?.id??null)&&(configBasis.ticket?.version??null)===(current?.version??null);};
+  async function saveAgentConfig(){
+    if(busy||blocked||!configCurrent())return;
+    const basis=configBasis;setBusy('agent-config');setError('');
+    try{const raw=await closureConfigBytes(basis.form,basis.report,configCurrent,basis.rawReport);if(configCurrent())downloadConfig(raw,'closure-config.json');}
+    catch(e){if(configCurrent())setError(e.message);}finally{setBusy('');}
   }
 
   async function sendExport(getCopy=false){
@@ -622,6 +634,8 @@ export default function ReleaseClosure() {
       {roles.includes('native_dxf')&&<Alert severity="warning">La fuente DXF original se incluye sin modificaciones en sources/ del ZIP para que el expediente pueda reproducir los cambios byte por byte. No compartir el ZIP con personas no autorizadas para ver el original. Revisa los atributos en CAD; no hay comprobación de ajuste de texto ni PDF.</Alert>}
       <Alert severity="warning">La verificación sólo cubre roles, IDs, campos y unidades declarados. No prueba que el alcance técnico sea completo ni reemplaza la revisión profesional.</Alert>
       <Button variant="outlined" disabled={!!busy} onClick={downloadReview}>Descargar informe de revisión e instrucciones</Button>
+      <Button variant="outlined" disabled={blocked||!!busy||!configCurrent()} onClick={saveAgentConfig}>Descargar configuración de cierre para agente local</Button>
+      <Typography variant="caption">Sólo contrato y mapeos exactos de la revisión vigente, sin originales ni confirmación de ejecución. En el portal local opcional selecciona nuevamente los originales, declara responsable y referencia actuales, revisa roles y confirma orden y plan por separado. La autorización declarada no es firma ni identidad autenticada.</Typography>
       <FormControlLabel label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
         control={<Checkbox checked={confirmed} disabled={blocked || !!busy} onChange={e => {setConfirmed(e.target.checked);if(!e.target.checked){sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setDownloaded(false);}}} />}/>
       {handoffAllowed&&<Alert severity="info">Para continuar con el expediente de esta sesión, conserva explícitamente el ZIP exacto. Descargar solamente una copia no la conserva en la sesión y no adjunta ni aprueba ningún requisito.</Alert>}

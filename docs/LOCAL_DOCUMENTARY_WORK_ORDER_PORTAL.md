@@ -44,6 +44,31 @@ explícita del operador a su ubicación local; el portal no crea carpetas ni
 archivos de fuentes en el servidor. No se afirma que el SO/navegador no use
 mecanismos propios de swap, caché o telemetría.
 
+## Preparar las dos configuraciones desde el producto
+
+En **Cierre de cambios**, declara el contrato y sus mapeos, selecciona los
+originales y ejecuta **Verificar dependencias**. En una revisión sin bloqueos,
+usa **Descargar configuración de cierre para agente local** (`closure-config.json`).
+En **Control de entrega**, selecciona los PDF/DXF, registro, y vínculos explícitos;
+verifica la identidad y revisión. Si todo el control coincide bajo la política
+estricta vigente, usa **Descargar configuración de viñeta para agente local**
+(`gate-config.json`). No es el perfil reutilizable de viñeta ni el recibo de control.
+Estas descargas conservan exactamente los valores enviados al control actual;
+comprueban sus huellas de fuente/configuración y dejan de estar disponibles al
+cambiar archivos, declaración, viñeta o contexto de sesión. Si el control es
+rechazado o queda pendiente, corrige y verifica de nuevo; no hay atajo.
+
+Son archivos de configuración solamente (el primero incluye la declaración
+personalizada de autorización anterior, no una firma autenticada). No contienen
+los originales, la confirmación de ejecución ni un estado de aprobación. El
+operador debe seleccionar por separado los originales, registro de láminas, CSV
+vínculos de páginas/layouts y CSV vínculos de cambios con láminas; confirmar de
+nuevo responsable, referencia, roles y obligaciones manuales vigentes en el
+portal, componer la orden y confirmar su plan exacto por separado. No existe
+conexión automática entre la aplicación y el portal ni prueba de la autoridad
+profesional o vigencia de originales ausentes. Mantén las configuraciones y
+originales en el contexto autorizado correspondiente.
+
 ## Uso
 
 1. Selecciona el **JSON de orden** real y, separadamente, todos los archivos
