@@ -218,7 +218,15 @@ function lexical(raw){
   else if(c==='['){i++;while(raw[i]!==']'){node(depth+1);if(raw[i]!==']')need(raw[i++]===',');}i++;}
   else if(c==='"')quoted();
   else{const re=/(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]\d+)?)/y;re.lastIndex=i;const m=re.exec(raw);need(m);i=re.lastIndex;const t=m[0];
-   if(!['true','false','null'].includes(t)){const n=Number(t);need(finite(n));if(!/[.e]/.test(t))need(Number.isSafeInteger(n)&&String(n)===t);else if(Object.is(n,-0))need(t==='-0.0');else if(n===0)need(t==='0.0');else if(Math.abs(n)<1e-4||Math.abs(n)>=1e16)need(/^-?[1-9](?:\.\d*[1-9])?e[+-](?:0[1-9]|[1-9]\d{1,2})$/.test(t));else need(/^-?(?:0|[1-9]\d*)\.(?:0|\d*[1-9])$/.test(t));}
+   if(!['true','false','null'].includes(t)){const n=Number(t);need(finite(n));if(!/[.e]/.test(t))need(Number.isSafeInteger(n)&&String(n)===t);else{
+    // Fail closed on a noncanonical decimal alias which rounds to the same
+    // binary Number (e.g. 8.0000000000000001) rather than silently accepting
+    // a changed textual vertex. Rare Python/JS shortest-spelling ambiguity
+    // is intentionally an abstention, not a numeric tolerance.
+    let shortest;if(Object.is(n,-0))shortest='-0.0';else if(n===0)shortest='0.0';else if(Math.abs(n)<1e-4||Math.abs(n)>=1e16)shortest=n.toExponential().replace(/e([+-])(\d)$/,(m,sign,exp)=>'e'+sign+'0'+exp);
+    else {shortest=String(n);if(!shortest.includes('.'))shortest+='.0';}
+    need(t===shortest,'Número de informe no reproduce la representación decimal canónica.');
+   }}
   }return raw.slice(start,i);
  }
  need(raw[0]==='{');node();need(i===raw.length);
