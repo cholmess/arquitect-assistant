@@ -1,5 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {readFile,sha256Bytes} from './dossierModel';
+import {parseReleaseJSON} from './releaseConfigJSON';
+import {gateConfigBytes,downloadConfig} from './agentConfigExport';
 import SheetBindingTable from './SheetBindingTable';
 import GateTitleProfile from './GateTitleProfile';
 import GateBindingCandidates from './GateBindingCandidates';
@@ -30,6 +32,7 @@ export default function IssueGate(){
     [codeBox,setCodeBox]=useState(''),[revBox,setRevBox]=useState(''),[codePrefix,setCodePrefix]=useState('SHEET'),[revPrefix,setRevPrefix]=useState('REV'),
     [cadName,setCadName]=useState(''),[cadInfo,setCadInfo]=useState(null),[block,setBlock]=useState(''),[codeTag,setCodeTag]=useState(''),[revTag,setRevTag]=useState(''),
     [report,setReport]=useState(null),[reportRaw,setReportRaw]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const [configBasis,setConfigBasis]=useState(null);
   const [guideEpoch,setGuideEpoch]=useState(0),[guidedActive,setGuidedActive]=useState(false),[inventories,setInventories]=useState([]);
   const guidedBasis=useRef(null),profileSource=useRef(0),profileApplied=useRef(false);
   const [profileKey,setProfileKey]=useState(0);
@@ -37,7 +40,7 @@ export default function IssueGate(){
   const candidateDraft=useRef(false);
   const configEpoch=useRef(0);
   useEffect(()=>()=>{configEpoch.current++;},[]);
-  const reset=()=>{configEpoch.current+=1;setCandidateResult(null);release?.invalidate('gate');setHandoff(false);setReport(null);setReportRaw(null);setError('');};
+  const reset=()=>{configEpoch.current+=1;setCandidateResult(null);release?.invalidate('gate');setHandoff(false);setReport(null);setReportRaw(null);setConfigBasis(null);setError('');};
   const sessionId=()=>release?.capture()?.id??null;
   const clearGuided=()=>{if(guidedBasis.current){guidedBasis.current=null;setGuidedActive(false);setBindings(null);}};
   const forgetCandidateDraft=()=>{candidateDraft.current=false;setCandidateSeed(null);};
@@ -64,7 +67,7 @@ export default function IssueGate(){
   const ready=register&&bindings&&bindingCurrent&&files.length&&titleReady&&!start&&!busy;
   async function request(action,explicitCadFile=null){
     if(action==='verify'){if(!ready)return;reset();}
-    const epoch=configEpoch.current;
+    const epoch=configEpoch.current,ticket=release?.capture();
     const inspectionFile=action==='cad-inspect'?(explicitCadFile||files.find(x=>x.name===cadName)):null;
     if(action==='cad-inspect'&&!files.includes(inspectionFile))return;
     setBusy(action);setError('');
@@ -81,7 +84,8 @@ export default function IssueGate(){
       const r=await fetch('/api/v1/issue-gate/'+action,{method:'POST',body:f});
       if(!r.ok){const e=await r.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo verificar el paquete.');}
       const raw=action==='verify'?await r.blob():null;
-      const x=raw===null?await r.json():JSON.parse(await readFile(raw,true));
+      const rawReport=raw===null?null:await readFile(raw,true);
+      const x=rawReport===null?await r.json():parseReleaseJSON(rawReport,8*1024*1024);
       if(epoch!==configEpoch.current)return;
       if(action==='register')setRegisterInfo(x);
       else if(action==='pdf-preview'){setImage(x);setStart(null);}
@@ -96,7 +100,7 @@ export default function IssueGate(){
         if(x.pdf_identity_policy!==IDENTITY_POLICY||!Array.isArray(x.sheets)||x.sheets.some(s=>['code','revision'].some(field=>{
           const e=s.evidence?.pdf?.[field];return (s.status==='metadata_verified'||e?.status==='observed')&&(e?.status!=='observed'||e.visibility!==STRICT_VISIBILITY);
         })))throw new Error('Control de identidad PDF anterior o incompleto: repite con la política estricta vigente.');
-        setReport(x);setReportRaw(raw);
+        setReport(x);setReportRaw(raw);setConfigBasis({form:f,report:x,rawReport,epoch,ticket});
       }
     }catch(e){if(epoch===configEpoch.current)setError(e.message);}finally{setBusy('');}
   }
@@ -171,6 +175,14 @@ export default function IssueGate(){
     // CSV or issue receipt behind the displayed proposed table.
     clearGuided();setBindings(null);reset();candidateDraft.current=true;
     setCandidateSeed({rows:r.seed,notes:r.notes});setGuideEpoch(n=>n+1);
+  }
+  const configCurrent=()=>{const current=release?.capture();return configBasis&&configBasis.report===report&&configBasis.epoch===configEpoch.current&&
+    (configBasis.ticket?.id??null)===(current?.id??null)&&(configBasis.ticket?.version??null)===(current?.version??null);};
+  async function saveAgentConfig(){
+    if(busy||!canExportGateTitleProfile(report)||!configCurrent())return;
+    const basis=configBasis;setBusy('agent-config');setError('');
+    try{const raw=await gateConfigBytes(basis.form,basis.report,configCurrent,basis.rawReport);if(configCurrent())downloadConfig(raw,'gate-config.json');}
+    catch(e){if(configCurrent())setError(e.message);}finally{setBusy('');}
   }
   async function sendGate(){
     const epoch=configEpoch.current,ticket=release?.capture();
@@ -266,6 +278,8 @@ export default function IssueGate(){
       {(report.unsupported||[]).map((x,i)=><Typography variant="body2" key={i} color="error">Archivo no verificable: {x.filename}</Typography>)}
       <Alert severity="warning">{report.limitations.join(' ')}</Alert>
       <Button variant="contained" disabled={!reportRaw} onClick={()=>download(reportRaw,'control-documental.json','application/json')}>Descargar reporte con evidencia y hashes</Button>
+      <Button variant="outlined" disabled={!canExportGateTitleProfile(report)||!!busy||!configCurrent()} onClick={saveAgentConfig}>Descargar configuración de viñeta para agente local</Button>
+      <Typography variant="caption">Sólo los siete campos exactos de la viñeta del control vigente. En el portal local opcional selecciona nuevamente los planos, registro, tabla de vínculos y vínculos de cambios con láminas; verifica y confirma allí. Sin aprobación técnica ni transferencia automática.</Typography>
       {canExportGateTitleProfile(report)&&<Button variant="outlined" disabled={!!busy||!reportRaw} onClick={saveTitleProfile}>Descargar sólo perfil de viñeta para otra emisión</Button>}
       {release?.state.session&&<Button variant="outlined" disabled={!handoffAllowed||!reportRaw||!!busy} onClick={sendGate}>Usar control y registro exactos en expediente</Button>}
       {release?.state.session&&!handoffAllowed&&<Alert severity="info">Carga las fuentes del contexto correcto para conservar resultados en la sesión (ejemplo precargado o proyecto manual, no mezcla).</Alert>}
