@@ -18,6 +18,11 @@ MAX_PACKAGE=50*1024*1024
 HEX=re.compile(r'[0-9a-f]{64}\Z')
 TOKEN=re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,47}\Z')
 PDF_IDENTITY_POLICY='strict-native-literal/v2'
+OUTLINE_PDF_IDENTITY_POLICY='strict-native-literal-first-outline/v3'
+PDF_POLICY_FIELD='pdf_identity_policy'
+SUPPORTED_PDF_IDENTITY_POLICIES=(PDF_IDENTITY_POLICY,OUTLINE_PDF_IDENTITY_POLICY)
+OUTLINE_PDF_VISIBILITY='experimental_first_outline_nonintersecting_not_render_proof'
+OUTLINE_WITNESS_SCHEMA='experimental-pdf-first-outline-clearance/v1'
 PER_SHEET_DXF_SELECTOR='per-sheet-exact/v1'
 DXF_SELECTOR_FIELD='dxf_selector_policy'
 # Deliberately literal, bounded subset: no wildcard, anonymous or path syntax.
@@ -102,6 +107,9 @@ def validate(config):
         required=(required-{'dxf_block'})|{DXF_SELECTOR_FIELD}
         if config[DXF_SELECTOR_FIELD]!=PER_SHEET_DXF_SELECTOR:
             raise ValueError('Política de selector DXF desconocida.')
+    if isinstance(config,dict) and PDF_POLICY_FIELD in config:
+        required.add(PDF_POLICY_FIELD)
+        configured_pdf_policy(config)
     if not isinstance(config,dict) or set(config)!=required:raise ValueError('Declara campos de viñeta PDF y bloque/atributos CAD; no mezcles selector global y por lámina.')
     a,b=box(config['pdf_code_box']),box(config['pdf_revision_box'])
     if min(a[2],b[2])>max(a[0],b[0]) and min(a[3],b[3])>max(a[1],b[1]):raise ValueError('Las zonas de código y revisión PDF no pueden solaparse.')
@@ -113,6 +121,12 @@ def validate(config):
         if not isinstance(v,str) or not 1<=len(v)<=80 or not all(c.isprintable() for c in v) or v.strip()!=v:raise ValueError('Bloque o atributo CAD inválido.')
     if config['dxf_code_tag'].casefold()==config['dxf_revision_tag'].casefold():raise ValueError('Atributos CAD deben ser distintos.')
     return config
+
+def configured_pdf_policy(config):
+    if PDF_POLICY_FIELD not in config:return PDF_IDENTITY_POLICY
+    if config[PDF_POLICY_FIELD]!=OUTLINE_PDF_IDENTITY_POLICY:
+        raise ValueError('Política de identidad PDF explícita desconocida; omite el campo para el control v2 original.')
+    return OUTLINE_PDF_IDENTITY_POLICY
 
 def dxf_block_for(config,binding=None):
     if DXF_SELECTOR_FIELD in config and config[DXF_SELECTOR_FIELD]!=PER_SHEET_DXF_SELECTOR:
@@ -171,6 +185,14 @@ def pdf_evidence(doc,page_number,config):
     # (that module also uses the lower-level pdf_field helper above).
     from app.core import pdf_change_proof as proof
     if page_number is None:return {"status":"missing_page"}
+    pdf_policy=configured_pdf_policy(config)
+    if pdf_policy==OUTLINE_PDF_IDENTITY_POLICY and 1<=page_number<=doc.page_count:
+        from app.core import experimental_pdf_first_outline as outline
+        # New opt-in only: admit exact internal stream storage before native
+        # words/traces/paint extraction. Never interpret unsupported storage
+        # through the legacy renderer or silently downgrade the policy.
+        if not outline.admit_pdf_page(doc,page_number):
+            return {"status":"unverified_pdf_content_stream_storage","page":page_number}
     data,meta=proof._page_data(doc,page_number)
     if data is None:
         return {**meta,**({"page":page_number} if page_number is not None else {})}
@@ -182,6 +204,17 @@ def pdf_evidence(doc,page_number,config):
                               prefix=config["pdf_"+field+"_prefix"],value_validator=token)
         if item["status"]=="observed":
             item={**item,"visibility":STRICT_PDF_VISIBILITY}
+        elif (pdf_policy==OUTLINE_PDF_IDENTITY_POLICY
+              and item.get('status')=='visibility_unverified' and item.get('detail')=='background_stroke_unverified'):
+            # Only this narrow abstention can invoke the independently tested
+            # first-outline proof. Original v2 and change-field proof unchanged.
+            from app.core import experimental_pdf_first_outline as outline
+            candidate=outline.read_field(data,config['pdf_'+field+'_box'],
+                                         prefix=config['pdf_'+field+'_prefix'],value_validator=token)
+            if (candidate.get('status')=='observed' and candidate.get('visibility')==OUTLINE_PDF_VISIBILITY
+                    and isinstance(candidate.get('outline_witness'),dict)
+                    and candidate['outline_witness'].get('schema')==OUTLINE_WITNESS_SCHEMA):
+                item=candidate
         evidence[field]=item
     return evidence
 
@@ -302,7 +335,7 @@ def verify(register_csv,bindings_csv,files,config):
         inventory.extend({**inputs[k],'format':'pdf' if inputs[k]['filename'].lower().endswith('.pdf') else 'dxf','status':'unsupported'} for k in errors)
         counts=Counter(r['status'] for r in results)
         result={'status':'document_metadata_verified' if counts['review_required']==0 and not unmapped and not failed else 'document_metadata_review_required',
-                'pdf_identity_policy':PDF_IDENTITY_POLICY,
+                'pdf_identity_policy':configured_pdf_policy(config),
                 'register_sha256':sha(register_csv),'bindings_sha256':sha(bindings_csv),'bindings_source_base64':base64.b64encode(bindings_csv).decode('ascii'),'config':config,'input_files':list(inputs.values()),'artifact_inventory':inventory,'sheets':results,
                 'counts':{'expected':len(results),'metadata_verified':counts['metadata_verified'],'review_required':counts['review_required'],'unmapped_pages_layouts':len(unmapped),'unsupported_files':len(failed)},
                 'unmapped':unmapped,'unsupported':failed,
@@ -312,6 +345,8 @@ def verify(register_csv,bindings_csv,files,config):
                                'Los layouts CAD no vinculados se informan si incluyen el bloque declarado o contenido visible de papel; el modelspace auxiliar sin ese bloque no se trata como lámina.',
                                'El recibo conserva los bytes de vínculos y un inventario de páginas/layouts para revalidar coherencia interna; sus hashes no autentican autoría y sin los PDF/DXF no prueban el inventario de forma independiente.',
                                'No se aprueba diseño, construcción, firma, normativa ni emisión contractual; revisar discrepancias y documentos profesionalmente.']}
+        if configured_pdf_policy(config)==OUTLINE_PDF_IDENTITY_POLICY:
+            result['limitations'][1]='Política PDF v3 explícita: conserva todas las comprobaciones estrictas v2; sólo admite testigo acotado de contorno inicial exacto no intersectante ante abstención por caja de trazo de fondo, con fuentes/flujo internos y glifos completos. No demuestra visibilidad renderizada; sin OCR ni inferencia. Admisión acotada de almacenamiento interno antes de extraer texto/trazas; testigo posterior a extracción bajo trabajador existente, no aislamiento de ingestión. CAD requiere un solo bloque de título visible e imprimible, atributos simples y layout seleccionado.'
         if selector==PER_SHEET_DXF_SELECTOR:
             result['limitations'][3]='Cada vínculo DXF exige un bloque literal por lámina. Los layouts CAD no vinculados se informan si contienen un bloque declarado en el paquete o una inserción con atributos/definiciones de los tags declarados, o contenido visible de papel. Este inventario no infiere selectores ni verifica metadatos.'
         result['report_sha256']=proposal_id(result);return result

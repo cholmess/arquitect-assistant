@@ -40,3 +40,10 @@ test('per-sheet selector cannot be silently exported as global agent config',asy
  f.set('config',JSON.stringify(r.config));
  await expect(gateConfigBytes(f,r,guard,seal(r,'report_sha256'))).rejects.toThrow(/sólo admiten bloque DXF global/);
 });
+
+test('explicit PDF v3 fails before any downgrade to original policy',async()=>{
+ const [f,r]=gate();
+ r.config={...r.config,pdf_identity_policy:'strict-native-literal-first-outline/v3'};
+ r.pdf_identity_policy=r.config.pdf_identity_policy;f.set('config',JSON.stringify(r.config));
+ await expect(gateConfigBytes(f,r,guard,seal(r,'report_sha256'))).rejects.toThrow(/sólo admiten política PDF v2 original/);
+});

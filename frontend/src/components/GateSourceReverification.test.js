@@ -56,3 +56,10 @@ test('duplicate filenames and bad extensions block network',async()=>{
  select('Originales para relectura',[new File(['a'],'a.zip')]);expect(run().disabled).toBe(true);
  await waitFor(()=>expect(global.fetch).not.toHaveBeenCalled());
 });
+
+test('manual API v3 replay refuses browser result/export rather than relabeling as v2',async()=>{
+ global.fetch=jest.fn(async()=>response({...proof,pdf_identity_policy:'strict-native-literal-first-outline/v3'}));
+ render(<GateSourceReverification/>);open();inputs();fireEvent.click(run());
+ await screen.findByText(/relectura PDF v3 por contorno sólo se admite por API manual/);
+ expect(screen.queryByRole('button',{name:'Descargar prueba exacta de relectura JSON'})).toBeNull();
+});

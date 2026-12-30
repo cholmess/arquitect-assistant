@@ -1,3 +1,4 @@
+import {GATE_OUTLINE_POLICY} from './gateTitleProfileModel';
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Alert,Button,Chip,Paper,Stack,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
@@ -190,6 +191,7 @@ export function ReleaseSessionProvider({children}){
   let receipt;
   try{receipt=JSON.parse(await readFile(gate,true));}catch{throw new Error('El control de entrega no contiene un recibo JSON válido.');}
   requireTicket(t);if(r.sha256!==expectedRegisterSha||receipt.register_sha256!==expectedRegisterSha)throw new Error('El registro no coincide con el control de entrega.');
+  if(receipt.pdf_identity_policy===GATE_OUTLINE_POLICY)throw new Error('El control PDF v3 por contorno sólo se admite por API manual; no se convierte a v2.');
   if(receipt.pdf_identity_policy!==STRICT_PDF_POLICY)throw new Error('Repite el control con la política PDF nativa literal estricta actual. Los recibos históricos no son controles vigentes.');
   const e={...ref.current.entries,gate:Object.freeze({...g,pdfIdentityPolicy:STRICT_PDF_POLICY}),register:r};delete e.mapping;delete e.ledger;put(t,e);return [g,r];
  };

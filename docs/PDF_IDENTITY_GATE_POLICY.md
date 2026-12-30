@@ -101,3 +101,43 @@ This opt-in initially supports the manual API/CSV path only; guided browser
 binding table, candidate scan and portable title profile/config exports
 remain global-only and explicitly refuse the new mode. A new profile or UI
 must preserve per-sheet selections rather than reduce them to a global name.
+
+## Optional first-outline clearance (manual API, PDF identity v3)
+
+The default remains byte-for-byte `strict-native-literal/v2`: omit the
+`pdf_identity_policy` config key. To explicitly select the new narrow
+identity check, add `"pdf_identity_policy":
+"strict-native-literal-first-outline/v3"` to an otherwise exact global or
+per-sheet CAD selector config. The report and source replay disclose that
+same policy; explicit v2, unknown policy, mixed receipt/config policy, and
+pre-v2/selector mixtures are refused. No automatic fallback or policy
+upgrade. Standalone PDF change-field proof is unchanged.
+
+V3 first admits bounded exact internal content-stream storage before native
+text/trace/paint extraction, then performs the complete existing v2 field read.
+Unsupported dictionaries, external streams or invalid compressed storage yield
+page-level review required, not a renderer fallback. Only the
+`visibility_unverified/background_stroke_unverified` abstention can invoke
+the hardened initial-outline witness. It must prove one exact internally
+stored initial stroke-only rectangular path, disjoint from the complete
+glyph envelope by a conservative strict clearance, with supported page,
+content stream, transform, paint and resource declarations. All other
+original checks (including later paint, annotations, glyph/font encoding,
+clips/groups, raster contrast, and existing worker bounds) remain in force.
+Uncertainty retains abstention. Raw storage admission operates before text extraction; first-outline witness
+caps remain after extraction. Native PDF opening and xref inspection still
+run under the existing isolated worker. This is not a hostile PDF ingestion
+sandbox or a promise that the native parser can safely open every file.
+
+Clean baseline fields retain their original marker. A field only observed
+with the outline witness carries `experimental_first_outline_nonintersecting_not_render_proof`
+and the versioned `outline_witness`: initial stroke index, rectangle,
+whole-glyph envelope, width, minimum/required clearance, and
+`rendered_visibility_proven: false`. The receipt/ledger check internal
+geometry and marker consistency, while exact-source replay rereads the
+original PDF/DXF bytes and reproduces the report. Neither proves rendered
+visibility, engineering correctness, content equivalence, issue readiness,
+or professional approval. V3 initially is supported only by the existing
+manual API/CSV paths; browser guided control, release/session exports,
+candidate scan and portable profile/agent config paths remain v2-only and
+refuse unsupported v3 rather than silently downgrading it.

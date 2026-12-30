@@ -7,7 +7,7 @@ import GateTitleProfile from './GateTitleProfile';
 import GateBindingCandidates from './GateBindingCandidates';
 import {validateCandidateScan} from './gateBindingCandidatesModel';
 import {inspectBindingInputs} from './sheetBindingModel';
-import {canExportGateTitleProfile,exportGateTitleProfile,validateTitleConfig} from './gateTitleProfileModel';
+import {canExportGateTitleProfile,exportGateTitleProfile,validateTitleConfig,GATE_OUTLINE_POLICY} from './gateTitleProfileModel';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {Link} from 'react-router-dom';
 import GateSourceReverification from './GateSourceReverification';
@@ -97,6 +97,7 @@ export default function IssueGate(){
         if(!explicitCadFile||inspectionFile.name===cadName)setCadInfo(x);
       }
       else{
+        if(x.pdf_identity_policy===GATE_OUTLINE_POLICY)throw new Error('El control PDF v3 por contorno sólo se admite por API manual; no se convierte a v2.');
         if(x.pdf_identity_policy!==IDENTITY_POLICY||!Array.isArray(x.sheets)||x.sheets.some(s=>['code','revision'].some(field=>{
           const e=s.evidence?.pdf?.[field];return (s.status==='metadata_verified'||e?.status==='observed')&&(e?.status!=='observed'||e.visibility!==STRICT_VISIBILITY);
         })))throw new Error('Control de identidad PDF anterior o incompleto: repite con la política estricta vigente.');

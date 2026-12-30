@@ -1,10 +1,13 @@
-# First-stroke outline clearance experiment — not mounted
+# First-stroke outline clearance — explicit manual PDF v3 opt-in
 
 The current strict-native-literal/v2 issue gate and PDF-change-proof remain
 unchanged. A conservative prior-stroke bounding-box check abstains on
 native title text enclosed by a rectangular frame stroke, even if all glyphs
 are well inside the unstroked interior. This research helper is separate
-and unreferenced; it is not an available gate configuration or approval.
+and used only by the explicitly selected manual/API v3 gate policy; it is
+not the default, a standalone PDF-change proof extension, or approval.
+See `PDF_IDENTITY_GATE_POLICY.md` for the exact configuration and replay
+contract.
 
 The actual four independent fictional native AR/electrical/sanitary/HVAC
 drafts used the same generated neutral block. Native verification checked
@@ -53,3 +56,19 @@ version is needed to preserve historic gate replay. The separate DXF
 per-sheet block selection does not itself solve PDF visibility; it must
 remain exact and separately reviewed. Do not mount or substitute this
 helper for existing field/gate proof pending explicit integration and QA.
+
+## Raw structural preflight before any v3 renderer access
+
+The separate `admit_pdf_page(doc, one_based_page)` checks internal page
+content stream references/dictionaries and bounded exact raw inflation
+before any text, trace, drawing or raster decoder call. It permits a
+regular direct single content-stream reference or ordered array, including
+ordinary clean multipage PDFs with no outline, and does not require the
+native plain resource profile or a rectangle. Existing strict field checks
+must still run after admission; a positive admission proves neither content
+semantics nor visibility. The narrower first-outline exemption independently
+repeats admission with its stricter first-stream limits and ASCII profile.
+A valid compressed filter array is intentionally refused; plaintext falsely
+labelled with a FlateDecode array is also refused before the renderer can
+decode it. This matters because malformed external/filter streams may affect
+native parser/teardown behavior; no general hostile-PDF parser claim.

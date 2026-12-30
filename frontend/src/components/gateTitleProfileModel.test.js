@@ -45,3 +45,12 @@ test('per-sheet selector profile is explicitly unsupported; no silent global con
  expect(()=>validateTitleConfig(perSheet)).toThrow(/sólo admiten bloque DXF global/);
  expect(()=>validateTitleConfig({...perSheet,dxf_block})).toThrow(/sólo admiten bloque DXF global/);
 });
+
+test('explicit PDF v3 cannot export or import as original v2 profile',async()=>{
+ const c={...config,pdf_identity_policy:'strict-native-literal-first-outline/v3'};
+ const selected={...report,pdf_identity_policy:c.pdf_identity_policy,config:c};
+ expect(canExportGateTitleProfile(selected)).toBe(false);
+ expect(canExportGateTitleProfile({...selected,pdf_identity_policy:'strict-native-literal/v2'})).toBe(false);
+ await expect(exportGateTitleProfile(selected)).rejects.toThrow();
+ expect(()=>validateTitleConfig(c)).toThrow(/sólo admiten política PDF v2 original/);
+});

@@ -1,4 +1,4 @@
-"""Unreferenced opt-in first-stroke rectangle research. No existing policy changes."""
+"""Narrow opt-in first-stroke rectangle proof; default v2 and standalone proof unchanged."""
 import math
 import re
 import zlib
@@ -37,25 +37,23 @@ def _points_match(a,b):
     return len(a)==len(b) and all(math.dist(x,y)<=EPS for x,y in zip(sorted(a),sorted(b)))
 
 
-def _stream_rectangle(page):
+def _decoded_contents(page,*,first_outline=False):
+    """Check only ordinary internal page stream storage, before any rendering."""
     doc=page.parent
     _need(not doc.is_repaired and not doc.is_encrypted and not doc.needs_pass
           and doc.xref_get_key(-1,"Encrypt")==("null","null"))
-    _combined_pdf_resources(doc,page)
-    _need(page.mediabox==page.cropbox and page.mediabox.x0==page.mediabox.y0==0
-          and page.rotation==0 and doc.xref_get_key(page.xref,"UserUnit")==("null","null"))
-    transform=page.transformation_matrix
-    _need(tuple(transform)[:5]==(1.,0.,0.,-1.,0.) and math.isfinite(transform.f)
-          and abs(transform.f-page.rect.height)<=EPS)
-    refs=page.get_contents()
-    _need(isinstance(refs,list) and 1<=len(refs)<=16000 and len(set(refs))==len(refs))
-    # The page's actual raw Contents references must be exactly the same
-    # ordered unique generation-zero stream sequence seen by the parser.
     kind,value=doc.xref_get_key(page.xref,"Contents")
-    _need(kind=="array" and len(value)<=512*1024
-          and re.fullmatch(r"\[\s*(?:[1-9][0-9]{0,9}\s+0\s+R\s*)+\]",value) is not None
-          and [int(v) for v in re.findall(r"([1-9][0-9]{0,9})\s+0\s+R",value)]==refs
-          and all(type(x) is int and 0<x<doc.xref_length() and doc.xref_is_stream(x) for x in refs))
+    _need(len(value)<=512*1024)
+    if kind=="array":
+        _need(re.fullmatch(r"\[\s*(?:[1-9][0-9]{0,9}\s+0\s+R\s*)+\]",value) is not None)
+        refs=[int(v) for v in re.findall(r"([1-9][0-9]{0,9})\s+0\s+R",value)]
+    else:
+        # A normal single page stream is eligible for structural admission,
+        # not for the experimental first-outline exemption.
+        _need(not first_outline and kind=="xref" and re.fullmatch(r"[1-9][0-9]{0,9} 0 R",value) is not None)
+        refs=[int(value.split()[0])]
+    _need(1<=len(refs)<=16000 and len(set(refs))==len(refs)
+          and all(0<x<doc.xref_length() and doc.xref_is_stream(x) for x in refs))
     # Every content stream, including later title and model streams, must
     # use internal, ordinary stream storage. An external file, alternate
     # filter chain, decode parameter or optional-content key may change
@@ -68,7 +66,7 @@ def _stream_rectangle(page):
         k,n=doc.xref_get_key(ref,"Length")
         _need(k=="int" and re.fullmatch(r"[1-9][0-9]{0,8}",n) is not None)
         length=int(n);total_raw+=length
-        _need(total_raw<=MAX_TOTAL_RAW and (idx!=0 or length<=MAX_RAW))
+        _need(total_raw<=MAX_TOTAL_RAW and (not first_outline or idx!=0 or length<=MAX_RAW))
         f=doc.xref_get_key(ref,"Filter")
         _need(f==(("name","/FlateDecode") if "Filter" in keys else ("null","null")))
         entries.append((ref,length,f))
@@ -78,17 +76,47 @@ def _stream_rectangle(page):
         raw=doc.xref_stream_raw(ref)
         _need(isinstance(raw,bytes) and len(raw)==length)
         bound=MAX_TOTAL_DECODED-total_decoded
-        if idx==0:bound=min(bound,MAX_DECODED)
+        if first_outline and idx==0:bound=min(bound,MAX_DECODED)
         _need(bound>0)
         if f==("name","/FlateDecode"):
             decoder=zlib.decompressobj()
             decoded=decoder.decompress(raw,bound+1)
             _need(decoder.eof and not decoder.unused_data and not decoder.unconsumed_tail)
         else:decoded=raw
-        _need(0<len(decoded)<=bound and all(v in (9,10,13,32) or 33<=v<=126 for v in decoded))
+        _need(0<len(decoded)<=bound and (not first_outline or all(v in (9,10,13,32) or 33<=v<=126 for v in decoded)))
         total_decoded+=len(decoded)
         if idx==0:body=decoded
     _need(body is not None)
+    # Only after the raw structural admission check ask the renderer's
+    # page object to expose its ordered references. Never decode through it.
+    _need(page.get_contents()==refs)
+    return body
+
+
+def admit_pdf_page(doc,page_number):
+    """Opt-in structural preflight. No native text/paint/render API invoked.
+
+    This is deliberately not proof of a rectangle or field visibility, and
+    is independent of the narrower plain-page exemption. The caller must
+    run normal strict checks after a successful structural admission.
+    """
+    try:
+        _need(type(page_number) is int and 1<=page_number<=doc.page_count)
+        _decoded_contents(doc[page_number-1])
+        return True
+    except (ValueError,TypeError,RuntimeError,KeyError,AttributeError,IndexError,OverflowError,zlib.error):
+        return False
+
+
+def _stream_rectangle(page):
+    doc=page.parent
+    _combined_pdf_resources(doc,page)
+    _need(page.mediabox==page.cropbox and page.mediabox.x0==page.mediabox.y0==0
+          and page.rotation==0 and doc.xref_get_key(page.xref,"UserUnit")==("null","null"))
+    transform=page.transformation_matrix
+    _need(tuple(transform)[:5]==(1.,0.,0.,-1.,0.) and math.isfinite(transform.f)
+          and abs(transform.f-page.rect.height)<=EPS)
+    body=_decoded_contents(page,first_outline=True)
     tokens=body.split()
     _need(tokens[:1]==[b"q"] and tokens[-2:]==[b"S",b"Q"] and tokens[-3]==b"RG"
           and tokens[-7]==b"w")
@@ -156,7 +184,7 @@ def first_outline_clearance(data,field_bbox):
 
 
 def read_field(data,region,*,prefix="",value_validator=None):
-    """Research harness. Existing strict reader is unchanged and authoritative."""
+    """Narrow exemption after the existing authoritative strict reader abstains."""
     baseline=proof._read_field(data,region,prefix=prefix,value_validator=value_validator)
     if baseline.get("status")!="visibility_unverified" or baseline.get("detail")!="background_stroke_unverified":
         return baseline

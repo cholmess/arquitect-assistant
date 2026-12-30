@@ -109,6 +109,12 @@ def test_actual_native_sheet_output_reproduces_exact_title_fields():
 def test_later_content_stream_dictionary_must_be_exact(key,value):
     with fitz.open(stream=authored(),filetype="pdf") as d:
         page=d[0];later=page.get_contents()[1]
+        if key=="Filter":
+            # Use a valid compressed stream for the direct native proof test.
+            # The genuinely malformed plaintext/array variant is separately
+            # refused before extraction and through the production worker.
+            import zlib
+            d.update_stream(later,zlib.compress(d.xref_stream(later)),compress=False)
         d.xref_set_key(later,key,value)
         raw=d.tobytes()
     with fitz.open(stream=raw,filetype="pdf") as doc:
@@ -174,3 +180,50 @@ def test_repaired_pdf_no_outline_exemption():
         data,_=proof._page_data(doc,1)
         if data is None:return
         assert outline.read_field(data,BOX)["status"]!="observed"
+
+
+def test_structural_admission_clean_without_outline_single_and_multiple_pages():
+    with fitz.open() as d:
+        for value in ("A-101","E-101"):
+            p=d.new_page(width=400,height=300)
+            p.insert_text((50,180),value,fontsize=11)
+        # Explicit direct single reference is a valid ordinary clean page;
+        # no plain native resource or rectangle proof is required here.
+        ref=d[0].get_contents()[0]
+        d.xref_set_key(d[0].xref,"Contents",f"{ref} 0 R")
+        raw=d.tobytes()
+    with fitz.open(stream=raw,filetype="pdf") as doc:
+        for n in (1,2):
+            assert outline.admit_pdf_page(doc,n)
+            data,_=proof._page_data(doc,n);result=outline.read_field(data,BOX)
+            assert result["status"]=="observed" and "outline_witness" not in result
+        assert not outline.admit_pdf_page(doc,True) and not outline.admit_pdf_page(doc,3)
+
+
+@pytest.mark.parametrize("compressed",[False,True])
+def test_raw_v3_admission_refuses_filter_array_before_native_render(compressed,monkeypatch):
+    import zlib
+    with fitz.open(stream=authored(),filetype="pdf") as d:
+        later=d[0].get_contents()[1];body=d.xref_stream(later)
+        d.update_stream(later,zlib.compress(body) if compressed else body,compress=False)
+        d.xref_set_key(later,"Filter","[/FlateDecode]")
+        raw=d.tobytes()
+    # The bad plaintext mislabeled compressed operand must not be sent to
+    # _page_data or any PyMuPDF decoder/drawing API. Even the correctly
+    # compressed array form is conservatively excluded by this opt-in policy.
+    def no_decode(*args,**kwargs):pytest.fail("Malformed stream must be refused before native decode/render")
+    monkeypatch.setattr(fitz.Document,"xref_stream",no_decode)
+    monkeypatch.setattr(fitz.Page,"get_drawings",no_decode)
+    monkeypatch.setattr(fitz.Page,"get_texttrace",no_decode)
+    monkeypatch.setattr(fitz.Page,"get_text",no_decode)
+    with fitz.open(stream=raw,filetype="pdf") as doc:
+        assert not outline.admit_pdf_page(doc,1)
+
+
+@pytest.mark.parametrize("key,value",[("F","(external-stream.bin)"),("FFilter","/FlateDecode"),
+                                     ("FDecodeParms","<< /Predictor 1 >>"),("OC","<< /Type /OCG /Name (Hidden) >>")])
+def test_raw_v3_admission_refuses_later_dictionary_before_native_render(key,value):
+    with fitz.open(stream=authored(),filetype="pdf") as d:
+        later=d[0].get_contents()[1];d.xref_set_key(later,key,value);raw=d.tobytes()
+    with fitz.open(stream=raw,filetype="pdf") as doc:
+        assert not outline.admit_pdf_page(doc,1)
