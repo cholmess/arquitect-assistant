@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.api.calculate import CalculationRequest, calculate_cabida
-from app.core.report_generator import ReportGenerator
+from app.core.report_generator import ReportGenerator, declared_numeric_evidence
 from app.models.certificate import CertificateData
 
 router = APIRouter()
@@ -81,7 +81,16 @@ async def _report_inputs(request: ReportRequest):
     certificate = calculation_request.certificate_data.model_dump()
     try:
         ReportGenerator.validate_certificate_text(certificate)
-    except ValueError as exc:
+        evidence = declared_numeric_evidence(certificate)
+        # Do not print full OCR text or unrelated metadata. A claim of unchanged
+        # extraction must not contradict the numeric fragment supplied alongside it.
+        certificate["additional_data"] = evidence
+        for field, rows in evidence.get("numeric_evidence", {}).items():
+            if calculation_request.input_sources.get(field) == "certificate_extracted" and any(
+                row["status"] != "parsed" or row["value"] != certificate[field] for row in rows
+            ):
+                raise HTTPException(422, "La procedencia de extracción declarada contradice la evidencia aportada.")
+    except (ValueError, TypeError, OverflowError) as exc:
         raise HTTPException(422, "Texto del certificado no representable en el informe.") from exc
     result_data = result.model_dump()
     parameters = {
@@ -177,6 +186,7 @@ async def preview_report_data(request: ReportRequest):
         "success": True,
         "preview": {
             "certificate_info": {field: certificate[field] for field in ("rol", "direccion", "comuna", "superficie_terreno")},
+            "declared_numeric_evidence": certificate["additional_data"],
             "calculation_summary": {field: value for field, value in result.items()
                                     if field not in ("rejection_reasons", "recommendations", "limitations")},
             "parameters": parameters,

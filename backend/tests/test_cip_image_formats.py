@@ -9,7 +9,7 @@ def image_bytes(fmt):
 
 def test_only_jpeg_png_and_declared_extension(monkeypatch):
     calls=[]
-    monkeypatch.setattr("pytesseract.image_to_string",lambda image,lang: calls.append(image.format) or "synthetic")
+    monkeypatch.setattr("pytesseract.image_to_string",lambda image,lang,timeout: calls.append(image.format) or "synthetic")
     parser=PDFProcessor()
     assert parser.extract_text_from_image(image_bytes("PNG"),"PNG")=="synthetic"
     assert parser.extract_text_from_image(image_bytes("JPEG"),"JPEG")=="synthetic"

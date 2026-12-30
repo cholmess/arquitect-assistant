@@ -239,3 +239,42 @@ async def test_preview_does_not_mark_invalid_pdf_text_ready(async_client):
     for endpoint in ("preview-report", "generate-pdf"):
         response = await async_client.post(BASE + endpoint, json=payload)
         assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_declared_evidence_is_literal_bounded_and_carries_corrected_source(async_client, no_resource_access):
+    payload = _sample_report_payload()
+    payload["certificate_data"]["additional_data"] = {
+        "document_sha256": "a" * 64,
+        "extraction_scope": "Texto PDF declarado",
+        "numeric_evidence": {
+            "superficie_terreno": [{"page": 1, "method": "pdf_text", "literal": "Superficie: 500 m²", "status": "parsed", "value": 500}],
+            "altura_maxima": [{"page": 2, "method": "pdf_text", "literal": '<img src="/tmp/edivetra-synthetic-only.png"/> Altura | 30', "status": "unresolved", "value": None, "candidate_value": 30, "candidate_unit": "m"}],
+        },
+        "evidence_omitted": {"coeficiente_constructibilidad": True},
+        "raw_text": "NO_INCLUIR_OCR",
+    }
+    response = await async_client.post(BASE + "preview-report", json=payload)
+    assert response.status_code == 200, response.text
+    evidence = response.json()["preview"]["declared_numeric_evidence"]
+    assert evidence["numeric_evidence"]["altura_maxima"][0]["candidate_value"] == 30
+    assert "raw_text" not in evidence
+    text = _pdf_text(await async_client.post(BASE + "generate-pdf", json=payload))
+    assert "SHA-256 declarado, no verificado" in text
+    assert "Pág. 2" in text and "Posible valor no confirmado" in text
+    assert "<img" in text and "edivetra-synthetic-only.png" in text
+    assert "Evidencia no incorporada por límite" in text and "NO_INCLUIR_OCR" not in text
+
+
+@pytest.mark.asyncio
+async def test_evidence_mismatch_and_oversized_records_are_rejected(async_client):
+    payload = _sample_report_payload()
+    row = {"page": 1, "method": "pdf_text", "literal": "Superficie: 123 m²", "status": "parsed", "value": 123}
+    payload["certificate_data"]["additional_data"] = {"numeric_evidence": {"superficie_terreno": [row]}}
+    response = await async_client.post(BASE + "generate-pdf", json=payload)
+    assert response.status_code == 422
+    assert "contradice" in response.json()["detail"]
+    row["value"] = 500
+    payload["certificate_data"]["additional_data"]["numeric_evidence"]["superficie_terreno"] = [row] * 13
+    response = await async_client.post(BASE + "preview-report", json=payload)
+    assert response.status_code == 422

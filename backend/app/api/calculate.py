@@ -3,6 +3,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
+from app.api.cabida_geometry import router as declared_envelope_router
 from app.core.oguc_calculator import OGUCCalculator, OGUCParameters
 from app.models.certificate import CertificateData, CalculationResult, CertificateInputField, InputSource
 
@@ -108,3 +109,6 @@ async def get_zone_restrictions(zone_type: str):
         return {"zone_type": zone_type.strip().lower(), "restrictions": OGUCCalculator().get_zone_restrictions(zone_type)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+router.include_router(declared_envelope_router)

@@ -1,4 +1,4 @@
-import {cabidasEnabled,createCabidaRequest,isPreliminaryCabida,reportFromCabidaRequest} from './cabidasExperimental';
+import {cabidasEnabled,createCabidaRequest,isPreliminaryCabida,reportFromCabidaRequest,initialReview,fieldReview,reportableEvidence,numericValue} from './cabidasExperimental';
 
 const extracted={rol:'DEMO',superficie_terreno:1250.5,altura_maxima:24,coeficiente_constructibilidad:2,porcentaje_ocupacion:60,raw_text:'private document text'};
 const scenario={floors:'3',floor_height_m:'3.2',zone_type:'residencial',min_dwelling_area:'40'};
@@ -29,4 +29,22 @@ test('does not interpret old APROBADO or incomplete disclaimers as valid prelimi
  expect(isPreliminaryCabida({compliance_status:'ESTIMACION_PRELIMINAR'})).toBe(false);
  expect(isPreliminaryCabida({compliance_status:'ESTIMACION_PRELIMINAR',professional_approval:true,zoning_compliance_verified:false})).toBe(false);
  expect(isPreliminaryCabida({compliance_status:'ESTIMACION_PRELIMINAR',professional_approval:false,zoning_compliance_verified:false})).toBe(true);
+});
+
+test('ambiguous evidence abstains even if a stale numeric value was supplied, supports explicit comma decimals',()=>{
+ const data={...extracted,additional_data:{numeric_evidence:{altura_maxima:[{page:2,method:'pdf_text',status:'unresolved',literal:'Altura | 30',value:null,candidate_value:30}]}}};
+ expect(initialReview(data).altura_maxima).toBe('');
+ expect(fieldReview(data,{altura_maxima:'30'},'altura_maxima').source).toBe('operator_declared');
+ expect(numericValue('1,75')).toBe(1.75);
+ expect(numericValue('1.250,5')).toBeNull();
+ expect(numericValue('0x10')).toBeNull();
+ const request=createCabidaRequest(data,{...data,altura_maxima:'30'},scenario);
+ expect(request.input_sources.altura_maxima).toBe('operator_declared');
+ expect(request.certificate_data.additional_data.numeric_evidence.altura_maxima[0].candidate_value).toBe(30);
+ expect(request.certificate_data).not.toHaveProperty('raw_text');
+});
+test('over-limit evidence is explicitly omitted, not selected or truncated',()=>{
+ const row={page:1,method:'pdf_text',status:'parsed',value:24,literal:'Altura máxima: 24 m'};
+ const data={...extracted,additional_data:{numeric_evidence:{altura_maxima:Array(13).fill(row)},raw_text:'secret',document_sha256:'a'.repeat(64)}};
+ expect(reportableEvidence(data)).toEqual({evidence_omitted:{altura_maxima:true},document_sha256:'a'.repeat(64)});
 });
