@@ -45,6 +45,7 @@ def actual_receipts():
 
 def run():
     first,second=actual_receipts()
+    imported=json.loads((ROOT/"frontend/src/components/__fixtures__/imported-order-delta-receipt.json").read_text())["raw"].encode()
     controlled=ControlledResponse(app,API,max_bytes=128*1024)
     capture=ExactResponseCapture(controlled,API,max_bytes=128*1024)
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
@@ -91,26 +92,31 @@ def run():
                 return d,result
             def actual_report(raw,result):
                 proof=json.loads(raw)
-                assert result["kind"]=="native_drawing_draft" and result["file_sha256"]==sha(raw) and result["bytes"]==len(raw)
+                is_imported=proof["schema"]=="imported-draft-order-delta-receipt/v1"
+                assert result["kind"]==("imported_order_native_delta" if is_imported else "native_drawing_draft") and result["file_sha256"]==sha(raw) and result["bytes"]==len(raw)
                 assert result["embedded_digest"]=={"field":"receipt_sha256","sha256":proof["receipt_sha256"]}
                 assert result["receipt_integrity"]=="self_digest_and_declared_structure_consistent"
                 assert all(result[k] is False for k in ("professional_approval","authorship_authenticated","current_project_revision_verified","source_artifact_bytes_reread"))
-                assert result["declared_status"]=="received_documentary_review_required"
-            def show(d):
+                assert result["declared_status"]==("changed_native_documentary_review_required" if is_imported else "received_documentary_review_required")
+            def show(d,raw=None):
                 d.get_by_text("Hash y estructura coherentes",exact=True).wait_for(timeout=20000)
-                d.get_by_text(STATUS,exact=True).wait_for()
-                d.get_by_text("No se recibieron ni releyeron IFC",exact=False).wait_for()
+                if raw==imported:
+                    d.get_by_text("Delta nativo de orden importada declarado; revisión documental pendiente · no autenticado, no aprobado",exact=True).wait_for()
+                    d.get_by_text("no contiene una revisión del proyecto",exact=False).wait_for()
+                else:
+                    d.get_by_text(STATUS,exact=True).wait_for()
+                    d.get_by_text("No se recibieron ni releyeron IFC",exact=False).wait_for()
 
             pid=create(page,"Synthetic native project A",initial=True)
             revise(page,"R1")
-            for raw,name in ((first,"ordinary-received.json"),(second,"mixed-label-received.json")):
+            for raw,name in ((first,"ordinary-received.json"),(second,"mixed-label-received.json"),(imported,"imported-delta-received.json")):
                 before=stored();old=record(before,pid)
-                d,result=inspect_raw(page,raw,name);actual_report(raw,result);show(d)
+                d,result=inspect_raw(page,raw,name);actual_report(raw,result);show(d,raw)
                 assert stored()==before  # no hidden attachment/status mutation
                 d.get_by_role("button",name="Adjuntar como recibido").click()
                 page.get_by_role("region",name=REQUIREMENT).get_by_text("Recibido · sin revisar",exact=True).wait_for()
                 region=page.get_by_role("region",name=REQUIREMENT)
-                hint=region.get_by_text("Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)
+                hint=region.get_by_text("Recibo de delta nativo recibido · revisión humana pendiente" if raw==imported else "Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)
                 expect(hint).to_be_visible(timeout=15000)
                 expect(region.get_by_text("Comprueba en CAD/PDF los borradores",exact=False)).to_be_visible()
                 expect(region).to_be_focused(timeout=15000)
@@ -125,11 +131,16 @@ def run():
                 tail=project(after,pid)["history"][-1]
                 assert tail["type"]=="evidence_attached" and tail["details"]["data"]["evidence"]==meta and tail["itemId"]=="register"
                 assert len(project(after,pid)["history"])==len(project(before,pid)["history"])+1
-                assert "literal_tag_label_evidence" not in json.dumps(after) and "native_pdf_emission" not in json.dumps(after)
+                assert "literal_tag_label_evidence" not in json.dumps(after) and "native_pdf_emission" not in json.dumps(after) and "imported-draft-order-delta-receipt/v1" not in json.dumps(after)
 
             # A receipt can be coherently resealed by anybody; contradictions
             # and fabricated approval still must fail before attachment.
             baseline=stored()
+            imported_forged=json.loads(imported);imported_forged["prior_sheet_bytes_verified"]=True
+            imported_forged["receipt_sha256"]=proposal_id({k:v for k,v in imported_forged.items() if k!="receipt_sha256"})
+            d,_=inspect_raw(page,ordinary.canonical(imported_forged),"imported-forged.json",422)
+            d.get_by_text("Recibo de delta importado:",exact=False).wait_for(timeout=20000)
+            expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled();d.get_by_role("button",name="Cancelar").click();assert stored()==baseline
             forged=json.loads(second);forged["professional_approval"]=True
             forged["receipt_sha256"]=proposal_id({k:v for k,v in forged.items() if k!="receipt_sha256"})
             d,_=inspect_raw(page,ordinary.canonical(forged),"forged.json",422)
@@ -188,7 +199,7 @@ def run():
             assert not any(x["type"]=="evidence_attached" for x in project(final,other)["history"])
             assert stored()==final
             context.close();browser.close()
-        print("PASS: actual ordinary + mixed-labelled native receipts, exact raw/ASGI digest, explicit received-only metadata, forged approval/substitute and stale revision/project blocked")
+        print("PASS: actual ordinary + mixed-labelled + imported-delta native receipts, exact raw/ASGI digest, explicit received-only metadata, forged approval/substitute and stale revision/project blocked")
     finally:
         server.should_exit=True;thread.join(timeout=5)
 

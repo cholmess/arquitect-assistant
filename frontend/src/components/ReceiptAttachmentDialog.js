@@ -6,11 +6,12 @@ import {evidenceMetadata,readFile,sha256Bytes} from './dossierModel';
 import {parseReleaseJSON} from './releaseConfigJSON';
 import {bindNativeDraftDeclaration,NATIVE_KIND,NATIVE_STATUS} from './nativeDraftReceiptBinding';
 import {bindLargeSelectedNativeDeclaration,SELECTED_NATIVE_KIND} from './largeSelectedNativeReceiptBinding';
-const isNativeDraftKind=kind=>kind===NATIVE_KIND||kind===SELECTED_NATIVE_KIND;
+import {bindImportedOrderDeltaReceipt,IMPORTED_DELTA_KIND,IMPORTED_DELTA_STATUS} from './importedOrderReceiptBinding';
+const isNativeDraftKind=kind=>kind===NATIVE_KIND||kind===SELECTED_NATIVE_KIND||kind===IMPORTED_DELTA_KIND;
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator',NATIVE_KIND,SELECTED_NATIVE_KIND];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator',NATIVE_KIND,SELECTED_NATIVE_KIND,IMPORTED_DELTA_KIND];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -36,7 +37,8 @@ const STATUS_LABELS={
  received_only_human_declarations:'Declaraciones humanas recibidas; no revisión verificada',
  documentary_draft_review_required:'Borrador de especialidad declarado; revisión humana pendiente',
  documentary_review_required:'Reemisión completa declarada; revisión documental pendiente',
- [NATIVE_STATUS]:'Borrador nativo declarado; revisión documental pendiente'
+ [NATIVE_STATUS]:'Borrador nativo declarado; revisión documental pendiente',
+ [IMPORTED_DELTA_STATUS]:'Delta nativo de orden importada declarado; revisión documental pendiente'
 };
 const NEW_KIND_STATUSES={
  office_literal_register:['literal_derivative_not_approved'],
@@ -47,7 +49,8 @@ const NEW_KIND_STATUSES={
  large_specialty_portable:['documentary_draft_review_required'],
  full_contract_operator:['documentary_review_required'],
  [NATIVE_KIND]:[NATIVE_STATUS],
- [SELECTED_NATIVE_KIND]:[NATIVE_STATUS]
+ [SELECTED_NATIVE_KIND]:[NATIVE_STATUS],
+ [IMPORTED_DELTA_KIND]:[IMPORTED_DELTA_STATUS]
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -191,6 +194,10 @@ async function bindSelectedDeclaration(report,selected){
  await bindFullContractDeclaration(report,raw,parsed);
  bindNativeDraftDeclaration(report,raw,parsed);
  await bindLargeSelectedNativeDeclaration(report,raw,parsed);
+ if(parsed?.schema==='imported-draft-order-delta-receipt/v1'||report.kind===IMPORTED_DELTA_KIND){
+  const bytes=await readFile(selected);if(bytes.byteLength!==report.bytes||await sha256Bytes(bytes)!==report.file_sha256)throw new Error('La respuesta no coincide con el recibo exacto seleccionado.');
+  const exactRaw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);await bindImportedOrderDeltaReceipt(report,exactRaw,parsed);
+ }
 }
 const STALE_REQUIREMENT="El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual. No se adjuntó el recibo anterior.";
 export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,onNativeReceived,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
@@ -296,7 +303,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
      {r.metrics.map((m,i)=><Box key={i} sx={{p:1,bgcolor:'#f0f5fa',borderRadius:1}}><Typography variant="h6" fontWeight={700}>{m.value}</Typography><Typography variant="caption">{m.label}</Typography></Box>)}
     </Box>
     <Typography variant="body2">{r.scope}</Typography>
-    {isNativeDraftKind(r.kind)&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
+    {r.kind===IMPORTED_DELTA_KIND?<Alert severity="warning">Comprueba que el delta corresponde al proyecto, requisito y revisión elegidos. El recibo no contiene una revisión del proyecto ni verifica esa relación o los bytes de láminas previas. Conserva junto al recibo exacto el ZIP delta, el contrato base, la orden JSON y la vista previa exactos. Adjuntar sólo registra evidencia recibida.</Alert>:isNativeDraftKind(r.kind)&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
     {r.kind===SELECTED_NATIVE_KIND&&<Alert severity="warning">Alcance parcial de ocurrencias seleccionadas: no equivale a planta, sistema ni especialidad completa. Antes de revisar, contrasta selección, omisiones y prueba geométrica con el IFC exacto y el encargo; este recibo no contiene esos conteos.</Alert>}
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 del archivo seleccionado: {r.file_sha256}</Typography>
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Hash interno del recibo ({r.embedded_digest.field}): {r.embedded_digest.sha256}</Typography>

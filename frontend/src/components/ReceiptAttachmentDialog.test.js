@@ -4,11 +4,12 @@ import {MemoryRouter} from 'react-router-dom';
 import DossierDashboard from './DossierDashboard';
 import {createDossier,editItem,editable} from './dossierModel';
 import {createHash} from 'crypto';
-import {TextEncoder as NodeTextEncoder} from 'util';
+import {TextEncoder as NodeTextEncoder,TextDecoder as NodeTextDecoder} from 'util';
 import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
 
 beforeAll(()=>{
  Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:NodeTextEncoder});
+ Object.defineProperty(globalThis,'TextDecoder',{configurable:true,value:NodeTextDecoder});
  Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,bytes)=>Uint8Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()).buffer}}});
 });
 const item={id:'register',title:'Registro de documentos',revision:'A'};
@@ -458,4 +459,27 @@ test('actual selected partial receipt applies received-only after guarded asynch
  await act(async()=>release());await screen.findByText('Recibo IFC parcial recibido · revisión humana pendiente');
  expect(current.items.find(i=>i.id==='register')).toMatchObject({status:'received',review:null,submission:null});
  expect(current.history.at(-1).type).toBe('evidence_attached');expect(current.history.length).toBe(before.history.length+1);
+});
+
+const importedDeltaFixture=require('./__fixtures__/imported-order-delta-receipt.json');
+test('actual imported delta receipt explicit received only, no project revision inferred',async()=>{
+ const {raw,inspection}=importedDeltaFixture,attach=jest.fn(),notify=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));
+ render(<ReceiptAttachmentDialog item={item} project={{name:'Proyecto elegido',code:'P-1'}} onClose={jest.fn()} onAttach={attach} onNativeReceived={notify}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de delta nativo de orden importada');
+ expect(screen.getByText(/no contiene una revisión del proyecto/)).toBeTruthy();expect(attach).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0]).toMatchObject({sha256:SHA(raw),revision:'A'});expect(typeof attach.mock.calls[0][2]).toBe('function');expect(notify.mock.calls[0][1]).toBe('imported_order_native_delta');
+});
+test.each([
+ r=>{r.metrics[0].value++;},r=>{r.references[0].sha256='a'.repeat(64);},r=>{r.scope='Emisión completa';},r=>{r.professional_approval=true;},r=>{r.kind='native_drawing_draft';}
+])('imported delta forged display cannot attach',async mutate=>{
+ const {raw,inspection}=importedDeltaFixture,r=JSON.parse(JSON.stringify(inspection));mutate(r);const attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>r}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+test.each([p=>{p.complete_issue=true;},p=>{p.prior_sheet_bytes_verified=true;},p=>{p.archive.bytes++;},p=>{p.sheet_actions[0].status='new_sheet';}])('imported delta coherently rehashed declaration fails structural binding',async mutate=>{
+ const p=JSON.parse(importedDeltaFixture.raw),r=JSON.parse(JSON.stringify(importedDeltaFixture.inspection));mutate(p);delete p.receipt_sha256;p.receipt_sha256=SHA(canonical(p));const raw=canonical(p);r.file_sha256=SHA(raw);r.bytes=new TextEncoder().encode(raw).length;r.embedded_digest.sha256=p.receipt_sha256;
+ const attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>r}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide/);expect(attach).not.toHaveBeenCalled();
+});
+test('imported delta stale project scope revokes exact receipt attachment',async()=>{
+ const {raw,inspection}=importedDeltaFixture,attach=jest.fn();let current=true;global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));
+ const view=render(<ReceiptAttachmentDialog item={item} projectScopeCurrent={()=>current} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de delta nativo de orden importada');current=false;view.rerender(<ReceiptAttachmentDialog item={item} projectScopeCurrent={()=>current} onClose={jest.fn()} onAttach={attach}/>);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
 });
