@@ -2,6 +2,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException, Form
 from starlette.concurrency import run_in_threadpool
 import time
 import os
+from typing import Optional
 
 from app.core.cip_execution import execute,CIPBusy
 from app.core.config import settings
@@ -20,9 +21,10 @@ def busy_error(exc):
 @router.post("/certificate", response_model=dict)
 async def upload_certificate(
     file: UploadFile = File(...),
-    floors: int = Form(...),
-    zone_type: str = Form(...),
-    min_dwelling_area: float = Form(default=40.0)
+    floors: Optional[int] = Form(default=None),
+    zone_type: Optional[str] = Form(default=None),
+    min_dwelling_area: Optional[float] = Form(default=None),
+    floor_height_m: Optional[float] = Form(default=None)
 ):
     """Sube y procesa un Certificado de Informaciones Previas."""
     start_time = time.time()
@@ -41,7 +43,7 @@ async def upload_certificate(
             "message": "Certificado procesado exitosamente",
             "certificate_data": result['certificate_data'],
             "processing_time": time.time() - start_time,
-            "parameters": {"floors": floors,"zone_type": zone_type,"min_dwelling_area": min_dwelling_area}
+            "parameters": {key: value for key, value in {"floors": floors, "zone_type": zone_type, "min_dwelling_area": min_dwelling_area, "floor_height_m": floor_height_m}.items() if value is not None}
         }
     except HTTPException:
         raise

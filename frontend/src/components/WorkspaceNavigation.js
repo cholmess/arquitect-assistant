@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Box, Button, Collapse, Stack, Typography} from '@mui/material';
 import {Link, useLocation} from 'react-router-dom';
 import {plusEnabled} from './plusProjectDraft';
+import {cabidasEnabled} from './cabidasExperimental';
 import './StudioNavigation.css';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp';
@@ -10,7 +11,7 @@ import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp';
 // vocabulary. The portfolio is the primary navigation, not another technical utility.
 export const TOOL_GROUPS = [
   {label:'Preparar y revisar', links:[
-    ['Cabidas','/cabidas'], ['Coordinación','/coordinacion'], ['Emisiones','/emisiones'],
+    ['Coordinación','/coordinacion'], ['Emisiones','/emisiones'],
     ['Productos IFC','/productos-ifc'], ['Revisión IFC','/productos-ifc-revision'],
     ['Revisión de proyecto','/revision-proyecto'],
   ]},
@@ -31,7 +32,8 @@ export default function WorkspaceNavigation() {
   const {pathname}=useLocation();
   const [open,setOpen]=useState(false);
   useEffect(()=>{setOpen(false);},[pathname]);
-  const activeTool=TOOL_GROUPS.flatMap(g=>g.links).find(([,path])=>path===pathname);
+  const groups=cabidasEnabled() ? TOOL_GROUPS.map((g,i)=>i===0?{...g,links:[['Cabidas experimental','/cabidas'],...g.links]}:g) : TOOL_GROUPS;
+  const activeTool=groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
   const projects=pathname==='/'||pathname.startsWith('/proyectos');
   const routeButton=(label,to,selected,index)=>(
     <Button component={Link} to={to} className="studio-nav-link" aria-current={selected?'page':undefined}>
@@ -59,7 +61,7 @@ export default function WorkspaceNavigation() {
       <Collapse in={open} unmountOnExit>
         <Box id="tools-panel" component="nav" aria-label="Herramientas de trabajo" className="studio-tools-panel"
           onKeyDown={e=>{if(e.key==='Escape'){setOpen(false);document.getElementById('tools-toggle')?.focus();}}}>
-          {TOOL_GROUPS.map(group=><Box key={group.label} className="studio-tool-group">
+          {groups.map(group=><Box key={group.label} className="studio-tool-group">
             <Typography component="h2" variant="overline">{group.label}</Typography>
             <Stack spacing={0} alignItems="stretch">
               {group.links.map(([label,path])=><Button key={path} component={Link} to={path}

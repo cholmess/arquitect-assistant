@@ -67,7 +67,7 @@ def clear_service_cache():
 def test_disabled_unmounted_and_bad_auth_never_materializes_db(monkeypatch,tmp_path):
     a,b,_,_,_,db=setup_env(monkeypatch,tmp_path,enabled=False)
     app=FastAPI();assert v2_api.mount_if_enabled(app) is False
-    assert not any(getattr(r,'path','').startswith(URL) for r in app.routes)
+    assert not any(path.startswith(URL) for path in app.openapi()['paths'])
     monkeypatch.setenv(v2_api.ENABLED,'true');app=FastAPI();assert v2_api.mount_if_enabled(app)
     c=TestClient(app,base_url='https://testserver')
     assert put(c,a['a_write'],0,body()).status_code==404

@@ -186,9 +186,9 @@ def test_all_route_families_and_multipart_fallback_and_root_path():
 async def test_main_middleware_is_registered_before_multipart_and_cors_visible():
     from main import app
     # No body is provided; if form parsing ran first, response wouldn't be 413.
-    result=await interact(app,[(b'content-type',TYPE),(b'content-length',str(101*MIB).encode()),(b'origin',b'https://client.example')],[],path='/api/v1/issue-assembly/export')
+    result=await interact(app,[(b'content-type',TYPE),(b'content-length',str(101*MIB).encode()),(b'host',b'localhost:8000'),(b'origin',b'http://localhost:3000')],[],path='/api/v1/issue-assembly/export')
     assert result[0]==413 and result[-1]==0
-    assert result[1][b'access-control-allow-origin']==b'*'
+    assert result[1][b'access-control-allow-origin']==b'http://localhost:3000'
 
 
 HEAVY='/api/v1/plan-compiler/generate'
@@ -312,3 +312,16 @@ def test_literal_origin_reverification_uses_separate_bounded_admission():
         assert _route_limit(scope(path="/api/v1/office-format-triage/"+action),ROUTE_LIMITS)==2*MIB
     assert _route_limit(scope(path="/api/v1/office-format-triage/manual-instruction"),ROUTE_LIMITS)==4*MIB
     assert _route_limit(scope(path="/api/v1/office-format-triage/manual-observation"),ROUTE_LIMITS)==3*MIB
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path,cap",[
+    ("/api/v1/calculate/cabida",1*MIB),
+    ("/api/v1/validate/compliance",1*MIB),
+    ("/api/v1/reports/generate-pdf",4*MIB),
+    ("/api/v1/reports/generate-summary",4*MIB),
+])
+async def test_cabida_json_admission_before_parser(path,cap):
+    from main import app
+    assert _route_limit(scope(path=path,headers=[(b'content-type',b'application/json')]),ROUTE_LIMITS)==cap
+    status,headers,_,reads=await interact(app,[(b'content-type',b'application/json'),(b'content-length',str(cap+1).encode())],[],path=path)
+    assert status==413 and reads==0 and headers[b'cache-control']==b'no-store'

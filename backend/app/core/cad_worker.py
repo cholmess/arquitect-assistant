@@ -82,6 +82,9 @@ def run():
         if not isinstance(o['names'],list) or len(o['names'])!=len(blobs):raise ValueError('Nombres de archivo no coinciden.')
         docs=list(zip(o['names'],blobs))
         if action=='release_closure_preview':result=release_closure.preview(docs,o['contract'],o['mappings'])
+        elif action=='release_closure_advisory_preview':
+            from app.core.release_residual_advisory import preview_with_advisory
+            result=preview_with_advisory(docs,o['contract'],o['mappings'])
         else:result=release_closure.export(docs,o['contract'],o['mappings'],o['confirmation'])
     elif action in PDF_CHANGE_ACTIONS:
         from app.core import pdf_change_proof

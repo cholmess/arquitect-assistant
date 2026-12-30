@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { CssBaseline, Container, Box } from '@mui/material';
-import Upload from './components/Upload';
+import Upload, {CabidasUnavailable} from './components/Upload';
+import {cabidasEnabled} from './components/cabidasExperimental';
 import Coordination from './components/Coordination';
 import EditionComparison from './components/EditionComparison';
 import CadRevision from './components/CadRevision';
@@ -26,8 +27,6 @@ import IfcProductRegister from './components/IfcProductRegister';
 import IfcProductDelta from './components/IfcProductDelta';
 import IfcClosureVerification from './components/IfcClosureVerification';
 import PdfChangeFieldProof from './components/PdfChangeFieldProof';
-import Results from './components/Results';
-import Parameters from './components/Parameters';
 import ProjectWorkspace from './components/ProjectWorkspace';
 import {ProjectReporting,PortfolioReporting} from './components/DossierReporting';
 import WorkspaceNavigation from './components/WorkspaceNavigation';
@@ -80,26 +79,6 @@ const theme = createTheme({
 });
 
 function App() {
-  const [certificateData, setCertificateData] = useState(null);
-  const [calculationResult, setCalculationResult] = useState(null);
-  const [parameters, setParameters] = useState({
-    floors: 3,
-    zone_type: 'residencial',
-    min_dwelling_area: 40.0
-  });
-
-  const handleCertificateProcessed = (data) => {
-    setCertificateData(data);
-  };
-
-  const handleCalculationComplete = (result) => {
-    setCalculationResult(result);
-  };
-
-  const handleParametersChange = (newParams) => {
-    setParameters(prev => ({ ...prev, ...newParams }));
-  };
-
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
@@ -138,36 +117,8 @@ function App() {
               <Route path="/control-entrega" element={<ReleaseSessionTool Component={IssueGate} />} />
               <Route path="/cierre-cambios" element={<ReleaseSessionTool Component={ReleaseClosure} />} />
               <Route path="/expediente-cambio" element={<ReleaseSessionTool Component={ReleaseLedger} />} />
-              <Route 
-                path="/cabidas"
-                element={
-                  <Box>
-                    <Upload 
-                      onCertificateProcessed={handleCertificateProcessed}
-                      onCalculationComplete={handleCalculationComplete}
-                      parameters={parameters}
-                      onParametersChange={handleParametersChange}
-                    />
-                    {certificateData && (
-                      <Results 
-                        certificateData={certificateData}
-                        calculationResult={calculationResult}
-                        parameters={parameters}
-                        onCalculationComplete={handleCalculationComplete}
-                      />
-                    )}
-                  </Box>
-                } 
-              />
-              <Route 
-                path="/parameters" 
-                element={
-                  <Parameters 
-                    parameters={parameters}
-                    onParametersChange={handleParametersChange}
-                  />
-                } 
-              />
+              <Route path="/cabidas" element={cabidasEnabled()?<Upload/>:<CabidasUnavailable/>}/>
+              <Route path="/parameters" element={<Navigate to="/cabidas" replace/>}/>
             </Routes>
           </Container>
         </Box>

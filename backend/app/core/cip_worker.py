@@ -25,7 +25,7 @@ def run():
     if filename=='.pdf':
         text=processor.extract_text_from_pdf(file_content)
     else:
-        text=processor.extract_text_from_image(file_content)
+        text=processor.extract_text_from_image(file_content, "PNG" if filename==".png" else "JPEG")
     valid=processor.validate_certificate_format(text)
     return {'valid':valid,'preview_data':processor.extract_certificate_data(text).model_dump() if valid else {}}
 

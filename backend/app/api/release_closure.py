@@ -2,7 +2,7 @@
 import json
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.core import release_closure
@@ -40,11 +40,14 @@ async def read_files(files):
 
 
 @router.post("/preview")
-async def preview(files: list[UploadFile] = File(...), contract: str = Form(...), mappings: str = Form(...)):
+async def preview(files: list[UploadFile] = File(...), contract: str = Form(...), mappings: str = Form(...),
+                  include_advisory: bool = Form(False)):
     try:
         docs = await read_files(files)
         options = {"names": [n for n, _ in docs], "contract": decode(contract), "mappings": decode(mappings)}
-        return await run_in_threadpool(execute, "release_closure_preview", options, [b for _, b in docs])
+        action = "release_closure_advisory_preview" if include_advisory else "release_closure_preview"
+        result = await run_in_threadpool(execute, action, options, [b for _, b in docs])
+        return JSONResponse(result, headers={"Cache-Control": "no-store"}) if include_advisory else result
     except HTTPException:
         raise
     except (ValueError, TypeError, UnicodeError, RecursionError) as exc:

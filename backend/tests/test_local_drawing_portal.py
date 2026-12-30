@@ -73,4 +73,11 @@ async def test_cross_mode_admission_held_until_drawing_response_send(monkeypatch
 
 def test_drawing_portal_is_not_mounted_in_main():
     from main import app
-    assert not {'/drawing-plan','/drawing-execute'} & {r.path for r in app.routes}
+    # FastAPI now retains included routers lazily. Test the exposed HTTP
+    # boundary rather than relying on private router objects having .path.
+    from fastapi.testclient import TestClient
+    with TestClient(app) as client:
+        for path in ('/drawing-plan','/drawing-execute'):
+            assert path not in app.openapi()["paths"]
+            assert client.get(path).status_code == 404
+            assert client.post(path).status_code == 404
