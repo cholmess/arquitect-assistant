@@ -9,10 +9,12 @@ completan esos datos desde texto libre.
 
 ## Lanzamiento explícito y cierre
 
-En un entorno local confiable con las dependencias del backend instaladas:
+Antes del primer uso, TI debe completar el [preflight del entorno local y
+traspaso al coordinador](LOCAL_OPERATOR_ADMIN_PREFLIGHT.md). En ese entorno
+local confiable con las dependencias exactas del backend instaladas:
 
 ```sh
-python scripts/documentary_work_order_portal.py --enable-local-portal --port 8765
+python -I -B scripts/documentary_work_order_portal.py --enable-local-portal --port 8765
 ```
 
 El comando sin `--enable-local-portal` no abre servicio. El operador arranca

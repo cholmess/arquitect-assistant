@@ -33,7 +33,7 @@ def exercise(browser,files,inv,choices,preview,order,asset_dir,baseline=False):
         page.route('**/drawing-compose',lambda route:route.fulfill(status=200,content_type='application/json',body=selected['order']))
         f=lambda n,data=None:{'name':n,'mimeType':'application/octet-stream','buffer':files[n] if data is None else data}
         def choose():page.locator('#dc-models').set_input_files([f('arq.ifc'),f('san.ifc')]);page.locator('#dc-template').set_input_files(f('office.dxf'))
-        def read():page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('block');page.locator('#dc-choices').fill(choices.decode())
+        def read():page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('block');page.locator('#dc-advanced').check();page.locator('#dc-choices').fill(choices.decode())
         def compose():page.locator('#dc-preview').click();page.locator('#dc-confirm-section').wait_for();page.locator('#dc-confirm').check();page.locator('#dc-compose').click();page.locator('#dc-result').wait_for()
         wrong=json.loads(order);wrong["compiler_manifest"]["levels"][0]["section_z"]+=.1;wrong_raw=drawing.canonical(wrong);v=json.loads(preview);v['candidate_order_raw']=drawing.ident(wrong_raw);forged=rehash_diagnostic(v)
         choose()
@@ -45,11 +45,15 @@ def exercise(browser,files,inv,choices,preview,order,asset_dir,baseline=False):
             page.close();return
         # Rehashed inventory with unsupported authentication claim or
         # contradictory selectable storey flag must not become a live choice.
-        for variant in ('authority','storey','catalog'):
+        for variant in ('authority','storey','catalog','cross_root'):
             x=json.loads(inv)
             if variant=='authority':x['authorship_authenticated']=True
             elif variant=='storey':x['sources'][0]['storeys'][0]['terminal_storey_guard']['status']='terminal_storey_ancestry_cycle'
-            else:x['template']['catalog']['source_sha256']='f'*64
+            elif variant=='catalog':x['template']['catalog']['source_sha256']='f'*64
+            else:
+                original=x['sources'][0]['storeys'][0];parent=original['terminal_storey_guard']['aggregation_chain'][0]['parent']
+                invented=copy.deepcopy(original);invented.update(step_id=parent['step_id'],guid=parent['guid'],terminal_storey_guard={'status':'unique_terminal_storey_boundary','aggregation_chain':[]})
+                x['sources'][0]['storeys'].append(invented)
             x.pop('inventory_sha256');x['inventory_sha256']=proposal_id(x);selected['inventory']=drawing.canonical(x)
             page.locator('#dc-read').click();expect(page.locator('#dc-error')).not_to_be_empty();expect(page.locator('#dc-observed')).to_be_hidden()
         selected['inventory']=inv;read()
@@ -64,6 +68,32 @@ def exercise(browser,files,inv,choices,preview,order,asset_dir,baseline=False):
                 attr=next(x for x in v['template_preview']['template']['entities'] if x['kind']=='ATTDEF');attr['value']='OTHER'
                 n=v['template_preview'];n.pop('confirmation_sha256');n['confirmation_sha256']=proposal_id(n);v['native_template_preview_confirmation_sha256']=n['confirmation_sha256']
             selected['preview']=rehash_diagnostic(v);page.locator('#dc-preview').click();expect(page.locator('#dc-error')).not_to_be_empty();expect(page.locator('#dc-confirm-section')).to_be_hidden()
+        # Completely resealed response to invalid raw legacy choices. The
+        # normal server rejects duplicate/absent/wrong level bindings.
+        for variant in ('duplicate_binding','wrong_alias','cross_source','missing_sheet'):
+            q=json.loads(choices);candidate=json.loads(order)
+            rows=q['sources'][0]['level_bindings'];other=q['sources'][1]['level_bindings'][0]
+            if variant=='duplicate_binding':rows.append(copy.deepcopy(rows[0]))
+            elif variant=='wrong_alias':rows[0]['level']='OTHER'
+            elif variant=='cross_source':
+                assert (rows[0]['storey_guid'],rows[0]['storey_step_id'])!=(other['storey_guid'],other['storey_step_id'])
+                rows[0].update(storey_guid=other['storey_guid'],storey_step_id=other['storey_step_id'])
+            else:
+                q['sheet_profile']['sheets'].pop()
+                candidate['compiler_manifest']['sheet_profile']=q['sheet_profile']
+            candidate['sources'][0]['level_bindings']=rows
+            qraw=drawing.canonical(q);candidate_raw=drawing.canonical(candidate)
+            try:
+                diagnostic=json.loads(core.compose(inv,qraw,files));assert diagnostic['status']=='choices_required'
+            except ValueError:pass
+            v=json.loads(preview)
+            if variant=='missing_sheet':v['native_layouts'].pop()
+            v['choices_raw']=drawing.ident(qraw);v['candidate_order_raw']=drawing.ident(candidate_raw)
+            selected.update(preview=rehash_diagnostic(v),order=candidate_raw)
+            page.locator('#dc-choices').fill(qraw.decode());page.locator('#dc-preview').click();expect(page.locator('#dc-operation')).to_be_empty(timeout=30000)
+            expect(page.locator('#dc-error')).not_to_be_empty();expect(page.locator('#dc-confirm-section')).to_be_hidden();expect(page.locator('#dc-result')).to_be_hidden()
+            expect(page.locator('#dc-compose')).to_be_disabled();expect(page.locator('#dc-download-order')).to_be_disabled()
+        page.locator('#dc-choices').fill(choices.decode())
         # A genuine response delayed after transport cannot restore a
         # candidate after same-name selected original replacement.
         selected['preview']=preview
@@ -80,6 +110,10 @@ def exercise(browser,files,inv,choices,preview,order,asset_dir,baseline=False):
         selected.update(preview=preview,order=order);compose()
         assert page.locator('#drawing-plan-section').is_hidden() and page.locator('#drawing-prepare').is_disabled()
         page.locator('#dc-use-order').click();page.get_by_text('Originales de dibujo seleccionados:',exact=False).wait_for();expect(page.locator('#drawing-prepare')).to_be_enabled()
+        # Source-only manual reselection does not detach the composed order
+        # from the composer that produced it.
+        page.locator('#drawing-sources').set_input_files([f(n) for n in files])
+        page.get_by_text('Originales de dibujo seleccionados:',exact=False).wait_for();expect(page.locator('#drawing-prepare')).to_be_enabled()
         page.locator('#drawing-compose-panel > summary').click();page.locator('#dc-choices').fill(choices.decode()+'\n')
         expect(page.locator('#drawing-prepare')).to_be_disabled();expect(page.locator('#drawing-plan-section')).to_be_hidden()
         # Explicitly selected independent direct runner order survives changes
@@ -91,7 +125,7 @@ def exercise(browser,files,inv,choices,preview,order,asset_dir,baseline=False):
         expect(page.locator('#drawing-prepare')).to_be_enabled();expect(page.locator('#dc-result')).to_be_hidden()
         assert all(not u.endswith('/drawing-plan') and not u.endswith('/drawing-execute') for u in posts)
         assert page.evaluate('localStorage.length===0&&sessionStorage.length===0') and page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        print('PASS: genuine inventory/preview/order; coherent wrong order and six false catalog/template variants rejected; composed handoff invalidated, manually selected direct order retained, no plan/storage.',flush=True)
+        print('PASS: genuine inventory/preview/order; coherent wrong order and seven false catalog/template variants and four invalid source/sheet scopes rejected; composed handoff invalidated, manually selected direct order retained, no plan/storage.',flush=True)
         page.close()
     finally:server.should_exit=True;thread.join(timeout=5)
 

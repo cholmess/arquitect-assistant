@@ -31,7 +31,8 @@ autorizado de la oficina.
    láminas nativas desde un IFC mixto, crea los [insumos de entrenamiento
    ficticios](MIXED_NATIVE_TRAINING.md); no contienen órdenes aprobadas
    ni planos generados, y los ejemplos requieren confirmación explícita.
-4. Para operar trabajos exactos en el mismo equipo, inicia expresamente el
+4. Para operar trabajos exactos en el mismo equipo, pide a TI preparar y verificar
+   [el entorno local una vez](LOCAL_OPERATOR_ADMIN_PREFLIGHT.md); luego inicia expresamente el
    [portal local](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md). El portal no está
    habilitado automáticamente en la aplicación ni se conecta a proyectos
    remotos. El límite de fuentes del portal es 32 MiB; las herramientas
@@ -58,6 +59,13 @@ autorizado de la oficina.
 - La viñeta de oficina debe ser compatible, seleccionada explícitamente
   y revisada por quien la protege. Si combina bloque editable y geometría
   de papel, consulta el [modo combinado](COMBINED_NATIVE_STATIONERY.md).
+  Al repetir con los **mismos bytes exactos** de la plantilla, puedes exportar
+  y reaplicar explícitamente un perfil neutral de papelería en los asistentes
+  [ordinario](DRAWING_ORDER_COMPOSER.md) o [mixto](MIXED_NATIVE_RECIPE_COMPOSER.md).
+  Reutiliza sólo mapeos y coordenadas revisables, no decisiones del proyecto,
+  vistas, fuentes, escala ni permisos; todas las confirmaciones actuales
+  y el plan separado siguen siendo necesarios. Una plantilla cambiada requiere
+  un inventario y decisiones nuevos.
   El producto no repara silenciosamente dibujos ni modifica los originales.
   La [búsqueda de plantillas abiertas](OPEN_STATIONERY_SEARCH.md) todavía no
   encontró una papelería genuina que demostrara compatibilidad; se necesita

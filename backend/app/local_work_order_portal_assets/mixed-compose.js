@@ -17,7 +17,8 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  const MODE={block:'office-native-titleblock/v1',flat:'office-native-titleblock-flat/v1',combined:'office-native-titleblock-combined/v1'};
  const COLORS={arquitectura:[.15,.15,.15],estructura:[.8,.1,.1],electricidad:[.8,.45,0],alcantarillado:[.1,.2,.8],agua_potable:[0,.5,.7],hvac:[.1,.5,.1],residuos:[.6,.1,.6],aguas_lluvias:[.1,.4,.6],incendios:[.8,.1,.1],otra:[.3,.3,.3]};
  const ROLES=['project_code','project_title','office','sheet_id','title','revision','date','prepared_by','discipline','level','scale','purpose'];
- let source=null,template=null,base=null,inventory=null,preview=null,bundle=null,epoch=0,abort=null,busy=false,views=[],uid=0,templateControls=null,project=null;
+ let source=null,template=null,base=null,inventory=null,preview=null,bundle=null,epoch=0,abort=null,busy=false,views=[],uid=0,templateControls=null,project=null,profileBusy=false,pendingProfile=null;
+ const profiles=window.nativeStationeryProfile({dParse,hash,enc});
  const need=(v,m='Decisiones, catálogo o evidencia no coinciden con la selección exacta.')=>check(v,m),keys=(o,s)=>dKeys(o,s.split(' ')),eq=dEq,unique=a=>new Set(a).size===a.length;
  const tokenId=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(x),recipeId=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(x),sheetId=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,48}$/.test(x)&&!['.','..'].includes(x);
  const literal=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}(?![\s\S])/.test(x),guid=x=>typeof x==='string'&&/^[0-3][0-9A-Za-z_$]{21}$/.test(x),step=x=>Number.isSafeInteger(x)&&x>0&&x<=2147483647;
@@ -28,16 +29,19 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  const fields=m=>'{'+[...m.keys()].sort().map(k=>JSON.stringify(k)+':'+m.get(k)).join(',')+'}',arr=a=>'['+a.join(',')+']',raw=x=>enc.encode(JSON.stringify(x)),pin=async x=>({bytes:x.byteLength,sha256:await hash(x)}),shaText=x=>hash(enc.encode(x));
  const files=()=>[source,template],pickedLayers=()=>[...$('mc-layers').querySelectorAll('input:checked')].map(x=>x.value),mode=()=>$('mc-mode').value;
  function refresh(){
-  const lock=!access||busy||otherBusy();$('mc-read').disabled=lock||!source||!template||!$('mc-tags').value;
+  const lock=!access||busy||profileBusy||otherBusy();$('mc-read').disabled=lock||!source||!template||!$('mc-tags').value;
   $('mc-read-paper').disabled=lock||!base||!['flat','combined'].includes(mode())||!$('mc-layout').value||!pickedLayers().length||pickedLayers().length>8||mode()==='flat'&&pickedLayers().length!==1;
   $('mc-export-current').disabled=lock||!inventory||!mode();
   $('mc-preview').disabled=lock||!inventory||inventory.report.status!=='explicit_choices_required'||!mode();
   $('mc-compose').disabled=lock||!preview||!$('mc-confirm').checked;$('mc-use-bundle').disabled=lock||!bundle;
-  $('mc-download-inventory').disabled=!inventory;$('mc-download-bundle').disabled=!bundle;summaries();
+  $('mc-download-inventory').disabled=!inventory;$('mc-download-bundle').disabled=!bundle;
+  const profileLock=lock||!inventory||!templateControls||$('mc-advanced').checked;
+  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;summaries();
  }
  function clearReview(){invalidateHandoff();preview=bundle=null;$('mc-confirm').checked=false;$('mc-review-section').hidden=true;$('mc-result').hidden=true;$('mc-review-json').textContent='';$('mc-diagnostics').textContent='';$('mc-summary').textContent='';$('mc-confirm-sha').textContent='';}
- function invalidate(){epoch++;abort?.abort();abort=null;busy=false;setBusy(false);clearReview();$('mc-error').textContent='';$('mc-operation').textContent='';refresh();}
- function resetDecisions(){views=[];project=templateControls=null;$('mc-project').replaceChildren();$('mc-views').replaceChildren();$('mc-template-form').replaceChildren();$('mc-decisions').hidden=true;$('mc-advanced').checked=false;$('mc-form').hidden=false;$('mc-choices').value='';}
+ function clearProfile(){profileBusy=false;pendingProfile=null;$('mc-profile-preview').hidden=true;$('mc-profile-json').textContent='';$('mc-profile-status').textContent='';}
+ function invalidate(){epoch++;abort?.abort();abort=null;busy=false;setBusy(false);clearProfile();clearReview();$('mc-error').textContent='';$('mc-operation').textContent='';refresh();}
+ function resetDecisions(){clearProfile();views=[];project=templateControls=null;$('mc-project').replaceChildren();$('mc-views').replaceChildren();$('mc-template-form').replaceChildren();$('mc-decisions').hidden=true;$('mc-advanced').checked=false;$('mc-form').hidden=false;$('mc-choices').value='';}
  function fullReset(){invalidate();base=inventory=null;resetDecisions();$('mc-observed').hidden=true;$('mc-mode').value='';$('mc-layout').replaceChildren();$('mc-layers').replaceChildren();$('mc-paper-scope').hidden=true;$('mc-inventory-json').textContent='';refresh();}
  function modeReset(){invalidate();resetDecisions();inventory=mode()==='block'?base:null;if(inventory&&inventory.report.status==='explicit_choices_required')makeForm();$('mc-inventory-json').textContent=inventory?.text||base?.text||'';refresh();}
  const node=(tag,props={})=>Object.assign(document.createElement(tag),props);
@@ -52,7 +56,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   if(e&&e.getClientRects().length)e.focus({preventScroll:false});
   throw Error(message);
  }
- function numeric(e,name){if(e.value===''||!Number.isFinite(Number(e.value)))invalid(e,'Completa '+(e.getAttribute('aria-label')||name)+'.');return Number(e.value);}
+ function numeric(e,name){const raw=e.value,v=Number(raw),title=e.getAttribute('aria-label')||name;if(raw==='')invalid(e,'Completa '+title+'.');if(!Number.isFinite(v)||v===0&&/[1-9]/.test(raw.split(/[eE]/)[0]))invalid(e,'Número no válido: '+title+'.');return v;}
  function required(e,name){if(!e.value.trim()||e.value!==e.value.trim())invalid(e,'Completa '+(e.getAttribute('aria-label')||name)+'.');return e.value;}
  function group(parent,title){
   const detail=node('details',{open:true,className:'mc-group'}),summary=node('summary',{textContent:title}),body=node('div');detail.append(summary,body);parent.append(detail);return {detail,summary,body,title};
@@ -106,7 +110,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   return {raw:bytes,text:decode(bytes),parsed,report:r,ids,sourceRaw,members,floors,tagrows};
  }
  async function inventoryRun(scoped=false){
-  if(!access||busy||otherBusy())return;const v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearReview();resetDecisions();$('mc-error').textContent='';$('mc-operation').textContent='Leyendo inventario exacto, sin geometría ni selección automática…';if(!scoped){base=inventory=null;$('mc-observed').hidden=true;}refresh();
+  if(!access||busy||profileBusy||otherBusy())return;const v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearReview();resetDecisions();$('mc-error').textContent='';$('mc-operation').textContent='Leyendo inventario exacto, sin geometría ni selección automática…';if(!scoped){base=inventory=null;$('mc-observed').hidden=true;}refresh();
   try{const fs=files(),ids=await selectedPins(fs,v),sel=scoped?{layout:$('mc-layout').value,layers:pickedLayers()}:null,spec={source:ids[0].name,template:ids[1].name,include_tag_catalog:$('mc-tags').value==='yes',flat_selection:sel&&mode()==='flat'?{layout:sel.layout,layer:sel.layers[0]}:null,combined_selection:sel&&mode()==='combined'?sel:null};
    const bytes=await post('mixed-inventory',raw(spec),raw(ids),fs,null,c.signal),r=await validateInventory(bytes,ids,spec);if(v!==epoch)return;showInventory(r,!scoped);
   }catch(e){if(v===epoch&&!c.signal.aborted)$('mc-error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;$('mc-operation').textContent='';setBusy(false);refresh();}}
@@ -133,7 +137,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  }
  function addView(){
   if(!inventory||views.length>=8)return;invalidate();const box=legend($('mc-views'),'Vista '+(++uid)),groupView=group(box,'Editar vista '+uid),editor=groupView.body,v={box,key:uid,group:groupView,tagsMap:new Map()};views.push(v);
-  v.id=input(editor,'ID de vista');v.role=input(editor,'Rol declarado (descripción corta)');v.storey=select(editor,'Nivel exacto STEP/GUID',[...inventory.floors.values()].filter(x=>x.eligible_explicit_direct_storey).map(f=>[f.step_id,(f.name||'Sin nombre')+' · STEP '+f.step_id+' · '+f.guid]));
+  v.id=input(editor,'ID de vista');v.role=input(editor,'ID de rol declarado, sin espacios (ej. arquitectura-corte)');v.storey=select(editor,'Nivel exacto STEP/GUID',[...inventory.floors.values()].filter(x=>x.eligible_explicit_direct_storey).map(f=>[f.step_id,(f.name||'Sin nombre')+' · STEP '+f.step_id+' · '+f.guid]));
   v.mode=select(editor,'Tipo de vista',[['section','Corte horizontal'],['projection','Proyección en banda']]);v.z=input(editor,'Plano Z (m)','number',{step:'any'});v.lo=input(editor,'Banda inferior (m)','number',{step:'any'});v.hi=input(editor,'Banda superior (m)','number',{step:'any'});
   const oc=legend(editor,'Ocurrencias primarias explícitas');v.occCount=node('p',{textContent:'Elige un nivel primero.'});oc.append(v.occCount);v.occ=node('div');oc.append(v.occ);v.storey.addEventListener('change',()=>occurrenceList(v));v.occ.addEventListener('change',()=>labelRows(v));
   v.palette=select(editor,'Rol de presentación (no clasifica IFC)',Object.keys(COLORS));v.contextMode=select(editor,'Contexto explícito',[['none','Ningún contexto'],['some','Seleccionar otras vistas']]);v.context=node('div',{hidden:true});editor.append(v.context);v.contextMode.addEventListener('change',()=>{v.context.hidden=v.contextMode.value!=='some';if(v.context.hidden)for(const e of v.context.querySelectorAll('input'))e.checked=false;});
@@ -166,10 +170,54 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   c.res=coords(regionsRoot,'Área reservada de viñeta (mm)',4);c.vp=coords(regionsRoot,'Viewport de modelo (mm)',4);
   if(m==='combined'){
    const reg=legend(regionsRoot,'Regiones reservadas de papel');const rows=node('div');reg.append(rows);
-   button(reg,'Agregar región reservada',()=>{if(c.regions.length>=12)return;const one=node('div');rows.append(one);const a=coords(one,'Región '+(c.regions.length+1)+' (mm)',4);c.regions.push({one,a});button(one,'Quitar región',()=>{c.regions=c.regions.filter(x=>x.one!==one);one.remove();invalidate();});invalidate();});
+   c.addRegion=()=>{if(c.regions.length>=12)return null;const one=node('div');rows.append(one);const a=coords(one,'Región '+(c.regions.length+1)+' (mm)',4);c.regions.push({one,a});button(one,'Quitar región',()=>{c.regions=c.regions.filter(x=>x.one!==one);one.remove();invalidate();});return a;};
+   button(reg,'Agregar región reservada',()=>{if(c.addRegion())invalidate();});
    c.warning=coords(regionsRoot,'Inserción del aviso borrador (mm)',2);
   }
   c.reserve=input(extrasRoot,'Confirmo áreas reservadas y viewport declarados','checkbox');closeGroup(choiceGroup,'Contraer selección de papelería');closeGroup(regionsGroup,'Contraer regiones y viewport');closeGroup(extrasGroup,'Contraer opciones y confirmaciones');contextOptions();
+ }
+ function readStationery(){
+  const t=templateControls,m=mode(),r=inventory?.report;need(t&&r&&m,'Completa inventario y modo de papelería.');
+  const req={schema:MODE[m],layout:m==='flat'?r.template.flat_selection.layout:m==='combined'?r.template.combined_selection.layout:r.template.catalog.candidates.find(x=>x.insert_handle===required(t.insert,'INSERT')).layout,static_text_handles:m==='flat'?[]:ticks(t.statics),fields:m==='flat'?[]:t.fields.filter(x=>x.role.value).map(x=>({tag:x.tag,role:x.role.value}))};
+  if(m!=='flat')req.insert_handle=t.insert.value;
+  if(m==='combined'||m==='flat'){
+   if(m==='combined')Object.assign(req,{paper_geometry_handles:[],paper_static_text_handles:[],excluded_paper_handles:[]});else req.geometry_handles=[];
+   for(const row of t.paperRows){const decision=required(row.choose,'entidad '+row.e.handle);if(m==='combined')req[decision==='geometry'?'paper_geometry_handles':decision==='static'?'paper_static_text_handles':'excluded_paper_handles'].push(row.e.handle);
+    else if(decision==='geometry')req.geometry_handles.push(row.e.handle);else if(decision==='static')req.static_text_handles.push(row.e.handle);else if(decision==='field')req.fields.push({source_handle:row.e.handle,tag:required(row.tag,'Tag de campo'),role:required(row.role,'rol de campo')});
+   }
+  }
+  const missingRoles=['sheet_id','revision','scale'].filter(k=>!req.fields.some(f=>f.role===k));
+  if(missingRoles.length)invalid(t.fields.find(f=>!f.role.value)?.role||t.fields[0]?.role||t.paperRows.find(x=>x.choose.value==='field')?.role||t.insert||t.paperRows[0]?.choose,'Faltan roles obligatorios de viñeta: '+missingRoles.join(', ')+'.');
+  if(!unique(req.fields.map(f=>f.role)))invalid(t.fields[0]?.role||t.paperRows.find(x=>x.choose.value==='field')?.role,'Roles de viñeta repetidos.');
+  if(m==='combined'&&!t.regions.length)invalid(t.groups.regions.body.querySelector('button'),'Agrega al menos una región reservada de papel.');
+  const place={schema:m==='combined'?'office-sheet-placement-combined/v1':'office-sheet-placement/v1',reserved_rect_mm:t.res.map(e=>numeric(e,'región viñeta')),viewport_rect_mm:t.vp.map(e=>numeric(e,'viewport'))};
+  if(m==='combined'){place.paper_reserved_rects_mm=t.regions.map(r=>r.a.map(e=>numeric(e,'región de papel')));place.draft_warning_insert_mm=t.warning.map(e=>numeric(e,'aviso de borrador'));}
+  return {request:req,placement:place};
+ }
+ function applyStationery({request:r,placement:p},neutral){
+  // The helper already matched every current catalogue handle, exact scope
+  // and neutral key. Recreate template controls rather than retaining any
+  // previous field, sample sheet, region or permission from this session.
+  renderTemplate();const t=templateControls,m=mode(),fill=(a,values)=>a.forEach((e,i)=>{e.value=String(values[i]);});
+  if(m!=='flat'){
+   t.insert.value=r.insert_handle;t.insert.dispatchEvent(new Event('change'));
+   for(const e of t.statics.querySelectorAll('input'))e.checked=r.static_text_handles.includes(e.value);
+   for(const f of t.fields)f.role.value=r.fields.find(x=>x.tag===f.tag)?.role||'';
+  }
+  for(const row of t.paperRows){const h=row.e.handle,f=m==='flat'?r.fields.find(x=>x.source_handle===h):null;
+   row.choose.value=m==='combined'?(r.paper_geometry_handles.includes(h)?'geometry':r.paper_static_text_handles.includes(h)?'static':'exclude'):(r.geometry_handles.includes(h)?'geometry':r.static_text_handles.includes(h)?'static':f?'field':'exclude');
+   row.choose.dispatchEvent(new Event('change'));if(f){row.tag.value=f.tag;row.role.value=f.role;}
+  }
+  fill(t.res,p.reserved_rect_mm);fill(t.vp,p.viewport_rect_mm);
+  if(m==='combined'){for(const rect of p.paper_reserved_rects_mm)fill(t.addRegion(),rect);fill(t.warning,p.draft_warning_insert_mm);}
+  // No authority/consent or sheet identity carries forward. Even the
+  // current project frame is a decision requiring fresh acknowledgement.
+  t.sample.value='';t.blank.checked=t.mm.checked=t.reserve.checked=false;
+  if(t.font)t.font.checked=t.xdata.checked=false;project.frameConfirm.checked=false;
+  $('mc-choices').value='';
+  try{need(eq(readStationery(),neutral),'Los controles de papelería no reproducen exactamente el perfil.');}
+  catch(e){renderTemplate();invalidate();$('mc-error').textContent=e.message;return false;}
+  invalidate();return true;
  }
  function formChoices(){
   need(project&&templateControls,'Completa el inventario y modo de papelería.');const p=project,t=templateControls,m=mode(),r=inventory.report;
@@ -185,7 +233,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   for(const [i,v] of q.views.entries()){
    const form=views[i];
    if(!tokenId(v.view_id))invalid(form.id,'Usa un ID de vista sin espacios, por ejemplo AR o EQ.');
-   if(!tokenId(v.declared_role))invalid(form.role,'Usa un rol declarado sin espacios, por ejemplo arquitectura-corte.');
+   if(!tokenId(v.declared_role))invalid(form.role,'Usa un ID de rol declarado sin espacios ni tildes (letras, números, punto, guion o guion bajo), por ejemplo arquitectura-corte.');
    if(!sheetId(v.sheet.sheet_id))invalid(form.sheet.sheet_id,'Declara un código de lámina válido sin espacios.');
    if(!sheetId(v.sheet.revision))invalid(form.sheet.revision,'Declara una revisión válida sin espacios.');
    if(!validDate(v.sheet.date))invalid(form.sheet.date,'Fecha de lámina inválida.');
@@ -196,22 +244,10 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
    if(v.context_view_ids.some(k=>!q.views.some(x=>x.view_id===k&&x!==v&&x.storey_step_id===v.storey_step_id&&x.plane_z===v.plane_z)))invalid(form.context.querySelector('input:checked')||form.contextMode,'El contexto requiere otra vista del mismo nivel y plano de referencia.');
    for(const l of v.literal_tag_labels){const a=form.tagsMap.get(l.step_id),xy=l.placement.anchor_m||l.placement.offset_m;if(xy.some(n=>Math.abs(n)>(l.placement.mode==='absolute_xy'?1e7:5)))invalid(a.x,'Coordenada o desplazamiento de Tag fuera de los límites explícitos.');if(!(l.height_m>0&&l.height_m<=1&&l.height_m*1000/q.scale>=1.5&&l.height_m*1000/q.scale<=6))invalid(a.h,'Altura nominal de Tag: entre 1,5 y 6 mm en papel a la escala declarada.');}
   }
-  const req={schema:MODE[m],layout:m==='flat'?r.template.flat_selection.layout:m==='combined'?r.template.combined_selection.layout:r.template.catalog.candidates.find(x=>x.insert_handle===required(t.insert,'INSERT')).layout,static_text_handles:m==='flat'?[]:ticks(t.statics),fields:m==='flat'?[]:t.fields.filter(x=>x.role.value).map(x=>({tag:x.tag,role:x.role.value})),confirm_blank_stationery:t.blank.checked,confirm_paper_mm:t.mm.checked};
-  if(m!=='flat')req.insert_handle=t.insert.value;
-  if(m==='combined'||m==='flat'){
-   req.confirm_standard_font_substitution=t.font.checked;req.confirm_discard_xdata=t.xdata.checked;
-   if(m==='combined')Object.assign(req,{paper_geometry_handles:[],paper_static_text_handles:[],excluded_paper_handles:[]});else req.geometry_handles=[];
-   for(const row of t.paperRows){const decision=required(row.choose,'entidad '+row.e.handle);if(m==='combined')req[decision==='geometry'?'paper_geometry_handles':decision==='static'?'paper_static_text_handles':'excluded_paper_handles'].push(row.e.handle);
-    else if(decision==='geometry')req.geometry_handles.push(row.e.handle);else if(decision==='static')req.static_text_handles.push(row.e.handle);else if(decision==='field')req.fields.push({source_handle:row.e.handle,tag:required(row.tag,'Tag de campo'),role:required(row.role,'rol de campo')});
-   }
-  }
-  const missingRoles=['sheet_id','revision','scale'].filter(k=>!req.fields.some(f=>f.role===k));
-  if(missingRoles.length)invalid(t.fields.find(f=>!f.role.value)?.role||t.fields[0]?.role||t.paperRows.find(x=>x.choose.value==='field')?.role||t.insert||t.paperRows[0]?.choose,'Faltan roles obligatorios de viñeta: '+missingRoles.join(', ')+'.');
-  if(!unique(req.fields.map(f=>f.role)))invalid(t.fields[0]?.role||t.paperRows.find(x=>x.choose.value==='field')?.role,'Roles de viñeta repetidos.');
+  const {request:req,placement:place}=readStationery();
   for(const [el,msg] of [[t.blank,'Confirma expresamente la selección de papelería neutra.'],[t.mm,'Confirma expresamente el papel en milímetros.'],[t.reserve,'Confirma expresamente las regiones y viewport.']])if(!el.checked)invalid(el,msg);
-  if(m==='combined'&&!t.regions.length)invalid(t.groups.regions.body.querySelector('button'),'Agrega al menos una región reservada de papel.');
-  const place={schema:m==='combined'?'office-sheet-placement-combined/v1':'office-sheet-placement/v1',reserved_rect_mm:t.res.map(e=>numeric(e,'región viñeta')),viewport_rect_mm:t.vp.map(e=>numeric(e,'viewport')),confirm_reserved_area:t.reserve.checked};
-  if(m==='combined'){place.paper_reserved_rects_mm=t.regions.map(r=>r.a.map(e=>numeric(e,'región de papel')));place.draft_warning_insert_mm=t.warning.map(e=>numeric(e,'aviso de borrador'));}
+  req.confirm_blank_stationery=t.blank.checked;req.confirm_paper_mm=t.mm.checked;place.confirm_reserved_area=t.reserve.checked;
+  if(m!=='block'){req.confirm_standard_font_substitution=t.font.checked;req.confirm_discard_xdata=t.xdata.checked;}
   const wh={A3:[420,297],A2:[594,420],A1:[841,594]}[q.paper],rect=a=>a[0]>=0&&a[1]>=0&&a[0]<a[2]&&a[1]<a[3]&&a[2]<=wh[0]&&a[3]<=wh[1],sep=(a,b)=>Math.hypot(Math.max(0,a[0]-b[2],b[0]-a[2]),Math.max(0,a[1]-b[3],b[1]-a[3]))>=1;
   if(!rect(place.reserved_rect_mm))invalid(t.res[0],'Área reservada fuera del formato o rectángulo inválido.');
   if(!rect(place.viewport_rect_mm)||!sep(place.reserved_rect_mm,place.viewport_rect_mm))invalid(t.vp[0],'Viewport fuera del formato o sin separación de la viñeta.');
@@ -278,7 +314,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   refresh();
  }
  async function composeRun(confirmed=false){
-  if(!access||busy||otherBusy()||!inventory||confirmed&&(!preview||!$('mc-confirm').checked))return;
+  if(!access||busy||profileBusy||otherBusy()||!inventory||confirmed&&(!preview||!$('mc-confirm').checked))return;
   const old=preview,v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearReview();$('mc-error').textContent='';$('mc-operation').textContent=confirmed?'Reproduciendo composición exacta; no se planifica…':'Revisando decisiones y papelería sin generar geometría…';refresh();
   try{const inv=inventory,fs=files(),choiceBytes=$('mc-advanced').checked?enc.encode($('mc-choices').value):raw(formChoices());need(choiceBytes.byteLength>0&&choiceBytes.byteLength<=CHOICES,'Decisiones fuera de 512 KiB.');const cp=dParse(decode(choiceBytes));
    need(cp.value.schema==='mixed-native-composer-choices/v1'&&cp.value.inventory_sha256===inv.report.inventory_sha256,'Decisiones no vinculadas al inventario exacto.');
@@ -289,6 +325,38 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
    else{const checked=await validateBundle(bytes,old,inv);if(v!==epoch)return;bundle=checked;$('mc-result').hidden=false;$('mc-bundle-sha').textContent='Candidata SHA-256: '+checked.report.bundle_sha256+' · sin plan ni borradores.';}
   }catch(e){if(v===epoch&&!c.signal.aborted){$('mc-error').textContent=e.message;$('mc-diagnostics').textContent=e.message;}}finally{if(v===epoch){busy=false;abort=null;$('mc-operation').textContent='';setBusy(false);refresh();}}
  }
+ async function profileContext(inv,fs,m,v){
+  need(inv&&fs[0]&&fs[1]&&templateControls&&!$('mc-advanced').checked&&v===epoch,'Completa inventario exacto y formulario guiado.');
+  const ids=await selectedPins(fs,v);
+  need(v===epoch&&inventory===inv&&source===fs[0]&&template===fs[1]&&mode()===m&&eq(ids,inv.ids)&&!otherBusy(),'Fuentes, modo o inventario cambiaron. Vuelve a inventariar.');
+  return {templateRaw:inv.parsed.fields.get('template'),mode:m};
+ }
+ function profileAvailable(){return access&&!busy&&!profileBusy&&!otherBusy()&&inventory&&templateControls&&!$('mc-advanced').checked;}
+ async function profileExport(){
+  if(!profileAvailable())return;const v=epoch,inv=inventory,fs=files(),m=mode();profileBusy=true;refresh();$('mc-error').textContent='';
+  try{const decisions=readStationery(),ctx=await profileContext(inv,fs,m,v),result=await profiles.create({...ctx,...decisions});
+   if(v!==epoch||otherBusy())return;download(result.raw,'perfil-papeleria-sin-confirmar.json','application/json');$('mc-profile-status').textContent='Perfil exportado sin permisos ni confirmaciones: '+result.profile.profile_sha256+'.';
+  }catch(e){if(v===epoch)$('mc-error').textContent=e.message;}finally{if(v===epoch){profileBusy=false;refresh();}}
+ }
+ async function profileImport(file){
+  if(!profileAvailable())return;invalidate();const v=epoch,inv=inventory,fs=files(),m=mode();profileBusy=true;refresh();
+  try{need(file&&file.size>0&&file.size<=profiles.MAX,'Perfil fuera de 128 KiB.');const bytes=await file.arrayBuffer();need(v===epoch&&bytes.byteLength===file.size,'Selección de perfil cambió.');
+   const ctx=await profileContext(inv,fs,m,v),result=await profiles.inspect(bytes,ctx);if(v!==epoch||otherBusy())return;
+   pendingProfile={...result,inv,fs,m};$('mc-profile-preview').hidden=false;$('mc-profile-json').textContent=JSON.stringify(result.profile,null,2);
+   const t=inv.report.template,layers=m==='flat'?[t.flat_selection.layer]:m==='combined'?t.combined_selection.layers:[];
+   $('mc-profile-status').textContent='Coinciden plantilla exacta '+result.profile.template_identity.sha256+' · '+result.profile.template_identity.bytes+' bytes · modo '+m+' · layout '+result.profile.request.layout+' · capas '+(layers.join(', ')||'sin selección directa')+' · catálogo '+result.profile.catalog_sha256+'. Huella interna '+result.profile.profile_sha256+'; no acredita autoría, permiso ni aprobación. Revisa las decisiones antes de aplicar.';
+  }catch(e){if(v===epoch)$('mc-error').textContent=e.message;}finally{if(v===epoch){profileBusy=false;refresh();}}
+ }
+ async function profileApply(){
+  if(!profileAvailable()||!pendingProfile)return;const v=epoch,old=pendingProfile;profileBusy=true;refresh();$('mc-error').textContent='';
+  try{const ctx=await profileContext(old.inv,old.fs,old.m,v),result=await profiles.inspect(old.raw,ctx);need(v===epoch&&pendingProfile===old&&!otherBusy(),'Perfil o selección cambió.');
+   if(!applyStationery(profiles.decisions(result.profile),{request:result.profile.request,placement:result.profile.placement}))return;$('mc-profile-status').textContent='Decisiones aplicadas SIN CONFIRMAR. Elige nuevamente la lámina de muestra y declara marco SI, papelería neutra, unidades, regiones y opciones de sustitución/descarte. Las vistas, Tags y datos de proyecto siguen siendo decisiones actuales; no se importaron. Revisa una nueva candidata y plan.';
+  }catch(e){if(v===epoch)$('mc-error').textContent=e.message;}finally{if(v===epoch){profileBusy=false;refresh();}}
+ }
+ $('mc-profile-export').addEventListener('click',profileExport);
+ $('mc-profile-import').addEventListener('input',e=>e.stopPropagation());
+ $('mc-profile-import').addEventListener('change',e=>{e.stopPropagation();const f=e.target.files[0];e.target.value='';profileImport(f);});
+ $('mc-profile-apply').addEventListener('click',profileApply);
  $('mc-source').addEventListener('change',e=>{source=e.target.files[0]||null;e.target.value='';fullReset();});$('mc-template').addEventListener('change',e=>{template=e.target.files[0]||null;e.target.value='';fullReset();});$('mc-tags').addEventListener('change',fullReset);
  $('mc-read').addEventListener('click',()=>inventoryRun());$('mc-read-paper').addEventListener('click',()=>inventoryRun(true));
  $('mc-mode').addEventListener('change',()=>{$('mc-paper-scope').hidden=!['combined','flat'].includes(mode());$('mc-layout').value='';renderLayers();modeReset();});
@@ -301,6 +369,6 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  $('mc-export-current').addEventListener('click',()=>{try{const bytes=$('mc-advanced').checked?enc.encode($('mc-choices').value):raw(formChoices());need(bytes.byteLength>0&&bytes.byteLength<=CHOICES&&dParse(decode(bytes)).value.inventory_sha256===inventory.report.inventory_sha256,'Decisiones no vinculadas al inventario actual.');download(bytes,'decisiones-mixtas-sin-confirmar.json','application/json');}catch(e){$('mc-error').textContent=e.message;$('mc-diagnostics').textContent=e.message;}});
  $('mc-preview').addEventListener('click',()=>composeRun());$('mc-confirm').addEventListener('change',refresh);$('mc-compose').addEventListener('click',()=>composeRun(true));
  $('mc-download-inventory').addEventListener('click',()=>download(inventory?.raw,'inventario-mixto.json','application/json'));$('mc-download-choices').addEventListener('click',()=>download(preview?.choiceBytes,'decisiones-mixtas.json','application/json'));$('mc-download-review').addEventListener('click',()=>download(preview?enc.encode(preview.text):null,'revision-composicion-mixta.json','application/json'));$('mc-download-bundle').addEventListener('click',()=>download(bundle?.raw,'candidata-mixta.json','application/json'));
- $('mc-use-bundle').addEventListener('click',()=>{if(bundle&&!busy&&!otherBusy()){useCandidate(bundle.parts,bundle.files);$('mixed-compose-panel').open=false;}});
+ $('mc-use-bundle').addEventListener('click',()=>{if(bundle&&!busy&&!profileBusy&&!otherBusy()){useCandidate(bundle.parts,bundle.files);$('mixed-compose-panel').open=false;}});
  refresh();return {refresh};
 };

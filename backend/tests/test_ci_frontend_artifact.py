@@ -168,7 +168,7 @@ def test_archived_review_receipts_remain_required_on_workspace_shard():
     assert match is not None
     moved=re.findall(r'smoke_([a-z0-9_]+)\.py',match[1])
     assert moved==['release_review_package','review_archive_replay','review_archive_receipt',
-                   'document_review_declarations','document_review_receipt','receipt_inspector','literal_receipt_inspector']
+                   'document_review_declarations','document_review_receipt','receipt_inspector','literal_receipt_inspector','native_draft_receipt']
     assert all(text.count(f'python scripts/smoke_{name}.py')==1 for name in moved)
     # Preserve the native original-analysis browser executable override, and
     # independent strict-source replay on the release shard.
@@ -341,12 +341,24 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_combined_drawing_portal.py')==1
     assert 'python scripts/smoke_local_drawing_composer.py' in match[1]
     assert text.count('python scripts/smoke_local_drawing_composer.py')==1
+    assert 'python scripts/smoke_local_guided_ordinary.py' in match[1]
+    assert text.count('python scripts/smoke_local_guided_ordinary.py')==1
+    assert 'python scripts/smoke_local_native_stationery_profile.py' in match[1]
+    assert text.count('python scripts/smoke_local_native_stationery_profile.py')==1
+    # The mandatory raw drawing composer smoke already executes the exact
+    # adversarial exercise, so intentionally do not launch it twice.
+    composer=(ROOT/'scripts/smoke_local_drawing_composer.py').read_text()
+    assert 'from smoke_local_drawing_composer_adversarial import exercise' in composer
+    assert 'exercise(b,files,inv,choice,expected,drawing.canonical(order),ASSETS)' in composer
+    assert 'python scripts/smoke_local_drawing_composer_adversarial.py' not in text
     assert 'python scripts/smoke_local_mixed_drawing_portal.py' in match[1]
     assert text.count('python scripts/smoke_local_mixed_drawing_portal.py')==1
     assert 'python scripts/smoke_local_labelled_mixed_drawing_portal.py' in match[1]
     assert text.count('python scripts/smoke_local_labelled_mixed_drawing_portal.py')==1
     assert 'python scripts/smoke_guided_mixed_composer_portal.py' in match[1]
     assert text.count('python scripts/smoke_guided_mixed_composer_portal.py')==1
+    assert 'python scripts/smoke_mixed_stationery_profile.py' in match[1]
+    assert text.count('python scripts/smoke_mixed_stationery_profile.py')==1
     for script in ('smoke_local_portal_composer.py','smoke_local_portal_composer_adversarial.py'):
         assert f'python scripts/{script}' in match[1]
         assert text.count(f'python scripts/{script}')==1

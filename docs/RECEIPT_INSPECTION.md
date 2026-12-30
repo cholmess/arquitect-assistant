@@ -28,3 +28,65 @@ vigencia, aprobación o presentación. Se adjunta exclusivamente como recibido,
 sin persistir contenido del recibo o cambiar el estado a revisado.
 
 En una constancia compacta de replay archivado, los bloqueos declarados deben poder explicarse por el número de vínculos no coincidentes, láminas/cambios sin vínculo y a lo sumo un bloqueo de control. Sin el expediente no se puede identificar qué fila se bloqueó. El navegador enlaza también el estado, digest propio, conteos, referencias y alcance mostrados al JSON seleccionado; una respuesta que reutiliza la huella correcta pero convierte un bloqueado en pendiente no permite adjuntar. Una constancia completamente inventada y coherente puede pasar sólo como declaración autocontenida no autenticada, nunca como replay independiente, revisión ni presentación.
+
+### Recibos de borrador nativo IFC
+
+Se admiten los recibos JSON exactos de `drawing-production-work-order-receipt/v1`,
+`declared-ifc-native-receipt/v1` y
+`declared-ifc-native-literal-tags-receipt/v1` (máximo 128 KiB cada uno).
+Usa **Inspeccionar y adjuntar recibo** desde el requisito y revisión elegidos en
+el expediente, selecciona exclusivamente el JSON y, después de revisar el
+resumen, pulsa **Adjuntar como recibido**. Se conserva sólo metadato de la
+evidencia (nombre, revisión, tamaño y SHA-256); guarda el original por separado.
+No se modifica el estado del requisito ni se asocia a un proyecto de forma
+automática.
+
+El motor aislado verifica el digest canónico, campos exactos, marcadores y
+banderas declarados, identidades y límites de bytes, rutas y códigos únicos,
+conteos de láminas/artefactos/trazos, coherencia de vistas/contexto y, cuando
+corresponda, selección literal de Tags, identidad STEP/GUID/clase posible en
+un esquema instalado, fuente/Tag SHA, anclaje declarado y colisión conservadora
+entre etiquetas. Sólo se evalúan las declaraciones presentes; un recibo mixto
+no contiene todos los roles, planos de corte, límites de viewport ni la escala
+del plan, y esa información no se inventa. El resumen del navegador se liga
+al JSON exacto seleccionado; ningún resultado de inspección prueba origen o
+visibilidad de un archivo real, la actualidad de las fuentes, fidelidad
+gráfica, aprobación profesional ni reproducibilidad de un ZIP. La verificación
+de originales y/o paquete requiere el flujo correspondiente por separado.
+
+La inspección de estos recibos nativos también descarta contradicciones de
+conteos con los límites reales de extracción/paquete: en una lámina ordinaria
+la especialidad incluye los trazos de arquitectura más sus propios trazos
+positivos; en vistas mixtas se exige una solución entera positiva de los
+conteos declarados de vistas primarias y su contexto explícito, dentro de
+una búsqueda acotada que se abstiene si no logra una prueba de factibilidad.
+Los distintos miembros DXF/PDF no pueden declarar una misma huella de bytes.
+Esto no identifica las líneas originales ni demuestra el alcance de una
+fuente: no se reabren los originales o el ZIP. Cambiar el requisito o su
+revisión invalida la inspección pendiente; adjuntar vuelve a cotejar el
+alcance vigente y conserva únicamente metadatos de evidencia recibida.
+
+The workspace browser acceptance creates actual ordinary and labelled mixed
+native draft receipts using the isolated worker and passes them through the
+multipart inspection endpoint. It verifies the exact response bytes and
+receipt digest, then explicitly attaches received-only metadata to a chosen
+requirement/revision. Altered summaries, resealed false approval, and stale
+revision or project selection in another tab must not attach. The smoke
+never uploads native sources or the draft archive, and does not establish
+receipt authenticity, approval or scope correspondence.
+
+### Independent fictional coordinator handoff
+
+A separate operator opened the actual built portfolio, created a fictional
+project/technical-delivery checklist, added the explicit native-drawing
+requirement for the training sheets, and declared revision DEMO-R0. The operator
+read the optional workflow guide, independently matched the previous synthetic
+native plan and ZIP to the exact receipt, then selected only that JSON in the
+inspector. The dialog showed the chosen project, requirement and revision and
+the lack of source/ZIP replay or authenticated approval. After explicit receipt
+attachment, the portfolio showed one of six requirements received, zero
+reviewed and zero presented. Refresh preserved the state and the exported
+project JSON was byte-identical. Only receipt metadata and history were
+stored, with review and submission null; the four synthetic originals were
+unchanged. This is evidence of a bounded handoff in a fictional project, not
+proof of real-office usability, human savings, source authenticity or approval.

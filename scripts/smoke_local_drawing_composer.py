@@ -25,7 +25,7 @@ def run():
             f=lambda n,data=None:{'name':n,'mimeType':'application/octet-stream','buffer':files[n] if data is None else data}
             def choose():page.locator('#dc-models').set_input_files([f('arq.ifc'),f('san.ifc')]);page.locator('#dc-template').set_input_files(f('office.dxf'))
             def inventory():
-                page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('block');expect(page.locator('#dc-preview')).to_be_enabled()
+                page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('block');page.locator('#dc-advanced').check();expect(page.locator('#dc-preview')).to_be_enabled()
             def download(label):
                 with page.expect_download() as d:page.get_by_role('button',name=label,exact=True).click()
                 return Path(d.value.path()).read_bytes()
@@ -48,14 +48,14 @@ def run():
             for tag,role,point in (("REV","revision",(230,25)),("SCALE","scale",(300,25))):
                 field=layout.add_text("PRIVATE_OLD",height=2.5,dxfattribs={"insert":point,"layer":"TITLE"});flat_req["fields"].append({"source_handle":field.dxf.handle,"tag":tag,"role":role,"value":"OLD"})
             out=io.StringIO();doc.write(out);flat_blob=out.getvalue().encode(doc.output_encoding);flat_files={**files,"office.dxf":flat_blob}
-            page.locator('#dc-template').set_input_files(f('office.dxf',flat_blob));page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('flat');page.locator('#dc-layout').select_option('SHEET');page.locator('#dc-layers input[value="TITLE"]').check();page.locator('#dc-paper').click();page.locator('#dc-choices-section').wait_for();expect(page.locator('#dc-operation')).to_be_empty()
+            page.locator('#dc-template').set_input_files(f('office.dxf',flat_blob));page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('flat');page.locator('#dc-layout').select_option('SHEET');page.locator('#dc-layers input[value="TITLE"]').check();page.locator('#dc-paper').click();page.locator('#dc-choices-section').wait_for();expect(page.locator('#dc-operation')).to_be_empty();page.locator('#dc-advanced').check()
             fi=download('Descargar inventario exacto JSON');assert fi==core.inventory(['arq.ifc','san.ifc'],'office.dxf',flat_files,flat_selection={'layout':'SHEET','layer':'TITLE'})
             fc=copy.deepcopy(choices_from_order(order,fi));flat_req.pop('source_sha256');flat_req['fields']=[{k:v for k,v in field.items() if k!='value'} for field in flat_req['fields']];fc['template_selection']['request']=flat_req;fc['template_selection']['placement']['reserved_rect_mm']=[195,2,415,50];fr=drawing.canonical(fc)
             page.locator('#dc-choices').fill(fr.decode());page.locator('#dc-preview').click();page.locator('#dc-confirm-section').wait_for();fp=core.compose(fi,fr,flat_files);assert page.locator('#dc-preview-json').text_content().encode()==fp;page.locator('#dc-confirm').check();page.locator('#dc-compose').click();page.locator('#dc-result').wait_for();assert download('Descargar orden de dibujo JSON exacta')==core.compose(fi,fr,flat_files,json.loads(fp)['required_template_confirmation_sha256'])
             # Actual combined paper catalog requires explicit observed layout and layers.
             from test_combined_native_stationery import combined_template
             blob,req,place=combined_template();combined_files={**files,"office.dxf":blob};page.locator('#dc-template').set_input_files(f('office.dxf',blob));page.locator('#dc-read').click();page.locator('#dc-observed').wait_for();page.locator('#dc-mode').select_option('combined');page.locator('#dc-layout').select_option('PAPER');assert page.locator('#dc-paper').is_disabled()
-            page.locator('#dc-layers input[value="0"]').check();page.locator('#dc-layers input[value="GUIDE"]').check();page.locator('#dc-paper').click();page.locator('#dc-choices-section').wait_for();expect(page.locator('#dc-operation')).to_be_empty()
+            page.locator('#dc-layers input[value="0"]').check();page.locator('#dc-layers input[value="GUIDE"]').check();page.locator('#dc-paper').click();page.locator('#dc-choices-section').wait_for();expect(page.locator('#dc-operation')).to_be_empty();page.locator('#dc-advanced').check()
             i2=download('Descargar inventario exacto JSON');assert i2==core.inventory(['arq.ifc','san.ifc'],'office.dxf',combined_files,combined_selection={'layout':'PAPER','layers':['0','GUIDE']});assert 'handle' in page.locator('#dc-paper-entities').text_content()
             c2=choices_from_order(order,i2);req.pop('source_sha256');req.pop('declared_paper');req['fields']=[{k:v for k,v in f.items() if k!='value'} for f in req['fields']];c2['template_selection']['request']=req;c2['template_selection']['placement']=place;raw2=drawing.canonical(c2);page.locator('#dc-choices').fill(raw2.decode())
             # A real preview altered to claim professional approval is blocked by the client.

@@ -7,7 +7,14 @@ valores de viñeta de una lámina de muestra. El CLI no añade rutas, no lee dir
 por búsqueda automática, no ejecuta geometría ni modifica archivos fuente.
 
 El portal local optativo ofrece el mismo inventario y compositor mediante
-selección de originales, catálogo observado y editor JSON explícito de decisiones.
+selección de originales, catálogo observado, formulario sin JSON obligatorio
+y editor JSON avanzado explícito de decisiones. Antes de ofrecer una confirmación,
+el navegador reconstruye la orden exacta y exige una asignación STEP/GUID observada
+y distinta por cada fuente y alias, además de un registro de láminas que cubra
+exactamente todas las combinaciones nivel/especialidad. Rechaza también
+contradicciones de identidad de nivel/ancestría dentro de una fuente; no supone
+equivalencia entre GUID de diferentes IFC. El servidor sigue releyendo originales:
+estas comprobaciones no prueban registro geométrico ni autoridad.
 Ver [guía del portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md); no habilita
 ninguna ruta pública ni producción por defecto.
 
@@ -166,3 +173,77 @@ only a read-only local source inventory proof, not time/ROI evidence.
 Aggregate `scripts/benchmark_results/drawing_order_inventory_licensed.json`;
 reproduce on exact licensed local source with
 `python scripts/benchmark_drawing_order_inventory.py /path/A.ifc`.
+
+### Formulario guiado local (sin editar JSON)
+
+Después del inventario exacto, elige el modo de papelería (bloque, plano o
+combinado; los dos últimos requieren catálogo explícito de layout/capas).
+El portal muestra un formulario guiado ordinario. Comienza sin elecciones de
+proyecto, coordenadas, escala, etiquetas, especialidades, niveles, corte,
+campos de lámina o viñeta. Una especialidad distinta por IFC, incluida
+arquitectura. Agrega cada nivel lógico y declara sus coordenadas/banda;
+elige para *cada* fuente el STEP/GUID observado, no el nombre. Los datos de
+lámina se completan separadamente para todas las combinaciones de nivel y
+especialidad declaradas. La cuadrícula es solamente una lista de ámbitos
+declarados; no infiere un diseño.
+
+Elige la lámina de muestra, el INSERT observado o las entidades directas,
+los roles de los campos, selecciones/exclusiones explícitas, regiones y
+confirmaciones de papelería. El formulario construye las mismas decisiones
+`drawing-production-choices/v1` que el editor previo. El botón opcional
+«Revisar decisiones del formulario como JSON» o la casilla de modo avanzado
+permite revisar/importar decisiones; no es una confirmación. Cambiar una
+decisión, modo, original, región o editor invalida la revisión y candidata.
+Sólo después de revisar la composición exacta se puede seleccionar la
+orden candidata para el **plan separado** y su segunda confirmación
+explícita; no se genera ningún dibujo automáticamente.
+
+`scripts/smoke_local_guided_ordinary.py` recorre Chromium móvil con dos IFC
+sintéticos originales: arquitectura y una especialidad, las tres variantes
+de papelería, composición exacta cotejada contra el servidor y edición que
+revoca el consentimiento. La variante de bloque ejecuta además el plan y
+obtiene dos pares DXF/PDF con recibo independiente. Es prueba funcional de
+flujo sin JSON manual, no tiempo humano, ahorro ni demostración comercial.
+
+### Perfil reutilizable de papelería exacta (sin confirmar)
+
+Tras inventariar los originales y elegir el modo/layout/capas actuales, abre
+«Perfil reutilizable de papelería exacta». El formulario guiado permite
+descargar un archivo `office-native-stationery-profile/v1` con la selección
+explícita de INSERT/handles, mapeos de roles (sin valores de campos), y
+rectángulos/declaraciones numéricas de ubicación de papelería. No guarda
+archivo IFC, nombre de plantilla, proyecto, orden, escala, lámina de muestra,
+revisiones, geometría, etiquetas, permisos ni confirmaciones. No utiliza
+almacenamiento del navegador.
+
+El perfil queda restringido al **tamaño y SHA-256 exactos** del DXF original,
+modo y catálogo exacto de plantilla, layout y capas observadas. Un archivo
+renombrado con idénticos bytes y catálogo puede coincidir; un archivo distinto
+con el mismo nombre no. Al importar se vuelve a comprobar el archivo original
+seleccionado, el catálogo actualmente verificado, las estructuras y los
+handles/roles. Los números se exportan y vuelven a leer en una forma canónica
+compatible con el analizador estricto (también coordenadas pequeñas como
+`1e-05`); una representación numérica distinta no puede aprovechar la huella
+de un perfil ya exportado. La huella interna del perfil sólo prueba consistencia de las
+decisiones declaradas, no su origen, autorización, seguridad ni aprobación.
+
+Primero revisa el perfil y la coincidencia visible de las huellas. **Aplicar
+decisiones del perfil sin confirmar** es una acción separada: conserva las
+decisiones de papelería únicamente, deja intactos los valores de proyecto y
+fuentes actuales y exige elegir de nuevo lámina de muestra y confirmar
+coordenadas comunes, papelería autorizada, unidades, regiones, sustitución
+de fuentes/descartes si proceden. Se comprueba que el formulario releyó
+exactamente las mismas decisiones; si un control no admite un valor sin
+cambios, se muestra un error y la selección permanece sin confirmar. Cambiar
+la selección, los roles, el modo o pasar al editor avanzado durante la lectura
+revoca esa importación pendiente. La candidata anterior se invalida; no se
+ejecuta ni prepara un plan automáticamente. Los controles del servidor de
+viñeta, layout y compatibilidad siguen siendo obligatorios antes de confirmar
+la composición y, después, el plan de dibujo independiente.
+
+`scripts/smoke_local_native_stationery_profile.py` usa dos proyectos
+sintéticos distintos y una plantilla original de entrenamiento con seis
+campos, cinco decisiones directas de papel y 34 entradas numéricas. Reutiliza
+sólo esas decisiones en la segunda composición, con archivos IFC nuevos y
+DXF renombrado byte a byte idéntico. Es un indicador de controles reutilizados,
+no una medición de tiempo humano, ahorro ni éxito en una oficina real.
