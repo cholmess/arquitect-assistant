@@ -1,273 +1,215 @@
-from reportlab.lib.pagesizes import letter, A4
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import inch
-from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from datetime import datetime
+"""PDF rendering of server-derived preliminary estimates.
+
+ReportLab Paragraph parses markup including image and hyperlink directives. All
+dynamic text, including calculator messages and values declared in the CIP, is
+encoded once as literal text before it reaches that parser. Templates are
+static, with no user-supplied Flowable, font, file path, URI or markup.
+"""
+from datetime import datetime, timezone
 import io
-from typing import Dict, List, Any
+import math
+from typing import Any
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+UNVERIFIED = (
+    "ESTIMACIÓN PRELIMINAR. NO ES PERMISO, APROBACIÓN PROFESIONAL "
+    "NI VERIFICACIÓN DE CUMPLIMIENTO URBANÍSTICO."
+)
+SCOPE = (
+    "Los datos del certificado son declarados y no autenticados por este informe. "
+    "El resultado corresponde únicamente a las operaciones aritméticas del escenario, "
+    "no determina edificabilidad legal, cabida arquitectónica efectiva ni autorizaciones. "
+    "Requiere revisar el CIP vigente, instrumentos de planificación aplicables y "
+    "las condiciones particulares del predio con el profesional competente."
+)
+
+
+def _literal(value: Any) -> str:
+    # None is missing data, not a zero. Controls (including RTL overrides) must
+    # not visually falsify the displayed provenance or interrupt XML parsing.
+    if value is None:
+        return "No informado"
+    value = str(value)
+    if len(value) > 2048 or any(
+        (ord(c) < 32 and c not in "\n\r\t")
+        or 0x7F <= ord(c) <= 0x9F
+        or 0x202A <= ord(c) <= 0x202E
+        or 0x2066 <= ord(c) <= 0x2069
+        or 0xD800 <= ord(c) <= 0xDFFF
+        for c in value
+    ):
+        raise ValueError("Texto fuera de los límites del informe.")
+    return escape(value)
+
+
+def _number(value, unit="", decimals=1):
+    if value is None:
+        return "No informado"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Valor numérico inválido.")
+    if isinstance(value, int):
+        return f"{value}{unit}"
+    if not math.isfinite(value):
+        raise ValueError("Valor numérico inválido.")
+    # Preserve effective numeric inputs, including sub-decimal values, rather
+    # than printing misleading zeros. Use the shortest exact float text for
+    # values that differ at presentation precision or require large exponents.
+    text = f"{value:.{decimals}f}" if abs(value) < 1e15 and round(value, decimals) == value else str(value)
+    return text + unit
+
 
 class ReportGenerator:
     def __init__(self):
         self.styles = getSampleStyleSheet()
-        self._setup_custom_styles()
-    
-    def _setup_custom_styles(self):
-        """Configura estilos personalizados para el reporte"""
-        # Estilo para título
-        self.title_style = ParagraphStyle(
-            'CustomTitle',
-            parent=self.styles['Heading1'],
-            fontSize=18,
-            spaceAfter=30,
-            alignment=TA_CENTER,
-            textColor=colors.darkblue
-        )
-        
-        # Estilo para subtítulos
-        self.subtitle_style = ParagraphStyle(
-            'CustomSubtitle',
-            parent=self.styles['Heading2'],
-            fontSize=14,
-            spaceAfter=12,
-            spaceBefore=20,
-            textColor=colors.darkgreen
-        )
-        
-        # Estilo para texto normal
-        self.normal_style = ParagraphStyle(
-            'CustomNormal',
-            parent=self.styles['Normal'],
-            fontSize=10,
-            spaceAfter=6,
-            alignment=TA_LEFT
-        )
-        
-        # Estilo para resultados (aprobado/rechazado)
-        self.result_style = ParagraphStyle(
-            'ResultStyle',
-            parent=self.styles['Heading2'],
-            fontSize=16,
-            spaceAfter=15,
-            alignment=TA_CENTER
-        )
-    
-    def generate_cabida_report(self, 
-                              certificate_data: Dict[str, Any],
-                              calculation_result: Dict[str, Any],
-                              parameters: Dict[str, Any]) -> bytes:
-        """Genera reporte PDF completo de cálculo de cabidas"""
-        
-        buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4, 
-                               rightMargin=72, leftMargin=72,
-                               topMargin=72, bottomMargin=18)
-        
-        story = []
-        
-        # Título del reporte
-        story.append(Paragraph("INFORME DE CÁLCULO DE CABIDAS OGUC", self.title_style))
-        story.append(Spacer(1, 20))
-        
-        # Información del certificado
-        story.append(Paragraph("DATOS DEL CERTIFICADO DE INFORMACIONES PREVIAS", self.subtitle_style))
-        story.append(self._create_certificate_table(certificate_data))
-        story.append(Spacer(1, 20))
-        
-        # Parámetros de cálculo
-        story.append(Paragraph("PARÁMETROS DE CÁLCULO", self.subtitle_style))
-        story.append(self._create_parameters_table(parameters))
-        story.append(Spacer(1, 20))
-        
-        # Resultados del cálculo
-        story.append(Paragraph("RESULTADOS DEL CÁLCULO", self.subtitle_style))
-        story.append(self._create_results_table(calculation_result))
-        
-        # Estado de cumplimiento
-        compliance_color = colors.green if calculation_result['compliance_status'] == 'APROBADO' else colors.red
-        compliance_text = f"✅ APROBADO" if calculation_result['compliance_status'] == 'APROBADO' else "❌ RECHAZADO"
-        
-        result_style_with_color = ParagraphStyle(
-            'ResultWithColor',
-            parent=self.result_style,
-            textColor=compliance_color
-        )
-        story.append(Paragraph(compliance_text, result_style_with_color))
-        story.append(Spacer(1, 20))
-        
-        # Motivos de rechazo (si aplica)
-        if calculation_result.get('rejection_reasons'):
-            story.append(Paragraph("MOTIVOS DE RECHAZO", self.subtitle_style))
-            for reason in calculation_result['rejection_reasons']:
-                story.append(Paragraph(f"• {reason}", self.normal_style))
-            story.append(Spacer(1, 20))
-        
-        # Recomendaciones
-        if calculation_result.get('recommendations'):
-            story.append(Paragraph("RECOMENDACIONES", self.subtitle_style))
-            for rec in calculation_result['recommendations']:
-                story.append(Paragraph(f"• {rec}", self.normal_style))
-            story.append(Spacer(1, 20))
-        
-        # Información legal
-        story.append(PageBreak())
-        story.append(Paragraph("INFORMACIÓN LEGAL Y NORMATIVA", self.subtitle_style))
-        story.extend(self._create_legal_info())
-        
-        # Pie de página
-        story.append(Spacer(1, 30))
-        story.append(Paragraph(f"Reporte generado el: {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}", 
-                               self.normal_style))
-        story.append(Paragraph("Sistema Arquitect Assistant - Cálculo OGUC v1.0", 
-                               self.normal_style))
-        
-        doc.build(story)
-        buffer.seek(0)
-        return buffer.getvalue()
-    
-    def _create_certificate_table(self, certificate_data: Dict[str, Any]) -> Table:
-        """Crea tabla con datos del certificado"""
-        data = [
-            ['Campo', 'Valor'],
-            ['Rol del Predio', certificate_data.get('rol', 'No especificado')],
-            ['Dirección', certificate_data.get('direccion', 'No especificada')],
-            ['Comuna', certificate_data.get('comuna', 'No especificada')],
-            ['Superficie Terreno', f"{certificate_data.get('superficie_terreno', 0):.1f} m²"],
-            ['Uso de Suelo', certificate_data.get('uso_suelo', 'No especificado')],
-            ['Zona', certificate_data.get('zona', 'No especificada')],
-            ['Propietario', certificate_data.get('nombre_propietario', 'No especificado')]
-        ]
-        
-        table = Table(data, colWidths=[2.5*inch, 4*inch])
+        self.title = ParagraphStyle("ReportTitle", parent=self.styles["Heading1"],
+                                    fontSize=17, leading=20, spaceAfter=14,
+                                    textColor=colors.HexColor("#242924"))
+        self.heading = ParagraphStyle("ReportHeading", parent=self.styles["Heading2"],
+                                      fontSize=12, leading=14, spaceBefore=12, spaceAfter=8,
+                                      textColor=colors.HexColor("#44543a"))
+        self.body = ParagraphStyle("ReportBody", parent=self.styles["Normal"],
+                                   fontSize=9, leading=12, spaceAfter=5)
+        self.cell = ParagraphStyle("ReportCell", parent=self.body, spaceAfter=0)
+        self.warning = ParagraphStyle("ReportWarning", parent=self.body,
+                                      fontName="Helvetica-Bold", textColor=colors.HexColor("#953a2c"))
+
+    @staticmethod
+    def validate_certificate_text(certificate):
+        """Validate visible text only; raw extracted document text is not rendered."""
+        for field in ("rol", "direccion", "comuna", "uso_suelo", "zona", "nombre_propietario"):
+            _literal(certificate.get(field))
+
+    def _text(self, value, style=None):
+        return Paragraph(_literal(value), style or self.body)
+
+    def _table(self, rows):
+        table = Table([[self._text(label, self.cell), self._text(value, self.cell)] for label, value in rows],
+                      colWidths=[175, 310], hAlign="LEFT", repeatRows=1)
         table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e9de")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEBELOW", (0, 0), (-1, -1), .35, colors.HexColor("#c5c8c0")),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ]))
-        
         return table
-    
-    def _create_parameters_table(self, parameters: Dict[str, Any]) -> Table:
-        """Crea tabla con parámetros de cálculo"""
-        data = [
-            ['Parámetro', 'Valor'],
-            ['Pisos Solicitados', str(parameters.get('floors', 0))],
-            ['Tipo de Zona', parameters.get('zone_type', 'No especificado').title()],
-            ['Superficie Mínima Vivienda', f"{parameters.get('min_dwelling_area', 40):.1f} m²"],
-            ['Altura Máxima', f"{parameters.get('max_height', 0):.1f} m"],
-            ['Coeficiente Constructibilidad', str(parameters.get('constructibility_coef', 0))],
-            ['Porcentaje Ocupación', f"{parameters.get('occupation_percentage', 0):.1f}%"]
-        ]
-        
-        table = Table(data, colWidths=[2.5*inch, 4*inch])
-        table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.lightblue),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.lightgrey),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black)
-        ]))
-        
-        return table
-    
-    def _create_results_table(self, calculation_result: Dict[str, Any]) -> Table:
-        """Crea tabla con resultados del cálculo"""
-        data = [
-            ['Indicador', 'Resultado'],
-            ['Superficie Total Terreno', f"{calculation_result.get('total_surface', 0):.1f} m²"],
-            ['Cabida Máxima Edificación', f"{calculation_result.get('max_building_surface', 0):.1f} m²"],
-            ['Superficie Máxima Emplazamiento', f"{calculation_result.get('max_occupation_surface', 0):.1f} m²"],
-            ['Pisos Permitidos', str(calculation_result.get('allowed_floors', 0))],
-            ['Altura Máxima Permitida', f"{calculation_result.get('max_height', 0):.1f} m"],
-            ['Unidades Vivienda Máximas', str(calculation_result.get('dwelling_units_max', 0))],
-            ['Utilización Coeficiente', f"{calculation_result.get('constructibility_utilization', 0):.1f}%"]
-        ]
-        
-        table = Table(data, colWidths=[2.5*inch, 4*inch])
-        table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgreen),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.lightyellow),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black)
-        ]))
-        
-        return table
-    
-    def _create_legal_info(self) -> List[Paragraph]:
-        """Crea sección de información legal"""
-        legal_text = [
-            "<b>Base Legal:</b>",
-            "• Ordenanza General de Urbanismo y Construcciones (OGUC)",
-            "• Decreto Supremo N° 47 de 1992, MINVU",
-            "• Plan Regulador Comunal respectivo",
-            "",
-            "<b>Normativas Aplicadas:</b>",
-            "• Artículo 2.6.3. del OGUC: Coeficiente de constructibilidad",
-            "• Artículo 2.6.4. del OGUC: Superficie de emplazamiento",
-            "• Artículo 2.6.5. del OGUC: Altura de edificación",
-            "• Artículo 4.1.2. del OGUC: Superficie mínima de vivienda",
-            "",
-            "<b>Disposiciones Generales:</b>",
-            "• Los cálculos se basan en la información proporcionada en el Certificado de Informaciones Previas",
-            "• Se aplican las restricciones específicas según tipo de zona",
-            "• Los resultados están sujetos a verificación municipal",
-            "",
-            "<b>Nota Importante:</b>",
-            "Este informe es una herramienta de apoyo y no reemplaza la evaluación profesional ni la aprobación municipal. "
-            "Se recomienda consultar con un arquitecto o ingeniero civil para la validación final del proyecto."
-        ]
-        
-        paragraphs = []
-        for text in legal_text:
-            paragraphs.append(Paragraph(text, self.normal_style))
-        
+
+    def _certificate(self, certificate):
+        return self._table([
+            ("Campo declarado", "Valor no autenticado"),
+            ("Rol del predio", certificate.get("rol")),
+            ("Dirección", certificate.get("direccion")),
+            ("Comuna", certificate.get("comuna")),
+            ("Superficie del terreno", _number(certificate.get("superficie_terreno"), " m²")),
+            ("Uso de suelo", certificate.get("uso_suelo")),
+            ("Zona declarada del CIP", certificate.get("zona")),
+            ("Propietario declarado", certificate.get("nombre_propietario")),
+        ])
+
+    def _parameters(self, parameters):
+        sources = parameters.get("input_sources", {})
+        source_labels = {
+            "certificate_extracted": "extracción declarada",
+            "operator_declared": "declarado por operador",
+            "unspecified": "procedencia no especificada",
+        }
+
+        def source(field):
+            return " (" + source_labels.get(sources.get(field), "procedencia no especificada") + ")"
+
+        return self._table([
+            ("Parámetro efectivo", "Valor / fuente"),
+            ("Pisos solicitados (escenario)", _number(parameters.get("floors"), decimals=0)),
+            ("Uso simulado", parameters.get("zone_type")),
+            ("Altura por piso (supuesto)", _number(parameters.get("floor_height_m"), " m", 2)),
+            ("Superficie por vivienda (supuesto)",
+             _number(parameters.get("min_dwelling_area"), " m²") if parameters.get("zone_type") in ("residencial", "mixto") and parameters.get("min_dwelling_area") is not None else "No aplica"),
+            ("Superficie del terreno", _number(parameters.get("surface_area"), " m²") + source("superficie_terreno")),
+            ("Altura límite declarada del CIP", _number(parameters.get("max_height"), " m") + source("altura_maxima")),
+            ("Coeficiente declarado del CIP", _number(parameters.get("constructibility_coef"), decimals=3) + source("coeficiente_constructibilidad")),
+            ("Porcentaje de ocupación declarado del CIP", _number(parameters.get("occupation_percentage"), "%") + source("porcentaje_ocupacion")),
+        ])
+
+    def _results(self, result):
+        return self._table([
+            ("Indicador aritmético", "Estimación"),
+            ("Superficie por constructibilidad", _number(result.get("constructibility_limit_surface"), " m²")),
+            ("Superficie por ocupación y pisos", _number(result.get("occupation_floor_limit_surface"), " m²")),
+            ("Cabida teórica acotada", _number(result.get("max_building_surface"), " m²")),
+            ("Emplazamiento teórico", _number(result.get("max_occupation_surface"), " m²")),
+            ("Pisos modelados", _number(result.get("allowed_floors"), decimals=0)),
+            ("Unidades de vivienda (cota aritmética)",
+             _number(result.get("dwelling_units_max"), decimals=0) if result.get("dwelling_units_max") is not None else "No aplica"),
+            ("Utilización teórica de constructibilidad", _number(result.get("constructibility_utilization"), "%")),
+        ])
+
+    def _limitations(self, result):
+        paragraphs = [self._text("Alcance y revisión profesional", self.heading), self._text(SCOPE)]
+        for label, key in (
+            ("Limitaciones del cálculo", "limitations"),
+            ("Observaciones del cálculo", "rejection_reasons"),
+            ("Recomendaciones del cálculo", "recommendations"),
+        ):
+            messages = result.get(key, [])
+            if messages:
+                paragraphs.append(self._text(label, self.heading))
+                paragraphs.extend(self._text("• " + str(message)) for message in messages)
         return paragraphs
-    
-    def generate_summary_report(self, results: List[Dict[str, Any]]) -> bytes:
-        """Genera reporte resumen de múltiples cálculos"""
+
+    def _footer(self, canvas, doc):
+        # Every page carries the scope even if separated from its cover.
+        canvas.saveState()
+        canvas.setFillColor(colors.HexColor("#953a2c"))
+        canvas.setFont("Helvetica-Bold", 8)
+        canvas.drawString(50, 30, "ESTIMACIÓN PRELIMINAR · NO ES PERMISO")
+        canvas.drawRightString(A4[0] - 50, 30, f"Pág. {doc.page}")
+        canvas.restoreState()
+
+    def _build(self, story):
         buffer = io.BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4)
-        story = []
-        
-        story.append(Paragraph("RESUMEN DE CÁLCULOS DE CABIDA", self.title_style))
-        story.append(Spacer(1, 20))
-        
-        for i, result in enumerate(results, 1):
-            story.append(Paragraph(f"CÁLCULO #{i}", self.subtitle_style))
-            
-            # Tabla resumen
-            data = [
-                ['Proyecto', result.get('project_name', f'Proyecto {i}')],
-                ['Estado', result.get('compliance_status', 'Desconocido')],
-                ['Cabida Máxima', f"{result.get('max_building_surface', 0):.1f} m²"],
-                ['Unidades Máximas', str(result.get('dwelling_units_max', 0))]
-            ]
-            
-            table = Table(data, colWidths=[3*inch, 3*inch])
-            table.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('GRID', (0, 0), (-1, -1), 1, colors.black)
-            ]))
-            
-            story.append(table)
-            story.append(Spacer(1, 15))
-        
-        doc.build(story)
-        buffer.seek(0)
+        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=50, leftMargin=50,
+                                topMargin=48, bottomMargin=48, title="Estimación preliminar de cabida",
+                                author="Edivetra")
+        story.append(Spacer(1, 15))
+        story.append(self._text("Edivetra · Generado en UTC: " + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")))
+        doc.build(story, onFirstPage=self._footer, onLaterPages=self._footer)
         return buffer.getvalue()
+
+    def generate_cabida_report(self, certificate_data: dict, calculation_result: dict, parameters: dict) -> bytes:
+        story = [
+            self._text("Estimación preliminar de cabida", self.title),
+            self._text(UNVERIFIED, self.warning),
+            self._text("Datos declarados del certificado", self.heading),
+            self._certificate(certificate_data),
+            self._text("Parámetros efectivos del escenario", self.heading),
+            self._parameters(parameters),
+            self._text("Cotas aritméticas estimadas", self.heading),
+            self._results(calculation_result),
+            *self._limitations(calculation_result),
+        ]
+        return self._build(story)
+
+    def generate_summary_report(self, results: list[dict]) -> bytes:
+        story = [
+            self._text("Resumen de estimaciones preliminares", self.title),
+            self._text(UNVERIFIED, self.warning),
+            self._text(SCOPE),
+        ]
+        # A comparative report retains the input basis per project instead of
+        # printing unverified client result-only records.
+        for i, entry in enumerate(results, 1):
+            story.extend([
+                self._text(f"Proyecto {i}: {entry['project_name']}", self.heading),
+                self._certificate(entry["certificate_data"]),
+                self._parameters(entry["parameters"]),
+                self._results(entry["calculation_result"]),
+                *self._limitations(entry["calculation_result"]),
+                Spacer(1, 12),
+            ])
+        return self._build(story)

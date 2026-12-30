@@ -8,7 +8,7 @@ MAX_OUTPUT=100*1024*1024
 MAX_INPUT=70*1024*1024
 MAX_BLOB=50*1024*1024
 MAX_BLOBS=14
-RELEASE_ACTIONS={'release_closure_preview','release_closure_export'}
+RELEASE_ACTIONS={'release_closure_preview','release_closure_advisory_preview','release_closure_export'}
 LEDGER_ACTIONS={'release_ledger_template','release_ledger_build','release_ledger_review_package','release_review_archive_replay','document_review_template','document_review_build','receipt_inspect'}
 PDF_CHANGE_ACTIONS={'pdf_change_field_verify','pdf_change_field_inspect','pdf_change_field_corroborate'}
 PROFILE_ACTIONS={'office_profile_candidate','office_profile_apply','office_format_triage','office_mapping_candidates','office_literal_register','office_literal_reverify','manual_literal_instruction','manual_literal_observation'}
@@ -163,7 +163,7 @@ def run(action,options,blobs,*,gate_output_limit=None):
         raise ValueError('Motor CAD aislado no pudo procesar este archivo de forma verificable.')
     kind,data=raw[:1],raw[1:]
     if kind==b'B':
-        if (ledger and action!='release_ledger_review_package') or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:raise ValueError('Respuesta del motor documental inválida.')
+        if (ledger and action!='release_ledger_review_package') or action=='release_closure_advisory_preview' or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:raise ValueError('Respuesta del motor documental inválida.')
         return bytes(data)
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc

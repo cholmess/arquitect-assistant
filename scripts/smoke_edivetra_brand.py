@@ -1,4 +1,4 @@
-"""Production-build text brand, mobile navigation and preserved legacy Cabidas route."""
+"""Production-build text brand, mobile navigation and default commercial Cabidas exclusion."""
 import functools,http.server,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -21,9 +21,10 @@ def run():
                 page=b.new_page(viewport={'width':width,'height':height});page.goto(base+'/proyectos');expect(page.get_by_role('heading',name='Proyectos y expedientes')).to_be_visible()
                 assert page.title()=='Edivetra · Producción y control documental de arquitectura';expect(page.get_by_role('link',name='Edivetra · Cartera de proyectos')).to_be_visible();expect(page.get_by_text('The AI production agent for architecture',exact=True)).to_be_visible()
                 expect(page.get_by_text('La revisión profesional sigue a cargo del equipo.',exact=False)).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-                page.get_by_role('button',name='Herramientas',exact=True).click();page.get_by_role('link',name='Cabidas',exact=True).click();expect(page.get_by_text('Sistema de Cálculo de Cabidas OGUC',exact=True)).to_be_visible()
+                page.get_by_role('button',name='Herramientas',exact=True).click();expect(page.get_by_role('link',name='Cabidas experimental',exact=True)).to_have_count(0)
+                page.goto(base+'/cabidas');expect(page.get_by_role('heading',name='Cabidas en revisión')).to_be_visible();expect(page.locator('input[type=file]')).to_have_count(0)
                 page.get_by_role('link',name='Edivetra · Cartera de proyectos').click();expect(page.get_by_role('heading',name='Proyectos y expedientes')).to_be_visible();page.close()
             b.close()
-        print('PASS: Edivetra title and exact tagline, Spanish portfolio human-review boundary, desktop/mobile no horizontal overflow, unchanged Cabidas and portfolio navigation.')
+        print('PASS: Edivetra title and exact tagline, Spanish portfolio human-review boundary, desktop/mobile no horizontal overflow, Cabidas disabled by default, portfolio navigation.')
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
 if __name__=='__main__':run()

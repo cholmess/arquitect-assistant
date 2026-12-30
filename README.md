@@ -18,7 +18,7 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
-**Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas existentes y el módulo de cabidas siguen disponibles desde «Herramientas».
+**Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». Cabidas queda fuera del flujo comercial por defecto, pendiente de validación profesional.
 
 **Prueba de oficina desde cero:** [descarga LUMEN 12 (ZIP, ocho archivos ficticios)](frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip) o descárgala desde `/caso-entrega`. Es un ejercicio sin configuraciones, mapeos, vínculos ni resultados preparados; incluye documentos de trabajo ficticios, registro de emisión y una decisión documental expresamente inventada. No usa datos reales ni inicia una sesión, no acredita aprobación profesional, seguridad, productividad o ahorro comercial.
 
@@ -36,24 +36,17 @@ Antes de usar fuentes reales, consulta el [checklist de compatibilidad documenta
 
 Con Docker/Compose compatible, sigue [LOCAL_PILOT.md](LOCAL_PILOT.md): comprueba el checkout y el motor local, construye con la revisión exacta declarada, arranca y verifica las imágenes, salud, OCR y acceso sólo loopback. Luego abre `http://127.0.0.1:8080/proyectos`. Para una primera tarea de oficina, consulta [Piloto de primer cambio documental](docs/PILOTO_OFICINA_PRIMER_CAMBIO.md). API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.
 
-## Módulo original: cálculo de cabidas OGUC
+## Laboratorio de cabidas (deshabilitado por defecto)
 
-Herramientas para procesar Certificados de Informaciones Previas chilenos y estimar cabidas bajo supuestos explícitos.
+El módulo original se limita a una estimación aritmética con valores explícitos de un CIP y supuestos de escenario. No verifica cumplimiento normativo, no emite permisos ni determina la viabilidad de una construcción. Las reglas urbanísticas, citas legales y casos reales requieren validación de un arquitecto.
 
-## 🚀 Características
-
-- **Procesamiento automático** de Certificados de Informaciones Previas (PDF/imagen)
-- **Cálculo de cabidas** según normativa OGUC actualizada
-- **Chequeo acotado de parámetros urbanos** con resultado orientativo, no certificación ni aprobación oficial
-- **OCR integrado** para documentos no estructurados
-- **API REST** para integración con sistemas existentes
-- **Reportes detallados** con recomendaciones
+La aplicación comercial muestra una página de revisión en `/cabidas` y no lo incluye en el menú. Solo para pruebas locales controladas, compilar/iniciar el frontend con `REACT_APP_ENABLE_CABIDAS_EXPERIMENTAL=true`. La bandera no es autenticación ni habilita un despliegue público.
 
 > Las instrucciones de requisitos, instalación pip/.env y ejecución siguientes son **sólo para desarrollo local del módulo original**, no para instalar un piloto de oficina ni un operador nativo. Para éstos, usa el [checklist de TI](docs/PILOTO_TI_INICIO.md).
 
 ## 📋 Requisitos
 
-- Python 3.9+
+- Python 3.12 (Linux x86-64 verificado; no asumir compatibilidad con 3.13+)
 - Tesseract OCR (para procesamiento de imágenes)
 - 2GB RAM mínimo
 - 1GB espacio en disco
@@ -84,7 +77,9 @@ pip install -r requirements.txt
 4. Configurar variables de entorno:
 ```bash
 cp .env.example .env
-# Editar .env con tus configuraciones
+# Editar .env con tus configuraciones. Si ya tienes un .env antiguo,
+# conserva una copia privada, traspasa sólo las variables vigentes del nuevo
+# ejemplo y usa la lista JSON de extensiones. No se usan defaults OGUC ni JWT.
 ```
 
 5. Instalar Tesseract OCR:
@@ -107,49 +102,44 @@ cd backend
 python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-El servidor estará disponible en `http://127.0.0.1:8000`. No publica una API en la red; para el piloto utiliza el perfil Compose anterior.
+El servidor estará disponible en `http://127.0.0.1:8000`. No publica una API en la red; para el piloto utiliza el perfil Compose anterior. El navegador sólo puede acceder desde `http://localhost:3000`, `http://127.0.0.1:3000` o desde el mismo origen loopback que sirve la interfaz (por ejemplo el piloto). Las peticiones de otros orígenes se rechazan antes de parsear archivos. Esta restricción no sustituye autenticación ni aislamiento de red; no expongas este backend de desarrollo fuera de loopback.
 
 ### Documentación API:
 - Swagger UI: `http://localhost:8000/docs`
 - ReDoc: `http://localhost:8000/redoc`
 
-## 📊 Uso de la API
+## Uso local de la API experimental
 
-### 1. Subir Certificado
+1. Extraer datos del certificado (no calcula ni verifica valores):
+
 ```bash
-curl -X POST "http://localhost:8000/api/v1/upload/certificate" \
-  -H "Content-Type: multipart/form-data" \
-  -F "file=@certificado.pdf" \
-  -F "floors=3" \
-  -F "zone_type=residencial" \
-  -F "min_dwelling_area=40.0"
+curl -X POST "http://localhost:8000/api/v1/upload/certificate" -F "file=@certificado.pdf"
 ```
 
-### 2. Calcular Cabida
+2. Revisar los datos extraídos y declarar los supuestos. Este ejemplo usa datos totalmente ficticios:
+
 ```bash
-curl -X POST "http://localhost:8000/api/v1/calculate/cabida" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "certificate_data": {
-      "superficie_terreno": 500,
-      "coeficiente_constructibilidad": 1.2,
-      "porcentaje_ocupacion": 60
-    },
-    "floors": 3,
-    "zone_type": "residencial"
-  }'
+curl -X POST "http://localhost:8000/api/v1/calculate/cabida" -H "Content-Type: application/json" -d '{
+  "certificate_data": {
+    "superficie_terreno": 500,
+    "altura_maxima": 18,
+    "coeficiente_constructibilidad": 1.2,
+    "porcentaje_ocupacion": 60
+  },
+  "floors": 3,
+  "floor_height_m": 3,
+  "zone_type": "residencial",
+  "min_dwelling_area": 40,
+  "input_sources": {
+    "superficie_terreno":"operator_declared",
+    "altura_maxima":"operator_declared",
+    "coeficiente_constructibilidad":"operator_declared",
+    "porcentaje_ocupacion":"operator_declared"
+  }
+}'
 ```
 
-### 3. Validar Cumplimiento
-```bash
-curl -X POST "http://localhost:8000/api/v1/validate/compliance" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "certificate_data": {...},
-    "floors": 3,
-    "zone_type": "residencial"
-  }'
-```
+Los datos ausentes, cero, contradictorios o inválidos no desencadenan valores por defecto. El informe vuelve a calcular desde los mismos datos y supuestos; no confía en los resultados remitidos por el navegador. El resultado siempre tiene carácter preliminar, no profesional.
 
 ## 🏗️ Arquitectura
 
@@ -159,9 +149,9 @@ backend/
 │   ├── api/              # Endpoints REST
 │   │   ├── upload.py     # Subida de archivos
 │   │   ├── calculate.py  # Cálculo de cabidas
-│   │   └── validate.py   # Validación normativa
+│   │   └── validate.py   # Validación de datos del escenario
 │   ├── core/             # Lógica de negocio
-│   │   ├── oguc_calculator.py  # Motor OGUC
+│   │   ├── oguc_calculator.py  # Modelo aritmético preliminar
 │   │   ├── pdf_processor.py    # Procesamiento PDF/OCR
 │   │   └── config.py           # Configuración
 │   └── models/           # Modelos de datos
@@ -170,20 +160,12 @@ backend/
 └── requirements.txt      # Dependencias
 ```
 
-## 📋 Normativas OGUC Implementadas
+## Límites del laboratorio
 
-### Validaciones Principales
-- ✅ Superficie mínima de terreno (40m² para vivienda)
-- ✅ Coeficiente de constructibilidad (0.5 - 3.0 según zona)
-- ✅ Altura máxima de edificación
-- ✅ Porcentaje de ocupación de suelo
-- ✅ Uso de suelo permitido
-
-### Tipos de Zona Soportados
-- **Residencial**: Altura máx 23m, Coef. máx 2.0, Ocupación 60%
-- **Comercial**: Altura máx 30m, Coef. máx 3.0, Ocupación 80%
-- **Industrial**: Altura máx 25m, Coef. máx 2.5, Ocupación 70%
-- **Mixto**: Altura máx 28m, Coef. máx 2.5, Ocupación 70%
+- La zona de escenario no acredita la zonificación ni autoriza un uso.
+- El cociente de superficie por vivienda no determina unidades autorizadas.
+- No se modelan rasantes, antejardines, distanciamientos, accesibilidad, exigencias de estacionamientos ni las reglas específicas del instrumento territorial aplicable.
+- Las menciones de origen son declaraciones de extracción u operador; no autenticación del documento ni revisión profesional.
 
 ## 🧪 Testing
 
@@ -198,42 +180,9 @@ Cobertura de tests:
 pytest --cov=app tests/
 ```
 
-## 📝 Ejemplo de Respuesta
+## Resultado
 
-### Cálculo Aprobado
-```json
-{
-  "success": true,
-  "result": {
-    "compliance_status": "APROBADO",
-    "max_building_surface": 600.0,
-    "dwelling_units_max": 15,
-    "allowed_floors": 3,
-    "rejection_reasons": [],
-    "recommendations": [
-      "✅ El proyecto cumple con las normativas OGUC básicas",
-      "📊 Cabida máxima permitida: 600.0m²"
-    ]
-  }
-}
-```
-
-### Cálculo Rechazado
-```json
-{
-  "success": true,
-  "result": {
-    "compliance_status": "RECHAZADO",
-    "rejection_reasons": [
-      "Superficie del terreno (35m²) inferior al mínimo legal (40m²)"
-    ],
-    "recommendations": [
-      "❌ El proyecto no cumple con las normativas OGUC",
-      "📋 Revise los motivos de rechazo indicados"
-    ]
-  }
-}
-```
+La respuesta de cálculo contiene `compliance_status: ESTIMACION_PRELIMINAR`, `professional_approval: false` y `zoning_compliance_verified: false`. No hay resultado «aprobado» ni rechazo normativo automático. El cliente conserva los datos explícitos del escenario para que el servidor reproduzca el cálculo al generar el informe.
 
 ## 🔧 Configuración
 
@@ -242,12 +191,7 @@ Variables de entorno principales:
 ```bash
 # Límites de archivo
 MAX_FILE_SIZE=10485760          # 10MB
-ALLOWED_EXTENSIONS=.pdf,.jpg,.jpeg,.png
-
-# Configuración OGUC
-MIN_SURFACE_AREA=40.0           # m² mínimos
-DEFAULT_MAX_HEIGHT=23.0         # metros
-DEFAULT_CONSTRUCTIBILITY_COEF=1.0
+ALLOWED_EXTENSIONS=[".pdf", ".jpg", ".jpeg", ".png"]
 
 # Base de datos
 DATABASE_URL=sqlite:///./arquitect_assistant.db
@@ -282,7 +226,7 @@ seguridad, infraestructura y límites.
 
 ## 📄 Licencia
 
-MIT License - ver archivo LICENSE
+El repositorio no incluye una licencia de software declarada; no se debe asumir una licencia MIT.
 
 ## 📞 Soporte
 

@@ -13,8 +13,9 @@ from app.core.cad_revision import proposal_id
 from test_ifc_cross_guid import pair
 BUILD=ROOT/"frontend"/"build"
 # Test-only mount of the standalone router; root controls production registration.
-if not any(getattr(route,"path",None)=="/api/v1/ifc-cross-guid/candidates" for route in app.routes):
+if "/api/v1/ifc-cross-guid/candidates" not in app.openapi()["paths"]:
     app.include_router(router,prefix="/api/v1/ifc-cross-guid")
+    app.openapi_schema = None
 app.mount("/static",StaticFiles(directory=BUILD/"static"),name="cross-guid-smoke-static")
 @app.get("/productos-ifc-revision")
 def frontend():return FileResponse(BUILD/"index.html")

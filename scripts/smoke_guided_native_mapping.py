@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"backend"))
 from main import app
-from smoke_exact_response import ExactResponseCapture
+from smoke_exact_response import ExactResponseCapture,advisory_review_bytes
 from demo_foodservice_substitution import generate_inputs,check_copies
 BUILD=ROOT/"frontend"/"build"
 app.mount("/static",StaticFiles(directory=BUILD/"static"),name="guided-static")
@@ -93,7 +93,7 @@ def exercise(browser,url,d,mode,capture):
     phase="approval"
     if mode!="candidate":click("Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).",role="checkbox")
     with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as ev:click("Verificar dependencias")
-    assert ev.value.status==200;review=json.loads(capture.take('/api/v1/release-closure/preview',ev.value))
+    assert ev.value.status==200;review=json.loads(advisory_review_bytes(capture.take('/api/v1/release-closure/preview',ev.value)))
     assert len(review["proposals"])==5 and not review["blockers"],review
     page.get_by_text("5 cambios propuestos",exact=True).wait_for()
     click("Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.",role="checkbox")
@@ -111,7 +111,7 @@ def exercise(browser,url,d,mode,capture):
         with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as collision:
             page.get_by_role("button",name="Verificar dependencias",exact=True).click()
         assert collision.value.status==200
-        bad=json.loads(capture.take('/api/v1/release-closure/preview',collision.value))
+        bad=json.loads(advisory_review_bytes(capture.take('/api/v1/release-closure/preview',collision.value)))
         assert bad["blockers"] and any(x.get("reason")=="alias_collision" for x in bad["blockers"]),bad
         assert page.get_by_role("button",name="Descargar copias verificadas y evidencia",exact=True).is_disabled()
         result["duplicate_alias_blocked"]=True
@@ -149,7 +149,7 @@ def exercise(browser,url,d,mode,capture):
         copy.click();assert page.get_by_label("Columna valor model_token · "+role,exact=True).input_value()=="Quote note"
         with page.expect_response(lambda r:r.url.endswith("/api/v1/release-closure/preview")) as bad_response:
             page.get_by_role("button",name="Verificar dependencias",exact=True).click()
-        bad=json.loads(capture.take('/api/v1/release-closure/preview',bad_response.value))
+        bad=json.loads(advisory_review_bytes(capture.take('/api/v1/release-closure/preview',bad_response.value)))
         assert bad["blockers"] and any(x.get("reason")=="conflicting_value" for x in bad["blockers"])
         assert page.get_by_role("button",name="Descargar copias verificadas y evidencia",exact=True).is_disabled()
         page.unroute(path)

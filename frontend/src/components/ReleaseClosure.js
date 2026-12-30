@@ -11,6 +11,7 @@ import RoleTargetPreflight from './RoleTargetPreflight';
 import DecisionSourceBinding from './DecisionSourceBinding';
 import NativeMappingGuide,{RoleAliases,ObservedField,parseAliasesText} from './NativeMappingGuide';
 import {parseReleaseJSON} from './releaseConfigJSON';
+import ResidualLiteralWarnings,{parseAdvisoryPreview} from './ResidualLiteralWarnings';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox,
@@ -178,6 +179,7 @@ export default function ReleaseClosure() {
   const [profileOpen,setProfileOpen]=useState(false),[profileBinding,setProfileBinding]=useState(null);
   const handoffAllowed=release?.state.session&&(release.state.session.kind==='demo'?sourceClass==='session-demo':sourceClass==='manual');
   const [result, setResult] = useState(null);
+  const [residualAdvisory,setResidualAdvisory]=useState(null);
   const [configBasis,setConfigBasis]=useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState('');
@@ -192,7 +194,7 @@ export default function ReleaseClosure() {
       .filter(ch => ch.required_roles.includes(role) && validCanonicalToken(ch.field)).map(ch => ch.field))]])
   ), [contract.changes]);
   const roles = Object.keys(ROLES).filter(r => required[r].length > 0);
-  const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null);setConfigBasis(null); setConfirmed(false); setError(''); setDownloaded(false); };
+  const clear = () => { sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setResult(null);setResidualAdvisory(null);setConfigBasis(null); setConfirmed(false); setError(''); setDownloaded(false); };
   function changeContract(patch) { setContract(c => ({ ...c, ...patch, approved: false })); setArtifacts(a=>Object.fromEntries(Object.entries(a).map(([role,old])=>[role,old.candidateBinding?{...old,id_column:'',fields:Object.fromEntries(Object.entries(old.fields).map(([f,b])=>[f,{...b,value_column:''}])),candidateBinding:null}:old]))); clear(); }
   function editChange(index, patch) {
     changeContract({ changes: contract.changes.map((ch, i) => i === index ? { ...ch, ...patch } : ch) });
@@ -353,6 +355,7 @@ export default function ReleaseClosure() {
     }
     form.append('contract', JSON.stringify(contract));
     form.append('mappings', JSON.stringify(mappings));
+    if(action==='preview')form.append('include_advisory','true');
     if (action === 'export') form.append('confirmation', JSON.stringify({
       preview_sha256: result.preview_sha256, approved_proposal_ids: result.proposals.map(p => p.proposal_id)
     }));
@@ -386,12 +389,12 @@ export default function ReleaseClosure() {
         throw new Error(typeof detail.detail === 'string' ? detail.detail : 'No se pudo verificar el cierre documental.');
       }
       if (action === 'preview') {
-        const rawReport=typeof r.text==='function'?await r.text():null;
-        const review=rawReport===null?await r.json():parseReleaseJSON(rawReport,8*1024*1024);
+        const rawResponse=typeof r.text==='function'?await r.text():null;
+        const {review,rawReport,advisory}=rawResponse===null?{review:await r.json(),rawReport:null,advisory:null}:parseAdvisoryPreview(rawResponse);
         if(epoch!==sourceEpoch.current)return;
         if (!Array.isArray(review.blockers) || !Array.isArray(review.proposals) || !Array.isArray(review.coverage) ||
             !review.preview_sha256 || !review.sources) throw new Error('Respuesta de revisión incompleta.');
-        setResult(review);setConfigBasis(rawReport===null?null:{form,report:review,rawReport,epoch,ticket});
+        setResult(review);setResidualAdvisory(advisory);setConfigBasis(rawReport===null?null:{form,report:review,rawReport,epoch,ticket});
       } else {
         const blob=await r.blob();
         if(epoch!==sourceEpoch.current)return;
@@ -635,6 +638,7 @@ export default function ReleaseClosure() {
           {c.proposal_id && hashLabel('Propuesta SHA-256', c.proposal_id)}
         </Stack></Paper>)}
       </Box>
+      <ResidualLiteralWarnings scan={residualAdvisory}/>
       {result.warnings?.length > 0 && <Alert severity="warning">Existen advertencias en fuentes originales. Las celdas ajenas al cambio se conservan tal como fueron entregadas.</Alert>}
       {result.blockers.length > 0 && <Box>
         <Typography variant="subtitle2">Bloqueos detallados</Typography>

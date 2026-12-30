@@ -2,10 +2,44 @@ import json
 from pathlib import PurePath
 from fastapi import APIRouter,File,Form,HTTPException,UploadFile,Request
 from fastapi.responses import Response
+from fastapi.routing import APIRoute
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.formparsers import MultiPartException
+from python_multipart.exceptions import MultipartParseError
 from starlette.concurrency import run_in_threadpool
 from app.core.plan_compiler import MAX_FILE,MAX_TOTAL,compile_plans
 
 router=APIRouter()
+
+
+class NativeReissueRoute(APIRoute):
+    """Retain the declared 2 MiB native-reissue manifest contract only here.
+
+    Patched Starlette defaults to 1 MiB for each non-file multipart part.
+    Parse once with the route's explicit cap; Request.form caches the result
+    for FastAPI's standard argument handling. The outer upload admission
+    middleware still limits total body bytes and concurrency before parsing.
+    """
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def bounded_manifest(request: Request):
+            try:
+                form = await request.form(max_part_size=2 * 1024 * 1024)
+            except StarletteHTTPException:
+                raise
+            except (MultiPartException, MultipartParseError) as exc:
+                raise HTTPException(400, 'Formulario de reemisión inválido.') from exc
+            try:
+                return await handler(request)
+            finally:
+                # Also cover errors before FastAPI's argument handling starts.
+                await form.close()
+
+        return bounded_manifest
+
+
+_native_reissue_router = APIRouter(route_class=NativeReissueRoute)
 
 async def read_native_template(upload):
     if upload is None:return None
@@ -381,7 +415,7 @@ async def _native_reissue_close(previous,old_files,new_files,native_template):
     for f in [previous,*old_files,*new_files,native_template]:await f.close()
 
 
-@router.post('/native-reissue/preview')
+@_native_reissue_router.post('/native-reissue/preview')
 async def native_reissue_preview(previous: UploadFile=File(...),old_files: list[UploadFile]=File(...),new_files: list[UploadFile]=File(...),
                                  native_template: UploadFile=File(...),manifest: str=Form(...)):
     from app.core.native_reissue import preview_reissue
@@ -394,7 +428,7 @@ async def native_reissue_preview(previous: UploadFile=File(...),old_files: list[
     finally:await _native_reissue_close(previous,old_files,new_files,native_template)
 
 
-@router.post('/native-reissue/export')
+@_native_reissue_router.post('/native-reissue/export')
 async def native_reissue_export(previous: UploadFile=File(...),old_files: list[UploadFile]=File(...),new_files: list[UploadFile]=File(...),
                                 native_template: UploadFile=File(...),manifest: str=Form(...),confirmed_sha256: str=Form(...)):
     from app.core.native_reissue import export_reissue
@@ -406,3 +440,6 @@ async def native_reissue_export(previous: UploadFile=File(...),old_files: list[U
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo producir la reemisión nativa.') from exc
     finally:await _native_reissue_close(previous,old_files,new_files,native_template)
+
+
+router.include_router(_native_reissue_router)

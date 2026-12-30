@@ -73,7 +73,7 @@ def test_default_disabled_and_router_unmounted_in_main(monkeypatch,tmp_path):
         assert result.status_code==404 and result.headers['cache-control']=='no-store'
         assert not (tmp_path/'must-not-create.sqlite').exists()
         from main import app as central
-        assert not any(getattr(route,'path','').startswith(URL) for route in central.routes)
+        assert not any(path.startswith(URL) for path in central.openapi()['paths'])
     finally:api.service_from_env.cache_clear()
 
 
@@ -428,9 +428,12 @@ def test_feature_gate_mounts_only_exact_explicit_opt_in(monkeypatch,tmp_path):
     app=FastAPI()
     monkeypatch.setenv("ARCHITECT_WORKSPACE_SERVER_ENABLED","TRUE")
     assert not api.mount_if_enabled(app)
-    assert not any(getattr(route,"path","").startswith(URL) for route in app.routes)
+    assert not any(path.startswith(URL) for path in app.openapi()["paths"])
     monkeypatch.setenv("ARCHITECT_WORKSPACE_SERVER_ENABLED","true")
     monkeypatch.setenv("ARCHITECT_WORKSPACE_DB_PATH",str(tmp_path/"not-opened.sqlite"))
     assert api.mount_if_enabled(app)
-    assert any(getattr(route,"path","").startswith(URL) for route in app.routes)
+    # FastAPI now lazily includes routers; regenerate the schema after mounting.
+    app.openapi_schema = None
+    assert any(path.startswith(URL) for path in app.openapi()["paths"])
+    assert TestClient(app,base_url='https://testserver').options(URL+'/alpha').status_code==405
     assert not (tmp_path/"not-opened.sqlite").exists()

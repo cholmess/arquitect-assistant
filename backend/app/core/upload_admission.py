@@ -19,6 +19,11 @@ FALLBACK_LIMIT = 100 * MIB
 # unrelated sibling paths. Largest current request is two 48 MiB issue ZIPs.
 ROUTE_LIMITS = {
     '/api/v1/upload': settings.max_file_size + 4*MIB,
+    # Experimental cabida requests contain declared metadata, not original
+    # files. Bound JSON admission before parsing/recalculation/ReportLab.
+    '/api/v1/calculate': 1*MIB,
+    '/api/v1/validate': 1*MIB,
+    '/api/v1/reports': 4*MIB,
     '/api/v1/coordination': 54*MIB,
     '/api/v1/cad-revision': 72*MIB,
     '/api/v1/plan-compiler': 68*MIB,

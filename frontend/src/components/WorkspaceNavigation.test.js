@@ -17,7 +17,7 @@ test('portfolio primary, all technical utilities grouped and keyboard dismissibl
   const links=within(panel).getAllByRole('link');
   expect(links).toHaveLength(TOOL_GROUPS.flatMap(g=>g.links).length);
   expect(within(panel).getByRole('link',{name:'Cierre de cambios'}).getAttribute('href')).toBe('/cierre-cambios');
-  expect(within(panel).getByRole('link',{name:'Cabidas'}).getAttribute('href')).toBe('/cabidas');
+  expect(within(panel).queryByRole('link',{name:/Cabidas/i})).toBeNull();
   fireEvent.keyDown(panel,{key:'Escape'});
   await waitFor(()=>expect(screen.queryByRole('navigation',{name:'Herramientas de trabajo'})).toBeNull());
   expect(document.activeElement).toBe(toggle);

@@ -84,9 +84,9 @@ def test_default_unmounted_and_disabled_provider_no_storage(monkeypatch,private)
     try:
         app=FastAPI()
         assert not api.mount_if_enabled(app)
-        assert not any(getattr(r,'path','').startswith(URL) for r in app.routes)
+        assert not any(path.startswith(URL) for path in app.openapi()['paths'])
         from main import app as main
-        assert not any(getattr(r,'path','').startswith(URL) for r in main.routes)
+        assert not any(path.startswith(URL) for path in main.openapi()['paths'])
         app.include_router(api.create_router())
         assert put(TestClient(app,base_url='https://testserver'),secrets.token_urlsafe(32),body()).status_code==404
         assert not (private/'never.sqlite').exists()
@@ -238,7 +238,7 @@ def test_main_has_v2_namespace_only_on_explicit_operator_flag():
     import os, subprocess, sys
     env = {k: v for k, v in os.environ.items() if not k.startswith("ARCHITECT_WORKSPACE_")}
     root = Path(__file__).resolve().parents[1]
-    probe = "from main import app; import os; present=any(getattr(r,'path','').startswith('/api/v2/server-workspaces/') for r in app.routes); assert present == (os.getenv('ARCHITECT_WORKSPACE_V2_SERVER_ENABLED') == 'true')"
+    probe = "from main import app; import os; present=any(p.startswith('/api/v2/server-workspaces/') for p in app.openapi()['paths']); assert present == (os.getenv('ARCHITECT_WORKSPACE_V2_SERVER_ENABLED') == 'true')"
     subprocess.run([sys.executable, "-c", probe], cwd=root, env=env, check=True, timeout=30)
     subprocess.run([sys.executable, "-c", probe], cwd=root,
                    env={**env, api.ENABLED: "true"}, check=True, timeout=30)

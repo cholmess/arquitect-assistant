@@ -6,6 +6,7 @@ Nothing is added to the production API or persisted; only explicitly selected
 synthetic fixture responses are captured.
 """
 import threading
+import json
 
 
 class ExactResponseCapture:
@@ -130,3 +131,17 @@ class ControlledResponseTicket:
     def exact(self):
         assert self.ready.wait(30) and self.original, "No actual successful controlled response"
         return self.original
+
+def advisory_review_bytes(raw):
+    """Extract exact inner bytes from a real opt-in closure preview.
+
+    The advisory is not part of the exact report. Validate linkage before
+    checking the original canonical review in the smoke.
+    """
+    wrapper=json.loads(raw)
+    assert set(wrapper)=={'review_json','residual_literal_scan'}
+    assert isinstance(wrapper['review_json'],str)
+    inner=wrapper['review_json'].encode('utf-8')
+    preview=json.loads(inner)
+    assert wrapper['residual_literal_scan']['preview_sha256']==preview['preview_sha256']
+    return inner

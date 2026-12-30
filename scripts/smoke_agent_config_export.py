@@ -13,7 +13,7 @@ from app.core import documentary_work_order as op,documentary_work_order_compose
 from test_documentary_work_order import lumen
 from test_local_portal_composer import declaration
 from test_office_mapping_profile import release as mixed_fixture
-from smoke_exact_response import ControlledResponse
+from smoke_exact_response import ControlledResponse,advisory_review_bytes
 from smoke_browser_options import chromium_options
 from app.core.release_closure import digest
 BUILD=ROOT/'frontend/build'
@@ -54,8 +54,11 @@ def run():
             downloads=[];pg.on('download',lambda d:downloads.append(d.suggested_filename))
             def forge(key,mutate,rehashed=True):
                 def transform(actual,headers):
-                    data=json.loads(actual);mutate(data)
+                    outer=json.loads(actual);data=json.loads(advisory_review_bytes(actual)) if key=='preview_sha256' else outer
+                    mutate(data)
                     if rehashed:data.pop(key);data[key]=digest(data)
+                    if key=='preview_sha256':
+                        outer['review_json']=json.dumps(data,ensure_ascii=False,separators=(',',':'));data=outer
                     return json.dumps(data,ensure_ascii=False,separators=(',',':')).encode(),headers
                 return transform
             def blocked_download(label):
@@ -70,7 +73,7 @@ def run():
             c=download(cb,'closure-config.json');fields={k:v for k,n,v in capture.frames['/api/v1/release-closure/preview'] if n is None};assert c==b'{"contract":'+fields['contract']+b',"mappings":'+fields['mappings']+b'}'
             assert json.loads(c)['contract']==order['contract'] and json.loads(c)['mappings']==order['mappings']
             for mutation,rehash in [(lambda x:x.update(preview_sha256='f'*64),False),(lambda x:x.update(professional_approval=True),True),(lambda x:x['coverage'][0].update(local_id='WRONG'),True)]:
-                t=closure_control.arm(forge('preview_sha256',mutation,rehash));btn('Verificar dependencias').click();pg.get_by_text('0 bloqueos',exact=True).wait_for();assert json.loads(t.exact())['status']=='review_required';blocked_download(cb)
+                t=closure_control.arm(forge('preview_sha256',mutation,rehash));btn('Verificar dependencias').click();pg.get_by_text('0 bloqueos',exact=True).wait_for();assert json.loads(advisory_review_bytes(t.exact()))['status']=='review_required';blocked_download(cb)
             btn('Verificar dependencias').click();pg.get_by_text('0 bloqueos',exact=True).wait_for()
             pg.get_by_label('Responsable que autorizó el cambio',exact=True).fill('Changed synthetic actor');assert pg.get_by_role('button',name=cb,exact=True).count()==0
             pg.get_by_label('Responsable que autorizó el cambio',exact=True).fill(order['contract']['approved_by']);pg.get_by_label('Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check();btn('Verificar dependencias').click();pg.get_by_text('0 bloqueos',exact=True).wait_for()
@@ -111,9 +114,29 @@ def run():
             roles['native_dxf']='Atributos de equipo DXF'
             for n,data in mixed:pg.get_by_label('Archivo '+roles[maps[n]['role']],exact=True).set_input_files(file(n,data))
             pg.get_by_label('Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check()
-            t=closure_control.arm();btn('Verificar dependencias').click();pg.get_by_text('4 cambios propuestos',exact=True).wait_for();actual=t.exact();assert b'10.0' in actual and json.loads(actual)['status']=='review_required'
+            t=closure_control.arm();btn('Verificar dependencias').click();pg.get_by_text('4 cambios propuestos',exact=True).wait_for();actual=advisory_review_bytes(t.exact());assert b'10.0' in actual and json.loads(actual)['status']=='review_required'
             config=download(cb,'closure-config.json');fields={k:v for k,n,v in capture.frames['/api/v1/release-closure/preview'] if n is None};assert config==b'{"contract":'+fields['contract']+b',"mappings":'+fields['mappings']+b'}'
+            # A residual note is advisory only: real browser displays the
+            # possible mentions, not unrelated cell content; exact config/ZIP
+            # remains usable and only the approved mapped cell changes.
+            from test_release_residual_advisory import fixture as residual_fixture
+            import zipfile
+            residual_files,residual_contract,residual_maps=residual_fixture()
+            pg.goto(base+'/cierre-cambios');pg.get_by_text('Importar contrato y mapeos JSON',exact=True).click()
+            pg.get_by_label('JSON de contrato y mapeos').fill(json.dumps({'contract':residual_contract,'mappings':residual_maps}));btn('Importar configuración').click()
+            for name,blob in residual_files:pg.get_by_label('Archivo Cuadro de equipos / artefactos',exact=True).set_input_files(file(name,blob))
+            pg.get_by_label('Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check()
+            btn('Verificar dependencias').click();pg.get_by_text('Menciones residuales posibles · inspección CSV',exact=True).wait_for()
+            pg.get_by_text('3 coincidencia(s) de celda y cambio observadas.',exact=False).wait_for()
+            pg.get_by_text('x.csv · Registro 2 · Columna Notas (3)',exact=False).wait_for()
+            assert pg.get_by_text('comentario confidencial',exact=False).count()==0
+            pg.get_by_label('Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.').check()
+            raw_zip=download('Descargar copias verificadas y evidencia','cierre-documental.zip')
+            with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+                assert z.read('copies/x.csv')==residual_files[0][1].replace(b'E-01;"10";',b'E-01;"12";',1)
+                receipt=json.loads(z.read('closure-evidence.json'))
+                assert 'residual_literal_scan' not in receipt['preview'] and not receipt['preview']['blockers']
             b.close()
-        print('PASS: exact current closure and gate configs match independent multipart request, composer re-declaration and fresh plan; same-name source/actor edits invalidate downloads; formula and wrong gate prefix block export; genuine rehashed contradictory/unsigned and stale held responses refuse export.')
+        print('PASS: exact current closure and gate configs match independent multipart request, composer re-declaration and fresh plan; same-name source/actor edits invalidate downloads; formula and wrong gate prefix block export; genuine rehashed contradictory/unsigned and stale held responses refuse export; CSV residual advisory visible and outside exact ZIP.')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run()

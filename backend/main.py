@@ -5,24 +5,28 @@ import uvicorn
 from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid, office_mapping_profile, office_format_triage
 from app.core.config import settings
 from app.core.upload_admission import DocumentAdmissionMiddleware
+from app.core.local_browser_origin import DEV_ORIGINS, LocalBrowserOriginMiddleware
 
 app = FastAPI(
-    title="Arquitect Assistant API",
-    description="Sistema automatizado de cálculo de cabidas OGUC",
+    title="Edivetra API",
+    description="Producción y control documental; laboratorio de cabidas preliminares sin validación urbanística.",
     version="1.0.0"
 )
 
 # Limitar cargas documentales antes de parsear multipart; CORS queda por fuera.
 app.add_middleware(DocumentAdmissionMiddleware)
 
-# Configurar CORS
+# CORS sólo para los orígenes exactos del frontend local.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=list(DEV_ORIGINS),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Rechazar solicitudes de navegador foráneas antes de CORS y de parsear cuerpos.
+app.add_middleware(LocalBrowserOriginMiddleware)
 
 # Incluir routers
 app.include_router(upload.router, prefix="/api/v1/upload", tags=["upload"])
@@ -59,7 +63,7 @@ mount_optional_plus(app)
 
 @app.get("/")
 async def root():
-    return {"message": "Arquitect Assistant API - Sistema de Cálculo de Cabidas OGUC"}
+    return {"message": "Edivetra API - Producción y control documental"}
 
 @app.get("/health")
 async def health_check():

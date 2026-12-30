@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 class Settings(BaseSettings):
@@ -11,17 +11,11 @@ class Settings(BaseSettings):
     
     # File upload
     max_file_size: int = 10 * 1024 * 1024  # 10MB
-    allowed_extensions: list = [".pdf", ".jpg", ".jpeg", ".png"]
-    
-    # OGUC Settings
-    min_surface_area: float = 40.0  # m² mínimos para vivienda
-    default_max_height: float = 23.0  # metros por defecto
-    default_constructibility_coef: float = 1.0  # coeficiente por defecto
+    allowed_extensions: list[str] = [".pdf", ".jpg", ".jpeg", ".png"]
     
     # OCR Settings
     tesseract_cmd: Optional[str] = None
     
-    class Config:
-        env_file = ".env"
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 settings = Settings()
