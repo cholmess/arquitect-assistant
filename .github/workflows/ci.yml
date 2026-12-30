@@ -245,15 +245,10 @@ jobs:
           python scripts/smoke_local_drawing_portal.py
           python scripts/smoke_local_combined_drawing_portal.py
           python scripts/smoke_local_drawing_composer.py
-          python scripts/smoke_local_guided_ordinary.py
-          python scripts/smoke_local_native_stationery_profile.py
           python scripts/smoke_local_mixed_drawing_portal.py
           python scripts/smoke_local_labelled_mixed_drawing_portal.py
-          python scripts/smoke_guided_mixed_composer_portal.py
-          python scripts/smoke_local_mixed_revision_portal.py
           python scripts/smoke_local_portal_privacy.py
           python scripts/smoke_local_readiness_handoff.py
-          python scripts/smoke_mixed_stationery_profile.py
           python scripts/smoke_local_portal_composer.py
           python scripts/smoke_local_portal_composer_adversarial.py
       - name: Exact browser gate to native Office release ledger
@@ -288,6 +283,10 @@ jobs:
           python scripts/smoke_original_source_analysis.py
           unset CHROMIUM_PATH
           python scripts/smoke_gate_source_reverification.py
+      - name: Guided mixed native composer independent portal
+        if: matrix.group == 'release-cad'
+        run: |
+          python scripts/smoke_guided_mixed_composer_portal.py
       - name: Project review, dossier workspace, sample onboarding and contractual milestones
         if: matrix.group == 'workspace'
         run: |
@@ -329,6 +328,13 @@ jobs:
           CDE_WORKSPACE_V2=1 python scripts/smoke_cde_repeat_register.py
           python scripts/smoke_closure_recovery.py
           CLOSURE_DIRECT_COMBINED=1 python scripts/smoke_closure_recovery.py
+      - name: Repeated ordinary and mixed native operator independent portals
+        if: matrix.group == 'workspace-v2'
+        run: |
+          python scripts/smoke_local_guided_ordinary.py
+          python scripts/smoke_local_native_stationery_profile.py
+          python scripts/smoke_local_mixed_revision_portal.py
+          python scripts/smoke_mixed_stationery_profile.py
       - name: Native office titleblock, repeated reissue and PDF field proof
         if: matrix.group == 'native-office'
         run: |
