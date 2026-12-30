@@ -16,10 +16,12 @@ import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from playwright.sync_api import sync_playwright, expect
+from smoke_exact_response import ExactResponseCapture
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend'))
 from main import app
+from app.core.imported_change_order import OUTPUT_CAP
 
 BUILD=ROOT/'frontend/build'
 FIXTURE=ROOT/'frontend/src/components/fixtures/importedChangeOrder.json'
@@ -37,7 +39,8 @@ def run():
     @app.get('/contrato')
     def frontend():return FileResponse(BUILD/'index.html')
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];origin=f'http://127.0.0.1:{port}'
-    server=uvicorn.Server(uvicorn.Config(app,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    capture=ExactResponseCapture(app,IMPORT,EXPORT,max_bytes=OUTPUT_CAP)
+    server=uvicorn.Server(uvicorn.Config(capture,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     for _ in range(100):
         if server.started:break
         time.sleep(.05)
@@ -72,30 +75,37 @@ def run():
             page.get_by_label('SHA-256 de contrato base (opcional)').fill(digest(baseline));page.get_by_label('SHA-256 de orden (opcional)').fill(digest(order));permit.check();expect(preview).to_be_enabled();assert not posts
             with page.expect_response(lambda r:r.url==origin+IMPORT and r.request.method=='POST') as response:
                 preview.click()
-            r=response.value;assert r.status==200 and r.body()==expected and r.headers['x-order-review-sha256']==digest(expected)
-            p=r.json();assert p['baseline_raw']=={'bytes':len(baseline),'sha256':digest(baseline)} and p['order_raw']=={'bytes':len(order),'sha256':digest(order)}
+            def exact_review(response):
+                raw=capture.take(IMPORT,response)
+                assert raw==expected and response.headers['x-order-review-sha256']==digest(raw)
+                return json.loads(raw)
+            p=exact_review(response.value);assert p['baseline_raw']=={'bytes':len(baseline),'sha256':digest(baseline)} and p['order_raw']=={'bytes':len(order),'sha256':digest(order)}
             assert p['preview_only'] and not any(p[k] for k in ('professional_approval','execution_performed','derivatives_written'))
             expect(review).to_be_visible();expect(page.get_by_text("Orden importada en revisión únicamente. No habilita confirmación ni exportación automáticamente.",exact=True)).to_be_visible();absent_exports()
             assert posts==[IMPORT] and not downloads
             # Hold an actual backend response after upload. Same-name order
             # replacement revokes consent and late raw result cannot revive UI.
-            page.evaluate('window.__holdImported=true');preview.click();page.wait_for_function('window.__importAwaiting===true')
+            page.evaluate('window.__holdImported=true')
+            with page.expect_response(lambda r:r.url==origin+IMPORT and r.request.method=='POST') as response:preview.click()
+            page.wait_for_function('window.__importAwaiting===true');exact_review(response.value)
             order_input.set_input_files(file(order+b' ','order.json'));expect(permit).not_to_be_checked();expect(preview).to_be_disabled();expect(review).to_have_count(0)
             page.evaluate('window.__holdImported=false;window.__releaseImported()');page.wait_for_function('window.__importAwaiting===false');expect(review).to_have_count(0);absent_exports()
             # A separately authorized fresh order may be reviewed. Changing the
             # baseline while its response is pending invalidates order selection.
-            order_input.set_input_files(file(order,'order.json'));permit.check();page.evaluate('window.__holdImported=true');preview.click();page.wait_for_function('window.__importAwaiting===true')
+            order_input.set_input_files(file(order,'order.json'));permit.check();page.evaluate('window.__holdImported=true')
+            with page.expect_response(lambda r:r.url==origin+IMPORT and r.request.method=='POST') as response:preview.click()
+            page.wait_for_function('window.__importAwaiting===true');exact_review(response.value)
             base_input.set_input_files(file(baseline+b' ','base.json'));expect(page.get_by_text('Sin orden seleccionada',exact=True)).to_be_visible();expect(preview).to_be_disabled();expect(permit).not_to_be_checked()
             page.evaluate('window.__holdImported=false;window.__releaseImported()');page.wait_for_function('window.__importAwaiting===false');expect(review).to_have_count(0);absent_exports()
             # A new exact review, then a distinct human action and checkbox.
             base_input.set_input_files(file(baseline,'base.json'));order_input.set_input_files(file(order,'order.json'));permit.check()
             with page.expect_response(lambda r:r.url==origin+IMPORT and r.request.method=='POST') as response:preview.click()
-            assert response.value.status==200 and response.value.body()==expected;expect(review).to_be_visible();absent_exports()
+            exact_review(response.value);expect(review).to_be_visible();absent_exports()
             page.get_by_role('button',name='Elegir generación de copia nativa revisada').click()
             generate=page.get_by_role('button',name='Generar delta nativo verificado');expect(generate).to_be_disabled()
             page.get_by_role('checkbox',name='Confirmo generar copia documental de esta revisión exacta').check();expect(generate).to_be_enabled()
             with page.expect_response(lambda r:r.url==origin+EXPORT and r.request.method=='POST',timeout=120000) as response:generate.click()
-            rx=response.value;assert rx.status==200,rx.text();frame=rx.body();assert digest(frame)==rx.headers['x-order-export-sha256']
+            rx=response.value;frame=capture.take(EXPORT,rx);assert digest(frame)==rx.headers['x-order-export-sha256']
             n=struct.unpack('>I',frame[:4])[0];receipt_raw=frame[4:4+n];archive=frame[4+n:];receipt=json.loads(receipt_raw)
             assert receipt['archive']=={'bytes':len(archive),'sha256':digest(archive)} and receipt['native_delta_replayed'] is True and receipt['complete_issue'] is False
             with zipfile.ZipFile(io.BytesIO(archive)) as z:
