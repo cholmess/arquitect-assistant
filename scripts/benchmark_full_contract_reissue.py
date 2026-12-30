@@ -1,11 +1,11 @@
 """Actual full current synthetic documentary reissue, all 10 disciplines."""
 import copy,json,time
-from benchmark_all_discipline_contract import spec,operation,artifacts,audit
+from benchmark_all_discipline_contract import spec,operation,artifacts,audit,LEGACY_DISCIPLINES
 from app.core import draft_contract as dc,contract_full_reissue as full
 from app.core.cad_revision import sha
 
 def run():
-    a=spec();previous=dc.generate_spec(a,dc.preview_spec(a)["spec_sha256"])
+    a=spec(LEGACY_DISCIPLINES);previous=dc.generate_spec(a,dc.preview_spec(a)["spec_sha256"])
     before=previous;current=a;results=[]
     def step(new,retired):
         nonlocal before,current

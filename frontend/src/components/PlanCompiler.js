@@ -3,7 +3,7 @@ import SheetProfileInput from './SheetProfileInput';
 import OfficeNativeTitleblock from './OfficeNativeTitleblock';
 import NativeOfficeReissue from './NativeOfficeReissue';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
-const disciplines=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+const disciplines=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'];
 export default function PlanCompiler(){
   const [files,setFiles]=useState([]),[disc,setDisc]=useState({}),[levels,setLevels]=useState([{level:'Nivel 1',section_z:'1.2',band_bottom:'0',band_top:'3'}]),[scale,setScale]=useState(100),[paper,setPaper]=useState('A3'),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState(false);
   const [profile,setProfile]=useState(null),[profileDirty,setProfileDirty]=useState(false);

@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import SheetProfileInput from './SheetProfileInput';
 import RoomSchedule from './RoomSchedule';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
-const disciplines=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+const disciplines=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'];
 const demoLibrary={DEMO_TERMINAL:[{kind:'circle',center:[0,0],radius:.1},{kind:'polyline',points:[[-.1,0],[.1,0]],closed:false}]};
 export default function AnchorDrafting(){
   const [model,setModel]=useState(null),[levels,setLevels]=useState([{level:'N1',section_z:'1.2',band_bottom:'0',band_top:'3'}]),

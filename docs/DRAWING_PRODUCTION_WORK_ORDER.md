@@ -72,6 +72,19 @@ still cuts/projects all eligible source model geometry by the explicitly
 declared plane/band; direct storey identity is context only. Never infer a
 storey or source alignment from equal names, elevation, unit or extents.
 
+An independent heating source may be declared as `calefaccion` and an
+independent ventilation source as `ventilacion`; `hvac` retains its existing
+meaning and palette (no automatic migration or merging). `gas` and
+`telecomunicaciones` are likewise distinct explicitly declared generic native
+drafting roles. They use the same existing extraction, unique-source-role,
+frame-declaration, extent-overlap, paper and exact proof checks; no system
+classification, routing/design, cross-model alignment or engineering
+approval is added. The ordinary limit remains six distinct IFC files and
+60 MiB aggregate (16 MiB per IFC), including architecture. A disjoint or
+missing required role still blocks the ordered complete draft. These native
+role names do not automatically map to PDF coordination or project-dossier
+requirement categories; the operator declares those scopes separately.
+
 ### Three explicit local steps
 
 ```sh

@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {Alert,Button,Paper,Stack,TextField,Typography} from '@mui/material';
-const codes={arquitectura:'ARQ',estructura:'EST',electricidad:'ELE',alcantarillado:'ALC',agua_potable:'AP',hvac:'HVAC',residuos:'RES',aguas_lluvias:'ALL',incendios:'INC',otra:'OTR'};
+const codes={arquitectura:'ARQ',estructura:'EST',electricidad:'ELE',alcantarillado:'ALC',agua_potable:'AP',hvac:'HVAC',calefaccion:'CAL',ventilacion:'VEN',gas:'GAS',telecomunicaciones:'TEL',residuos:'RES',aguas_lluvias:'ALL',incendios:'INC',otra:'OTR'};
 export default function SheetProfileInput({levels,disciplines,disabled,onApply,onDirty=()=>{}}){
   const [raw,setRaw]=useState(''),[active,setActive]=useState(null),[error,setError]=useState('');
   function apply(v){

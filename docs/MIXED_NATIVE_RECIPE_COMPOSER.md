@@ -21,6 +21,10 @@ choices are preselected.
 - Add each view; choose the observed STEP/GUID storey and selected direct
   occurrence checkboxes, mode and plane/band; choose the palette and
   explicit context or none. Enter each sheet's identity and revision.
+  The palette choices `calefaccion`, `ventilacion`, `gas` and
+  `telecomunicaciones` are distinct presentation roles, not inferred IFC
+  classes or engineering scopes; legacy `hvac` is unchanged. The existing
+  unique palette, explicit occurrence and no-overlap rules remain in force.
 - If desired, select authored Tags only on their primary view and declare
   absolute anchor or emitted-bbox center offsets and a height. The form
   displays the measured literal; no inferred identifier or placement.

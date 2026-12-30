@@ -1,7 +1,7 @@
 import React,{useMemo,useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Paper,Stack,Table,TableBody,TableCell,TableContainer,TableHead,TableRow,TextField,Typography} from '@mui/material';
 
-const DISCIPLINES=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','residuos','aguas_lluvias','incendios','otra'];
+const DISCIPLINES=['arquitectura','estructura','electricidad','alcantarillado','agua_potable','hvac','calefaccion','ventilacion','gas','telecomunicaciones','residuos','aguas_lluvias','incendios','otra'];
 const DEMO={REF_MARK:[{kind:'circle',center:[0,0],radius:.05}]};
 const PAGE=30;
 export default function IfcProductRegister(){

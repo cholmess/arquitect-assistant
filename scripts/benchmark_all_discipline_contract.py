@@ -1,5 +1,5 @@
 """Synthetic two-level all-specialty declared documentary contract via actual APIs."""
-import asyncio,collections,copy,hashlib,io,json,math,sys,time,zipfile
+import argparse,asyncio,collections,copy,hashlib,io,json,math,sys,time,zipfile
 from pathlib import Path
 import ezdxf,fitz,httpx
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/"backend"))
@@ -8,14 +8,23 @@ from app.core.cad_revision import proposal_id
 from main import app
 
 LEVELS=("L1","L2")
-SPECIAL=sorted(DISCIPLINES-{"arquitectura"})
+# The historical A→B→C→D fixture and aggregate are a fixed scope, not an
+# alias for every role a future production compiler might admit.
+LEGACY_DISCIPLINES=frozenset({"arquitectura","estructura","electricidad","alcantarillado","agua_potable","hvac","residuos","aguas_lluvias","incendios","otra"})
+EXPANDED_DISCIPLINES=LEGACY_DISCIPLINES|{"calefaccion","ventilacion","gas","telecomunicaciones"}
+FIXTURE_EXPECTATIONS={
+    LEGACY_DISCIPLINES:{"sheets":20,"artifacts":40,"entities":76,"paths":116,"labels":38,"retained":36,"L1_sheets":10,"L2_artifacts":20},
+    EXPANDED_DISCIPLINES:{"sheets":28,"artifacts":56,"entities":108,"paths":164,"labels":54,"retained":52,"L1_sheets":14,"L2_artifacts":28},
+}
 def sha(blob):return hashlib.sha256(blob).hexdigest()
-def spec():
+def spec(disciplines=LEGACY_DISCIPLINES):
+    assert disciplines in FIXTURE_EXPECTATIONS and disciplines <= DISCIPLINES
+    special=sorted(disciplines-{"arquitectura"})
     ops=[]
     for level in LEVELS:
         ops.extend([{"id":level+"-BASE","level":level,"discipline":"arquitectura","kind":"polyline","points":[[0,0],[10,0],[10,8],[0,8]],"closed":True,"source_ref":"Synthetic explicit base geometry only"},
                     {"id":level+"-BASE-TEXT","level":level,"discipline":"arquitectura","kind":"label","at":[5,7],"text":"BASE "+level,"source_ref":"Synthetic declared label"}])
-        for i,disc in enumerate(SPECIAL):
+        for i,disc in enumerate(special):
             code=level+"-S"+str(i)
             y=1+i*.5
             ops.extend([{"id":code+"-P","level":level,"discipline":disc,"kind":"polyline","points":[[1,y],[2,y+.1],[3,y]],"closed":False,"source_ref":"Synthetic authored polyline; no system design"},
@@ -77,20 +86,23 @@ def audit(spec,parts,sheets):
         total["sheets"]+=1;total["dxf_entities"]+=len(expected);total["pdf_path_occurrences"]+=len(expected_paths)
     return total
 
-async def run():
+async def run(disciplines=LEGACY_DISCIPLINES):
+    expected_counts=FIXTURE_EXPECTATIONS[disciplines]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as c:
         def upload(name,obj):return (name,json.dumps(obj).encode(),"application/json")
         async def post(path,files,data=None,status=200):
             response=await c.post("/api/v1/plan-compiler/contract/"+path,files=files,data=data)
             assert response.status_code==status,response.text[:300];return response
-        initial=spec();start=time.perf_counter()
+        initial=spec(disciplines);start=time.perf_counter()
         preview=(await post("preview",{"spec":upload("a.json",initial)})).json()
-        assert len(preview["sheets"])==20 and all(s["bounds_m"]==[0,0,10,8] for s in preview["sheets"])
+        assert len(preview["sheets"])==expected_counts["sheets"] and all(s["bounds_m"]==[0,0,10,8] for s in preview["sheets"])
         raw=(await post("generate",{"spec":upload("a.json",initial)},{"confirmed_sha256":preview["spec_sha256"]})).content
-        prior=unpack(raw);afile=artifacts(prior);assert len(afile)==40
+        prior=unpack(raw);afile=artifacts(prior);assert len(afile)==expected_counts["artifacts"]
         for sheet in json.loads(prior["review.json"])["sheets"]:
             assert all(sha(prior[n])==h for n,h in sheet["files"].items())
-        initial_stats=audit(initial,prior,[(l,d) for l in LEVELS for d in DISCIPLINES])
+        initial_stats=audit(initial,prior,[(l,d) for l in LEVELS for d in disciplines])
+        assert initial_stats["sheets"]==expected_counts["sheets"] and initial_stats["dxf_entities"]==expected_counts["entities"]
+        assert initial_stats["pdf_path_occurrences"]==expected_counts["paths"] and initial_stats["pdf_labels"]==expected_counts["labels"]
         baseline_sha=sha(raw)
         async def delta(before,after,expected,removed=set()):
             files={"baseline":upload("before.json",before),"current":upload("after.json",after)}
@@ -120,13 +132,13 @@ async def run():
         # new product assembly or an implicit issue/carry-forward action.
         overlay={**afile,**artifacts(b_parts)}
         retained=len([k for k in afile if k not in artifacts(b_parts) and overlay[k]==afile[k]])
-        assert retained==36 and sha(raw)==baseline_sha
+        assert retained==expected_counts["retained"] and sha(raw)==baseline_sha
         c_spec=copy.deepcopy(b);c_spec["revision"]="C"
         operation(c_spec,"L1","arquitectura","polyline")["points"][1][1]=.2
-        c_review,c_parts,c_stats=await delta(b,c_spec,{("L1",d) for d in DISCIPLINES})
+        c_review,c_parts,c_stats=await delta(b,c_spec,{("L1",d) for d in disciplines})
         assert len(c_review["operation_changes"])==1 and c_review["operation_changes"][0]["id"]=="L1-BASE"
         allc={**overlay,**artifacts(c_parts)}
-        assert sum(allc[k]==overlay[k] for k in overlay if k.startswith("planos/L2/"))==20
+        assert sum(allc[k]==overlay[k] for k in overlay if k.startswith("planos/L2/"))==expected_counts["L2_artifacts"]
         removed=copy.deepcopy(c_spec);removed["revision"]="D";removed["operations"]=[o for o in removed["operations"] if not(o["level"]=="L2" and o["discipline"]=="otra")]
         rm_review,rm_parts,rm_stats=await delta(c_spec,removed,set(),{("L2","otra")})
         assert not artifacts(rm_parts) and all(n in allc for n in names("L2","otra"))
@@ -135,10 +147,13 @@ async def run():
         r=(await post("compare",{"baseline":upload("a.json",initial),"current":upload("frame.json",frame)})).json()
         assert all(s["status"]=="regenerate" for s in r["sheets"])
         await post("regenerate",{"baseline":upload("a.json",initial),"current":upload("frame.json",frame)},{"confirmed_diff_sha256":b_review["diff_sha256"]},status=422)
-        print(json.dumps({"synthetic_only":True,"supported_disciplines":sorted(DISCIPLINES),"initial":initial_stats,
+        print(json.dumps({"synthetic_only":True,"supported_disciplines":sorted(disciplines),"initial":initial_stats,
              "specialty_only_delta":{**b_stats,"expected_changed_sheets":sorted(changed),"unchanged_prior_artifact_bytes":retained},
-             "architecture_L1_delta":{**c_stats,"changed_sheets_L1":10,"unchanged_L2_artifact_bytes":20},
+             "architecture_L1_delta":{**c_stats,"changed_sheets_L1":expected_counts["L1_sheets"],"unchanged_L2_artifact_bytes":expected_counts["L2_artifacts"]},
              "removed_scope":{"retired_review_flag":True,"no_artifact_deleted":True,"delta_artifacts":len(artifacts(rm_parts))},
              "changed_frame_requires_all_sheets":True,"stale_confirmation_rejected":True,"duration_seconds":time.perf_counter()-start,
              "actual_api_generate_and_regenerate":True,"contract_delta_only_no_integrated_assembly":True,"professional_approval":False},indent=2))
-if __name__=="__main__":asyncio.run(run())
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expanded-14",action="store_true",help="Run the separate explicit 14-role synthetic scope; default reproduces the historical 10-role fixture.")
+    asyncio.run(run(EXPANDED_DISCIPLINES if parser.parse_args().expanded_14 else LEGACY_DISCIPLINES))

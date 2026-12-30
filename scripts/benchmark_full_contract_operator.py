@@ -1,13 +1,13 @@
 """Actual isolated local CLI A→B→C→D; aggregate only, synthetic bytes temporary."""
 import copy,json,os,re,subprocess,sys,tempfile,time
 from pathlib import Path
-from benchmark_all_discipline_contract import spec,operation,artifacts
+from benchmark_all_discipline_contract import spec,operation,artifacts,LEGACY_DISCIPLINES
 from app.core import draft_contract as dc,contract_full_reissue as core,contract_full_operator as op
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/'scripts/contract_full_reissue_operator.py'
 
 def run():
-    a=spec();raw=dc.generate_spec(a,dc.preview_spec(a)['spec_sha256']);results=[]
+    a=spec(LEGACY_DISCIPLINES);raw=dc.generate_spec(a,dc.preview_spec(a)['spec_sha256']);results=[]
     with tempfile.TemporaryDirectory(prefix='full-contract-operator-') as folder:
         d=Path(folder);prior=d/'A.zip';prior.write_bytes(raw);current=a
         def cmd(args,ok=True):
