@@ -13,6 +13,17 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   conceptual centrada respeta esos límites; si no cabe, se bloquea.
   No es una lectura del CIP, parcela georreferenciada, verificación OGUC,
   diseño de accesos, estacionamientos, estructura o permisos.
+- Escenario poligonal local independiente (opcional): el operador declara
+  ambos polígonos simples (parcela y huella propuesta) en metros locales,
+  sobre cuadrícula de 1 mm, retiro uniforme, cobertura, factor bruto, pisos
+  y altura. Se verifican área exacta, contención y retiro conservador; la
+  huella no se crea, corrige ni optimiza. Las alternativas CLP se calculan
+  sólo para la huella aceptada. La interfaz reproduce las pruebas geométricas
+  y aritméticas independientemente, dibuja sólo parcela y propuesta, y
+  permite descargar el informe exacto. La precisión de la envolvente
+  conservadora no es un límite legal; en casos complejos no verificables se
+  abstiene. Sin georreferencia, render real, acople automático a proyecto ni
+  fuente predial verificada. [Contrato](PLUS_LOCAL_POLYGON_ENVELOPE.md).
 - Hasta tres escenarios de ingresos y costos declarados: área arrendable,
   ocupación, renta por m², inversión, NOI anual, yield on cost simple
   y umbral de ocupación opcional. No se estima tasa de ocupación, ventas,
@@ -78,7 +89,8 @@ claves exactas, números finitos y controles de identidad de la respuesta.
 Los escenarios son declaraciones y no autentican la fuente.
 
 `POST /api/v1/plus-feasibility/evaluate` devuelve un informe de escenario
-con huellas raw y de la solicitud; `POST /screen` sólo filtra hechos
+con huellas raw y de la solicitud; `POST /polygon-scenario` evalúa la
+propuesta poligonal independiente (hasta 512 KiB de informe); `POST /screen` sólo filtra hechos
 declarados; `GET /context` sólo expone la muestra pública atribuida. `POST /transit`
 expone la referencia cartográfica fija; fuera del rectángulo se abstiene.
 `POST /retail-layout` vuelve a evaluar los supuestos geométricos y comprueba
