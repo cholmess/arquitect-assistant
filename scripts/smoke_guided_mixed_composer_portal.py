@@ -140,11 +140,30 @@ def run_bulk_scope(browser,base,token,generated):
     for prefix,value in [('Área reservada de viñeta (mm)',plac['reserved_rect_mm']),('Viewport de modelo (mm)',plac['viewport_rect_mm'])]:
         for suffix,x in zip(['X mínima / X','Y mínima / Y','X máxima','Y máxima'],value):t.get_by_label(prefix+' '+suffix,exact=True).fill(str(x))
     t.get_by_label('Confirmo áreas reservadas y viewport declarados').check()
-    with page.expect_download() as event:btn('Descargar decisiones actuales sin confirmar').click()
+    # Fresh explicit frame is required even for the full guided decision
+    # export. This is not required for neutral stationery profile export.
+    frame=project.get_by_label('Declaro marco SI común sin transformar coordenadas');frame.uncheck()
+    export=btn('Descargar decisiones actuales sin confirmar');expect(export).to_be_disabled()
+    expect(page.locator('#mc-export-current-status')).to_contain_text('declara expresamente el marco SI')
+    page.evaluate("()=>{window.__blockedExport=0;const create=URL.createObjectURL;URL.createObjectURL=function(...a){window.__blockedExport++;return create.apply(this,a)};document.querySelector('#mc-export-current').dispatchEvent(new Event('click'));}")
+    assert page.evaluate("window.__blockedExport")==0 and len(calls)==1 and not frame.is_checked()
+    frame.check();expect(export).to_be_enabled();expect(page.locator('#mc-export-current-status')).to_be_empty()
+    with page.expect_download() as event:export.click()
     choices=json.loads(event.value.path().read_bytes())
+    assert choices['frame_declaration']['confirm_project_si_coordinates_no_transform'] is True
     assert choices['views'][0]['selected_step_ids']==[m['step_id'] for m in inventory['source_inventory']['nonopening_elements'] if m['step_id'] in selected(ar)]
     assert choices['views'][1]['selected_step_ids']==[other['step_id']] and len(choices['views'][1]['literal_tag_labels'])==1
     assert choices['views'][0]['literal_tag_labels']==[] and choices['views'][0]['context_view_ids']==[] and choices['views'][1]['context_view_ids']==[]
+    # Advanced editor deliberately permits saving its exact unconfirmed
+    # raw draft, unlike the guided full-choice serializer. No consent or
+    # candidate is created by this raw export.
+    frame.uncheck();page.get_by_text('Editor avanzado de decisiones JSON (opcional)',exact=True).click();page.locator('#mc-advanced').check()
+    choices['frame_declaration']['confirm_project_si_coordinates_no_transform']=False
+    draft=native.work.canonical(choices);page.locator('#mc-choices').fill(draft.decode())
+    expect(export).to_be_enabled();expect(page.locator('#mc-export-current-status')).to_be_empty()
+    with page.expect_download() as event:export.click()
+    assert event.value.path().read_bytes()==draft
+    expect(page.locator('#mc-result')).to_be_hidden();expect(page.locator('#mc-compose')).to_be_disabled()
     assert len(calls)==1 and calls[0].endswith('/mixed-inventory') and not errors
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0')
     upload('mc-source','synthetic-pages.ifc',raw+b' ')
