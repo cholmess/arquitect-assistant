@@ -21,7 +21,7 @@ import {deriveProject,localCivilDate} from './dossierReportModel';
 import {TEMPLATES,STATUS,requiresRouteConfirmation,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
 
 function ProjectDialog({project,actor,onClose,onSave,initialDraft=null}){
- const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:initialDraft?.name||'',code:'',owner:'',dueDate:'',template:'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
+ const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:initialDraft?.name||'',code:'',owner:'',dueDate:'',template:initialDraft?'prospect_feasibility':'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
  const [route,setRoute]=useState({confirmed:false,professional:'',reference:''}),[declaredActor,setDeclaredActor]=useState(actor||'');
  const needsRoute=!project&&requiresRouteConfirmation(draft.template);
  const patch=(k,v)=>{if(k==='template')setRoute({confirmed:false,professional:'',reference:''});else if(!project)setRoute(r=>({...r,confirmed:false}));setDraft(d=>({...d,[k]:v}));};

@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {Alert,Box,Button,Chip,Divider,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
+import {Alert,Box,Button,Checkbox,Chip,Divider,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {emptyPlusForm,fictionalPlusForm,emptyFinancial,SITE_CHOICES,plusRequest,readPlusResponse} from './plusFeasibilityModel';
 import {sha256Bytes} from './dossierModel';
 import PlusCandidateScreen from './PlusCandidateScreen';
@@ -119,7 +119,7 @@ function EconomicsCard({row,synthetic}){
   <ReasonList values={row.reasons}/>
  </Stack></Paper>;
 }
-function Results({result,onDownload,onPrepare}){
+function Results({result,onDownload,onPrepare,downloadRequested,acknowledged,onAcknowledge}){
  const {report:r,rawSha}=result,synthetic=r.site.source_status==='synthetic',ready=r.status==='scenario_ready';
  return <Stack spacing={2} component="section" aria-label="Resultado del escenario">
   <Paper variant="outlined" className="plus-result-head"><Stack spacing={1.5}>
@@ -139,7 +139,12 @@ function Results({result,onDownload,onPrepare}){
   <Panel title="Conservar evidencia de este escenario" subtitle="El informe contiene supuestos, cálculos y límites, no una aprobación ni un expediente legal.">
    <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 de los bytes del informe: {rawSha}</Typography>
    <details className="plus-limitations"><summary>Límites técnicos del informe exacto</summary><ul>{[...r.limitations,...r.geometry.limitations,...r.economics.limitations].map((v,i)=><li key={i}>{v}</li>)}</ul></details>
-   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="outlined" onClick={onDownload}>Descargar informe JSON exacto</Button><Button variant="contained" disabled={!ready} onClick={onPrepare}>Preparar proyecto</Button></Stack>
+   <Button variant="outlined" onClick={onDownload}>Descargar informe JSON exacto</Button>
+   {ready&&<><Alert severity="warning">Al abrir la cartera se pierde este informe en memoria, los candidatos, los escenarios congelados y los datos ingresados. Volver a Plus no los recupera. Conserva primero el JSON exacto en una ubicación autorizada. Si tienes alternativas congeladas, puedes <a href="#plus-comparacion-congelada">descargar también su resumen de comparación</a>. Guarda cada informe original por separado; el resumen no los contiene.</Alert>
+    {downloadRequested&&<Typography variant="body2">Descarga solicitada para este informe exacto. Comprueba que se guardó correctamente; la aplicación no puede comprobar tu carpeta de destino.</Typography>}
+    <FormControlLabel control={<Checkbox checked={acknowledged} disabled={!downloadRequested} onChange={e=>onAcknowledge(e.target.checked)}/>} label="Confirmo que guardé el JSON exacto y entiendo que al salir se perderán los datos y comparaciones en memoria."/>
+   </>}
+   <Button variant="contained" disabled={!ready||!downloadRequested||!acknowledged} onClick={onPrepare}>Preparar proyecto</Button>
    <Typography variant="caption" color="text.secondary">{ready?'Preparar proyecto abre una propuesta que debes confirmar por separado. No crea ni adjunta evidencia automáticamente.':'El escenario está bloqueado; puedes conservar el informe, pero no preparar un proyecto desde este resultado.'} {synthetic?'Este escenario es ficticio.':''}</Typography>
   </Panel>
  </Stack>;
@@ -147,14 +152,15 @@ function Results({result,onDownload,onPrepare}){
 export default function PlusFeasibility(){
  const navigate=useNavigate();
  const [form,setForm]=useState(()=>emptyPlusForm()),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[result,setResult]=useState(null),[withdrawalEvent,setWithdrawalEvent]=useState(null);
+ const [candidateFacts,setCandidateFacts]=useState(null),[downloadRequestedFor,setDownloadRequestedFor]=useState(null),[acknowledged,setAcknowledged]=useState(false);
  const epoch=useRef(0),abort=useRef(null),mounted=useRef(true),loading=useRef(false),csvScope=useRef(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;abort.current?.abort();};},[]);
- function invalidate(){epoch.current++;abort.current?.abort();abort.current=null;loading.current=false;setBusy(false);setResult(null);setError('');setNotice('');}
+ function invalidate(){epoch.current++;abort.current?.abort();abort.current=null;loading.current=false;setBusy(false);setResult(null);setDownloadRequestedFor(null);setAcknowledged(false);setError('');setNotice('');}
  function update(section,key,value){
   invalidate();
   if(section==='site'&&key==='source_status'&&form.site.source_status&&form.site.source_status!==value){
-   csvScope.current=null;setForm(emptyPlusForm(value));setNotice('Cambiaste el origen. Los datos anteriores se quitaron para no convertir un ejemplo ficticio en datos reales ni mezclar orígenes.');
-  }else setForm(f=>({...f,[section]:{...f[section],[key]:value}}));
+   csvScope.current=null;setCandidateFacts(null);setForm(emptyPlusForm(value));setNotice('Cambiaste el origen. Los datos anteriores se quitaron para no convertir un ejemplo ficticio en datos reales ni mezclar orígenes.');
+  }else {if(section==='site'&&['label','latitude','longitude','source_note','lot_reference','availability','zoning_status'].includes(key))setCandidateFacts(null);setForm(f=>({...f,[section]:{...f[section],[key]:value}}));}
  }
  function updateScenario(index,key,value){
   invalidate();setForm(f=>({...f,financial_scenarios:f.financial_scenarios.map((row,i)=>i===index?{...row,[key]:value}:row)}));
@@ -162,15 +168,16 @@ export default function PlusFeasibility(){
  function changeScenarios(index){
   invalidate();setForm(f=>({...f,financial_scenarios:index===null&&f.financial_scenarios.length<3?[...f.financial_scenarios,emptyFinancial()]:index!==null&&f.financial_scenarios.length>1?f.financial_scenarios.filter((_,i)=>i!==index):f.financial_scenarios}));
  }
- function loadExample(){invalidate();csvScope.current=null;setForm(fictionalPlusForm());setNotice('Ejemplo totalmente ficticio cargado. Puedes cambiar los supuestos sin convertirlos en datos reales.');}
- function reset(){invalidate();csvScope.current=null;setForm(emptyPlusForm());}
+ function loadExample(){invalidate();csvScope.current=null;setCandidateFacts(null);setForm(fictionalPlusForm());setNotice('Ejemplo totalmente ficticio cargado. Puedes cambiar los supuestos sin convertirlos en datos reales.');}
+ function reset(){invalidate();csvScope.current=null;setCandidateFacts(null);setForm(emptyPlusForm());}
  function chooseSite(c,scope){
   invalidate();csvScope.current=scope?.csvImportId||null;
+  setCandidateFacts(Object.freeze({id:c.id,label:c.label,commune:c.commune,area_m2:c.area_m2,asking_land_price_clp:c.asking_land_price_clp,source_date:c.source_date,source_status:c.source_status}));
   const blank=emptyPlusForm(c.source_status);
   setForm({...blank,site:{...blank.site,label:c.label,latitude:c.latitude===null?'':String(c.latitude),longitude:c.longitude===null?'':String(c.longitude),
     source_note:c.source_note,availability:c.availability,zoning_status:c.zoning_status==='operator_declared_reviewed_compatible'?'operator_declared_reviewed':c.zoning_status==='operator_declared_reviewed_incompatible'?'operator_declared_incompatible':'unknown'}});
   setNotice('Se copiaron solo datos declarados del sitio. Declara por separado dimensiones, restricciones, uso y costos; no se infieren del área o precio candidato.'+(c.label.length>120?' Acorta el nombre a máximo 120 caracteres antes de evaluar.':''));
-  requestAnimationFrame(()=>document.getElementById('plus-site-form')?.scrollIntoView({block:'start'}));
+  requestAnimationFrame(()=>document.getElementById('plus-site-form')?.scrollIntoView?.({block:'start'}));
  }
  function withdrawImported(importId){
   setWithdrawalEvent(previous=>({csvImportId:importId,sequence:(previous?.sequence||0)+1}));
@@ -180,7 +187,7 @@ export default function PlusFeasibility(){
  async function evaluate(e){
   e.preventDefault();if(loading.current)return;
   let request;try{request=plusRequest(form);}catch(err){setError(err.message);setResult(null);return;}
-  const v=++epoch.current,c=new AbortController();abort.current=c;loading.current=true;setBusy(true);setError('');setNotice('');setResult(null);
+  const v=++epoch.current,c=new AbortController();abort.current=c;loading.current=true;setBusy(true);setError('');setNotice('');setResult(null);setDownloadRequestedFor(null);setAcknowledged(false);
   const current=()=>mounted.current&&epoch.current===v&&!c.signal.aborted;
   try{
    const body=JSON.stringify(request),requestSha=await sha256Bytes(new TextEncoder().encode(body));if(!current())return;
@@ -195,10 +202,10 @@ export default function PlusFeasibility(){
  const source=form.site.source_status;
  const resultCurrent=!!result&&result.epoch===epoch.current&&!busy;
  function download(){
-  if(!resultCurrent)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-escenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  if(!resultCurrent)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-escenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setDownloadRequestedFor(result);setAcknowledged(false);
  }
  function prepare(){
-  if(!resultCurrent||result.report.status!=='scenario_ready')return;
+  if(!resultCurrent||result.report.status!=='scenario_ready'||downloadRequestedFor!==result||!acknowledged)return;
   navigate('/proyectos',{state:{plusDraft:{schema:'edivetra-plus-project-draft/v1',name:result.report.site.label,code:'',report_sha256:result.rawSha,source_status:result.report.site.source_status}}});
  }
  return <Stack spacing={2.5} className="plus-feasibility">
@@ -210,7 +217,7 @@ export default function PlusFeasibility(){
    <Typography variant="caption">El ejemplo reemplaza los campos actuales con valores inventados. No representa un terreno real ni precios de mercado.</Typography>
   </Stack></Paper>
   <Alert severity="warning">Piloto independiente del flujo de producción de planos. No descubre terrenos ni consulta mapas en vivo, precios, demanda, ventas, CIP o normativa. La imagen aérea histórica de referencia no corresponde a candidatos ni acredita condiciones actuales. La comparación usa solo candidatos declarados; las muestras censal y de nodos de Metro son referencias independientes y limitadas. No valida disponibilidad, rentabilidad, cumplimiento ni factibilidad profesional. Los datos son explícitos; no se guardan en el navegador ni se consultan servicios externos desde este formulario.</Alert>
-  <PlusCandidateScreen onChoose={chooseSite} onWithdrawImported={withdrawImported}/>
+  <PlusCandidateScreen onChoose={chooseSite} onWithdrawImported={withdrawImported} onCandidateChanged={id=>setCandidateFacts(prev=>id===null||prev?.id===id?null:prev)}/>
   <Paper component="section" variant="outlined" sx={{p:{xs:1.5,sm:2}}}><PlusHistoricalAerial/></Paper>
   <PlusPolygonScenario/>
   {source&&<Alert severity={source==='synthetic'?'warning':'info'}>{sourceLabel(source)}. {source==='synthetic'?'Los cambios a este formulario siguen siendo ficticios. Cambiar a datos declarados reinicia los campos.':'Documenta el origen y mantén como desconocido lo que no hayas confirmado.'}</Alert>}
@@ -231,6 +238,17 @@ export default function PlusFeasibility(){
      <Field label="Origen y vigencia de los datos" value={form.site.source_note} onChange={v=>update('site','source_note',v)} help="Describe qué fuente o supuesto utilizas. No incluyas información sensible innecesaria."/>
     </Panel>
     <PlusTransitReference latitude={form.site.latitude} longitude={form.site.longitude} sourceStatus={form.site.source_status}/>
+    {candidateFacts&&<Panel title="Referencia del candidato elegido · comparación manual" subtitle="Instantánea declarada al elegir el candidato; no se sincroniza con la lista. No integra el informe ni prueba identidad, precio o superficie real.">
+     <Alert severity="warning">{candidateFacts.source_status==='synthetic'?'Ejemplo ficticio, no es una oferta real.':'Datos declarados sin comprobación externa.'} No se trasladan automáticamente dimensiones, precios ni costos; puedes usar estas cifras como referencias para formular tus propios supuestos.</Alert>
+     <Typography variant="body2">{candidateFacts.label} · Comuna: {candidateFacts.commune??'no declarada'} · Fecha de fuente: {candidateFacts.source_date??'no declarada'}</Typography>
+     <div className="plus-metric-grid">
+      <Metric label="Superficie declarada del candidato" value={candidateFacts.area_m2===null?'No declarada':fmt(candidateFacts.area_m2)+' m²'}/>
+      <Metric label="Superficie del rectángulo ingresado" value={form.geometry.width_m.trim()&&form.geometry.depth_m.trim()&&Number(form.geometry.width_m)>0&&Number(form.geometry.depth_m)>0&&Number.isFinite(Number(form.geometry.width_m)*Number(form.geometry.depth_m))?fmt(Number(form.geometry.width_m)*Number(form.geometry.depth_m))+' m²':'Sin declarar'}/>
+      <Metric label="Precio pedido declarado" value={candidateFacts.asking_land_price_clp===null?'No declarado':fmt(candidateFacts.asking_land_price_clp,money)}/>
+      {form.financial_scenarios.map((row,i)=><Metric key={i} label={'Costo terreno ingresado · alternativa '+(i+1)} value={row.land_cost_clp.trim()&&Number.isFinite(Number(row.land_cost_clp))?fmt(Number(row.land_cost_clp),money):'Sin declarar'}/>)}
+     </div>
+     <Button variant="outlined" onClick={()=>setCandidateFacts(null)}>Quitar referencia del candidato (no cambia supuestos)</Button>
+    </Panel>}
     <Panel title="2. Parámetros geométricos explícitos" subtitle="Rectángulo hipotético en metros; cobertura en porcentaje y factor bruto en veces. No son parámetros legales verificados.">
      <FieldGrid>{Object.entries(geometryLabels).map(([k,label])=><Field key={k} label={label} value={form.geometry[k]} onChange={v=>update('geometry',k,v)} type="number" optional={k==='target_gross_m2'} help={k==='target_gross_m2'?'Vacío = calcular el máximo conceptual con los pisos declarados.':undefined}/>)}</FieldGrid>
     </Panel>
@@ -248,7 +266,7 @@ export default function PlusFeasibility(){
     {busy&&<Button type="button" variant="text" onClick={()=>{invalidate();setNotice('Evaluación cancelada; no se conservó un resultado.');}}>Cancelar evaluación</Button>}
    </Stack>
   </Box>
-  {resultCurrent&&<Results result={result} onDownload={download} onPrepare={prepare}/>}
+  {resultCurrent&&<Results result={result} onDownload={download} onPrepare={prepare} downloadRequested={downloadRequestedFor===result} acknowledged={acknowledged} onAcknowledge={setAcknowledged}/>}
   <PlusScenarioComparison currentResult={resultCurrent?result:null} csvImportId={csvScope.current} withdrawal={withdrawalEvent}/>
   {resultCurrent&&result.report.status==='scenario_ready'&&<PlusRetailLayout geometry={result.report.geometry.assumptions} scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}
   {resultCurrent&&result.report.status==='scenario_ready'&&result.report.site.source_status==='operator_declared'&&<PlusRasterContext scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}

@@ -98,8 +98,11 @@ def run():
             page.get_by_text("Resultado en el orden original (sin ranking)").wait_for()
             page.get_by_role("button",name="Evaluar escenario de este sitio").click()
             assert page.get_by_label("Nombre del escenario").input_value()=="Prueba autorizada"
+            page.get_by_role("heading",name="Referencia del candidato elegido · comparación manual").wait_for()
+            assert page.get_by_text("800 m²",exact=True).count()==1
             page.get_by_role("button",name="Retirar filas importadas y sus resultados").click()
             assert page.get_by_label("Nombre del escenario").input_value()=="" and len(requests)==2
+            assert page.get_by_role("heading",name="Referencia del candidato elegido · comparación manual").count()==0
             # Synthetic shortlist: explicit compare, then copy only declared site (not invented dimensions/price).
             page.get_by_role("button",name="Cargar 3 ejemplos sintéticos (reemplaza la selección)").click()
             page.get_by_role("button",name="Cargar ejemplo ficticio").click()
@@ -111,6 +114,10 @@ def run():
             assert page.get_by_label("Nombre del escenario").input_value()=="Terreno ficticio A"
             assert page.get_by_label("Ancho del rectángulo supuesto (m)").input_value()==""
             assert page.get_by_label("Costo terreno supuesto (CLP total) · 1").input_value()==""
+            assert page.get_by_text("950 m²",exact=True).count()==1
+            page.get_by_label("Ancho del rectángulo supuesto (m)").fill("20")
+            page.get_by_label("Fondo del rectángulo supuesto (m)").fill("30")
+            assert page.get_by_text("600 m²",exact=True).count()==1
             assert page.get_by_role("button",name="Consultar referencia de Metro").is_disabled()
             # Explicit declared coordinate reference, no auto request or current-access claim.
             page.get_by_label("Origen de los datos").select_option("operator_declared")
@@ -150,6 +157,11 @@ def run():
             comparison.get_by_text("Segundo ejemplo de comparación ficticio",exact=True).wait_for()
             assert comparison.get_by_role("table").count()==1 and comparison.get_by_text("Strip center ficticio",exact=True).count()==1
             assert len(requests)==7
+            with page.expect_download() as dl:comparison.get_by_role("button",name="Descargar resumen de comparación JSON").click()
+            summary=json.loads(Path(dl.value.path()).read_bytes())
+            assert summary["schema"]=="edivetra-plus-frozen-comparison-summary/v1" and summary["professional_approval"] is False
+            assert len(summary["rows"])==2 and [e["rowIndex"] for e in summary["rows"]]==[0,1]
+            assert all(e["sourceStatus"]=="synthetic" and len(e["rawSha"])==64 and "bytes" not in e for e in summary["rows"])
             # Fictitious scenario on actual Python evaluator, exact download, manual project only.
             def evaluate_project(name=None):
                 page.get_by_role("button",name="Cargar ejemplo ficticio").click()
@@ -197,9 +209,12 @@ def run():
                     assert any("SINTETICO / NO TERRENO REAL" in label for label in labels)
                     with fitz.open(stream=package.read("retail-concept.pdf"),filetype="pdf") as pdf:
                         assert all("NO CONSTRUCTIVO" in pg.get_text() and "NO TERRENO REAL" in pg.get_text() for pg in pdf)
+                assert result.get_by_role("button",name="Preparar proyecto").is_disabled()
                 with page.expect_download() as dl:result.get_by_role("button",name="Descargar informe JSON exacto").click()
                 assert Path(dl.value.path()).read_bytes()==raw
                 reference=page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])
+                assert result.get_by_role("button",name="Preparar proyecto").is_disabled()
+                result.get_by_role("checkbox",name="Confirmo que guardé el JSON exacto y entiendo que al salir se perderán los datos y comparaciones en memoria.").check()
                 result.get_by_role("button",name="Preparar proyecto").click()
                 banner=page.get_by_role("region",name="Borrador experimental Plus")
                 banner.wait_for()
@@ -207,13 +222,15 @@ def run():
                 banner.get_by_role("button",name="Abrir formulario de nuevo proyecto Plus").click()
                 dialog=page.get_by_role("dialog")
                 assert dialog.get_by_label("Nombre del proyecto").input_value()==report["site"]["label"]
+                assert dialog.get_by_label("Plantilla documental inicial").input_value()=="prospect_feasibility"
                 assert page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])==reference
                 dialog.get_by_role("button",name="Crear proyecto",exact=True).click()
                 page.get_by_role("heading",name=report["site"]["label"],exact=True).wait_for()
                 page.get_by_role("region",name="Informe de factibilidad experimental · por revisar").wait_for()
                 with page.expect_download() as dl:page.get_by_role("button",name="Exportar proyecto JSON",exact=True).click()
                 export=json.loads(Path(dl.value.path()).read_bytes())["dossier"]
-                item=next(i for i in export["items"] if i["title"]=="Informe de factibilidad experimental · por revisar")
+                assert export["project"]["template"]=="prospect_feasibility" and len(export["items"])==5
+                item=next(i for i in export["items"] if i["id"]=="prospect_report")
                 assert item["status"]=="missing" and item["evidence"]==[] and item["review"] is None and item["submission"] is None
                 assert digest in item["description"] and "Ejemplo ficticio" in item["description"] and all(i["status"]=="missing" for i in export["items"])
                 assert not page.get_by_role("region",name="Borrador experimental Plus").count()
