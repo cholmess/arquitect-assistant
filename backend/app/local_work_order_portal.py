@@ -6,11 +6,12 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request,ClientDisconnect
 from starlette.responses import Response,JSONResponse
 from starlette.routing import Route
-from app.core import documentary_work_order as op,documentary_work_order_composer as composer,release_review_package as package
+from app.core import documentary_work_order as op,documentary_work_order_composer as composer,release_review_package as package,drawing_production_work_order as drawing
 
 MAX_SOURCES=32*1024*1024
 MAX_BODY=op.MAX_ORDER+MAX_SOURCES+op.MAX_PLAN
 MAX_RECEIPT=64*1024
+DRAWING_MAX_OUTPUT=32*1024*1024
 MAX_COMPOSE_PINS=32*1024
 MAX_COMPOSE_BODY=MAX_SOURCES+composer.MAX_CLOSURE_CONFIG+composer.MAX_GATE_CONFIG+composer.MAX_SELECTION+MAX_COMPOSE_PINS
 UPLOAD_WALL=60
@@ -103,6 +104,19 @@ def _run(raw,files,plan,confirm):
 
 
 
+def _drawing_run(raw,files,plan,confirm):
+    if plan is None:
+        result=drawing.plan(raw,files)
+        if not isinstance(result,bytes) or not 0<len(result)<=drawing.MAX_PLAN:raise ValueError('Plan de dibujo fuera de límites.')
+        return result,'application/json'
+    artifact,receipt=drawing.execute_with_receipt(raw,files,plan,confirm)
+    if not isinstance(artifact,bytes) or not 0<len(artifact)<=DRAWING_MAX_OUTPUT or not isinstance(receipt,bytes) or not 0<len(receipt)<=drawing.MAX_RECEIPT:
+        raise ValueError('Salida de dibujo supera límites del portal; usa CLI con sus límites.')
+    report=drawing.decode(receipt,drawing.MAX_RECEIPT)
+    if drawing.canonical(report)!=receipt or report.get('archive')!=drawing.ident(artifact):raise ValueError('Recibo de dibujo contradictorio.')
+    return struct.pack('>I',len(receipt))+receipt+artifact,'application/octet-stream'
+
+
 def _compose(raw_closure,raw_gate,raw_selection,files,confirmation):
     raw,preview=composer.compose_candidate_bytes(raw_closure,raw_gate,raw_selection,files,max_total=MAX_SOURCES)
     if confirmation is None:return op.canonical(preview),'application/json'
@@ -148,14 +162,17 @@ def create_app(token_digest=None,*,port=8765):
     async def operate(request:Request):
         denied=guard(request,True)
         if denied is not None:return denied
-        execute=request.url.path=='/execute'
+        is_drawing=request.url.path in ('/drawing-plan','/drawing-execute')
+        execute=request.url.path in ('/execute','/drawing-execute')
+        operator=drawing if is_drawing else op
+        max_body=operator.MAX_ORDER+MAX_SOURCES+(operator.MAX_PLAN if execute else 0)
         try:
             if any(values(request,k) for k in ('x-closure-config-length','x-gate-config-length','x-selection-length','x-pins-length')):raise InputError(400,'Plan o ejecución no admite declaraciones de composición.')
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
-            total=length(request,'content-length',MAX_BODY if execute else op.MAX_ORDER+MAX_SOURCES)
-            olen=length(request,'x-order-length',op.MAX_ORDER)
-            plen=length(request,'x-plan-length',op.MAX_PLAN) if execute else 0
+            total=length(request,'content-length',max_body)
+            olen=length(request,'x-order-length',operator.MAX_ORDER)
+            plen=length(request,'x-plan-length',operator.MAX_PLAN) if execute else 0
             if execute:
                 confirmation=header(request,'x-confirmation-sha256')
                 if not HASH.fullmatch(confirmation):raise InputError(400,'Confirmación exacta requerida.')
@@ -167,7 +184,7 @@ def create_app(token_digest=None,*,port=8765):
         transferred=False
         try:
             body=FramedBody(request,total);raw=await body.take(olen)
-            _,entries=await bounded_thread(op.order_inputs,raw);source_total=sum(e['bytes'] for e in entries)
+            _,entries=await bounded_thread(operator.order_inputs,raw);source_total=sum(e['bytes'] for e in entries)
             if source_total>MAX_SOURCES:raise InputError(413,'Fuentes superan 32 MiB del portal local; usa CLI con sus límites.')
             if olen+source_total+plen!=total:raise InputError(400,'Longitudes no coinciden con orden exacta.')
             files={}
@@ -177,7 +194,7 @@ def create_app(token_digest=None,*,port=8765):
                 files[e['name']]=b
             plan=await body.take(plen) if execute else None
             await body.finish()
-            data,typ=await bounded_thread(_run,raw,files,plan,confirmation)
+            data,typ=await bounded_thread(_drawing_run if is_drawing else _run,raw,files,plan,confirmation)
             response=AdmittedResponse(data,gate,typ);transferred=True;return response
         except InputError as e:return fail(e.status,e.message)
         except ClientDisconnect:return fail(400,'Carga interrumpida.')
@@ -224,4 +241,4 @@ def create_app(token_digest=None,*,port=8765):
         except Exception:return fail(422,'No se pudo comprobar la composición local.')
         finally:
             if not transferred:gate.release()
-    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST'])])
+    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST'])])

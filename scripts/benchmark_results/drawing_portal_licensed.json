@@ -1,0 +1,23 @@
+{
+  "status": "received_documentary_review_required",
+  "source_bytes": 16368508,
+  "source_sha256": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+  "browser_plan_seconds": 27.40688825199686,
+  "browser_execute_seconds": 33.91528393800036,
+  "independent_verify_seconds": 28.670147021002776,
+  "archive_bytes": 149009,
+  "receipt_bytes": 2643,
+  "counts": {
+    "model_line_occurrences": 3417,
+    "verified_artifacts": 2,
+    "verified_sheets": 1
+  },
+  "source_plan_reproduced": true,
+  "exact_emitted_source_tags_rechecked": true,
+  "professional_approval": false,
+  "local_launcher": true,
+  "browser_no_storage": true,
+  "source_unchanged": true,
+  "license": "CC BY-SA 4.0 OpeningDesign entire project team",
+  "source_revision": "b39c36248d0c167eaf014ea25ca3af12ad074e17"
+}
