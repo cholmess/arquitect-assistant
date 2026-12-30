@@ -8,6 +8,8 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Alcance y criterios del piloto de oficina](docs/EDIVETRA_PILOT_OVERVIEW.md):** qué tareas documentales aborda, límites y cómo medir resultados reales sin prometer ahorros.
 
+**[Interfaz experimental para agentes locales](docs/LOCAL_AGENT_JSONRPC.md):** seis herramientas de preparación/validación por stdin/stdout, sin ejecución ni acceso a fuentes. Protocolo JSON-RPC local, no MCP.
+
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
 **Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas existentes y el módulo de cabidas siguen disponibles desde «Herramientas».
