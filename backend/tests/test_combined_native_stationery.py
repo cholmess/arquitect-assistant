@@ -263,3 +263,81 @@ def test_combined_direct_paper_rejects_unparented_byblock_style(attribute,value)
     if attribute=="lineweight":assert ctx.resolve_all(e).lineweight==.25 and tb._appearance(doc,e)["lineweight"]==70
     stream=io.StringIO();doc.write(stream);blob=stream.getvalue().encode(doc.output_encoding);req["source_sha256"]=sha(blob)
     with pytest.raises(ValueError,match="BYBLOCK"):tb.preview(blob,req)
+
+
+def test_combined_envelope_diagnostic_binds_actual_handle_and_exact_reviewed_regions():
+    blob,request,placement=combined_template();preview=tb.preview(blob,request)
+    values={f["role"]:f["value"] for f in request["fields"]}
+    # Remove top reserved strip only: previous generic refusal still applies.
+    placement["paper_reserved_rects_mm"].pop(1)
+    with pytest.raises(sheet.CombinedPlacementError) as exc:
+        sheet._prepare_verified_preview(preview,preview["confirmation_sha256"],placement,values,50)
+    d=exc.value.diagnostic
+    assert d["reason"]=="entity_envelope_outside_reserved_area"
+    assert d["source_sha256"]==sha(blob) and d["paper_mm"]==[420,297]
+    assert d["entity"]=={"handle":request["paper_geometry_handles"][0],"type":"LWPOLYLINE","scope":"paper"}
+    assert d["coordinate_frame"]=="paper_mm_xy_lower_left"
+    from shapely.affinity import translate
+    ir=preview["template"];r=next(x for x in ir["entities"] if x["source_handle"]==d["entity"]["handle"])
+    assert d["observed_bbox_mm"]==list(translate(sheet._shape(r),ir["insertion_mm"][0]-ir["block_base"][0],ir["insertion_mm"][1]-ir["block_base"][1]).bounds)
+    assert [a["rect_mm"] for a in d["regions"] if a["region"]=="papel"]==placement["paper_reserved_rects_mm"]
+    assert d["allowed_region_indices"]==list(range(1,len(placement["paper_reserved_rects_mm"])+1))
+    assert "Handle "+d["entity"]["handle"] in str(exc.value)
+    assert "OFFICE STATIONERY" not in json.dumps(d) and "OLD-ID" not in json.dumps(d)
+    # Same original and explicitly corrected region: unchanged positive rule.
+    placement["paper_reserved_rects_mm"].insert(1,[9,286,411,288])
+    assert sheet._prepare_verified_preview(preview,preview["confirmation_sha256"],placement,values,50)["preview"]["source_sha256"]==sha(blob)
+
+
+@pytest.mark.parametrize("case",["clearance","warning_intersection","warning_outside"])
+def test_combined_diagnostics_preserve_exact_rejection_rules(case):
+    blob,request,placement=combined_template();preview=tb.preview(blob,request)
+    values={f["role"]:f["value"] for f in request["fields"]}
+    if case=="clearance":placement["paper_reserved_rects_mm"].append([20,71.5,30,80])
+    elif case=="warning_intersection":placement["draft_warning_insert_mm"]=[20,287]
+    else:placement["draft_warning_insert_mm"]=[419,65]
+    spec={"schema":"ifc-office-template/v1","request":request,"confirmation_sha256":preview["confirmation_sha256"],"placement":placement}
+    with pytest.raises(sheet.CombinedPlacementError) as exc:
+        sheet.compiler_sheet(spec,(set(values),preview),values,50)
+    d=exc.value.diagnostic
+    assert d["source_sha256"]==sha(blob)
+    if case=="clearance":
+        assert d["reason"]=="viewport_clearance" and d["required_clearance_mm"]==1 and d["measured_clearance_mm"]==0
+        assert d["regions"]==[{"region":"papel","index":7,"rect_mm":[20,71.5,30,80]},
+                              {"region":"viewport","index":0,"rect_mm":placement["viewport_rect_mm"]}]
+    else:
+        assert d["reason"]==("draft_warning_intersection" if case=="warning_intersection" else "draft_warning_outside_paper")
+        assert d["draft_warning_insert_mm"]==placement["draft_warning_insert_mm"] and len(d["observed_bbox_mm"])==4
+        assert d["regions"] and "entity" not in d
+
+
+def test_pdf_actual_glyph_diagnostic_never_exposes_literal_text():
+    blob,request,placement=combined_template();preview=tb.preview(blob,request)
+    values={f["role"]:f["value"] for f in request["fields"]}
+    prepared=sheet._prepare_verified_preview(preview,preview["confirmation_sha256"],placement,values,50)
+    # Exercise downstream independent glyph-fit guard directly, without
+    # bypassing it in production: a too-small rectangle for the paper label.
+    prepared["content_signature_component"]["paper_reserved_rects_mm"][-1]=[19,15,21,25]
+    with fitz.open() as pdf:
+        page=pdf.new_page(width=420*compiler.PT,height=297*compiler.PT)
+        with pytest.raises(sheet.CombinedPlacementError) as exc:
+            sheet.draw_template_pdf(page,prepared,compiler.PT)
+    d=exc.value.diagnostic
+    assert d["reason"]=="pdf_text_unverified_or_outside_reserved_area"
+    assert d["entity"]=={"handle":request["paper_static_text_handles"][0],"type":"TEXT","scope":"paper"}
+    assert d["bounds_method"]=="pdf_extracted_character_bbox" and len(d["observed_bbox_mm"])==4
+    assert d["observed_bbox_mm"][2]>21
+    assert "OFFICE STATIONERY" not in json.dumps(d) and "OFFICE STATIONERY" not in str(exc.value)
+
+
+def test_legacy_reservation_error_text_and_type_unchanged():
+    from test_native_ifc_compiler import template
+    blob,spec=template()
+    p=tb.preview(blob,spec["request"])
+    vals={f["role"]:f["value"] for f in spec["request"]["fields"]}
+    placement=copy.deepcopy(spec["placement"])
+    placement["reserved_rect_mm"]=[409,0,420,5]
+    with pytest.raises(ValueError) as exc:
+        sheet._prepare_verified_preview(p,p["confirmation_sha256"],placement,vals,50)
+    assert type(exc.value)==ValueError
+    assert str(exc.value)=="Geometría o envolvente de texto excede el área reservada de viñeta/papel."
