@@ -322,6 +322,16 @@ def verify_prior_artifacts(previous,template,components):
         from app.core.native_model_evidence import actual_model_sha256
         historical=s.get('artifact_origin',{}).get('source_bindings',package['source_bindings'])
         require(actual_model_sha256(doc,historical)==expected[sid]['model_sha256'],'Geometría o etiquetas de modelo IFC previo no reproducen fuentes exactas.')
+        if expected[sid].get('exact_first_source_tags') is True:
+            # First-issue operator alone requests exact current source tags.
+            # Historical reissue deliberately keeps original STEP provenance.
+            require('native-reissue-review.json' not in package['files'] and 'artifact_origin' not in s,'No se verifica procedencia actual de una copia histórica.')
+            from app.core.native_first_source_evidence import assert_sheet,assert_paper,assert_pdf_stationery
+            level=next(l for l in package['manifest']['levels'] if l['level']['level']==sid[0])
+            assert_sheet(doc,level,s)
+            assert_paper(doc,layout,s,prepared)
+            assert_pdf_stationery(pdf,level,s,prepared,cfg)
+
         if s.get('native_pdf_emission',{}).get('schema')==V2:
             from app.core.native_pdf_vectors import verify
             proof=verify(pdf,doc,component,ir['paper_mm'])
