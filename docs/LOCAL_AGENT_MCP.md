@@ -154,8 +154,19 @@ selected originals with their computed hashes to the separate
 both raw JSON records, including duplicate keys and bounds, and reapplies the
 controlled structured order to the current semantic baseline. It returns an
 exact raw pair-bound review; the browser rejects stale or changed selections
-and wrong result pins. This mode exposes no confirmation, export, or drawing
-preview controls. The existing controlled-instruction workflow remains separate.
+and wrong result pins. The initial imported review offers no automatic export or confirmation. A
+separate explicit choice **Elegir generación de copia nativa revisada** then
+reveals an unchecked human confirmation, followed by **Generar delta nativo
+verificado**. This second operation re-reads the exact raw pair, reproduces the
+exact raw preview digest and semantic confirmation SHA, and independently
+replays the changed-sheet native output inside the bounded CAD worker. Only
+changed/new sheets are provided, not an assembled or complete issue; retained
+sheets remain declarations, removed sheets need review and are not deleted.
+The result is a bounded stored ZIP with an exact independent receipt; the
+browser checks source/preview bindings, scope, ZIP members/CRC and byte hashes
+before separate user-chosen downloads of the ZIP and receipt. Neither action
+asserts professional approval, source authorship, technical design or submission.
+The existing controlled-instruction workflow remains separate.
 The source reference and hash do not authenticate a professional or confer approval.
 
 For an explicit manual API review instead, the existing trusted local application

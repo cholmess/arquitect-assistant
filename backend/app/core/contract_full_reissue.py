@@ -34,7 +34,7 @@ def jsonpart(b):
 def contractpart(raw):
     require(0<len(raw)<=MAX_CONTRACT,"Raw contract exceeds original 2 MiB limit.")
     return jsonpart(raw)
-def read_zip(raw):
+def read_zip(raw,*,allow_change_order_review=False):
     require(isinstance(raw,bytes) and 22<len(raw)<=MAX_ARCHIVE,"ZIP documental fuera de límite.")
     end=len(raw)-22
     require(raw[end:end+4]==b"PK\x05\x06","Directorio ZIP documental inválido.")
@@ -47,7 +47,7 @@ def read_zip(raw):
             cursor=0
             for i in infos:
                 name=i.filename
-                require(name==i.orig_filename and name.casefold() not in case_names and (name in META or ART.fullmatch(name) or ORIGIN.fullmatch(name))
+                require(name==i.orig_filename and name.casefold() not in case_names and (name in META or ART.fullmatch(name) or ORIGIN.fullmatch(name) or (allow_change_order_review is True and name=="change-order-review.json"))
                         and i.compress_type in (0,8) and i.flag_bits==0 and not i.extra and not i.comment and not i.is_dir() and stat.S_IFMT(i.external_attr>>16) in (0,stat.S_IFREG)
                         and 0<i.file_size<=MAX_ARCHIVE and (not name.endswith(".json") or i.file_size<=MAX_JSON),"Miembro ZIP documental inválido.")
                 value,cursor=ledger._exact_closure_member(raw,i,cursor,offset);parts[name]=value;case_names.add(name.casefold())
