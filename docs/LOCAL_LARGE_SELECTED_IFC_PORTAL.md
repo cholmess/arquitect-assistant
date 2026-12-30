@@ -211,7 +211,7 @@ rutas de sistema ni confirmación de plan. No cambia otros límites.
 El [contrato de transferencia](LARGE_SELECTED_IFC_SELECTION_TRANSFER.md)
 define el request exacto de revisión individual, vínculos SHA/tamaño de los
 tres registros y selección **explícita** del storey actual. La respuesta
-canónica es sólo `large-selected-ifc-selection-transfer-worklist/v1`,
+canónica es sólo `large-selected-ifc-selection-transfer-worklist/v2`,
 hasta 4 MiB. El coordinador aislado y acotado tiene 30 s de wall para esta
 ruta (misma limpieza/cupo hasta envío que las demás operaciones). Los
 originales IFC no son leídos ni autenticados: el informe liga exactamente

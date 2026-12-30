@@ -152,3 +152,35 @@ async def test_actual_transfer_disconnect_reaps_coordinator_and_releases_gate(pa
     finally:
         disconnected.set()
         if not task.done():task.cancel();await asyncio.gather(task,return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_actual_ancestry_abstention_replay_rejects_resealed_witness_and_legacy():
+    import copy
+    import ifcopenshell
+    from test_large_selected_ifc_selection_transfer import _authored_hierarchy
+    from app.core import large_selected_ifc_views as views
+    m,a,d,f,*_=_authored_hierarchy()
+    chain=next(x for x in json.loads(a)["storeys"] if x["guid"]==f["guid"])["terminal_storey_guard"]["aggregation_chain"]
+    for h in chain:
+        for k in ("parent","aggregation_relationship"):
+            m.by_id(h[k]["step_id"]).GlobalId=ifcopenshell.guid.new()
+    b=views.inventory("current.ifc",m.to_string().encode())
+    parts=dict(prior_inventory=a,prior_declaration=d,current_inventory=b,request=request(a,d,b,f))
+    body,h,meta=frame(parts)
+    async with client(portal.create_app(DIGEST,port=PORT)) as c:
+        out=await c.post("/"+MODE,content=body,headers=h)
+        assert out.status_code==200,out.text[:200]
+    r=out.json();assert r["counts"]=={"authored_storey_ancestry_changed":2}
+    assert r["storey_ancestry_abstention"]["prior_chain"]==chain
+    meta_p,_=tr.pins(MODE,meta)
+    for mutation in (
+        lambda x:x.update(storey_ancestry_abstention=None),
+        lambda x:x["storey_ancestry_abstention"]["differences"][0]["categories"].pop(),
+        lambda x:x["storey_ancestry_abstention"]["differences"][0].update(hop_index=True),
+        lambda x:x["storey_ancestry_abstention"]["current_chain"][0]["parent"].update(guid="0"*22),
+        lambda x:(x.update(schema="large-selected-ifc-selection-transfer-worklist/v1"),x.pop("storey_ancestry_abstention")),
+    ):
+        forged=copy.deepcopy(r);mutation(forged)
+        forged["report_sha256"]=proposal_id({k:v for k,v in forged.items() if k!="report_sha256"})
+        with pytest.raises(ValueError):tr.check_response(MODE,work.canonical(forged),meta_p,parts)

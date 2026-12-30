@@ -152,3 +152,69 @@ def test_resealed_unrelated_storey_cannot_contradict_authored_ancestry(pair,tamp
             "parent":{"step_id":999999,"guid":"0"*22,"type":"IfcBuilding"}})
     i["inventory_sha256"]=op.proposal_id({k:v for k,v in i.items() if k!="inventory_sha256"})
     with pytest.raises(ValueError,match="ancestry|aggregation"):execute(a,d,canonical(i),f)
+
+
+def _authored_hierarchy():
+    raw,f,w,g,*_=fixture();m=ifcopenshell.file.from_string(raw.decode())
+    project=m.by_type("IfcProject")[0];site=ifcopenshell.api.run("root.create_entity",m,ifc_class="IfcSite")
+    building=ifcopenshell.api.run("root.create_entity",m,ifc_class="IfcBuilding")
+    ifcopenshell.api.run("aggregate.assign_object",m,products=[site],relating_object=project)
+    ifcopenshell.api.run("aggregate.assign_object",m,products=[building],relating_object=site)
+    ifcopenshell.api.run("aggregate.assign_object",m,products=m.by_type("IfcBuildingStorey"),relating_object=building)
+    a=op.inventory("prior.ifc",m.to_string().encode());d=canonical(choice(json.loads(a),f,[w,g]))
+    return m,a,d,f,w,g
+
+
+def test_actual_same_guid_occurrence_and_storey_changed_ancestor_and_relation_ids():
+    m,a,d,f,w,g=_authored_hierarchy()
+    prior_chain=next(x for x in json.loads(a)["storeys"] if x["guid"]==f["guid"])["terminal_storey_guard"]["aggregation_chain"]
+    assert [x["parent"]["type"] for x in prior_chain]==["IfcBuilding","IfcSite","IfcProject"]
+    for hop in prior_chain:
+        for k in ("parent","aggregation_relationship"):
+            m.by_id(hop[k]["step_id"]).GlobalId=ifcopenshell.guid.new()
+    b=op.inventory("current.ifc",renumber(m.to_string().encode()))
+    current_storey={**f,"step_id":f["step_id"]+1000}
+    report=execute(a,d,b,current_storey);e=report["storey_ancestry_abstention"]
+    assert report["schema"]==transfer.REPORT=="large-selected-ifc-selection-transfer-worklist/v2"
+    assert report["counts"]=={"authored_storey_ancestry_changed":2}
+    assert all(r["current_candidate"] is None for r in report["rows"])
+    assert e=={"schema":transfer.ANCESTRY_ABSTENTION,"comparison":"ordered_hops_from_storey_no_equivalence",
+               "prior_chain":prior_chain,
+               "current_chain":next(x for x in json.loads(b)["storeys"] if x["guid"]==f["guid"])["terminal_storey_guard"]["aggregation_chain"],
+               "differences":[{"hop_index":0,"categories":["aggregation_relationship_guid_changed","parent_guid_changed"]},
+                              {"hop_index":1,"categories":["child_guid_changed","aggregation_relationship_guid_changed","parent_guid_changed"]},
+                              {"hop_index":2,"categories":["child_guid_changed","aggregation_relationship_guid_changed","parent_guid_changed"]}]}
+    assert report["report_sha256"]==op.proposal_id({k:v for k,v in report.items() if k!="report_sha256"})
+
+
+def test_actual_changed_hop_class_and_chain_length_reports_order_not_equivalence():
+    m,a,d,f,*_=_authored_hierarchy()
+    site=m.by_type("IfcSite")[0]
+    ifcopenshell.api.run("aggregate.assign_object",m,products=m.by_type("IfcBuildingStorey"),relating_object=site)
+    b=op.inventory("current.ifc",m.to_string().encode())
+    r=execute(a,d,b,f);w=r["storey_ancestry_abstention"]
+    assert r["counts"]=={"authored_storey_ancestry_changed":2}
+    assert len(w["prior_chain"])==3 and len(w["current_chain"])==2
+    assert "parent_class_changed" in w["differences"][0]["categories"]
+    assert w["differences"][-1]=={"hop_index":2,"categories":["prior_hop_not_observed_at_current_index"]}
+    # Inverse actual pair, with a fresh declaration pinned to the shorter inventory.
+    prior_d=json.loads(d);prior_d.update(source=json.loads(b)["source"],inventory_sha256=json.loads(b)["inventory_sha256"])
+    reverse=execute(b,canonical(prior_d),a,f)["storey_ancestry_abstention"]
+    assert reverse["differences"][-1]=={"hop_index":2,"categories":["current_hop_not_observed_at_prior_index"]}
+
+
+def test_no_witness_when_exact_semantic_chain_renumbered_or_chosen_storey_differs(pair):
+    a,d,b,f,*_=pair
+    assert execute(a,d,b,f)["storey_ancestry_abstention"] is None
+    other=next(x for x in json.loads(b)["storeys"] if x["guid"]!=f["guid"])
+    assert execute(a,d,b,op._storey_ref(other))["storey_ancestry_abstention"] is None
+
+
+def test_resealed_visible_terminal_guid_collision_refuses_witness(pair):
+    a,d,b,f,*_=pair;i=json.loads(b)
+    st=next(r for r in i["storeys"] if r["guid"]==f["guid"])
+    parent=st["terminal_storey_guard"]["aggregation_chain"][0]["parent"]
+    i["nonopening_elements"][-1]["guid"]=parent["guid"]
+    i["inventory_sha256"]=op.proposal_id({k:v for k,v in i.items() if k!="inventory_sha256"})
+    with pytest.raises(ValueError,match="terminal ancestry is ambiguous"):
+        execute(a,d,canonical(i),f)
