@@ -340,6 +340,8 @@ jobs:
         run: |
           python scripts/smoke_native_office_reissue.py
           python scripts/smoke_large_selected_portal_ui.py
+          python scripts/smoke_large_selected_stationery_profile.py
+          python scripts/smoke_large_selected_transfer_ui.py
           python scripts/smoke_office_profile_closure.py
           python scripts/smoke_guided_native_mapping.py
           python scripts/smoke_gate_capacity_browser.py

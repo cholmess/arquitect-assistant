@@ -135,3 +135,86 @@ source. To reconsider native DWG support, require independently licensed
 representative office inputs, exact authoring application re-open and print
 comparison, declared version/entity coverage, error/repair abstention and
 license/security review. A mechanically successful conversion is inadequate.
+
+## Reassessment: commercial licensing and office handoff (30 December 2026)
+
+No supported converter is provisioned in the current qualification environment.
+FreeCAD/FreeCADCmd are present; lookup for ODA, LibreDWG and QCAD converter
+executables on PATH was negative, and the installed ezdxf 1.4.5 ODA detection
+returned false. A prior isolated LibreDWG diagnostic above does not constitute
+an installed/approved production converter. No additional converter or
+external sample was downloaded, and there is no new conversion claim.
+
+Primary-source checks:
+
+- [ODA converter description](https://www.opendesign.com/guestfiles/oda_file_converter):
+  graphical/CLI directory-based conversion, including optional audit/repair.
+  More importantly, [ODA's licensing FAQ](https://www.opendesign.com/faq/question/what-are-oda-viewer-and-oda-file-converter)
+  restricts nonmember use of the free converter to noncommercial applications.
+  Do not bundle it or recommend the free download for our commercial office
+  pilot. Commercial rights and integration/redistribution terms require a
+  separately authorized license review; availability of an installed binary
+  would not answer that question.
+- [Official GNU LibreDWG mirror](https://github.com/LibreDWG/libredwg):
+  GPL-3.0-or-later; the upstream reader acknowledges skipping some unknown
+  advanced post-R2010 classes. Open source is not a fidelity guarantee.
+  Commercial use of GPL software is not prohibited as such, but integration
+  and distribution obligations need review before making it a dependency.
+  The measured failures above remain sufficient to abstain here even without
+  a licensing restriction.
+- [FreeCAD's own DWG integration documentation](https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/FreeCAD_and_DWG_Import.md):
+  FreeCAD depends on external converters; the installed FreeCAD executable is
+  not an independent DWG fidelity oracle.
+- [Autodesk SAVEAS commands](https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-Core/files/GUID-E2CEA3F2-43CA-41D0-A2C6-BACF2229715A.htm)
+  and [DXF options](https://help.autodesk.com/view/ACD/2026/ENU/index.html?guid=GUID-0FC24222-2C6A-4068-8ECF-DB7DDCEE6656):
+  existing authorized CAD applications can supply editable exported DXF.
+  The options for selected objects and proxy representations may omit
+  content; older versions may not preserve custom objects. A successful
+  export is not a proof of equivalent DWG or plot.
+
+### Checklist for the CAD operator delivering one controlled revision
+
+1. Keep the authoritative DWG and linked source files in the office's own
+   controlled storage; record original filename, size, SHA-256, revision,
+   authoring CAD version and layout/sheet IDs. Work on a separate copy using
+   the office's licensed authoring software. Never rename an extension or
+   silently repair, explode or replace the authoritative source.
+2. Export a **text/ASCII-format (not binary) editable DXF, R2007–R2018**
+   with compatible text encoding, and separately plot the matching PDF from
+   that same controlled revision and layout. Retain native blocks/ATTRIB
+   fields, layer visibility/plot flags, model coordinates/units, paper layout,
+   viewports and scale. Record both derivative hashes separately. Export from
+   the relevant native layout rather than assuming a screenshot or extracted
+   model-space selection is a complete sheet. The exact tool intake caps still
+   apply (e.g. literal closure <=1 MiB per DXF and native stationery/base
+   <=15 MiB); do not split a drawing arbitrarily to evade a cap.
+3. In the original authorized CAD, resolve/check xrefs, references, fonts,
+   custom/dynamic objects, proxy objects, CTB/STB and paper/plot settings.
+   Inspect the actual derivative by reopening it in that CAD. Compare sheet
+   code/revision, literal visible attributes and definitions, reference
+   coverage, unit and coordinate control dimensions, named layers, printable
+   state, layout, viewport scale and *both plotted pages*. Do not use an
+   exploded substitute for a required native attribute. If unsupported
+   content, warnings, hidden dependencies or required repair remains, stop
+   and record the precise blocker; no automatic fallback or approval.
+4. Submit only the reviewed **derived DXF and matching PDF** to the supported
+   intake. Document original DWG identity and transformation/tool/settings/
+   operator externally alongside their derivative SHA-256s; e.g. use
+   `sha256sum` (Linux) or `Get-FileHash -Algorithm SHA256` (PowerShell).
+   Edivetra never decodes the original DWG, and its received-only evidence
+   is bound to the supplied derivative, not a claim about the DWG's complete
+   geometry, visibility, approval or current revision.
+5. Review any resulting proposed change on a copy in the office CAD and
+   obtain the authorized professional decision before using it in the
+   authoritative DWG/replotting. No automatic DXF-to-DWG round trip.
+
+**Decision:** no new converter adapter, no new supported extension, no
+server conversion or worker cap increase. Keep export friction explicit in
+the pilot and measure the actual office's export, validation, manual review
+and replot time. If buyers cannot provide a suitable derivative reliably,
+that is an adoption blocker rather than an excuse to advertise DWG compatibility.
+A future local converter experiment needs an authorized version/executable,
+independent representative office DWG plus matching source-authored reference,
+isolated single-file resource/namespace controls and nonrepairing rejection of
+changed or unsupported facts, including visible plot comparisons. It must be
+separately scoped from ordinary DXF and must preserve the original bytes.

@@ -161,3 +161,102 @@ existing 1 mm dimensional margin. It does **not** choose or apply a scale;
 any operator edit invalidates the sample and plan and requires an exact new
 review/confirmation. Neither fit nor occupancy measures legibility, drawing
 density, label placement, plot correctness or office acceptance.
+
+### Reuse neutral block stationery
+
+After explicitly inventorying the current original template, export its
+neutral mappings and two paper regions using the optional profile controls.
+The selected portal supports the compatible **block** subset of
+`office-native-stationery-profile/v1` used by the ordinary/mixed composers;
+the catalogue digest is computed over the exact canonical
+`{catalog,flat_selection:null}` after omitting only the file identity, while
+the profile separately binds template bytes and SHA. A same-byte renamed
+template is admissible after fresh inventory, but changed bytes, catalogue,
+mode, duplicate or unknown roles/handles, hidden values or authority fields
+are refused. This selected mode additionally requires the literal editable
+`purpose` role. Flat/combined profiles are not coerced into block profiles.
+
+The exported profile is unconfirmed. It contains no IFC, project, sheet
+metadata, source position, scale, authorization, sample, or plan/receipt.
+Authorize and select a single profile JSON (128 KiB maximum), explicitly
+inspect its exact match, then explicitly apply only the neutral mappings and
+regions. The current original is rehashed on export, inspection and apply.
+The form checks that the complete imported numeric and literal decisions
+round-trip exactly; cancellation, permission withdrawal, replacement files
+or changes invalidate the candidate. Applying a profile clears prior
+sample/plan/result and requires current neutral stationery, paper units,
+regions and partial purpose declarations plus a new exact template
+preview, plan and confirmation. No network request is made by profile
+inspection/application, and neither source nor profile is stored.
+
+The synthetic repeat test `scripts/smoke_large_selected_stationery_profile.py`
+uses two distinct >16 MiB authored sources and new project/sheet/scale
+decisions with the same template bytes. Two actual native archives undergo
+independent replay. The 14 manual neutral-mapping/region controls (INSERT,
+four ATTDEF mappings, one static label, eight coordinates) are replaced by
+four profile controls (permission, file selection, inspect, apply) on the
+fresh repeat. This is a **control-count proxy**, not elapsed time or a claim
+of real office ROI. It includes wrong-template, rehashed hidden value,
+tiny-number roundtrip and stale permission/source cases.
+## Revisión opcional de candidatos desde una selección anterior
+
+La ruta adicional **POST /selection-transfer** del mismo portal local y
+cupo compartido es sólo de registros. Usa el encuadre y autenticación
+existentes, con partes crudas en orden exacto: `prior_inventory`,
+`prior_declaration`, `current_inventory`, `request` (nombres simples .json).
+Los topes respectivos son 2 MiB, 512 KiB, 2 MiB y 4 KiB, más metadato
+16 KiB (tope agregado de ruta 4.5 MiB + 20 KiB). No admite IFC, DXF, ZIP,
+rutas de sistema ni confirmación de plan. No cambia otros límites.
+
+El [contrato de transferencia](LARGE_SELECTED_IFC_SELECTION_TRANSFER.md)
+define el request exacto de revisión individual, vínculos SHA/tamaño de los
+tres registros y selección **explícita** del storey actual. La respuesta
+canónica es sólo `large-selected-ifc-selection-transfer-worklist/v1`,
+hasta 4 MiB. El coordinador aislado y acotado tiene 30 s de wall para esta
+ruta (misma limpieza/cupo hasta envío que las demás operaciones). Los
+originales IFC no son leídos ni autenticados: el informe liga exactamente
+registros aportados, no verdad de fuente.
+
+Cada fila es un candidato a revisión individual o motivo de abstención.
+No crea selección, declaración, geometría, plano o aprobación; no aporta
+alineación, igualdad de revisión ni prueba de eliminación. Se requiere
+volver a inventariar el IFC actual auténtico y elegir explícitamente cada
+ocurrencia y los demás campos del nuevo plano. No heredar confirmaciones
+del anterior.
+
+### Review prior occurrence candidates (not automatic selection)
+
+After the current IFC has been independently inventoried and an eligible
+current storey explicitly chosen, open the optional prior-selection panel.
+Authorize, then select the exact prior inventory and prior declaration JSON
+(2 MiB and 512 KiB respectively). No prior IFC is sent or reread. Confirm
+candidate-only review and explicitly request it. The narrow record-only
+endpoint receives just those two records, the current inventory and an
+exact bound request; the browser independently validates their canonical
+identities, visible STEP/GUID and authored aggregation/containment
+consistency, reconstructs the expected row statuses, counts and digest,
+and refuses a contradictory result. The underlying declared IFC schema
+hierarchy is checked by the bounded worker.
+
+Every prior occurrence is listed, including class change, missing GUID,
+ambiguous GUID, changed membership, different chosen storey and changed
+authored storey ancestry. A matching GUID or record is not proof of source
+truth, object equivalence, geometry, alignment or deletion. Candidate
+checkboxes are initially unchecked and provisional; an explicit separate
+add action copies **only** the individually chosen exact current step/identity
+into the current manual selection. Existing explicit choices are never
+silently replaced. A file, scope, edit or permission change invalidates the
+candidate display and provisional choices. No prior role, frame, cut,
+stationery, scale, approval or confirmation is transferred. The new exact
+plan must replay the original current IFC, using fresh current decisions
+and independent review.
+
+The actual synthetic browser regression
+`scripts/smoke_large_selected_transfer_ui.py` exercises renumbered STEP
+identities, changed class, missing and duplicate GUIDs, changed space
+membership and a different explicitly chosen storey. It refuses rehashed
+false candidate responses and contradictory resealed ancestry records, and
+holds a prior File read across permission withdrawal. It then prepares a
+real current-source selected plan only after an explicit current selection
+and fresh declarations. It does not execute or assert professional
+approval, revision equivalence or elapsed-time savings.
