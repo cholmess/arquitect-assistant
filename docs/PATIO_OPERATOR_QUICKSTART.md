@@ -6,8 +6,7 @@ No acredita aprobación, emisión, cumplimiento ni ahorro humano.
 
 ## 1. Prepara el equipo y los originales
 
-TI prepara el [piloto local](../LOCAL_PILOT.md) y el [entorno Linux del
-operador](LOCAL_OPERATOR_ADMIN_PREFLIGHT.md). Usa el [generador de insumos](PATIO_CLOSED_LOOP_CHALLENGE.md);
+TI sigue el [checklist de inicio local](PILOTO_TI_INICIO.md): prepara el piloto Docker (modo 1) y el entorno Linux del operador ordinario (modo 2); el operador parcial dedicado no es necesario. Usa el [generador de insumos](PATIO_CLOSED_LOOP_CHALLENGE.md);
 entrega primero `AB` y después `BC`. Lee `encargo.md` y `decision.txt`: no
 contienen planes confirmados. Guarda descargas separadas de los originales.
 

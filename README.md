@@ -32,6 +32,8 @@ Antes de usar fuentes reales, consulta el [checklist de compatibilidad documenta
 
 ### Piloto local empaquetado
 
+**Antes de instalar:** [checklist breve de TI para elegir el modo local](docs/PILOTO_TI_INICIO.md).
+
 Con Docker/Compose compatible, sigue [LOCAL_PILOT.md](LOCAL_PILOT.md): comprueba el checkout y el motor local, construye con la revisión exacta declarada, arranca y verifica las imágenes, salud, OCR y acceso sólo loopback. Luego abre `http://127.0.0.1:8080/proyectos`. Para una primera tarea de oficina, consulta [Piloto de primer cambio documental](docs/PILOTO_OFICINA_PRIMER_CAMBIO.md). API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.
 
 ## Módulo original: cálculo de cabidas OGUC
@@ -46,6 +48,8 @@ Herramientas para procesar Certificados de Informaciones Previas chilenos y esti
 - **OCR integrado** para documentos no estructurados
 - **API REST** para integración con sistemas existentes
 - **Reportes detallados** con recomendaciones
+
+> Las instrucciones de requisitos, instalación pip/.env y ejecución siguientes son **sólo para desarrollo local del módulo original**, no para instalar un piloto de oficina ni un operador nativo. Para éstos, usa el [checklist de TI](docs/PILOTO_TI_INICIO.md).
 
 ## 📋 Requisitos
 
