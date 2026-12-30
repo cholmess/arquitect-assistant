@@ -6,11 +6,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request,ClientDisconnect
 from starlette.responses import Response,JSONResponse
 from starlette.routing import Route
-from app.core import documentary_work_order as op,release_review_package as package
+from app.core import documentary_work_order as op,documentary_work_order_composer as composer,release_review_package as package
 
 MAX_SOURCES=32*1024*1024
 MAX_BODY=op.MAX_ORDER+MAX_SOURCES+op.MAX_PLAN
 MAX_RECEIPT=64*1024
+MAX_COMPOSE_PINS=32*1024
+MAX_COMPOSE_BODY=MAX_SOURCES+composer.MAX_CLOSURE_CONFIG+composer.MAX_GATE_CONFIG+composer.MAX_SELECTION+MAX_COMPOSE_PINS
 UPLOAD_WALL=60
 RESPONSE_WALL=30
 TOKEN=re.compile(r'[A-Za-z0-9_-]{43}\Z',re.ASCII)
@@ -100,6 +102,23 @@ def _run(raw,files,plan,confirm):
     return struct.pack('>I',len(receipt))+receipt+artifact,'application/octet-stream'
 
 
+
+def _compose(raw_closure,raw_gate,raw_selection,files,confirmation):
+    raw,preview=composer.compose_candidate_bytes(raw_closure,raw_gate,raw_selection,files,max_total=MAX_SOURCES)
+    if confirmation is None:return op.canonical(preview),'application/json'
+    composer.confirm_candidate(preview,confirmation)
+    return raw,'application/json'
+
+
+def _compose_pins(raw_closure,raw_gate,raw_selection,pins_raw):
+    pins=op.decode(pins_raw,MAX_COMPOSE_PINS)
+    op.require(isinstance(pins,list) and 1<=len(pins)<=31 and all(op.exact(p,("name","bytes","sha256")) and isinstance(p["name"],str) and op.NAME.fullmatch(p["name"]) and type(p["bytes"]) is int and p["bytes"]>0 and isinstance(p["sha256"],str) and HASH.fullmatch(p["sha256"]) for p in pins),"Identidades de transporte de composición inválidas.")
+    op.require(len({p["name"].casefold() for p in pins})==len(pins) and len({p["sha256"] for p in pins})==len(pins),"Fuentes de transporte duplicadas o ambiguas.")
+    if sum(p["bytes"] for p in pins)>MAX_SOURCES:raise InputError(413,"Fuentes superan 32 MiB del portal local; usa CLI con sus límites.")
+    _,_,_,items=composer.validate_source_sizes(raw_closure,raw_gate,raw_selection,{p["name"]:p["bytes"] for p in pins},max_total=MAX_SOURCES)
+    op.require([p["name"] for p in pins]==[n for n,_ in items],"Orden de transporte no coincide con selección exacta.")
+    return pins
+
 def create_app(token_digest=None,*,port=8765):
     """No valid digest means disabled, even if accidentally served."""
     if type(port) is not int or not 1<=port<=65535:raise ValueError('Puerto local inválido.')
@@ -131,6 +150,7 @@ def create_app(token_digest=None,*,port=8765):
         if denied is not None:return denied
         execute=request.url.path=='/execute'
         try:
+            if any(values(request,k) for k in ('x-closure-config-length','x-gate-config-length','x-selection-length','x-pins-length')):raise InputError(400,'Plan o ejecución no admite declaraciones de composición.')
             if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
             if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
             total=length(request,'content-length',MAX_BODY if execute else op.MAX_ORDER+MAX_SOURCES)
@@ -165,4 +185,43 @@ def create_app(token_digest=None,*,port=8765):
         except Exception:return fail(422,'No se pudo comprobar la orden documental local.')
         finally:
             if not transferred:gate.release()
-    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST'])])
+    async def compose(request:Request):
+        denied=guard(request,True)
+        if denied is not None:return denied
+        confirmed=request.url.path=='/compose'
+        try:
+            if header(request,'content-type')!='application/octet-stream':raise InputError(415,'Carga binaria de longitud exacta requerida.')
+            if any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in request.scope['headers']):raise InputError(400,'No se admite compresión ni carga sin longitud.')
+            if values(request,'x-order-length') or values(request,'x-plan-length'):raise InputError(400,'Composición no admite orden o plan previo.')
+            total=length(request,'content-length',MAX_COMPOSE_BODY)
+            clen=length(request,'x-closure-config-length',composer.MAX_CLOSURE_CONFIG);glen=length(request,'x-gate-config-length',composer.MAX_GATE_CONFIG)
+            slen=length(request,'x-selection-length',composer.MAX_SELECTION);plen=length(request,'x-pins-length',MAX_COMPOSE_PINS)
+            if not clen+glen+slen+plen<total:raise InputError(400,'Longitudes de composición contradictorias.')
+            if confirmed:
+                confirmation=header(request,'x-confirmation-sha256')
+                if not HASH.fullmatch(confirmation):raise InputError(400,'Confirmación de composición exacta requerida.')
+            elif values(request,'x-confirmation-sha256'):raise InputError(400,'Vista previa de composición no admite confirmación.')
+            else:confirmation=None
+        except InputError as e:return fail(e.status,e.message)
+        if not gate.acquire(False):return fail(429,'Operador local ocupado. Espera a que termine la operación anterior.')
+        transferred=False
+        try:
+            body=FramedBody(request,total)
+            raw_closure=await body.take(clen);raw_gate=await body.take(glen);raw_selection=await body.take(slen);pins_raw=await body.take(plen)
+            pins=await bounded_thread(_compose_pins,raw_closure,raw_gate,raw_selection,pins_raw)
+            if clen+glen+slen+plen+sum(p['bytes'] for p in pins)!=total:raise InputError(400,'Longitudes de composición no coinciden con fuentes exactas.')
+            files={}
+            for pin in pins:
+                b=await body.take(pin['bytes'])
+                if not hmac.compare_digest(await bounded_thread(op.raw_sha,b),pin['sha256']):raise InputError(422,'Fuente exacta no coincide con SHA declarado.')
+                files[pin['name']]=b
+            await body.finish()
+            data,typ=await bounded_thread(_compose,raw_closure,raw_gate,raw_selection,files,confirmation)
+            response=AdmittedResponse(data,gate,typ);transferred=True;return response
+        except InputError as e:return fail(e.status,e.message)
+        except ClientDisconnect:return fail(400,'Carga interrumpida.')
+        except (ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError,OverflowError,op.csv.Error) as e:return fail(422,str(e)[:240] or 'Composición no verificable.')
+        except Exception:return fail(422,'No se pudo comprobar la composición local.')
+        finally:
+            if not transferred:gate.release()
+    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST'])])
