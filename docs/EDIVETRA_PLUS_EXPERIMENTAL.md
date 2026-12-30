@@ -20,7 +20,11 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
 - Filtro explícito de hasta 30 terrenos **declarados** con disponibilidad,
   superficie, precio y condición urbanística opcionales. No sugiere
   ubicaciones reales, no ordena por atractivo ni trata lo desconocido
-  como dato verificado.
+  como dato verificado. También acepta un CSV propio autorizado de hasta 30
+  candidatos, con permiso de lectura, previsualización local de bytes y una
+  confirmación separada de uso/reemplazo; retirar la lista descarta filas y
+  escenario derivado aún en memoria, no expedientes previamente confirmados;
+  no descarga listados, verifica disponibilidad ni compara automáticamente.
 - [Fuentes territoriales públicas y límites](EDIVETRA_PLUS_PUBLIC_SOURCES.md):
   muestra de seis comunas con población residente oficial del Censo 2024
   atribuida a INE, CC BY-SA 4.0. No equivale a área de influencia, tráfico,
@@ -31,6 +35,10 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   ODbL, independiente del sitio: para coordenadas explícitas calcula distancias
   rectas a tres **puntos de la muestra**, no a las estaciones realmente más cercanas.
   No estima accesibilidad, tránsito, demanda ni áreas de influencia.
+- [Referencia aérea histórica atribuida de una plaza de Santiago](../examples/edivetra-plus-public/oam-historical-preview/README.md),
+  22 de octubre de 2023, CC BY 4.0. Carga local opcional, sin consulta externa
+  ni relación con el candidato, georreferencia, linderos o disponibilidad. No
+  sustituye un levantamiento reciente ni es un render del proyecto.
 
 ## Activación local explícita
 

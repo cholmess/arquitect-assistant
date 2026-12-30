@@ -15,6 +15,7 @@ on:
       - 'frontend/src/components/WorkspaceNavigation.js'
       - 'frontend/src/App.js'
       - 'frontend/public/examples/edivetra-plus-public/**'
+      - 'frontend/public/examples/oam-historical-preview/**'
       - 'frontend/package-lock.json'
       - 'scripts/smoke_plus_experimental.py'
       - '.github/workflows/plus-experimental.yml'

@@ -61,10 +61,42 @@ def run():
             page.get_by_role("button",name="Ver contexto público INE").click()
             page.get_by_text("Santiago: 438.856 residentes censados (2024)",exact=True).wait_for()
             assert len(requests)==1 and requests[-1][0].endswith("/context")
+            # The fixed historical illustration is independent of candidate
+            # state, actual JPEG decode and attribution, no external asset query.
+            assert page.get_by_role("img",name="Vista aérea histórica de la plaza pública y su entorno urbano, Santiago, 22 de octubre de 2023.").count()==0
+            with page.expect_response(lambda r:r.url.endswith("/examples/oam-historical-preview/plaza-preview.jpg")) as aerial:
+                page.get_by_role("button",name="Ver referencia histórica local").click()
+            image=page.get_by_role("img",name="Vista aérea histórica de la plaza pública y su entorno urbano, Santiago, 22 de octubre de 2023.")
+            image.wait_for();page.wait_for_function("document.querySelector('img[alt^=Vista]').naturalWidth===960")
+            assert hashlib.sha256(aerial.value.body()).hexdigest()=="d6a8c50490440017439c795d296ee3a64e7e4d5f80930a06b9f5559c9907c66e"
+            assert "cookie" not in aerial.value.request.all_headers() and "referer" not in aerial.value.request.all_headers()
+            page.get_by_role("button",name="Ocultar referencia histórica").click();assert image.count()==0
+            # Authorized local operator shortlist import. No real listing is
+            # implied by this synthetic test fixture; no API call on load/apply.
+            selector=page.get_by_label("Seleccionar lista CSV propia")
+            assert selector.is_disabled()
+            with page.expect_download() as template:page.get_by_role("link",name="Descargar plantilla CSV vacía").click()
+            csv_header=Path(template.value.path()).read_bytes()
+            assert csv_header.startswith(b"id,label,commune,latitude,longitude,")
+            csv_raw=csv_header+b"BRIEF1,Prueba autorizada,Santiago,-33.425,-70.61,800,unknown,unknown,,operator_declared,Fixture ficticio de prueba sin oferta real,2026-12-29\n"
+            page.get_by_role("checkbox",name="Tengo autorización para leer el CSV seleccionado").check()
+            selector.set_input_files({"name":"lista-autorizada.csv","mimeType":"text/csv","buffer":csv_raw})
+            page.get_by_role("button",name="Previsualizar CSV local").click()
+            page.get_by_text("Prueba autorizada",exact=True).wait_for()
+            assert page.get_by_text(hashlib.sha256(csv_raw).hexdigest(),exact=False).count()==1 and len(requests)==1
+            page.get_by_role("button",name="Reemplazar candidatos con estas filas declaradas").click()
+            assert page.get_by_label("Nombre sitio 1").input_value()=="Prueba autorizada" and len(requests)==1
+            assert selector.is_disabled()
+            page.get_by_role("button",name="Comparar candidatos declarados").click()
+            page.get_by_text("Resultado en el orden original (sin ranking)").wait_for()
+            page.get_by_role("button",name="Evaluar escenario de este sitio").click()
+            assert page.get_by_label("Nombre del escenario").input_value()=="Prueba autorizada"
+            page.get_by_role("button",name="Retirar filas importadas y sus resultados").click()
+            assert page.get_by_label("Nombre del escenario").input_value()=="" and len(requests)==2
             # Synthetic shortlist: explicit compare, then copy only declared site (not invented dimensions/price).
             page.get_by_role("button",name="Cargar 3 ejemplos sintéticos (reemplaza la selección)").click()
             page.get_by_role("button",name="Cargar ejemplo ficticio").click()
-            assert page.get_by_label("Ancho del rectángulo supuesto (m)").input_value()!="";assert len(requests)==1
+            assert page.get_by_label("Ancho del rectángulo supuesto (m)").input_value()!="";assert len(requests)==2
             page.get_by_role("button",name="Comparar candidatos declarados").click()
             page.get_by_text("Resultado en el orden original (sin ranking)").wait_for()
             assert page.get_by_role("button",name="Evaluar escenario de este sitio").count()==2
@@ -77,7 +109,7 @@ def run():
             page.get_by_label("Origen de los datos").select_option("operator_declared")
             page.get_by_label("Latitud (opcional)").fill("-33.425")
             page.get_by_label("Longitud (opcional)").fill("-70.61")
-            assert len(requests)==2
+            assert len(requests)==3
             page.get_by_role("button",name="Consultar referencia de Metro").click()
             region=page.get_by_role("region",name="Referencia territorial verificada contra la muestra")
             region.get_by_text("Pedro de Valdivia",exact=True).wait_for()
@@ -86,7 +118,7 @@ def run():
             assert region.count()==0
             page.get_by_role("button",name="Consultar referencia de Metro").click()
             page.get_by_text("Fuera de la muestra · sin referencias",exact=True).wait_for()
-            assert len(requests)==4
+            assert len(requests)==5
             # Fictitious scenario on actual Python evaluator, exact download, manual project only.
             def evaluate_project(name=None):
                 page.get_by_role("button",name="Cargar ejemplo ficticio").click()
@@ -139,7 +171,7 @@ def run():
             v2=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",V2))
             assert len(v2["workspace"]["projects"])==2
             assert all("cookie" not in h and "referer" not in h for _,h,_ in requests),requests
-            assert len(requests)==6 and not external and not errors,(requests,external,errors)
+            assert len(requests)==7 and not external and not errors,(requests,external,errors)
             page.set_viewport_size({"width":390,"height":844})
             page.get_by_role("link",name="Plus experimental").click()
             page.get_by_role("heading",name="Hipótesis de terreno y viabilidad inicial").wait_for()

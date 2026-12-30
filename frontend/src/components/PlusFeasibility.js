@@ -5,6 +5,7 @@ import {emptyPlusForm,fictionalPlusForm,emptyFinancial,SITE_CHOICES,plusRequest,
 import {sha256Bytes} from './dossierModel';
 import PlusCandidateScreen from './PlusCandidateScreen';
 import PlusTransitReference from './PlusTransitReference';
+import PlusHistoricalAerial from './PlusHistoricalAerial';
 import './PlusFeasibility.css';
 
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
@@ -142,13 +143,13 @@ function Results({result,onDownload,onPrepare}){
 export default function PlusFeasibility(){
  const navigate=useNavigate();
  const [form,setForm]=useState(()=>emptyPlusForm()),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[result,setResult]=useState(null);
- const epoch=useRef(0),abort=useRef(null),mounted=useRef(true),loading=useRef(false);
+ const epoch=useRef(0),abort=useRef(null),mounted=useRef(true),loading=useRef(false),csvScope=useRef(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;abort.current?.abort();};},[]);
  function invalidate(){epoch.current++;abort.current?.abort();abort.current=null;loading.current=false;setBusy(false);setResult(null);setError('');setNotice('');}
  function update(section,key,value){
   invalidate();
   if(section==='site'&&key==='source_status'&&form.site.source_status&&form.site.source_status!==value){
-   setForm(emptyPlusForm(value));setNotice('Cambiaste el origen. Los datos anteriores se quitaron para no convertir un ejemplo ficticio en datos reales ni mezclar orígenes.');
+   csvScope.current=null;setForm(emptyPlusForm(value));setNotice('Cambiaste el origen. Los datos anteriores se quitaron para no convertir un ejemplo ficticio en datos reales ni mezclar orígenes.');
   }else setForm(f=>({...f,[section]:{...f[section],[key]:value}}));
  }
  function updateScenario(index,key,value){
@@ -157,15 +158,19 @@ export default function PlusFeasibility(){
  function changeScenarios(index){
   invalidate();setForm(f=>({...f,financial_scenarios:index===null&&f.financial_scenarios.length<3?[...f.financial_scenarios,emptyFinancial()]:index!==null&&f.financial_scenarios.length>1?f.financial_scenarios.filter((_,i)=>i!==index):f.financial_scenarios}));
  }
- function loadExample(){invalidate();setForm(fictionalPlusForm());setNotice('Ejemplo totalmente ficticio cargado. Puedes cambiar los supuestos sin convertirlos en datos reales.');}
- function reset(){invalidate();setForm(emptyPlusForm());}
- function chooseSite(c){
-  invalidate();
+ function loadExample(){invalidate();csvScope.current=null;setForm(fictionalPlusForm());setNotice('Ejemplo totalmente ficticio cargado. Puedes cambiar los supuestos sin convertirlos en datos reales.');}
+ function reset(){invalidate();csvScope.current=null;setForm(emptyPlusForm());}
+ function chooseSite(c,scope){
+  invalidate();csvScope.current=scope?.csvImportId||null;
   const blank=emptyPlusForm(c.source_status);
   setForm({...blank,site:{...blank.site,label:c.label,latitude:c.latitude===null?'':String(c.latitude),longitude:c.longitude===null?'':String(c.longitude),
     source_note:c.source_note,availability:c.availability,zoning_status:c.zoning_status==='operator_declared_reviewed_compatible'?'operator_declared_reviewed':c.zoning_status==='operator_declared_reviewed_incompatible'?'operator_declared_incompatible':'unknown'}});
   setNotice('Se copiaron solo datos declarados del sitio. Declara por separado dimensiones, restricciones, uso y costos; no se infieren del área o precio candidato.'+(c.label.length>120?' Acorta el nombre a máximo 120 caracteres antes de evaluar.':''));
   requestAnimationFrame(()=>document.getElementById('plus-site-form')?.scrollIntoView({block:'start'}));
+ }
+ function withdrawImported(importId){
+  if(csvScope.current!==importId)return;
+  reset();setNotice('Se retiró la lista importada y se descartó el escenario derivado. Los expedientes ya creados mediante otra confirmación no se modifican.');
  }
  async function evaluate(e){
   e.preventDefault();if(loading.current)return;
@@ -199,8 +204,9 @@ export default function PlusFeasibility(){
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" color="warning" onClick={loadExample}>Cargar ejemplo ficticio</Button><Button variant="outlined" className="plus-hero-secondary" onClick={reset}>Nuevo escenario vacío</Button></Stack>
    <Typography variant="caption">El ejemplo reemplaza los campos actuales con valores inventados. No representa un terreno real ni precios de mercado.</Typography>
   </Stack></Paper>
-  <Alert severity="warning">Piloto independiente del flujo de producción de planos. No descubre terrenos ni consulta mapas en vivo, imágenes satelitales, precios, demanda, ventas, CIP o normativa. La comparación usa solo candidatos declarados; las muestras censal y de nodos de Metro son referencias independientes y limitadas. No valida disponibilidad, rentabilidad, cumplimiento ni factibilidad profesional. Los datos son explícitos; no se guardan en el navegador ni se consultan servicios externos desde este formulario.</Alert>
-  <PlusCandidateScreen onChoose={chooseSite}/>
+  <Alert severity="warning">Piloto independiente del flujo de producción de planos. No descubre terrenos ni consulta mapas en vivo, precios, demanda, ventas, CIP o normativa. La imagen aérea histórica de referencia no corresponde a candidatos ni acredita condiciones actuales. La comparación usa solo candidatos declarados; las muestras censal y de nodos de Metro son referencias independientes y limitadas. No valida disponibilidad, rentabilidad, cumplimiento ni factibilidad profesional. Los datos son explícitos; no se guardan en el navegador ni se consultan servicios externos desde este formulario.</Alert>
+  <PlusCandidateScreen onChoose={chooseSite} onWithdrawImported={withdrawImported}/>
+  <Paper component="section" variant="outlined" sx={{p:{xs:1.5,sm:2}}}><PlusHistoricalAerial/></Paper>
   {source&&<Alert severity={source==='synthetic'?'warning':'info'}>{sourceLabel(source)}. {source==='synthetic'?'Los cambios a este formulario siguen siendo ficticios. Cambiar a datos declarados reinicia los campos.':'Documenta el origen y mantén como desconocido lo que no hayas confirmado.'}</Alert>}
   {notice&&<Alert severity="info">{notice}</Alert>}
   <Box id="plus-site-form" component="form" onSubmit={evaluate} noValidate>
