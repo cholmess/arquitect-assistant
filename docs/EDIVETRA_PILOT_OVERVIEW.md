@@ -10,6 +10,7 @@
 - Borradores DXF editables y PDF desde IFC autorizado de arquitectura y especialidades, o vistas y Tags literales de una fuente mixta seleccionados explícitamente. Viñeta compatible, corte, escala y alcance declarados.
 - Borrador parcial de una selección explícita de ocurrencias IFC mediante operador local separado: no extrae la geometría del resto del modelo. Admite fuentes mayores dentro de límites independientes y registra omisiones/exclusiones; no equivale a la planta completa.
 - Registro y comparación acotada de revisiones, control de identidad/campos literales PDF y expediente con recibos vinculados a archivos exactos. La evidencia se recibe como pendiente de revisión, no como aprobación.
+- Experimental local: [contraste de asignación documental de recintos entre dos IFC](AUTHORED_ROOM_ASSIGNMENT_CHECK.md), mediante pares explícitos y relaciones directas; distingue discrepancia y abstención, no infiere ubicación física, geometría o diseño.
 
 No pretende sustituir Revit y sus complementos cuando un modelo único ya resuelve la producción, ni competir sólo en marcado y comparación PDF como Bluebeam. La hipótesis es cerrar cambios documentales entre fuentes independientes con trazabilidad y abstenciones explícitas; falta validarla frente al mejor flujo existente.
 

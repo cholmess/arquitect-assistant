@@ -15,6 +15,7 @@ técnico ni un procedimiento oficial de emisión.
 | Preparar un borrador **parcial** desde un IFC mayor o cuya extracción completa se bloquea | [Portal local de selección parcial](LOCAL_LARGE_SELECTED_IFC_PORTAL.md) o [CLI local](LARGE_SELECTED_IFC_GEOMETRY_PREPARATION.md) | Una vista parcial DXF/PDF, selección y omisiones explícitas, recibo independiente destinado a revisión; límites separados, no planta completa |
 | Explorar factibilidad comercial declarada antes de crear un expediente | [Plus experimental](EDIVETRA_PLUS_EXPERIMENTAL.md), separado y deshabilitado por defecto | Escenario conceptual, fuentes públicas acotadas, geometría no constructiva y transición explícita al expediente |
 | Comparar emisiones o verificar rótulos, vínculos o textos | Herramientas de coordinación y control de entrega | Evidencia de diferencias, revisión requerida y referencias; no implica corrección o conformidad |
+| Contrastar la asignación de recinto declarada para una ocurrencia de especialidad (experimental) | [CLI local de pertenencia IFC entre dos fuentes](AUTHORED_ROOM_ASSIGNMENT_CHECK.md) | Coincidencia/diferencia de relación directa declarada o abstención; pares de recinto explícitos, no ubicación física ni revisión de diseño |
 | Registrar una recepción o revisión | Expediente del proyecto | Recibo exacto recibido; revisión humana y presentación siguen siendo decisiones separadas |
 
 La cartera organiza el trabajo: no conserva automáticamente los originales
