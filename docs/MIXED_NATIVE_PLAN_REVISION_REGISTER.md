@@ -114,3 +114,66 @@ selección, cambio sólo de Tag/contexto, y sustitución local de inode antes de
 lectura. Los trabajadores de testigo son sólo metadatos, acotados a 45 s CPU,
 3 GiB AS, 50 s de espera y 128 KiB de salida por fuente, con la admisión
 existente. No se amplían los límites ni las declaraciones de geometría.
+
+## Operador local: comparación sin código para paquetes pequeños
+
+En el [portal explícito de este equipo](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md),
+abre **Comparar revisiones de dos planes mixtos exactos (sólo lectura)**.
+Selecciona por separado los seis archivos originales de cada revisión (IFC,
+inventario, declaración de vistas, plantilla DXF, receta y plan exacto).
+El portal verifica nombres, tamaños y SHA-256; selecciona manualmente un
+par para cada vista anterior que corresponda, dejando las demás sin par.
+Incluso IDs idénticos no se emparejan automáticamente. Declara explícitamente
+el marco común sin transformación y pulsa **Comparar los dos planes exactos**.
+La salida es exclusivamente el registro JSON descargable, sin ZIP, DXF,
+PDF, reemisión, cambio de requisito, vinculación a proyecto o aprobación.
+Guarda los originales/planes y el registro en la ubicación autorizada;
+el portal no conserva archivos ni metadatos al salir. No hay ruta pública.
+
+La variante del portal acepta **32 MiB agregados de toda la carga**, incluidos
+los doce archivos, declaraciones de pares y encabezado lógico. Cada archivo
+conserva su límite ordinario. No usa la capacidad mayor de la CLI. El cuerpo
+binario se encuadra sin multipart ni archivos temporales; las huellas de
+los bytes se revalidan en el operador aislado. Un resultado de escritura,
+fuente/plan/pairing equivocado, conteo/presentación incompatible o respuesta
+alterada no se ofrece para descarga. El navegador comprueba el digest
+canónico y la correspondencia declarada con los planes propios, no relee
+geometría IFC ni autentica autores. Tanto el transporte del coordinador como
+el navegador recomputan las unidades semánticas desde el inventario exacto
+(ignorando únicamente los STEP locales documentados), y comprueban que las
+cadenas de ubicación tengan identificadores válidos y no contradigan otras
+observaciones del mismo nivel. Si todos los pares de una revisión cuentan
+con ubicación explícita, reconstruyen su huella completa. Las ubicaciones
+nulas conservan la abstención; el informe no conserva el estado detallado
+del trabajador para ellas, por lo que una mezcla de ubicaciones explícitas
+y nulas no acredita reconstrucción de toda la huella. El transporte
+reproduce además todas las filas, contextos y presentaciones a partir de
+los planes e inventarios exactos ya fijados; no invoca otro kernel ni
+establece una prueba independiente del marco, la orientación o la autoría.
+
+La comparación se ejecuta en un coordinador Linux dedicado, no en el proceso
+servidor. Límite blando 2 GiB AS (duro 3 GiB, los trabajadores hijos conservan
+sus límites propios de hasta 3 GiB), 90 s CPU del coordinador, plazo de pared
+240 s más hasta 2 s de cierre, 8 MiB de informe. Reproduce los dos planes de
+forma secuencial, con trabajadores de IFC/CAD acotados ya existentes. Sólo
+en ese coordinador los hijos conocidos comparten su grupo de procesos y
+reciben un guard de muerte del padre; el tiempo/cancelación intenta detener
+y esperar al hijo activo antes de terminar el grupo. El resto de rutas
+conserva su transporte normal. Se reutiliza la misma admisión de una operación
+hasta finalizar el envío (carga 60 s, envío 30 s). Cancelar no permite
+ocupación superpuesta mientras el trabajador se termina; utiliza CLI revisada
+si los límites o el plazo no permiten completar la comparación. Esto no es
+un sandbox del SO ni una garantía de disponibilidad ante una avería del
+kernel, y no certifica capacidad para toda carga de 32 MiB.
+
+Validación sintética local: dos planes originales (un objeto seleccionado
+movido y Tag literal cambiado) produjeron un informe de 19,542 B en 4.61 s
+del coordinador, dos de dos pares comparables. Pruebas del portal verifican
+también espera del grupo real tras timeout/cancelación y rechazo de ingreso
+concurrente hasta recolección, control de Host/origen/credencial/encuadre,
+huella de originales y reportes reseñados incoherentes. En Chromium local
+se eligieron los doce archivos y pares explícitos, se descargó exactamente
+el informe emitido por ASGI, y se bloquearon sustitución del resultado,
+cambio de archivo del mismo nombre, par duplicado, otro modo ocupado y
+cancelación; no se ejecutó ni se generó un dibujo. No se midió latencia/RSS
+máximos ni se certifica capacidad real de oficina con esta muestra pequeña.

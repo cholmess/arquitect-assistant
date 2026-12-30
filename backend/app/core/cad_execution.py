@@ -70,6 +70,10 @@ def profile_sizes(action,options,sizes):
             and len(json.dumps(options["selection"],ensure_ascii=False,separators=(",",":")).encode())<=MAX_SELECTION)
 
 def run(action,options,blobs,*,gate_output_limit=None):
+    runtime=sys.modules.get("app.core.ifc_runtime")
+    local_comparison=bool(runtime and getattr(runtime,"in_local_comparison_group",lambda:False)())
+    if local_comparison and action!="office_titleblock_preview":
+        raise ValueError("Acción no admitida en comparación local aislada.")
     if gate_output_limit is not None and (action!="issue_gate" or type(gate_output_limit) is not int or not 0<gate_output_limit<=MAX_OUTPUT):
         raise ValueError("Límite local de control documental inválido.")
     release=action in RELEASE_ACTIONS
@@ -132,13 +136,13 @@ def run(action,options,blobs,*,gate_output_limit=None):
     try:
         command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
         request=struct.pack('>I',len(header))+header+b''.join(blobs)
-        if release or ledger or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:
+        if local_comparison or release or ledger or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:
             # Use the bounded streaming pipe transport already used by IFC:
             # actual stdout bytes are capped before allocation/JSON decoding in
             # the web process, with a fixed environment and process-group cleanup.
             from app.core.ifc_runtime import _capture_worker,IFCWorkerError
             try:
-                raw=_capture_worker([sys.executable,'-E','-s','-B',command[1]],request,120,limit+1)
+                raw=_capture_worker([sys.executable,'-E','-s','-B',command[1]],request,120,limit+1,**({"env":worker_environment()} if local_comparison else {}))
             except IFCWorkerError as exc:
                 raise ValueError('Motor documental aislado excedió límites o no pudo procesar el archivo.') from exc
         else:

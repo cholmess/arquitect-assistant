@@ -15,6 +15,7 @@ import threading
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from contextvars import ContextVar
 from app.core.cad_revision import sha,proposal_id
 
 
@@ -105,7 +106,25 @@ class IFCWorkerError(Exception):
     """Internal process, transport or JSON failure; never includes input/logs."""
 
 
-def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None):
+# Only the dedicated local comparison coordinator opts into this context.
+# Ordinary API/CLI subprocesses keep independent process groups and semantics.
+_COMPARISON_GROUP=ContextVar("local_comparison_group",default=None)
+
+
+def in_local_comparison_group():
+    return _COMPARISON_GROUP.get() is not None
+
+
+@contextmanager
+def local_comparison_group(cancel_event):
+    if sys.platform!="linux" or os.getpgrp()!=os.getpid() or os.getsid(0)!=os.getpid() or in_local_comparison_group():
+        raise IFCWorkerError("Dedicated comparison process group required")
+    token=_COMPARISON_GROUP.set(cancel_event)
+    try:yield
+    finally:_COMPARISON_GROUP.reset(token)
+
+
+def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None,graceful_group=False):
     """POSIX pipe multiplexing: bounded response, absolute wall-clock deadline.
 
     No files, inherited environment, buffered stderr or communicate() with
@@ -114,6 +133,14 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
     """
     if os.name!='posix':
         raise IFCWorkerError('IFC subprocess requires POSIX limits')
+    inherited=_COMPARISON_GROUP.get()
+    if graceful_group and sys.platform!="linux":
+        raise IFCWorkerError("Dedicated comparison cleanup requires Linux")
+    if inherited is not None:
+        if graceful_group or cancel_event is not None and cancel_event is not inherited:
+            raise IFCWorkerError("Inconsistent comparison worker cancellation")
+        cancel_event=inherited
+        command=[sys.executable,"-E","-s","-B",str(Path(__file__).with_name("comparison_child_guard.py")),str(os.getpid()),*command]
     deadline=time.monotonic()+wall
     def check_cancel():
         if cancel_event is not None and cancel_event.is_set():
@@ -122,7 +149,7 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
     try:
         with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL,env=IFC_ENV if env is None else env,
-                              start_new_session=True,close_fds=True) as child:
+                              start_new_session=inherited is None,close_fds=True) as child:
             succeeded=False
             try:
                 output=bytearray()
@@ -168,7 +195,21 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                                     output.extend(part)
                                     if len(output)>max_output:
                                         raise IFCWorkerError('IFC worker response exceeded limit')
-                if cancel_event is None:
+                if graceful_group:
+                    # Keep the session leader waitable until group cleanup:
+                    # its PID cannot be reused while the zombie is unreaped.
+                    while True:
+                        check_cancel()
+                        remaining=deadline-time.monotonic()
+                        if remaining<=0:
+                            raise IFCWorkerError('IFC worker wall time exceeded')
+                        info=os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG)
+                        if info is not None:
+                            status=0 if info.si_code==os.CLD_EXITED and info.si_status==0 else 1
+                            break
+                        time.sleep(min(.05,remaining))
+                    check_cancel()
+                elif cancel_event is None:
                     status=child.wait(timeout=max(0,deadline-time.monotonic()))
                 else:
                     # A worker can close stdout before it actually exits.
@@ -187,11 +228,27 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                 succeeded=True
                 return output
             finally:
-                if not succeeded:
-                    try:
-                        os.killpg(child.pid,signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                if graceful_group:
+                    if not succeeded and os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG) is None:
+                        # Allow the coordinator to cancel/reap its nested child.
+                        # Do not call Popen.poll/send_signal (may reap leader).
+                        try:os.kill(child.pid,signal.SIGTERM)
+                        except ProcessLookupError:pass
+                        cleanup_deadline=time.monotonic()+2
+                        while time.monotonic()<cleanup_deadline:
+                            if os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG) is not None:break
+                            time.sleep(.05)
+                    try:os.killpg(child.pid,signal.SIGKILL)
+                    except ProcessLookupError:pass
+                    child.wait()
+                elif not succeeded:
+                    if inherited is not None:
+                        # Known direct child shares the dedicated outer group.
+                        # Reap it without killing its supervising coordinator.
+                        if child.poll() is None:child.kill()
+                    else:
+                        try:os.killpg(child.pid,signal.SIGKILL)
+                        except ProcessLookupError:pass
                     child.wait()
     except (OSError,subprocess.TimeoutExpired) as exc:
         raise IFCWorkerError('IFC worker failed or exceeded wall time') from exc
@@ -241,7 +298,7 @@ def prefetch_views(extract,jobs,cache):
             pending.setdefault(k,(blob,config))
     if not pending:
         return
-    if len(pending)==1 or MAX_KERNELS==1:
+    if len(pending)==1 or MAX_KERNELS==1 or in_local_comparison_group():
         done={k:extract(blob,config)['views'] for k,(blob,config) in pending.items()}
     else:
         with ThreadPoolExecutor(max_workers=min(MAX_KERNELS,len(pending))) as pool:
