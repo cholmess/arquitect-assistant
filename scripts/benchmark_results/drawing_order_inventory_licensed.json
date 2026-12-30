@@ -1,0 +1,23 @@
+{
+  "source_sha256": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+  "source_bytes": 16368508,
+  "source_sha256_after": "25132df2c591828ba94156e77abe3cdcce85f226324ea7fa3af2e458b973064b",
+  "license": "CC BY-SA 4.0 OpeningDesign entire project team",
+  "source_revision": "b39c36248d0c167eaf014ea25ca3af12ad074e17",
+  "ifc_schema": "IFC2X3",
+  "source_step_entities": 304245,
+  "observed_storeys": 6,
+  "eligible_explicit_storey_identities": 6,
+  "template": "synthetic office titleblock",
+  "template_block_candidates": 1,
+  "eligible_template_blocks": 1,
+  "inventory_bytes": 10215,
+  "inventory_seconds": 5.655251981999754,
+  "status": "explicit_choices_required",
+  "blockers": [],
+  "source_selection_inferred": false,
+  "alignment_verified": false,
+  "design_inferred": false,
+  "professional_approval": false,
+  "geometry_plan_or_generation_performed": false
+}

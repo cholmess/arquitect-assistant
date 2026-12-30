@@ -7,10 +7,11 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'backend'));
 from app.local_work_order_portal import create_app
 from app.core import documentary_work_order as op,release_review_archive as replay
 from test_documentary_work_order import lumen,orion
+from smoke_exact_response import ExactResponseCapture
 
 def run(orion_dir=None):
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];token=secrets.token_urlsafe(32);base=f'http://127.0.0.1:{port}'
-    app=create_app(hashlib.sha256(token.encode()).hexdigest(),port=port);server=uvicorn.Server(uvicorn.Config(app,proxy_headers=False,access_log=False,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    app=create_app(hashlib.sha256(token.encode()).hexdigest(),port=port);capture=ExactResponseCapture(app,'/plan');server=uvicorn.Server(uvicorn.Config(capture,proxy_headers=False,access_log=False,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(150):
             if server.started:break
@@ -27,7 +28,7 @@ def run(orion_dir=None):
             def ready():page.get_by_text('Originales seleccionados:',exact=False).wait_for();assert page.get_by_role('button',name='Preparar plan de sólo lectura').is_enabled()
             def plan():
                 with page.expect_response(lambda r:r.url==base+'/plan') as ev:page.get_by_role('button',name='Preparar plan de sólo lectura').click()
-                res=ev.value;assert res.status==200,res.text();page.locator('#plan-section').wait_for();exact=download('Descargar plan JSON exacto');assert json.loads(exact)==res.json();return exact
+                emitted=capture.take('/plan',ev.value);page.locator('#plan-section').wait_for();exact=download('Descargar plan JSON exacto');assert exact==emitted;return exact
             def download(label):
                 with page.expect_download() as d:page.get_by_role('button',name=label,exact=True).click()
                 return d.value.path().read_bytes()
@@ -39,7 +40,7 @@ def run(orion_dir=None):
             choose_sources(files);ready();plan2=plan();assert plan2==plan_raw and page.get_by_role('button',name='Ejecutar orden exacta confirmada').is_disabled()
             page.locator('#confirm').check()
             with page.expect_response(lambda r:r.url==base+'/execute') as ev:page.get_by_role('button',name='Ejecutar orden exacta confirmada').click()
-            res=ev.value;assert res.status==200,res.text();page.locator('#result-section').wait_for();r=download('Descargar recibo exacto JSON');z=download('Descargar paquete de revisión ZIP')
+            assert ev.value.status==200;page.locator('#result-section').wait_for();r=download('Descargar recibo exacto JSON');z=download('Descargar paquete de revisión ZIP')
             receipt=json.loads(r);verified=replay.replay(z);assert receipt['run_sha256']==op.digest({k:v for k,v in receipt.items() if k!='run_sha256'}) and receipt['archive_replay_sha256']==verified['replay_sha256'];assert receipt['package']==op.ident(z) and receipt['plan_file']==op.ident(plan_raw) and verified['exact_archive_bytes_reproduced'] and receipt['counts']['drawing_content_reviewed']==0 and not receipt['professional_approval'];assert files==original
             # Mandatory hosted negative using a generated copy of public
             # fictional LUMEN (not an office source or private ORION bytes).
