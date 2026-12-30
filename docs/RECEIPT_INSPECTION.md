@@ -74,3 +74,19 @@ requirement/revision. Altered summaries, resealed false approval, and stale
 revision or project selection in another tab must not attach. The smoke
 never uploads native sources or the draft archive, and does not establish
 receipt authenticity, approval or scope correspondence.
+
+### Independent fictional coordinator handoff
+
+A separate operator opened the actual built portfolio, created a fictional
+project/technical-delivery checklist, added the explicit native-drawing
+requirement for the training sheets, and declared revision DEMO-R0. The operator
+read the optional workflow guide, independently matched the previous synthetic
+native plan and ZIP to the exact receipt, then selected only that JSON in the
+inspector. The dialog showed the chosen project, requirement and revision and
+the lack of source/ZIP replay or authenticated approval. After explicit receipt
+attachment, the portfolio showed one of six requirements received, zero
+reviewed and zero presented. Refresh preserved the state and the exported
+project JSON was byte-identical. Only receipt metadata and history were
+stored, with review and submission null; the four synthetic originals were
+unchanged. This is evidence of a bounded handoff in a fictional project, not
+proof of real-office usability, human savings, source authenticity or approval.

@@ -14,7 +14,7 @@ export default function NativeProjectHandoffGuide(){
    </Box>
    <Box>
     <Typography fontWeight={700} variant="body2">2. Elige el flujo según los originales autorizados</Typography>
-    <Typography variant="body2"><strong>IFC separados por especialidad:</strong> en el operador abre «Primera producción de planos desde IFC nativo» y el inventario/composición de orden. Declara una especialidad por IFC, marco común, niveles, cortes y plantilla DXF. Las decisiones se completan en el editor JSON o se importan; no se deducen.</Typography>
+    <Typography variant="body2"><strong>IFC separados por especialidad:</strong> en el operador abre «Primera producción de planos desde IFC nativo» y el inventario/composición de orden. Declara una especialidad por IFC, marco común, niveles, cortes y plantilla DXF. Completa las decisiones en el formulario guiado sin editar JSON; el editor avanzado o la importación son opcionales. Ninguna selección se deduce.</Typography>
     <Typography variant="body2" sx={{mt:.75}}><strong>Un único IFC con vistas de varias especialidades:</strong> abre «Preparar vistas IFC mixtas · asistente de decisiones explícitas». El formulario guía la elección de ocurrencias observadas, vistas, cortes, contexto, plantilla y, si corresponde, Tags literales y colocación. No dupliques un mismo IFC para simular varias especialidades.</Typography>
     <Typography variant="caption" color="text.secondary" display="block" sx={{mt:.5}}>Necesitas el operador local opcional instalado en un equipo Linux confiable. Si aún no está habilitado, pide a tu administrador que lo inicie allí. Esta página no lo abre, conecta ni transfiere fuentes; el portal tiene su propio acceso de sesión.</Typography>
    </Box>
