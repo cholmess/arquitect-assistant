@@ -110,6 +110,44 @@ def run():
                     reject(rev,lambda e:e.select_option(''))
                     reject(control('reserved0'),lambda e:e.fill(''))
                     reject(control('band_bottom').first,lambda e:e.evaluate("e=>{e.value='1e-999';e.dispatchEvent(new Event('input',{bubbles:true}));}"))
+                # Shared portable neutral profile roundtrip in all three
+                # stationery modes; explicit current approvals must be new.
+                panel=page.locator('#dc-profile-panel')
+                if not panel.evaluate('x=>x.open'):panel.locator(':scope > summary').click()
+                profile=download('#dc-profile-export')
+                page.locator('#dc-profile-import').set_input_files({'name':'profile.json','mimeType':'application/json','buffer':profile})
+                page.locator('#dc-profile-preview').wait_for();page.locator('#dc-profile-apply').click();expect(page.locator('#dc-profile-status')).to_contain_text('SIN CONFIRMAR')
+                for k in ('confirm_common','blank_stationery','paper_mm','confirm_reserved_area'):assert not control(k).is_checked();control(k).check()
+                control('sample_sheet_id').select_option(tpl['sample_sheet_id'])
+                if mode in ('flat','combined'):
+                    assert not control('font_substitution').is_checked() and not control('discard_xdata').is_checked()
+                    if req['confirm_standard_font_substitution']:control('font_substitution').check()
+                    if req['confirm_discard_xdata']:control('discard_xdata').check()
+                assert download('#dc-profile-export')==profile
+                if mode=='flat':
+                    # Actual same profile on self-exported tiny coordinate;
+                    # no implicit coordinate normalization on import/apply.
+                    old=control('reserved1').input_value();control('reserved1').fill('0.00001');tiny=download('#dc-profile-export')
+                    page.locator('#dc-profile-import').set_input_files({'name':'tiny.json','mimeType':'application/json','buffer':tiny})
+                    expect(page.locator('#dc-profile-import')).to_be_enabled(timeout=30000)
+                    page.locator('#dc-profile-preview').wait_for();page.locator('#dc-profile-apply').click();expect(page.locator('#dc-profile-status')).to_contain_text('SIN CONFIRMAR')
+                    assert float(control('reserved1').input_value())==.00001 and download('#dc-profile-export')==tiny
+                    control('reserved1').fill(old);control('reserved1').blur()
+                    # Flat tags are new literal identifiers entering HTML text
+                    # controls. A terminal LF must never be silently stripped.
+                    hostile=json.loads(profile);field=hostile['request']['fields'][0];field['tag']+='\n'
+                    hostile.pop('profile_sha256');hostile['profile_sha256']=drawing.sha(drawing.canonical(hostile));hostile=drawing.canonical(hostile)
+                    page.locator('#dc-profile-import').set_input_files({'name':'hostile.json','mimeType':'application/json','buffer':hostile})
+                    expect(page.locator('#dc-profile-import')).to_be_enabled(timeout=30000)
+                    expect(page.locator('#dc-error')).not_to_be_empty();expect(page.locator('#dc-profile-preview')).to_be_hidden();expect(page.locator('#dc-profile-apply')).to_be_disabled()
+                    # Explicitly restore the original profile and consent.
+                    page.locator('#dc-profile-import').set_input_files({'name':'profile.json','mimeType':'application/json','buffer':profile})
+                    page.locator('#dc-profile-preview').wait_for();page.locator('#dc-profile-apply').click();expect(page.locator('#dc-profile-status')).to_contain_text('SIN CONFIRMAR')
+                    for k in ('confirm_common','blank_stationery','paper_mm','confirm_reserved_area'):control(k).check()
+                    control('sample_sheet_id').select_option(tpl['sample_sheet_id'])
+                    if req['confirm_standard_font_substitution']:control('font_substitution').check()
+                    if req['confirm_discard_xdata']:control('discard_xdata').check()
+
             def compose_preview(inv,q):
                 page.locator('#dc-preview').click();page.locator('#dc-confirm-section').wait_for()
                 in_raw,choices_raw=requests[-1];assert in_raw==inv

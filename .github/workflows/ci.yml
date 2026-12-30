@@ -203,9 +203,11 @@ jobs:
           python scripts/smoke_local_combined_drawing_portal.py
           python scripts/smoke_local_drawing_composer.py
           python scripts/smoke_local_guided_ordinary.py
+          python scripts/smoke_local_native_stationery_profile.py
           python scripts/smoke_local_mixed_drawing_portal.py
           python scripts/smoke_local_labelled_mixed_drawing_portal.py
           python scripts/smoke_guided_mixed_composer_portal.py
+          python scripts/smoke_mixed_stationery_profile.py
           python scripts/smoke_local_portal_composer.py
           python scripts/smoke_local_portal_composer_adversarial.py
       - name: Exact browser gate to native Office release ledger

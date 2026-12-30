@@ -343,6 +343,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_drawing_composer.py')==1
     assert 'python scripts/smoke_local_guided_ordinary.py' in match[1]
     assert text.count('python scripts/smoke_local_guided_ordinary.py')==1
+    assert 'python scripts/smoke_local_native_stationery_profile.py' in match[1]
+    assert text.count('python scripts/smoke_local_native_stationery_profile.py')==1
     # The mandatory raw drawing composer smoke already executes the exact
     # adversarial exercise, so intentionally do not launch it twice.
     composer=(ROOT/'scripts/smoke_local_drawing_composer.py').read_text()
@@ -355,6 +357,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_labelled_mixed_drawing_portal.py')==1
     assert 'python scripts/smoke_guided_mixed_composer_portal.py' in match[1]
     assert text.count('python scripts/smoke_guided_mixed_composer_portal.py')==1
+    assert 'python scripts/smoke_mixed_stationery_profile.py' in match[1]
+    assert text.count('python scripts/smoke_mixed_stationery_profile.py')==1
     for script in ('smoke_local_portal_composer.py','smoke_local_portal_composer_adversarial.py'):
         assert f'python scripts/{script}' in match[1]
         assert text.count(f'python scripts/{script}')==1

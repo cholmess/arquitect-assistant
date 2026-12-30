@@ -1,4 +1,90 @@
 'use strict';
+// Shared browser-only profile contract. Inputs are a *currently verified*
+// canonical template catalogue (from either native composer) and explicit
+// reusable mapping/placement decisions. No source/plan/approval inference.
+window.nativeStationeryProfile=function({dParse,hash,enc}){
+ const SCHEMA='office-native-stationery-profile/v1',MAX=128*1024;
+ const modes={block:'office-native-titleblock/v1',flat:'office-native-titleblock-flat/v1',combined:'office-native-titleblock-combined/v1'};
+ const baseRoles=['project_code','project_title','office','sheet_id','title','revision','date','prepared_by','discipline','level','scale','purpose'];
+ const approval=/(?:firm[aa]|signatur|signed|aprob|approv|certific|timbre|sello|seal|revisad[oa]|reviewed|checked|verificad[oa]|verified|autorizad[oa]|authorized|vistobueno|visto[ _-]+bueno|(?:^|[^A-Za-z0-9])v[º°o.]?\s*b[º°o.]?(?![A-Za-z0-9]))/i;
+ const need=(v,msg='Perfil de papelería no verificable.')=>{if(!v)throw Error(msg);};
+ const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+ // Profile numbers must round-trip through the existing strict
+ // Python-compatible JSON parser, including very small finite coordinates.
+ // An integer-valued coordinate has one profile representation (integer).
+ const number=x=>{need(Number.isFinite(x),'Número de perfil no finito.');if(Number.isSafeInteger(x))return String(x);const a=Math.abs(x);return a<1e-4||a>=1e16?x.toExponential().replace(/e([+-])(\d)$/,(m,sign,exp)=>'e'+sign+'0'+exp):String(x);};
+ const canon=x=>typeof x==='number'?number(x):Array.isArray(x)?'['+x.map(canon).join(',')+']':x!==null&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}':JSON.stringify(x);
+ const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+ const handle=v=>typeof v==='string'&&/^[0-9A-Fa-f]{1,16}$/.test(v);
+ const unique=a=>new Set(a).size===a.length,clone=x=>JSON.parse(JSON.stringify(x));
+ const ordered=(selected,observed)=>canon(selected)===canon(observed.filter(x=>selected.includes(x)));
+ async function catalogue({templateRaw,mode}){
+  need(typeof templateRaw==='string'&&Object.hasOwn(modes,mode),'Elige un modo de papelería y su inventario exacto.');
+  const p=dParse(templateRaw,true),t=p.value,i=t.identity;
+  need(i&&Number.isSafeInteger(i.bytes)&&i.bytes>0&&i.bytes<=15*1024*1024&&sha(i.sha256)&&t.catalog?.source_sha256===i.sha256,'Inventario de plantilla no verificable.');
+  // The catalogue's canonical lexical representation is independently
+  // hashed, omitting only the identity field (the profile binds SHA+size).
+  const scoped=mode==='flat'?t.flat_selection&&t.flat_catalog&&!t.combined_selection:mode==='combined'?t.combined_selection&&Array.isArray(t.combined_catalogs)&&!t.flat_selection:!t.flat_selection&&!t.combined_selection;
+  need(scoped,'Modo y catálogo de papelería no coinciden.');
+  return {t,identity:{bytes:i.bytes,sha256:i.sha256},catalog_sha256:await hash(enc.encode(p.without('identity')))};
+ }
+ function validate(t,mode,request,placement){
+  const combined=mode==='combined',flat=mode==='flat';
+  const rkeys=['schema','layout','static_text_handles','fields',...(flat?['geometry_handles']:['insert_handle']),...(combined?['paper_geometry_handles','paper_static_text_handles','excluded_paper_handles']:[])];
+  const pkeys=['schema','reserved_rect_mm','viewport_rect_mm',...(combined?['paper_reserved_rects_mm','draft_warning_insert_mm']:[])];
+  need(exact(request,rkeys)&&request.schema===modes[mode]&&typeof request.layout==='string'&&exact(placement,pkeys)&&placement.schema===(combined?'office-sheet-placement-combined/v1':'office-sheet-placement/v1'),'El perfil contiene campos ajenos, permisos, modo o decisiones no admitidas.');
+  const hs=a=>Array.isArray(a)&&a.length<=1500&&a.every(handle)&&unique(a.map(x=>x.toUpperCase()));
+  const validRoles=combined?[...baseRoles,'paper']:baseRoles;
+  need(hs(request.static_text_handles)&&Array.isArray(request.fields)&&request.fields.length>=3&&request.fields.length<=48&&request.fields.every(f=>exact(f,flat?['source_handle','tag','role']:['tag','role'])&&typeof f.tag==='string'&&/^[A-Za-z0-9_.-]{1,64}(?![\s\S])/.test(f.tag)&&!approval.test(f.tag)&&validRoles.includes(f.role)&&(!flat||handle(f.source_handle)))&&unique(request.fields.map(f=>f.tag.toUpperCase()))&&unique(request.fields.map(f=>f.role))&&['sheet_id','revision','scale'].every(role=>request.fields.some(f=>f.role===role)),'Roles, tags o handles del perfil inválidos/repetidos.');
+  let selected,wh;
+  if(!flat){
+   const candidates=t.catalog.candidates.filter(x=>x.candidate_flat_block&&x.layout===request.layout&&x.insert_handle===request.insert_handle);
+   need(candidates.length===1&&handle(request.insert_handle),'INSERT/layout no observado en la plantilla actual.');
+   selected=candidates[0];wh=t.catalog.flat_layouts.find(x=>x.layout===request.layout)?.paper_mm;
+   need(ordered(request.static_text_handles,selected.text_labels.map(x=>x.handle))&&ordered(request.fields.map(f=>f.tag),selected.field_tags.map(x=>x.tag)),'Campo o texto estático no observado exactamente o fuera del orden del catálogo.');
+  }
+  if(flat||combined){
+   const sel=flat?t.flat_selection:t.combined_selection,cats=flat?[t.flat_catalog]:t.combined_catalogs;
+   need(sel.layout===request.layout&&Array.isArray(cats)&&cats.length>0&&cats.every(x=>x.layout===request.layout&&x.source_sha256===t.identity.sha256),'Layout/capas de papel no corresponden al catálogo actual.');
+   const entities=cats.flatMap(x=>x.entities);need(unique(entities.map(x=>x.handle.toUpperCase())),'Catálogo con handles ambiguos.');
+   const by=new Map(entities.map(e=>[e.handle,e])),geom=flat?request.geometry_handles:request.paper_geometry_handles,labels=flat?request.static_text_handles:request.paper_static_text_handles;
+   need(hs(geom)&&geom.length>0&&hs(labels),'Selección de geometría de papel inválida.');
+   need(geom.every(h=>by.has(h)&&!by.get(h).unsupported_geometry&&['LINE','LWPOLYLINE','CIRCLE','ARC'].includes(by.get(h).kind))&&labels.every(h=>by.has(h)&&!by.get(h).unsupported_geometry&&by.get(h).kind==='TEXT'),'Handle o clase de papel no observada/admitida.');
+   const observed=entities.map(e=>e.handle);need(ordered(geom,observed)&&ordered(labels,observed),'Orden de handles de papel no coincide con catálogo.');
+   const selectedHandles=[...geom,...labels];
+   if(flat){need(request.fields.every(f=>by.has(f.source_handle)&&by.get(f.source_handle).kind==='TEXT'&&!by.get(f.source_handle).unsupported_geometry),'Campo plano no observado.');need(ordered(request.fields.map(f=>f.source_handle),observed),'Orden de campos planos no coincide con catálogo.');selectedHandles.push(...request.fields.map(f=>f.source_handle));}
+   else{need(hs(request.excluded_paper_handles)&&ordered(request.excluded_paper_handles,observed),'Exclusiones de papel no observadas o fuera de orden.');selectedHandles.push(...request.excluded_paper_handles);need(selectedHandles.length===entities.length,'Decide explícitamente todos los handles del catálogo combinado.');}
+   need(unique(selectedHandles.map(h=>h.toUpperCase())),'Selección de papel superpuesta.');
+   wh=cats[0].paper_mm;need(cats.every(x=>canon(x.paper_mm)===canon(wh)),'Formato de papel contradictorio.');
+  }
+  need(Array.isArray(wh)&&wh.length===2&&wh.every(v=>Number.isFinite(v)&&v>0&&v<=2000),'Formato observado no verificable.');
+  const rect=a=>Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)&&a[0]>=0&&a[1]>=0&&a[0]<a[2]&&a[1]<a[3]&&a[2]<=wh[0]&&a[3]<=wh[1],sep=(a,b)=>Math.hypot(Math.max(0,a[0]-b[2],b[0]-a[2]),Math.max(0,a[1]-b[3],b[1]-a[3]))>=1;
+  need(rect(placement.reserved_rect_mm)&&rect(placement.viewport_rect_mm)&&sep(placement.reserved_rect_mm,placement.viewport_rect_mm),'Áreas inválidas o sin separación de 1 mm respecto del viewport.');
+  if(combined)need(Array.isArray(placement.paper_reserved_rects_mm)&&placement.paper_reserved_rects_mm.length>=1&&placement.paper_reserved_rects_mm.length<=12&&placement.paper_reserved_rects_mm.every(a=>rect(a)&&sep(a,placement.viewport_rect_mm))&&unique(placement.paper_reserved_rects_mm.map(canon))&&Array.isArray(placement.draft_warning_insert_mm)&&placement.draft_warning_insert_mm.length===2&&placement.draft_warning_insert_mm.every((v,i)=>Number.isFinite(v)&&v>=0&&v<=wh[i]),'Regiones reservadas o aviso de borrador inválidos.');
+ }
+ async function create({templateRaw,mode,request,placement}){
+  const c=await catalogue({templateRaw,mode});validate(c.t,mode,request,placement);
+  const value={schema:SCHEMA,template_identity:c.identity,mode,catalog_sha256:c.catalog_sha256,request:clone(request),placement:clone(placement)};
+  value.profile_sha256=await hash(enc.encode(canon(value)));const raw=enc.encode(canon(value));need(raw.byteLength<=MAX,'Perfil de papelería fuera de 128 KiB.');
+  // A profile we emit must itself be admissible without lexical changes.
+  dParse(new TextDecoder('utf-8',{fatal:true}).decode(raw),true);return {raw,profile:value};
+ }
+ async function inspect(raw,{templateRaw,mode}){
+  const bytes=typeof raw==='string'?enc.encode(raw):new Uint8Array(raw);need(bytes.byteLength>0&&bytes.byteLength<=MAX,'Perfil de papelería fuera de 128 KiB.');
+  const p=dParse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)),v=p.value,c=await catalogue({templateRaw,mode});
+  need(exact(v,['schema','template_identity','mode','catalog_sha256','request','placement','profile_sha256'])&&v.schema===SCHEMA&&v.mode===mode&&exact(v.template_identity,['bytes','sha256'])&&canon(v.template_identity)===canon(c.identity)&&v.catalog_sha256===c.catalog_sha256&&sha(v.profile_sha256),'Perfil no corresponde a los bytes, modo y catálogo actuales.');
+  need(p.canonical===canon(v),'Perfil contiene números o decisiones con representación distinta; usa el perfil exacto exportado.');
+  need(await hash(enc.encode(p.without('profile_sha256')))===v.profile_sha256,'Huella interna del perfil no coincide.');
+  validate(c.t,mode,v.request,v.placement);return {raw:bytes,profile:v};
+ }
+ function decisions(profile){
+  const r=clone(profile.request),p=clone(profile.placement);
+  r.confirm_blank_stationery=false;r.confirm_paper_mm=false;p.confirm_reserved_area=false;
+  if(profile.mode!=='block'){r.confirm_standard_font_substitution=false;r.confirm_discard_xdata=false;}
+  return {request:r,placement:p};
+ }
+ return {MAX,create,inspect,decisions};
+};
 // Pure UI composer of explicit choices. The ordinary server and exact
 // response validator remain the only native/template/plan authority.
 function ordinaryGuidedChoices(root,report,mode,changed){
@@ -20,7 +106,7 @@ function ordinaryGuidedChoices(root,report,mode,changed){
  const token=v=>/^[A-Za-z0-9_.-]{1,48}$/.test(v)&&v!=='.'&&v!=='..';
  const unique=a=>new Set(a).size===a.length;
  const coords=(p,title,key,count)=>{const f=legend(p,title);f.className='dc-coords';return Array.from({length:count},(_,i)=>input(f,['X mínima / X','Y mínima / Y','X máxima','Y máxima'][i],key+i,'number'));};
- root.replaceChildren();let seq=0,levels=[],tc=null;
+ root.replaceChildren();let seq=0,levels=[],tc=null,applying=false;const signal=()=>{if(!applying)changed();};
  const p=group(root,'1. Proyecto, marco y formato');
  const project={id:input(p,'ID de orden','work_order_id'),reference:input(p,'Referencia de coordenadas comunes','reference'),common:input(p,'Declaro expresamente que las fuentes comparten coordenadas del proyecto','confirm_common','checkbox'),
   paper:select(p,'Papel','paper',['A3','A2','A1']),scale:select(p,'Escala 1:n','scale',[20,25,50,75,100,150,200,250,500]),rooms:select(p,'Etiquetas de recintos','room_tags',[['yes','Incluir etiquetas de recintos del IFC'],['no','No incluir etiquetas de recintos']]),
@@ -47,8 +133,8 @@ function ordinaryGuidedChoices(root,report,mode,changed){
    sheet.sheet_id.addEventListener('input',sampleOptions);l.sheets.push(sheet);
   }
   l.level.addEventListener('input',showSheetHeadings);
-  button(box,'Quitar este nivel',()=>{levels=levels.filter(x=>x!==l);box.remove();add.disabled=levels.length>=8;showSheetHeadings();changed();},'remove-level');
-  add.disabled=levels.length>=8;showSheetHeadings();changed();
+  button(box,'Quitar este nivel',()=>{levels=levels.filter(x=>x!==l);box.remove();add.disabled=levels.length>=8;showSheetHeadings();signal();},'remove-level');
+  add.disabled=levels.length>=8;showSheetHeadings();signal();
  }
  const tp=group(root,'4. Papelería, campos y región reservada'),catalog=report.template;
  tc={sample:select(tp,'Lámina de muestra para valores de viñeta','sample_sheet_id',[]),fields:[],statics:[],paperRows:[],regions:[]};
@@ -81,13 +167,66 @@ function ordinaryGuidedChoices(root,report,mode,changed){
  tc.reserved=coords(tp,'Área reservada de viñeta (mm)','reserved',4);tc.viewport=coords(tp,'Viewport de modelo (mm)','viewport',4);
  if(mode==='combined'){
   const rg=legend(tp,'Regiones reservadas de papel');const rr=make('div');rg.append(rr);
-  button(rg,'Agregar región reservada',()=>{if(tc.regions.length>=12)return;const r=legend(rr,'Región '+(tc.regions.length+1));const a=coords(r,'Rectángulo de papel (mm)','paper_rect',4);tc.regions.push({r,a});button(r,'Quitar región',()=>{tc.regions=tc.regions.filter(x=>x.r!==r);r.remove();changed();});changed();},'add-paper-region');
+  button(rg,'Agregar región reservada',()=>{if(tc.regions.length>=12)return;const r=legend(rr,'Región '+(tc.regions.length+1));const a=coords(r,'Rectángulo de papel (mm)','paper_rect',4);tc.regions.push({r,a});button(r,'Quitar región',()=>{tc.regions=tc.regions.filter(x=>x.r!==r);r.remove();signal();});signal();},'add-paper-region');
   tc.warning=coords(tp,'Inserción del aviso de borrador (mm)','warning',2);
  }
  tc.blank=input(tp,'Confirmo que la selección es papelería neutra autorizada, no aprobada','blank_stationery','checkbox');
  tc.mm=input(tp,'Confirmo papel en milímetros sin transformación','paper_mm','checkbox');
  tc.reserve=input(tp,'Confirmo áreas reservadas y viewport declarados','confirm_reserved_area','checkbox');
- root.addEventListener('input',changed);root.addEventListener('change',changed);
+ root.addEventListener('input',signal);root.addEventListener('change',signal);
+ function readStationery(){
+  const reqt={schema:schemas[mode],static_text_handles:[],fields:[]};
+  if(mode!=='flat'){
+   const h=req(tc.insert,'INSERT observado'),c=catalog.catalog.candidates.find(x=>x.insert_handle===h&&x.candidate_flat_block);
+   if(!c)fail(tc.insert,'INSERT no observado.');reqt.layout=c.layout;reqt.insert_handle=h;reqt.static_text_handles=tc.statics.filter(x=>x.checked).map(x=>x.value);
+   reqt.fields=tc.fields.filter(x=>x.role.value).map(x=>({tag:x.tag,role:x.role.value}));
+  }
+  if(mode==='flat'||mode==='combined'){
+   if(mode==='flat'){reqt.layout=catalog.flat_selection.layout;reqt.geometry_handles=[];}
+   else Object.assign(reqt,{paper_geometry_handles:[],paper_static_text_handles:[],excluded_paper_handles:[]});
+   for(const row of tc.paperRows){const decision=req(row.decision,'decisión para handle '+row.e.handle);
+    if(mode==='combined')reqt[decision==='geometry'?'paper_geometry_handles':decision==='static'?'paper_static_text_handles':'excluded_paper_handles'].push(row.e.handle);
+    else if(decision==='geometry')reqt.geometry_handles.push(row.e.handle);
+    else if(decision==='static')reqt.static_text_handles.push(row.e.handle);
+    else if(decision==='field')reqt.fields.push({source_handle:row.e.handle,tag:req(row.tag,'tag de campo'),role:req(row.role,'rol de campo')});
+   }
+  }
+  const mandatory=['sheet_id','revision','scale'].filter(x=>!reqt.fields.some(f=>f.role===x));
+  const focus=tc.fields[0]?.role||tc.paperRows[0]?.decision||tc.insert;
+  if(mandatory.length)fail(focus,'Faltan roles obligatorios de viñeta: '+mandatory.join(', ')+'.');
+  if(!unique(reqt.fields.map(f=>f.role))||!unique(reqt.fields.map(f=>f.tag.toLowerCase())))fail(focus,'Roles o tags de viñeta repetidos.');
+  const placement={schema:mode==='combined'?'office-sheet-placement-combined/v1':'office-sheet-placement/v1',reserved_rect_mm:tc.reserved.map(e=>num(e,'región viñeta')),viewport_rect_mm:tc.viewport.map(e=>num(e,'viewport'))};
+  if(mode==='combined'){if(!tc.regions.length)fail(tp.querySelector('[data-key=add-paper-region]'),'Agrega una región reservada de papel.');placement.paper_reserved_rects_mm=tc.regions.map(r=>r.a.map(e=>num(e,'región papel')));placement.draft_warning_insert_mm=tc.warning.map(e=>num(e,'aviso de borrador'));}
+  return {request:reqt,placement};
+ }
+ function applyStationery(profile){
+  const r=profile.request,p=profile.placement;applying=true;
+  // Clear current consent first, even if an unexpected control fails during
+  // application. Project/frame values remain unmodified.
+  tc.sample.value='';tc.blank.checked=false;tc.mm.checked=false;tc.reserve.checked=false;project.common.checked=false;
+  if(tc.font)tc.font.checked=false;if(tc.xdata)tc.xdata.checked=false;
+  try{
+   if(mode!=='flat'){
+    tc.insert.value=r.insert_handle;tc.insert.dispatchEvent(new Event('change',{bubbles:true}));
+    for(const e of tc.statics)e.checked=r.static_text_handles.includes(e.value);
+    for(const x of tc.fields)x.role.value=r.fields.find(f=>f.tag===x.tag)?.role||'';
+   }
+   for(const row of tc.paperRows){
+    const h=row.e.handle;let decision='exclude';
+    if((mode==='combined'?r.paper_geometry_handles:r.geometry_handles).includes(h))decision='geometry';
+    else if((mode==='combined'?r.paper_static_text_handles:r.static_text_handles).includes(h))decision='static';
+    const f=mode==='flat'?r.fields.find(x=>x.source_handle===h):null;if(f)decision='field';
+    row.decision.value=decision;row.decision.dispatchEvent(new Event('change',{bubbles:true}));row.tag.value=f?.tag||'';row.role.value=f?.role||'';
+   }
+   for(const [i,e] of tc.reserved.entries())e.value=String(p.reserved_rect_mm[i]);
+   for(const [i,e] of tc.viewport.entries())e.value=String(p.viewport_rect_mm[i]);
+   if(mode==='combined'){
+    for(const row of tc.regions)row.r.remove();tc.regions=[];
+    for(const rect of p.paper_reserved_rects_mm){tp.querySelector('[data-key=add-paper-region]').click();const row=tc.regions.at(-1);for(const [i,e] of row.a.entries())e.value=String(rect[i]);}
+    for(const [i,e] of tc.warning.entries())e.value=String(p.draft_warning_insert_mm[i]);
+   }
+  }finally{applying=false;signal();}
+ }
  function read(){
   const workId=req(project.id,'ID de orden');if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(workId))fail(project.id,'ID de orden ASCII inválido.');
   const roles=sources.map(s=>req(s.role,'especialidad para '+s.source.identity.name));
@@ -117,29 +256,10 @@ function ordinaryGuidedChoices(root,report,mode,changed){
    frame_declaration:{reference:req(project.reference,'referencia de coordenadas'),confirm_common_project_coordinates:yes(project.common,'coordenadas comunes')},
    sources:src,levels:ls,scale,paper,room_tags:req(project.rooms,'elección de etiquetas de recintos')==='yes',
    sheet_profile:{schema:'office-sheet-profile/v1',project_code:code,project_title:req(project.title,'título del proyecto'),office:req(project.office,'oficina'),purpose:req(project.purpose,'propósito'),sheets}};
-  const reqt={schema:schemas[mode],static_text_handles:[],fields:[],confirm_blank_stationery:yes(tc.blank,'papelería neutra autorizada'),confirm_paper_mm:yes(tc.mm,'papel mm')};
-  if(mode!=='flat'){
-   const h=req(tc.insert,'INSERT observado'),c=catalog.catalog.candidates.find(x=>x.insert_handle===h&&x.candidate_flat_block);
-   if(!c)fail(tc.insert,'INSERT no observado.');reqt.layout=c.layout;reqt.insert_handle=h;reqt.static_text_handles=tc.statics.filter(x=>x.checked).map(x=>x.value);
-   reqt.fields=tc.fields.filter(x=>x.role.value).map(x=>({tag:x.tag,role:x.role.value}));
-  }
-  if(mode==='flat'||mode==='combined'){
-   if(mode==='flat'){reqt.layout=catalog.flat_selection.layout;reqt.geometry_handles=[];}
-   else Object.assign(reqt,{paper_geometry_handles:[],paper_static_text_handles:[],excluded_paper_handles:[]});
-   reqt.confirm_standard_font_substitution=tc.font.checked;reqt.confirm_discard_xdata=tc.xdata.checked;
-   for(const row of tc.paperRows){const decision=req(row.decision,'decisión para handle '+row.e.handle);
-    if(mode==='combined')reqt[decision==='geometry'?'paper_geometry_handles':decision==='static'?'paper_static_text_handles':'excluded_paper_handles'].push(row.e.handle);
-    else if(decision==='geometry')reqt.geometry_handles.push(row.e.handle);
-    else if(decision==='static')reqt.static_text_handles.push(row.e.handle);
-    else if(decision==='field')reqt.fields.push({source_handle:row.e.handle,tag:req(row.tag,'tag de campo'),role:req(row.role,'rol de campo')});
-   }
-  }
-  const mandatory=['sheet_id','revision','scale'].filter(x=>!reqt.fields.some(f=>f.role===x));
-  const focus=tc.fields[0]?.role||tc.paperRows[0]?.decision||tc.insert;
-  if(mandatory.length)fail(focus,'Faltan roles obligatorios de viñeta: '+mandatory.join(', ')+'.');
-  if(!unique(reqt.fields.map(f=>f.role))||!unique(reqt.fields.map(f=>f.tag.toLowerCase())))fail(focus,'Roles o tags de viñeta repetidos.');
-  const placement={schema:mode==='combined'?'office-sheet-placement-combined/v1':'office-sheet-placement/v1',reserved_rect_mm:tc.reserved.map(e=>num(e,'región viñeta')),viewport_rect_mm:tc.viewport.map(e=>num(e,'viewport')),confirm_reserved_area:yes(tc.reserve,'regiones reservadas y viewport')};
-  if(mode==='combined'){if(!tc.regions.length)fail(tp.querySelector('[data-key=add-paper-region]'),'Agrega una región reservada de papel.');placement.paper_reserved_rects_mm=tc.regions.map(r=>r.a.map(e=>num(e,'región papel')));placement.draft_warning_insert_mm=tc.warning.map(e=>num(e,'aviso de borrador'));}
+  const {request:reqt,placement}=readStationery();
+  reqt.confirm_blank_stationery=yes(tc.blank,'papelería neutra autorizada');reqt.confirm_paper_mm=yes(tc.mm,'papel mm');
+  if(mode!=='block'){reqt.confirm_standard_font_substitution=tc.font.checked;reqt.confirm_discard_xdata=tc.xdata.checked;}
+  placement.confirm_reserved_area=yes(tc.reserve,'regiones reservadas y viewport');
   const wh={A3:[420,297],A2:[594,420],A1:[841,594]}[paper],rect=a=>a[0]>=0&&a[1]>=0&&a[0]<a[2]&&a[1]<a[3]&&a[2]<=wh[0]&&a[3]<=wh[1],sep=(a,b)=>Math.hypot(Math.max(0,a[0]-b[2],b[0]-a[2]),Math.max(0,a[1]-b[3],b[1]-a[3]))>=1;
   if(!rect(placement.reserved_rect_mm))fail(tc.reserved[0],'Área reservada inválida o fuera del papel.');
   if(!rect(placement.viewport_rect_mm)||!sep(placement.reserved_rect_mm,placement.viewport_rect_mm))fail(tc.viewport[0],'Viewport inválido o sin separación de 1 mm respecto de la viñeta.');
@@ -149,19 +269,21 @@ function ordinaryGuidedChoices(root,report,mode,changed){
   }
   q.template_selection={name:catalog.identity.name,sample_sheet_id:sample,request:reqt,placement};return q;
  }
- return {read};
+ return {read,readStationery,applyStationery};
 }
 // Local-only UI. Every source, cut, role and native handle remains explicit;
 // no model/template inference, no plan/execute inside this module.
 window.setupDrawingComposer=function({access,token,hash,decode,enc,check,hex,readBounded,dParse,dEntries,dEq,dUnit,download,externalBusy,setBusy,useOrder,invalidateHandoff=()=>{}}){
  const $=id=>document.getElementById(id),M=1024*1024,CAP=32*M,INV=2*M,CHOICES=512*1024;
- let models=[],template=null,base=null,inventory=null,preview=null,order=null,epoch=0,abort=null,busy=false,guide=null;
+ let models=[],template=null,base=null,inventory=null,preview=null,order=null,epoch=0,abort=null,busy=false,guide=null,profileBusy=false,pendingProfile=null;
+ const profiles=window.nativeStationeryProfile({dParse,hash,enc});
  const json=v=>JSON.stringify(v,null,2),raw=v=>enc.encode(JSON.stringify(v)),ordinary=['office-native-titleblock/v1','office-native-titleblock-flat/v1','office-native-titleblock-combined/v1'];
  const schema=()=>ordinary[['block','flat','combined'].indexOf($('dc-mode').value)],names=()=>[...models.map(f=>f.name),template?.name],files=()=>[...models,template];
  const id=async b=>({bytes:b.byteLength,sha256:await hash(b)}),sameKeys=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x));
- function refresh(){const lock=!access||busy||externalBusy();$('dc-read').disabled=lock||!models.length||!template;$('dc-paper').disabled=lock||!base||!['flat','combined'].includes($('dc-mode').value)||!$('dc-layout').value||!pickedLayers().length||$('dc-mode').value==='flat'&&pickedLayers().length!==1||pickedLayers().length>8;$('dc-preview').disabled=lock||!inventory||inventory.report.status!=='explicit_choices_required'||!schema()||($('dc-advanced').checked?!$('dc-choices').value.trim():!guide);$('dc-compose').disabled=lock||!preview||!$('dc-confirm').checked;$('dc-use-order').disabled=lock||!order;$('dc-download-order').disabled=!order;$('dc-download-inventory').disabled=!inventory;$('dc-seed').disabled=lock||!inventory||!schema();$('dc-form-to-json').disabled=lock||!guide;$('dc-form-to-json').hidden=$('dc-advanced').checked;}
+ function refresh(){const lock=!access||busy||profileBusy||externalBusy();$('dc-read').disabled=lock||!models.length||!template;$('dc-paper').disabled=lock||!base||!['flat','combined'].includes($('dc-mode').value)||!$('dc-layout').value||!pickedLayers().length||$('dc-mode').value==='flat'&&pickedLayers().length!==1||pickedLayers().length>8;$('dc-preview').disabled=lock||!inventory||inventory.report.status!=='explicit_choices_required'||!schema()||($('dc-advanced').checked?!$('dc-choices').value.trim():!guide);$('dc-compose').disabled=lock||!preview||!$('dc-confirm').checked;$('dc-use-order').disabled=lock||!order;$('dc-download-order').disabled=!order;$('dc-download-inventory').disabled=!inventory;$('dc-seed').disabled=lock||!inventory||!schema();$('dc-form-to-json').disabled=lock||!guide;$('dc-form-to-json').hidden=$('dc-advanced').checked;const profileLock=lock||!guide||!inventory||$('dc-advanced').checked;$('dc-profile-panel').hidden=!guide||$('dc-advanced').checked;$('dc-profile-export').disabled=profileLock;$('dc-profile-import').disabled=profileLock;$('dc-profile-apply').disabled=profileLock||!pendingProfile;}
  function clearResult(){invalidateHandoff();preview=null;order=null;$('dc-confirm').checked=false;$('dc-confirm-section').hidden=true;$('dc-result').hidden=true;$('dc-preview-json').textContent='';$('dc-confirm-hash').textContent='';$('dc-diagnostics').textContent='';}
- function invalidate(whole=false){epoch++;abort?.abort();abort=null;busy=false;setBusy(false);clearResult();$('dc-error').textContent='';$('dc-operation').textContent='';if(whole){base=null;inventory=null;guide=null;$('dc-guided-form').replaceChildren();$('dc-advanced').checked=false;$('dc-advanced-wrap').hidden=true;$('dc-guided-form').hidden=false;$('dc-observed').hidden=true;$('dc-mode').value='';$('dc-layout').replaceChildren();$('dc-layers').replaceChildren();$('dc-choices-section').hidden=true;$('dc-choices').value='';$('dc-paper-entities').textContent='';}refresh();}
+ function clearProfile(){profileBusy=false;pendingProfile=null;$('dc-profile-preview').hidden=true;$('dc-profile-json').textContent='';$('dc-profile-status').textContent='';}
+ function invalidate(whole=false){epoch++;abort?.abort();abort=null;busy=false;clearProfile();setBusy(false);clearResult();$('dc-error').textContent='';$('dc-operation').textContent='';if(whole){base=null;inventory=null;guide=null;$('dc-guided-form').replaceChildren();$('dc-advanced').checked=false;$('dc-advanced-wrap').hidden=true;$('dc-guided-form').hidden=false;$('dc-observed').hidden=true;$('dc-mode').value='';$('dc-layout').replaceChildren();$('dc-layers').replaceChildren();$('dc-choices-section').hidden=true;$('dc-choices').value='';$('dc-paper-entities').textContent='';}refresh();}
  function paperChanged(){invalidate();guide=null;$('dc-guided-form').replaceChildren();inventory=$('dc-mode').value==='block'?base:null;$('dc-choices-section').hidden=!inventory;$('dc-choices').value='';$('dc-inventory-json').textContent=inventory?.text||'';$('dc-paper-entities').textContent='';if(inventory)seed();refresh();}
  function pickedLayers(){return [...$('dc-layers').querySelectorAll('input:checked')].map(x=>x.value);}
  function options(el,list){el.replaceChildren(new Option('Elige explícitamente',''));for(const v of list)el.add(new Option(v,v));}
@@ -238,7 +360,7 @@ window.setupDrawingComposer=function({access,token,hash,decode,enc,check,hex,rea
   validateTemplateInventory(r.template,ids.at(-1),spec,r.blockers);
   return {raw:bytes,text,report:r,ids};
  }
- async function inventoryRun(paper=false){if(!access||busy||externalBusy())return;const v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearResult();$('dc-error').textContent='';$('dc-operation').textContent='Leyendo inventario exacto; no se planifica ni se genera geometría…';if(!paper){base=null;inventory=null;guide=null;$('dc-guided-form').replaceChildren();$('dc-observed').hidden=true;$('dc-choices-section').hidden=true;}refresh();try{
+ async function inventoryRun(paper=false){if(!access||busy||profileBusy||externalBusy())return;clearProfile();const v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearResult();$('dc-error').textContent='';$('dc-operation').textContent='Leyendo inventario exacto; no se planifica ni se genera geometría…';if(!paper){base=null;inventory=null;guide=null;$('dc-guided-form').replaceChildren();$('dc-observed').hidden=true;$('dc-choices-section').hidden=true;}refresh();try{
    const fs=files(),ids=await pin(fs,v);check(v===epoch&&!c.signal.aborted,'Selección cambió.');const mode=$('dc-mode').value,sel=paper?{layout:$('dc-layout').value,layers:pickedLayers()}:null,spec={models:ids.slice(0,-1).map(x=>x.name),template:ids.at(-1).name,flat_selection:paper&&mode==='flat'?{layout:sel.layout,layer:sel.layers[0]}:null,combined_selection:paper&&mode==='combined'?sel:null};
    const bytes=await post('drawing-inventory',raw(spec),raw(ids),fs,null,c.signal),r=await validInventory(bytes,ids,spec);if(v!==epoch)return;inventory=r;
    if(!paper){base=r;showBase();}else{$('dc-paper-entities').textContent=json(r.report.template.flat_catalog||r.report.template.combined_catalogs||{});$('dc-inventory-json').textContent=r.text;$('dc-choices-section').hidden=false;seed();$('dc-diagnostics').textContent=json(r.report.blockers);}
@@ -347,13 +469,55 @@ window.setupDrawingComposer=function({access,token,hash,decode,enc,check,hex,rea
   const expected=await explicitCandidate(choiceBytes,inv,native,r.native_layouts);
   check(dEq(r.candidate_order_raw,await id(expected)),'Candidata de orden no reproduce decisiones exactas.');
   const outer='{'+['candidate_order_raw','choices_raw','inventory_raw','native_layouts','native_preview','schema'].map(k=>JSON.stringify(k)+':'+(k==='schema'?'"drawing-production-composition-confirmation/v1"':p.fields.get(k==='native_preview'?'template_preview':k))).join(',')+'}';check(await hash(enc.encode(outer))===r.required_template_confirmation_sha256,'Huella de confirmación de composición no coincide.');return {r,text,choiceBytes,expected};}
- async function composeRun(confirm=false){if(!access||busy||externalBusy()||!inventory||confirm&&(!preview||!$('dc-confirm').checked))return;const old=preview,v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearResult();$('dc-error').textContent='';$('dc-operation').textContent=confirm?'Reproduciendo candidata exacta confirmada…':'Comprobando decisiones y papelería sin planificar…';refresh();try{
+ async function composeRun(confirm=false){if(!access||busy||profileBusy||externalBusy()||!inventory||confirm&&(!preview||!$('dc-confirm').checked))return;const old=preview,v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearResult();$('dc-error').textContent='';$('dc-operation').textContent=confirm?'Reproduciendo candidata exacta confirmada…':'Comprobando decisiones y papelería sin planificar…';refresh();try{
    const inv=inventory,selectedFiles=files(),choiceBytes=$('dc-advanced').checked?enc.encode($('dc-choices').value):raw(guide.read());check(choiceBytes.byteLength>0&&choiceBytes.byteLength<=CHOICES,'Decisiones fuera de límite 512 KiB.');const q=dParse(decode(choiceBytes)).value;check(q.inventory_sha256===inv.report.inventory_sha256&&q.schema==='drawing-production-choices/v1'&&q.template_selection?.request?.schema===schema(),'Decisiones no vinculadas al inventario y modo actual.');if(confirm)check(dEq(await id(choiceBytes),old.r.choices_raw),'Decisiones cambiaron; repite candidata.');
    const selectedIds=await pin(selectedFiles,v);check(v===epoch&&!c.signal.aborted&&dEq(selectedIds,inv.ids),'Fuentes cambiaron; vuelve a inventariar.');
    const bytes=await post(confirm?'drawing-compose':'drawing-compose-preview',inv.raw,choiceBytes,selectedFiles,confirm?old.r.required_template_confirmation_sha256:null,c.signal);if(v!==epoch)return;
    if(!confirm){const p=await validateDiagnostic(bytes,inv,choiceBytes);if(v!==epoch)return;if(p.r.status==='template_preview_required'){preview=p;$('dc-confirm-section').hidden=false;$('dc-preview-json').textContent=p.text;$('dc-confirm-hash').textContent='SHA-256 de composición exacta: '+p.r.required_template_confirmation_sha256;}else $('dc-diagnostics').textContent=json({status:p.r.status,missing_choices:p.r.missing_choices,blockers:p.r.blockers});}
    else{check(dEq(await id(bytes),old.r.candidate_order_raw)&&bytes.byteLength===old.expected.byteLength&&bytes.every((x,i)=>x===old.expected[i]),'Orden compuesta no coincide con candidata confirmada.');const p=dParse(decode(bytes),true),entries=dEntries(p.value);check(sameKeys(entries.map(x=>x.name),inv.ids.map(x=>x.name))&&entries.every(x=>dEq(x,inv.ids.find(y=>y.name===x.name))),'Orden no corresponde a originales exactos.');if(v!==epoch)return;order={raw:bytes,files:selectedFiles};$('dc-order-sha').textContent='Orden compuesta, sin plan ni ejecución. SHA-256 '+old.r.candidate_order_raw.sha256;$('dc-result').hidden=false;}
   }catch(e){if(v===epoch&&!c.signal.aborted)$('dc-error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;$('dc-operation').textContent='';setBusy(false);refresh();}}}
+ async function profileContext(inv,selected,mode,v){
+  check(inv&&selected&&guide&&!$('dc-advanced').checked&&v===epoch,'Completa inventario exacto y formulario guiado.');
+  const templateRaw=dParse(inv.text,true).fields.get('template'),expected=inv.ids.at(-1),buffer=await selected.arrayBuffer();
+  check(v===epoch&&inventory===inv&&template===selected&&$('dc-mode').value===mode&&buffer.byteLength===expected.bytes&&selected.size===expected.bytes&&await hash(buffer)===expected.sha256,'Plantilla actual cambió; vuelve a inventariar.');
+  check(v===epoch&&inventory===inv&&template===selected&&!externalBusy(),'Selección cambió u operador ocupado.');return {templateRaw,mode};
+ }
+ async function profileExport(){
+  if(!access||busy||profileBusy||externalBusy()||!guide||!inventory||$('dc-advanced').checked)return;
+  const v=epoch,inv=inventory,selected=template,mode=$('dc-mode').value;profileBusy=true;refresh();$('dc-error').textContent='';
+  try{const decisions=guide.readStationery(),ctx=await profileContext(inv,selected,mode,v),result=await profiles.create({...ctx,...decisions});
+   if(v!==epoch)return;download(result.raw,'perfil-papeleria-sin-confirmar.json','application/json');$('dc-profile-status').textContent='Perfil exportado sin permisos ni confirmaciones: '+result.profile.profile_sha256+'.';
+  }catch(e){if(v===epoch)$('dc-error').textContent=e.message;}finally{if(v===epoch){profileBusy=false;refresh();}}
+ }
+ async function profileImport(f){
+  if(!access||busy||profileBusy||externalBusy()||!guide||!inventory||$('dc-advanced').checked)return;
+  // Reading a new profile revokes old composition consent even if it fails.
+  invalidate();const v=epoch,inv=inventory,selected=template,mode=$('dc-mode').value;profileBusy=true;refresh();
+  try{check(f&&f.size>0&&f.size<=profiles.MAX,'Perfil fuera de 128 KiB.');const bytes=await f.arrayBuffer();check(v===epoch&&bytes.byteLength===f.size,'Selección de perfil cambió.');
+   const ctx=await profileContext(inv,selected,mode,v),result=await profiles.inspect(bytes,ctx);if(v!==epoch)return;
+   pendingProfile={...result,inv,selected,mode};
+   $('dc-profile-preview').hidden=false;$('dc-profile-json').textContent=json(result.profile);
+   const scope=inv.report.template,layers=mode==='flat'?[scope.flat_selection.layer]:mode==='combined'?scope.combined_selection.layers:[];
+   $('dc-profile-status').textContent='Coinciden plantilla exacta '+result.profile.template_identity.sha256+' · '+result.profile.template_identity.bytes+' bytes · modo '+mode+' · layout '+result.profile.request.layout+' · capas '+(layers.join(', ')||'sin selección directa')+' · catálogo '+result.profile.catalog_sha256+'. Huella interna del perfil '+result.profile.profile_sha256+'; no acredita autoría, permiso ni aprobación. Revisa las decisiones antes de aplicar.';
+  }catch(e){if(v===epoch)$('dc-error').textContent=e.message;}finally{if(v===epoch){profileBusy=false;refresh();}}
+ }
+ async function profileApply(){
+  if(!access||busy||profileBusy||externalBusy()||!pendingProfile||!guide||$('dc-advanced').checked)return;
+  const v=epoch,old=pendingProfile;profileBusy=true;refresh();$('dc-error').textContent='';
+  try{const ctx=await profileContext(old.inv,old.selected,old.mode,v),result=await profiles.inspect(old.raw,ctx);check(v===epoch&&pendingProfile===old&&!externalBusy(),'Perfil o selección cambió u operador ocupado.');
+   if(v!==epoch)return;profileBusy=false;
+   // Applying synchronously revokes the old epoch and every permission.
+   // Compare the actual form roundtrip; never claim success if a control
+   // sanitized, dropped or reordered any reusable decision.
+   const target=guide;
+   try{target.applyStationery(profiles.decisions(result.profile));const actual=target.readStationery();check(dEq(actual.request,result.profile.request)&&dEq(actual.placement,result.profile.placement),'El formulario no conserva todas las decisiones exactas. Revisa los campos sin confirmar.');}
+   catch(e){$('dc-error').textContent=e.message||'No se aplicó el perfil exacto. Revisa los campos sin confirmar.';refresh();return;}
+   $('dc-profile-status').textContent='Decisiones aplicadas SIN CONFIRMAR. Elige nuevamente la lámina de muestra y reafirma coordenadas comunes, papelería, unidades, regiones y opciones de sustitución/descarte. La orden y el plan requieren revisiones nuevas.';refresh();
+  }catch(e){if(v===epoch)$('dc-error').textContent=e.message;}finally{if(v===epoch){profileBusy=false;refresh();}}
+ }
+ $('dc-profile-export').addEventListener('click',profileExport);
+ $('dc-profile-import').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';profileImport(f);});
+ $('dc-profile-apply').addEventListener('click',profileApply);
  $('dc-models').addEventListener('change',e=>{models=[...e.target.files];e.target.value='';invalidate(true);});$('dc-template').addEventListener('change',e=>{template=e.target.files[0]||null;e.target.value='';invalidate(true);});
  $('dc-mode').addEventListener('change',()=>{const paper=['flat','combined'].includes($('dc-mode').value);$('dc-layout-label').hidden=!paper;$('dc-layers-wrap').hidden=!paper;$('dc-layout').value='';showLayers();paperChanged();});$('dc-layout').addEventListener('change',()=>{showLayers();paperChanged();});
  $('dc-read').addEventListener('click',()=>inventoryRun());$('dc-paper').addEventListener('click',()=>inventoryRun(true));$('dc-seed').addEventListener('click',()=>{invalidate();seed(false);});$('dc-choices').addEventListener('input',()=>invalidate());

@@ -204,3 +204,46 @@ de papelería, composición exacta cotejada contra el servidor y edición que
 revoca el consentimiento. La variante de bloque ejecuta además el plan y
 obtiene dos pares DXF/PDF con recibo independiente. Es prueba funcional de
 flujo sin JSON manual, no tiempo humano, ahorro ni demostración comercial.
+
+### Perfil reutilizable de papelería exacta (sin confirmar)
+
+Tras inventariar los originales y elegir el modo/layout/capas actuales, abre
+«Perfil reutilizable de papelería exacta». El formulario guiado permite
+descargar un archivo `office-native-stationery-profile/v1` con la selección
+explícita de INSERT/handles, mapeos de roles (sin valores de campos), y
+rectángulos/declaraciones numéricas de ubicación de papelería. No guarda
+archivo IFC, nombre de plantilla, proyecto, orden, escala, lámina de muestra,
+revisiones, geometría, etiquetas, permisos ni confirmaciones. No utiliza
+almacenamiento del navegador.
+
+El perfil queda restringido al **tamaño y SHA-256 exactos** del DXF original,
+modo y catálogo exacto de plantilla, layout y capas observadas. Un archivo
+renombrado con idénticos bytes y catálogo puede coincidir; un archivo distinto
+con el mismo nombre no. Al importar se vuelve a comprobar el archivo original
+seleccionado, el catálogo actualmente verificado, las estructuras y los
+handles/roles. Los números se exportan y vuelven a leer en una forma canónica
+compatible con el analizador estricto (también coordenadas pequeñas como
+`1e-05`); una representación numérica distinta no puede aprovechar la huella
+de un perfil ya exportado. La huella interna del perfil sólo prueba consistencia de las
+decisiones declaradas, no su origen, autorización, seguridad ni aprobación.
+
+Primero revisa el perfil y la coincidencia visible de las huellas. **Aplicar
+decisiones del perfil sin confirmar** es una acción separada: conserva las
+decisiones de papelería únicamente, deja intactos los valores de proyecto y
+fuentes actuales y exige elegir de nuevo lámina de muestra y confirmar
+coordenadas comunes, papelería autorizada, unidades, regiones, sustitución
+de fuentes/descartes si proceden. Se comprueba que el formulario releyó
+exactamente las mismas decisiones; si un control no admite un valor sin
+cambios, se muestra un error y la selección permanece sin confirmar. Cambiar
+la selección, los roles, el modo o pasar al editor avanzado durante la lectura
+revoca esa importación pendiente. La candidata anterior se invalida; no se
+ejecuta ni prepara un plan automáticamente. Los controles del servidor de
+viñeta, layout y compatibilidad siguen siendo obligatorios antes de confirmar
+la composición y, después, el plan de dibujo independiente.
+
+`scripts/smoke_local_native_stationery_profile.py` usa dos proyectos
+sintéticos distintos y una plantilla original de entrenamiento con seis
+campos, cinco decisiones directas de papel y 34 entradas numéricas. Reutiliza
+sólo esas decisiones en la segunda composición, con archivos IFC nuevos y
+DXF renombrado byte a byte idéntico. Es un indicador de controles reutilizados,
+no una medición de tiempo humano, ahorro ni éxito en una oficina real.

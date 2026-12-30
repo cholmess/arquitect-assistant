@@ -46,6 +46,23 @@ a filled group is still unverified. Collapsing never changes choices,
 confirms anything or skips review. A missing/invalid guided value reopens
 and focuses its relevant group before composition.
 
+A portable **Reutilizar papelería exacta** profile is optional in the guided
+form. Export only the observed template mapping, selected handles and reserved
+paper/viewport coordinates, even before project/view choices are complete.
+For a new project select its own IFC, the exact template bytes, mode and observed
+layout/layers, then read the current inventory. Importing a profile shows its
+exact template/catalogue and decisions; it revokes any previous composed
+handoff but does not change the form until explicit Apply. Applying replaces
+only stationery mapping/regions; sheet sample, frame/neutral stationery,
+paper units, reserved area and font/XDATA declarations require new explicit
+decisions. Project metadata, model occurrence/view/context, authored Tags,
+label positions, format/scale and sheet revisions are not in the profile.
+Same-byte renamed templates can match after a fresh inventory; another byte
+or catalogue/scope change cannot. No browser storage or transfer between
+operators; a local profile file is not a signature, permission, design,
+composition or plan confirmation. The complete current candidate and separate
+native plan are still required.
+
 An advanced exact JSON editor/import and a decisions-only download remain
 available. The browser independently binds reviewed catalogue bytes and
 constructs the canonical candidate from the actual explicit choices,
