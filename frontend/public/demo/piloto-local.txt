@@ -1,0 +1,12 @@
+EDIVETRA · EVALUACIÓN LOCAL
+Esta demo estática no ejecuta cálculos. Los resultados se produjeron con fuentes ficticias.
+
+1. Usa una copia autorizada del repositorio y revisa LOCAL_PILOT.md y docs/OPERATOR_START.md.
+2. Repite LUMEN 12 siguiendo docs/DEMO_DOCUMENTARY_AGENT_90S.md o docs/LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md. Lee el plan, confirma sólo su alcance exacto y respeta bloqueos.
+3. Operador IFC parcial: docs/LOCAL_LARGE_SELECTED_IFC_PORTAL.md y docs/LOCAL_OPERATOR_ADMIN_PREFLIGHT.md. Linux x86_64 dedicado y confiable; dependencias instaladas; ≥8 GiB totales, ≥6 GiB disponibles y ≥2 CPU visibles. No garantiza capacidad de cada modelo. Desde la raíz del repositorio:
+   python -I -B scripts/large_selected_ifc_portal.py --enable-large-selected-local-portal --confirm-dedicated-trusted-linux --port 8766
+   Usa sólo el vínculo impreso por la terminal, en el mismo equipo. No compartas su token, no uses túnel ni proxy. Cierra el proceso al finalizar.
+4. Conserva originales exactos, plan, recibos y artefactos en una ubicación autorizada. Adjunta sólo el recibo al requisito y revisión elegidos como recibido. Revisión humana del contenido por separado.
+5. Compara cuatro episodios reales consecutivos autorizados con el mejor flujo habitual, incluida preparación, revisión, correcciones y fallos. No extrapoles ahorro ni ROI de esta prueba sintética.
+
+No es diseño técnico, planta completa, verificación normativa, firma profesional ni presentación.
