@@ -71,23 +71,23 @@ function Summary({items,onPending}){
  </Stack>;
 }
 function GroupRows({title,items,field}){
- return <Paper variant="outlined" sx={{p:1.5,minWidth:0}}><Typography fontWeight={600}>{title}</Typography>{groupStats(items,field).map(s=><Box key={s.id} sx={{mt:1}}>
+ return <Paper variant="outlined" className="studio-group-rows"><Typography fontWeight={600}>{title}</Typography>{groupStats(items,field).map(s=><Box key={s.id} sx={{mt:1}}>
   <Stack direction="row" justifyContent="space-between" spacing={1}><Typography variant="body2">{s.label}</Typography><Typography variant="caption">{s.reviewed}/{s.required} revisados · {s.blocked} bloqueos</Typography></Stack>
   <LinearProgress variant="determinate" value={s.required?100*s.reviewed/s.required:0}/><Typography variant="caption" color="text.secondary">{s.received} recibidos · {s.submitted} presentados · {s.notApplicable} N/A</Typography>
  </Box>)}</Paper>;
 }
 function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,onApplicability,onArchive,lastEvent,nativeReceived=false}){
  const current=currentEvidence(item);
- return <Paper component="section" id={'dossier-requirement-'+item.id} tabIndex={-1} aria-label={item.title} variant="outlined" sx={{p:1.5,scrollMarginTop:12,borderColor:item.status==='review_required'?'error.light':'divider'}}>
+ return <Paper component="section" id={'dossier-requirement-'+item.id} tabIndex={-1} aria-label={item.title} variant="outlined" className="studio-requirement" data-state={item.status} sx={{scrollMarginTop:12}}>
   <Stack spacing={1}>
    <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" alignItems={{sm:'flex-start'}} spacing={1}>
-    <Box sx={{minWidth:0}}><Typography variant="subtitle1" fontWeight={700} sx={{overflowWrap:'anywhere'}}>{item.title}</Typography><Typography variant="body2" color="text.secondary">{PHASES[item.phase]} · {DISCIPLINES[item.discipline]}{item.sourceRef?' · '+item.sourceRef:''}</Typography></Box>
+    <Box sx={{minWidth:0}}><Typography component="h3" variant="subtitle1" fontWeight={600} sx={{overflowWrap:'anywhere'}}>{item.title}</Typography><Typography variant="body2" color="text.secondary">{PHASES[item.phase]} · {DISCIPLINES[item.discipline]}{item.sourceRef?' · '+item.sourceRef:''}</Typography></Box>
     <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.5}><Chip size="small" label={STATUS[item.status]} color={statusColor(item.status)}/><Chip size="small" variant="outlined" label={item.required?'Requerido':'Opcional'}/>{item.applicability==='conditional'&&item.status!=='not_applicable'&&<Chip size="small" color={item.applicabilityDecision?'info':'warning'} label={item.applicabilityDecision?'Aplicabilidad declarada':'Aplicabilidad por confirmar'}/>}{item.archived&&<Chip size="small" label="Archivado"/>}</Stack>
    </Stack>
    {item.description&&<Typography variant="body2">{item.description}</Typography>}
    {nativeReceived&&<Alert severity="info" role="status"><Typography fontWeight={700} variant="body2">{nativeReceived==='large_selected_native_draft'?'Recibo IFC parcial recibido · revisión humana pendiente':nativeReceived==='imported_order_native_delta'?'Recibo de delta nativo recibido · revisión humana pendiente':nativeReceived==='mixed_historical_current_review'?'Recibo de revisión histórica/actual recibido · revisión humana pendiente':'Recibo de borrador nativo recibido · revisión humana pendiente'}</Typography><Typography variant="body2">{nativeReceived==='mixed_historical_current_review'&&'Paquete seleccionado, no emisión actual: contrasta ambos originales, ZIP nativos y recibos de origen, comparación y plan de revisión exactos. Los miembros HISTORICAL no representan bytes actuales. '}{nativeReceived==='imported_order_native_delta'&&'Sólo láminas modificadas, no emisión completa; no se verificaron bytes de láminas anteriores. Conserva contrato base, orden, vista previa, ZIP delta y recibo exactos. '}{nativeReceived==='large_selected_native_draft'&&'Selección parcial de ocurrencias, no planta ni sistema completo; verifica por separado selección y omisiones en el plan y prueba geométrica. '}Comprueba en CAD/PDF los borradores y contrástalos con los originales, {nativeReceived==='imported_order_native_delta'?'la vista previa exacta':'el plan'} y el encargo: identidad/revisión, alcance, omisiones, geometría, etiquetas, viñeta e impresión. Al adjuntar el recibo no se releyeron esos archivos ni se comprobó su correspondencia con este requisito. {pendingApplicability(item)?(!item.owner?'Asigna el responsable en «Editar requisito» y después usa «Decidir aplicabilidad».':'Primero usa «Decidir aplicabilidad».'):!item.owner?'Asigna el responsable en «Editar requisito» antes de registrar la revisión.':'Después de comprobarlos, usa «Registrar estado» para declarar la revisión documental manual o dejar correcciones pendientes.'} No se ha registrado aprobación ni presentación.</Typography></Alert>}
    <Typography variant="body2" color="text.secondary">Responsable: {item.owner||'sin asignar'}{item.role?' · '+item.role:''} · Revisión: {item.revision||'sin declarar'} · Fecha: {item.dueDate||'sin fijar'}</Typography>
-   {pendingApplicability(item)&&<Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={.75} sx={{bgcolor:'#fff8eb',border:'1px solid',borderColor:'warning.light',p:1,borderRadius:1}}>
+   {pendingApplicability(item)&&<Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={.75} className="studio-applicability">
     <Box sx={{flex:1,minWidth:0}}><Typography variant="body2" fontWeight={700}>Siguiente decisión: ¿aplica este requisito?</Typography>
     <Typography variant="body2">{current.length?'Hay evidencia vigente, pero la aplicabilidad sigue pendiente.':'La aplicabilidad aún no está declarada.'} Confirmar que aplica no revisa contenido; justificar N/A conserva las evidencias y excluye el requisito del denominador si es requerido.{!item.owner?' Si ya conoces al responsable, asígnalo antes de decidir; editar el requisito reinicia la aplicabilidad.':''}</Typography></Box>
     <Button variant="outlined" size="small" disabled={readOnly||busy} onClick={onApplicability}>Decidir aplicabilidad</Button>
@@ -97,10 +97,10 @@ function ItemCard({item,actor,readOnly,busy,onEdit,onAttach,onReceipt,onStatus,o
    {item.review&&<Typography variant="body2" color="info.main">Revisión documental declarada: {item.review.actor} · {item.review.note}</Typography>}
    {item.submission&&<Typography variant="body2" color="info.main">Presentación declarada: {item.submission.reference} · {item.submission.actor}</Typography>}
    {item.status==='review_required'&&lastEvent&&<Alert severity="error">{lastEvent.details.summary}</Alert>}
-   <Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}>
-    <Button size="small" variant="outlined" disabled={readOnly||busy||!!item.archived} onClick={onEdit}>Editar requisito</Button>
+   <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.4} alignItems="center" className="studio-requirement-actions">
+    <Button size="small" variant="text" disabled={readOnly||busy||!!item.archived} onClick={onEdit}>Editar requisito</Button>
     <Button size="small" variant="outlined" component="label" disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'}>Adjuntar evidencia<input hidden disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'} type="file" aria-label={'Adjuntar evidencia '+item.title} onChange={e=>{const f=e.target.files[0];e.target.value='';if(f)onAttach(f);}}/></Button>
-    <Button size="small" variant="outlined" disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'} onClick={onReceipt}>Inspeccionar recibo JSON</Button>
+    <Button size="small" variant="text" disabled={readOnly||busy||!!item.archived||!item.revision||item.status==='not_applicable'} onClick={onReceipt}>Inspeccionar recibo JSON</Button>
     <Button size="small" variant="contained" disabled={readOnly||busy||!!item.archived} onClick={onStatus}>Registrar estado</Button>
     {item.custom&&!item.archived&&<Button size="small" color="warning" disabled={readOnly||busy} onClick={onArchive}>Archivar requisito</Button>}
    </Stack>
@@ -214,7 +214,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
  }
  const template=TEMPLATES[dossier.project.template];
  return <Stack spacing={2}>
-  <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
+  <Paper variant="outlined" className="studio-dossier-section"><Stack spacing={1.5}>
    <Typography component="h2" variant="h6">Checklist del proyecto</Typography><Typography color="text.secondary" variant="body2">{template.label} · {template.scope}</Typography>
    {dossier.history[0]?.details?.data?.routeConfirmation&&<Alert severity="info">Alcance/ruta declarada al crear: {dossier.history[0].details.data.routeConfirmation.professional} · {dossier.history[0].details.data.routeConfirmation.reference} · Registrado por {dossier.history[0].actor} para {dossier.history[0].details.data.name}{dossier.history[0].details.data.code?' · código '+dossier.history[0].details.data.code:''} al {dossier.history[0].at.slice(0,10)}. No autentica ni certifica cumplimiento; si cambia el alcance, revisa el trámite. {(dossier.project.name!==dossier.history[0].details.data.name||dossier.project.code!==dossier.history[0].details.data.code)?'El nombre/código cambió desde la declaración inicial; confirma que sigue correspondiendo al mismo proyecto.':''}</Alert>}
    {!!template.sources.length&&<Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{template.sources.map(([n,u])=><Button key={u} component="a" href={u} target="_blank" rel="noopener noreferrer" size="small" sx={{textTransform:'none'}}>{n}</Button>)}</Stack>}
@@ -225,7 +225,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
    <Summary items={dossier.items} onPending={showPending}/>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'minmax(0,1fr) minmax(0,1fr)'},gap:1}}><GroupRows title="Avance por fase" items={dossier.items} field="phase"/><GroupRows title="Avance por especialidad" items={dossier.items} field="discipline"/></Box>
   </Stack></Paper>
-  <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
+  <Paper variant="outlined" className="studio-dossier-section"><Stack spacing={1.5}>
    <Typography component="h2" variant="h6" ref={requirementsHeading} tabIndex={-1} sx={{scrollMarginTop:16}}>Requisitos y evidencias</Typography>
    {filters.applicability&&<Alert severity="info" action={<Button color="inherit" size="small" onClick={()=>changeFilter('applicability','')}>Quitar filtro</Button>}>Mostrando requisitos con aplicabilidad pendiente, primero los que tienen evidencia vigente. Sólo es un filtro de consulta.</Alert>}
    <NativeProjectHandoffGuide/>

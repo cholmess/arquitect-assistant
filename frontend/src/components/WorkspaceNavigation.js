@@ -1,8 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {AppBar, Box, Button, Collapse, Container, Paper, Stack, Toolbar, Typography} from '@mui/material';
+import {Box, Button, Collapse, Stack, Typography} from '@mui/material';
 import {Link, useLocation} from 'react-router-dom';
 import {plusEnabled} from './plusProjectDraft';
-import FolderOpenOutlined from '@mui/icons-material/FolderOpenOutlined';
+import './StudioNavigation.css';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp';
 
@@ -33,49 +33,42 @@ export default function WorkspaceNavigation() {
   useEffect(()=>{setOpen(false);},[pathname]);
   const activeTool=TOOL_GROUPS.flatMap(g=>g.links).find(([,path])=>path===pathname);
   const projects=pathname==='/'||pathname.startsWith('/proyectos');
-  const routeButton=(label,to,selected,icon)=>(
-    <Button component={Link} to={to} color="inherit" startIcon={icon}
-      aria-current={selected?'page':undefined} sx={{fontWeight:selected?700:500,
-        bgcolor:selected?'rgba(255,255,255,.16)':'transparent',textTransform:'none',whiteSpace:'nowrap'}}>
-      {label}
+  const routeButton=(label,to,selected,index)=>(
+    <Button component={Link} to={to} className="studio-nav-link" aria-current={selected?'page':undefined}>
+      <span className="studio-nav-index" aria-hidden="true">{index}</span><span>{label}</span>
     </Button>
   );
   return (
-    <AppBar elevation={0} position="static" sx={{bgcolor:'#16344c',borderBottom:'1px solid #234861'}}>
-      <Container maxWidth="xl">
-        <Toolbar disableGutters sx={{minHeight:'68px!important',py:{xs:.5,sm:1.2},gap:{xs:.5,sm:1.5},flexWrap:'wrap'}}>
-          <Stack component={Link} to="/proyectos" aria-label="Edivetra · Cartera de proyectos"
-            sx={{color:'inherit',textDecoration:'none',mr:'auto',minWidth:0,maxWidth:'100%'}}>
-            <Typography component="span" variant="h6" sx={{fontWeight:800,lineHeight:1.1,letterSpacing:'-.02em'}}>Edivetra</Typography>
-            <Typography variant="caption" lang="en" sx={{color:'#d1e0e8',lineHeight:1.35}}>The AI production agent for architecture</Typography>
-          </Stack>
-          <Box component="nav" aria-label="Navegación principal" sx={{display:'flex',gap:{xs:.25,sm:1},flexWrap:'wrap'}}>
-            {routeButton('Cartera','/proyectos',projects,<FolderOpenOutlined />)}
-            {plusEnabled()&&routeButton('Plus experimental','/plus',pathname==='/plus')}
-            {routeButton('Flujo de entrega','/caso-entrega',pathname==='/caso-entrega')}
-            <Button color="inherit" id="tools-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open} aria-controls="tools-panel"
-              endIcon={open?<KeyboardArrowUp/>:<KeyboardArrowDown/>}
-              sx={{textTransform:'none',fontWeight:activeTool?700:500,bgcolor:activeTool?'rgba(255,255,255,.16)':'transparent'}}>Herramientas</Button>
-          </Box>
-        </Toolbar>
-        {activeTool && !open && <Typography variant="caption" sx={{display:'block',pb:1.1,color:'#d1e0e8'}}>Herramientas · {activeTool[0]}</Typography>}
-        <Collapse in={open} unmountOnExit>
-          <Paper id="tools-panel" component="nav" aria-label="Herramientas de trabajo" elevation={0}
-            onKeyDown={e=>{if(e.key==='Escape'){setOpen(false);document.getElementById('tools-toggle')?.focus();}}}
-            sx={{p:{xs:2,sm:2.5},mb:2,bgcolor:'#f5f8fa',color:'#16344c',borderRadius:2,
-              display:'grid',gridTemplateColumns:{xs:'1fr',sm:'repeat(3,minmax(0,1fr))'},gap:2}}>
-            {TOOL_GROUPS.map(group=><Box key={group.label}>
-              <Typography variant="overline" sx={{fontWeight:800,color:'#426078',letterSpacing:'.06em'}}>{group.label}</Typography>
-              <Stack spacing={.5} alignItems="stretch">
-                {group.links.map(([label,path])=><Button key={path} component={Link} to={path}
-                  aria-current={path===pathname?'page':undefined} onClick={()=>setOpen(false)}
-                  sx={{textAlign:'left',justifyContent:'flex-start',textTransform:'none',color:'#16344c',
-                    bgcolor:path===pathname?'#dcece6':'transparent',fontWeight:path===pathname?700:500}}>{label}</Button>)}
-              </Stack>
-            </Box>)}
-          </Paper>
-        </Collapse>
-      </Container>
-    </AppBar>
+    <Box component="aside" className="studio-nav">
+      <Stack component={Link} to="/proyectos" aria-label="Edivetra · Cartera de proyectos" className="studio-wordmark">
+        <span className="studio-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M4 4h24v24H4zM4 16h24M16 4v24" stroke="currentColor" strokeWidth="1.5"/><path d="M16 16h12v12H16z" fill="currentColor"/></svg></span>
+        <Typography component="span" className="studio-brand-name">Edivetra</Typography>
+        <Typography component="span" lang="en" className="studio-brand-tagline">The AI production agent for architecture</Typography>
+      </Stack>
+      <nav aria-label="Navegación principal" className="studio-navigation-main">
+        <span className="studio-navigation-label" aria-hidden="true">ESTUDIO / 01</span>
+        {routeButton('Cartera','/proyectos',projects,'01')}
+        {routeButton('Flujo de entrega','/caso-entrega',pathname==='/caso-entrega','02')}
+        {plusEnabled()&&routeButton('Plus experimental','/plus',pathname==='/plus','03')}
+        <Button id="tools-toggle" className="studio-nav-link studio-tools-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open} aria-controls="tools-panel" aria-current={activeTool?'true':undefined}
+          endIcon={open?<KeyboardArrowUp/>:<KeyboardArrowDown/>}>
+          <span className="studio-nav-index" aria-hidden="true">+</span><span>Herramientas</span>
+        </Button>
+      </nav>
+      {activeTool && !open && <Typography variant="caption" className="studio-active-tool">Herramientas · {activeTool[0]}</Typography>}
+      <Collapse in={open} unmountOnExit>
+        <Box id="tools-panel" component="nav" aria-label="Herramientas de trabajo" className="studio-tools-panel"
+          onKeyDown={e=>{if(e.key==='Escape'){setOpen(false);document.getElementById('tools-toggle')?.focus();}}}>
+          {TOOL_GROUPS.map(group=><Box key={group.label} className="studio-tool-group">
+            <Typography component="h2" variant="overline">{group.label}</Typography>
+            <Stack spacing={0} alignItems="stretch">
+              {group.links.map(([label,path])=><Button key={path} component={Link} to={path}
+                aria-current={path===pathname?'page':undefined} onClick={()=>setOpen(false)} className="studio-tool-link">{label}</Button>)}
+            </Stack>
+          </Box>)}
+        </Box>
+      </Collapse>
+      <footer className="studio-navigation-footer"><span className="studio-nav-status-dot" aria-hidden="true"/> <span>Espacio local</span><span className="studio-nav-edition" aria-hidden="true">ED / 01</span></footer>
+    </Box>
   );
 }

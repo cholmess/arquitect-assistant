@@ -1,10 +1,13 @@
-html,
-body,
-#root {
-  margin: 0;
-  min-height: 100%;
-}
-
-* {
-  box-sizing: border-box;
-}
+@font-face{font-family:"Space Grotesk";src:url('./fonts/SpaceGrotesk_400Regular.ttf') format('truetype');font-weight:400 500;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url('./fonts/SpaceGrotesk_700Bold.ttf') format('truetype');font-weight:600 900;font-style:normal;font-display:swap}
+@font-face{font-family:"DM Mono";src:url('./fonts/DMMono_400Regular.ttf') format('truetype');font-weight:400 700;font-style:normal;font-display:swap}
+:root{--studio-canvas:#f6f5f0;--studio-paper:#fffefb;--studio-ink:#242924;--studio-muted:#62665e;--studio-line:#d8d9d1;--studio-olive:#52664c;--studio-red:#a83e32;--studio-mono:"DM Mono",monospace;--studio-display:Georgia,"Times New Roman",serif;--studio-sans:"Space Grotesk",Arial,sans-serif}
+html,body,#root{margin:0;min-height:100%;background:var(--studio-canvas)}
+*{box-sizing:border-box}
+.studio-shell{display:grid;grid-template-columns:222px minmax(0,1fr);min-height:100vh;align-items:start}
+.studio-main{min-width:0;max-width:1340px!important;margin:0 auto!important;padding:46px clamp(28px,4vw,72px) 78px!important}
+.studio-main img{max-width:100%}
+.studio-kicker{font-family:var(--studio-mono)!important;font-size:11px!important;letter-spacing:.09em!important;text-transform:uppercase;color:var(--studio-muted)!important}
+.studio-shell a:focus-visible,.studio-shell button:focus-visible{outline:2px solid var(--studio-olive);outline-offset:3px}
+@media(max-width:900px){.studio-shell{display:block}.studio-main{padding:25px 22px 50px!important}}
+@media(max-width:480px){.studio-main{padding:20px 16px 42px!important}}

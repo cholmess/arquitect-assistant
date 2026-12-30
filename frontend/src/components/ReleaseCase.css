@@ -1,0 +1,188 @@
+/* A release is a working dossier, not a gallery of feature cards. */
+.release-case {
+  --release-ink: var(--studio-ink, #242924);
+  --release-olive: var(--studio-olive, #536149);
+  --release-rule: var(--studio-line, #c9c9bc);
+  --release-paper: var(--studio-canvas, #f6f4ed);
+  --release-red: var(--studio-red, #a13b2e);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: var(--release-ink);
+  min-width: 0;
+}
+.release-case .MuiButton-root {
+  border-radius: 0;
+  letter-spacing: .01em;
+  text-transform: none;
+  box-shadow: none;
+}
+.release-case .MuiButton-containedPrimary {
+  background: var(--release-ink);
+  color: white;
+  box-shadow: none;
+}
+.release-case .MuiButton-containedPrimary:hover { background: var(--release-olive); }
+.release-case .MuiButton-containedPrimary.Mui-disabled {
+  background: #dddcd3;
+  color: #62675e;
+}
+.release-case .MuiButton-outlinedPrimary {
+  border-color: var(--release-rule);
+  color: var(--release-ink);
+}
+.release-case .MuiButton-textPrimary { color: var(--release-olive); }
+.release-case .MuiButton-root:focus-visible {
+  outline: 2px solid var(--release-olive);
+  outline-offset: 3px;
+}
+.release-case .release-case-kicker {
+  display: block;
+  color: var(--release-olive);
+  font-weight: 650;
+  font-size: .7rem;
+  font-family: var(--studio-mono, inherit);
+  line-height: 1.6;
+  letter-spacing: .12em;
+}
+.release-case-hero {
+  border-top: 1px solid var(--release-ink);
+  border-bottom: 1px solid var(--release-rule);
+  padding: 24px 0;
+}
+.release-case .release-case-title {
+  max-width: 19ch;
+  margin: 12px 0;
+  color: var(--release-ink);
+  font-family: var(--studio-display, inherit);
+  font-size: clamp(1.85rem, 3.4vw, 3.1rem);
+  font-weight: 400;
+  letter-spacing: -.035em;
+  line-height: 1.13;
+}
+/* Warnings remain explicit, without using alert tiles as the UI's rhythm. */
+.release-case .MuiAlert-root {
+  border-radius: 0;
+  border-left: 2px solid var(--release-rule);
+  background: transparent;
+}
+.release-case .MuiAlert-standardWarning,
+.release-case .MuiAlert-standardError {
+  border-left-color: var(--release-red);
+  color: var(--release-red);
+}
+.release-case .release-case-rule { background: #eee9dc; }
+.release-case-layout {
+  display: grid;
+  grid-template-columns: minmax(235px, 27%) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: start;
+}
+.release-case-workspace { min-width: 0; }
+.release-case-scopes { scroll-margin-top: 20px; min-width: 0; }
+.release-case-scope-list { border-top: 1px solid var(--release-rule); }
+.release-case-scope {
+  border-bottom: 1px solid var(--release-rule);
+  border-left: 2px solid transparent;
+}
+.release-case-scope:hover { background: #eeece4; }
+.release-case-scope-selected {
+  border-left-color: var(--release-olive);
+  background: #e9eade;
+}
+.release-case-scope .MuiRadio-root { color: #686d64; }
+.release-case-scope .MuiRadio-root.Mui-checked { color: var(--release-olive); }
+.release-case .release-case-scope-name { font-size: .91rem; line-height: 1.35; }
+.release-case-scope .MuiTypography-body2 { font-size: .8rem; line-height: 1.45; margin-top: 4px; }
+.release-case-progress {
+  padding: 12px 0 22px;
+  border-top: 1px solid var(--release-ink);
+}
+.release-case-progress .MuiLinearProgress-root {
+  height: 3px;
+  border-radius: 0;
+  background: #dcded4;
+}
+.release-case-progress .MuiLinearProgress-bar { background: var(--release-olive); }
+.release-case .MuiChip-root {
+  border-radius: 0;
+  background: transparent;
+  height: auto;
+  min-height: 24px;
+  border: 1px solid var(--release-rule);
+  color: var(--release-ink);
+}
+.release-case .MuiChip-label {
+  white-space: normal;
+  padding: 3px 8px;
+  line-height: 1.3;
+}
+.release-case .MuiChip-colorInfo {
+  background: #e9eade;
+  color: var(--release-olive);
+  border-color: #aab3a1;
+}
+.release-case .MuiChip-colorWarning {
+  color: var(--release-red);
+  border-color: #bf978c;
+}
+.release-case-stage {
+  padding: 26px 0;
+  border-top: 1px solid var(--release-rule);
+}
+.release-case-stage-number {
+  line-height: 1;
+  font-size: 1.5rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--release-olive);
+  min-width: 34px;
+  padding-top: 4px;
+}
+.release-case-stage-human .release-case-stage-number { color: var(--release-red); }
+.release-case-stage h3 { line-height: 1.3; font-size: 1.2rem; margin-bottom: 5px; }
+.release-case-stage-spec {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-left: 46px;
+}
+.release-case-stage-spec > div {
+  border-top: 1px solid var(--release-rule);
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
+.release-case-stage-spec .MuiTypography-overline {
+  color: var(--release-olive);
+  font-size: .7rem;
+  letter-spacing: .06em;
+  font-weight: 700;
+}
+.release-case .release-case-boundary {
+  border-left: 1px solid var(--release-rule);
+  padding-left: 14px;
+}
+.release-case-references,
+.release-case-demo {
+  border-top: 1px solid var(--release-ink);
+  padding-top: 22px;
+  scroll-margin-top: 20px;
+}
+.release-case-demo .MuiAccordion-root {
+  box-shadow: none;
+  border: 1px solid var(--release-rule);
+  border-radius: 0;
+  background: var(--release-paper);
+}
+.release-case-demo .MuiAccordionSummary-root { background: #eeece4; }
+@media (max-width: 800px) {
+  .release-case-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .release-case { gap: 20px; }
+  .release-case-hero { padding: 18px 0; }
+}
+@media (max-width: 520px) {
+  .release-case-stage-spec { margin-left: 0; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .release-case-stage { padding: 20px 0; }
+  .release-case-hero .MuiButton-root { white-space: normal; }
+  .release-case .MuiChip-root { max-width: 100%; }
+}
