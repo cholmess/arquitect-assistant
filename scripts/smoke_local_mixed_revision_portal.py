@@ -56,9 +56,36 @@ def run():
             assert r["counts"]["comparable_selected_scope_pairs"]==2 and all(r[k] is False for k in transport.FLAGS)
             assert any(x["status"]=="changed_observed_selected_endpoints" for v in r["view_pairs"] for x in v["selected_rows"])
             assert page.locator("#mr-report-sha").text_content().endswith(transport.op.native.sha(raw))
+            cards=page.locator('#mr-pair-results > details');expect(cards).to_have_count(2)
+            for i,row in enumerate(r['view_pairs']):
+                card=cards.nth(i);expect(card.locator('summary').first).to_contain_text('Vista '+row['prior_view_id']+' → '+row['current_view_id'])
+                expect(card.locator('summary').first).to_contain_text('Comparación acotada')
+                c=row['selected_status_counts']
+                expect(card).to_contain_text('Extremos observados iguales: '+str(c.get('same_observed_selected_endpoints',0)))
+                expect(card).to_contain_text('Extremos observados distintos: '+str(c.get('changed_observed_selected_endpoints',0)))
+                expect(card).to_contain_text('Omitidas en ambos · mismo motivo: '+str(c.get('both_omitted_same_reason',0)))
+                expect(card).to_contain_text('Sólo seleccionadas antes: '+str(c.get('prior_selection_only',0)))
+            eq=cards.nth(1)
+            expect(eq).to_contain_text('evidencia de Tag distinta: 1')
+            expect(eq).to_contain_text('Mismo orden de pares de contexto declarados')
+            expect(eq).to_contain_text('REV R2')
+            eq.get_by_text('Ver diferencias de evidencia de Tag (1)',exact=True).click()
+            expect(eq).to_contain_text('EQ-L01 → EQ-L02')
+            eq.get_by_text('Ver campos de lámina distintos (2)',exact=True).click()
+            expect(eq).to_contain_text('Revisión: R1 → R2')
+            eq.locator('summary').first.press('Space');assert not eq.evaluate('e=>e.open')
+            eq.locator('summary').first.press('Enter');assert eq.evaluate('e=>e.open')
+            expect(page.locator('#mr-raw')).to_be_hidden();page.locator('#mr-raw-details > summary').press('Enter')
+            expect(page.locator('#mr-raw')).to_be_visible();assert page.locator('#mr-raw').text_content().encode()==raw
+            page.locator('#mr-raw-details > summary').press('Space')
             with page.expect_download() as download:dl.click()
             assert Path(download.value.path()).read_bytes()==raw
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth") and len(posts)==1
+            # Editing a pair after a successful result clears all rendered
+            # evidence, not just the outer result visibility.
+            panel.locator('select[data-prior="A"]').select_option('')
+            expect(page.locator('#mr-result')).to_be_hidden();expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty();expect(dl).to_be_disabled()
+            choose()
             # Cached actual worker-produced success, no repeated kernel
             # work. A fully resealed transport must still conserve exact
             # pinned derivable unit facts and placement witness structure.
@@ -78,7 +105,7 @@ def run():
             for attack in (unit_hash,chain_identity,witness_digest,witness_missing,selected_status):
                 x=json.loads(raw);attack(x);x['report_sha256']=transport.op.native.proposal_id({k:v for k,v in x.items() if k!='report_sha256'})
                 fake['raw']=work.canonical(x);go.click();expect(page.locator('#mr-operation')).to_be_empty(timeout=30000)
-                expect(page.locator('#mr-error')).not_to_be_empty();expect(dl).to_be_disabled();expect(page.locator('#mr-result')).to_be_hidden()
+                expect(page.locator('#mr-error')).not_to_be_empty();expect(dl).to_be_disabled();expect(page.locator('#mr-result')).to_be_hidden();expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty()
             page.unroute('**'+ROUTE,spoof)
             before=len(posts)
             # Rehashed wrong source/report must fail despite actual backend 200.
@@ -115,6 +142,26 @@ def run():
                 expect(dl).to_be_disabled();expect(page.locator("#mr-result")).to_be_hidden()
             finally:ct.release.set()
             expect(go).to_be_enabled()
+            expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty()
+            # Genuine different explicitly declared frame, only E paired;
+            # A remains unpaired in each side and context cannot be matched.
+            sides['current']=revise(a,ids,scope=True)
+            for k in transport.KEYS:page.locator('#mr-current-'+k).set_input_files(f('current',k))
+            expect(panel.locator('select')).to_have_count(2)
+            panel.locator('select[data-prior="E"]').select_option('E');frame.check();expect(go).to_be_enabled()
+            bt=control.arm();go.click();blocked_raw=bt.exact();blocked=json.loads(blocked_raw)
+            expect(page.locator('#mr-result')).to_be_visible();expect(cards).to_have_count(1);card=cards.first
+            assert blocked['counts']=={'paired_views':1,'comparable_selected_scope_pairs':0,'scope_abstained_pairs':1,'unpaired_prior_views':1,'unpaired_current_views':1}
+            assert blocked['view_pairs'][0]['scope_abstention_reasons']==['different_explicit_frame_declaration'] and not blocked['view_pairs'][0]['selected_rows']
+            expect(card.locator('summary').first).to_contain_text('Abstención por alcance')
+            expect(card).to_contain_text('Distinta declaración explícita del marco de proyecto')
+            expect(card).to_contain_text('No se compararon extremos ni Tags por ocurrencia')
+            expect(card).not_to_contain_text('Extremos observados iguales:')
+            expect(card).to_contain_text('Emparejamiento del contexto incompleto')
+            expect(page.locator('#mr-unpaired')).to_contain_text('anterior: A · vigente: A')
+            with page.expect_download() as download:dl.click()
+            assert Path(download.value.path()).read_bytes()==blocked_raw and page.locator('#mr-raw').text_content().encode()==blocked_raw
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             assert all(u.startswith(base+"/") for u in urls) and not errors
             assert page.evaluate("localStorage.length===0&&sessionStorage.length===0")
             assert all(("/mixed-plan-revision" in p or "/mixed-drawing-plan" in p) and "execute" not in p for p in posts)

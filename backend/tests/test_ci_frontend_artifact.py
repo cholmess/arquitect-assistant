@@ -363,6 +363,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_guided_mixed_composer_portal.py')==1
     assert 'python scripts/smoke_local_mixed_revision_portal.py' in match[1]
     assert text.count('python scripts/smoke_local_mixed_revision_portal.py')==1
+    assert 'python scripts/smoke_local_portal_privacy.py' in match[1]
+    assert text.count('python scripts/smoke_local_portal_privacy.py')==1
     assert 'python scripts/smoke_mixed_stationery_profile.py' in match[1]
     assert text.count('python scripts/smoke_mixed_stationery_profile.py')==1
     for script in ('smoke_local_portal_composer.py','smoke_local_portal_composer_adversarial.py'):

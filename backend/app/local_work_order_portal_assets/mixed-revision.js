@@ -40,8 +40,12 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
   $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();
  }
+ function clearReport(){
+  result=null;$('mr-result').hidden=true;$('mr-summary').textContent='';$('mr-report-sha').textContent='';
+  $('mr-pair-results').replaceChildren();$('mr-unpaired').textContent='';$('mr-raw').textContent='';$('mr-raw-details').open=false;
+ }
  function invalidate(clearPairs=true){
-  revision++;abort?.abort();abort=null;busy=false;setBusy(false);result=null;$('mr-result').hidden=true;$('mr-error').textContent='';$('mr-operation').textContent='';
+  revision++;abort?.abort();abort=null;busy=false;setBusy(false);clearReport();$('mr-error').textContent='';$('mr-operation').textContent='';
   if(clearPairs){state=null;$('mr-pairs').replaceChildren();$('mr-frame').checked=false;$('mr-pins').textContent='';}
   refresh();
  }
@@ -232,11 +236,84 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   need(eq(r.counts,{paired_views:r.view_pairs.length,comparable_selected_scope_pairs:count,scope_abstained_pairs:r.view_pairs.length-count,unpaired_prior_views:unpairedA.length,unpaired_current_views:unpairedB.length}));
   return r;
  }
+ // Presentation only, after validateReport and exact current selection
+ // checks. No source matching, new interpretation, or review state.
+ const reasonText={
+  different_explicit_frame_declaration:'Distinta declaración explícita del marco de proyecto',
+  different_authored_storey_guid:'Distinto GUID de nivel original',
+  storey_origin_unverified:'Origen del nivel no verificable',
+  different_observed_storey_origin:'Distinto origen observado del nivel',
+  storey_orientation_unverified:'Orientación del nivel no verificable',
+  different_observed_storey_orientation:'Distinta orientación observada del nivel',
+  different_ifc_schema:'Distinto esquema IFC',
+  different_unit_semantics_sha256:'Distinta semántica de unidades IFC',
+  different_declared_role:'Distinto rol declarado',
+  different_mode:'Distinto modo de vista',
+  different_plane_z:'Distinto plano Z declarado',
+  different_band_bottom:'Distinto límite inferior de banda',
+  different_band_top:'Distinto límite superior de banda'
+ };
+ const componentText={paper:'Papel',scale:'Escala',palette_role:'Rol de presentación',sheet_metadata:'Metadatos de lámina',template:'Plantilla exacta',titleblock_spec_sha256:'Especificación de viñeta',extent_m:'Extensión prevista',native_component:'Componente nativo',planned_paths:'Rutas previstas'};
+ const metadataText={project_code:'Código de proyecto',project_title:'Título del proyecto',office:'Oficina',purpose:'Propósito',sheet_id:'Código de lámina',title:'Título',revision:'Revisión',date:'Fecha',prepared_by:'Preparado por',discipline:'Especialidad',level:'Nivel'};
+ const labelText={tag:'Tag literal',tag_utf8_sha256:'Huella del Tag',placement:'Modo/posición declarada',emitted_bbox_m:'Caja emitida',anchor_m:'Ancla (m)',height_m:'Altura (m)'};
+ const contextText={context_pairing_incomplete:'Emparejamiento del contexto incompleto',same_declared_context_pairing_order:'Mismo orden de pares de contexto declarados',declared_context_pairing_order_or_selection_changed:'Cambió la selección u orden de pares de contexto declarados'};
+ const statusText={same_observed_selected_endpoints:'Extremos observados iguales',changed_observed_selected_endpoints:'Extremos observados distintos',omission_to_emitted:'Omisión → emisión',emitted_to_omission:'Emisión → omisión',both_omitted_reason_changed:'Omitidas en ambos · motivo distinto',both_omitted_same_reason:'Omitidas en ambos · mismo motivo',prior_selection_only:'Sólo seleccionadas antes',current_selection_only:'Sólo seleccionadas ahora'};
+ const tagStatusText={same_observed_label_evidence:'evidencia de Tag igual',label_evidence_differs:'evidencia de Tag distinta',prior_label_declaration_only:'Tag sólo declarado antes',current_label_declaration_only:'Tag sólo declarado ahora'};
+ const displayCount=x=>Number.isSafeInteger(x)&&x>=0?String(x):'no informado';
+ const list=x=>x.length?x.join(', '):'ninguno';
+ const value=x=>x===undefined||x===null?'no declarado':typeof x==='string'||typeof x==='number'||typeof x==='boolean'?String(x):JSON.stringify(x);
+ function add(parent,tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e;}
+ function countLine(c){return displayCount(c.selected_occurrences)+' seleccionadas · '+displayCount(c.emitted_occurrences)+' emitidas · '+displayCount(c.omitted_occurrences)+' omitidas · '+displayCount(c.excluded_nonopening_occurrences)+' excluidas · '+displayCount(c.selected_segments)+' segmentos seleccionados';}
+ function renderReport(r,raw,digest){
+  $('mr-summary').textContent=r.counts.paired_views+' pares declarados · '+r.counts.comparable_selected_scope_pairs+' comparables para extremos seleccionados · '+r.counts.scope_abstained_pairs+' abstenciones · '+r.counts.unpaired_prior_views+' anteriores y '+r.counts.unpaired_current_views+' vigentes sin par. Sin equivalencia visual, aprobación o reemisión.';
+  $('mr-report-sha').textContent='SHA-256 informe exacto: '+digest;
+  $('mr-unpaired').textContent='Vistas sin par declarado · anterior: '+list(r.unpaired_prior_view_ids)+' · vigente: '+list(r.unpaired_current_view_ids)+'. No se compararon; no implica adición ni retiro.';
+  const root=$('mr-pair-results');root.replaceChildren();
+  for(const row of r.view_pairs){
+   const comparable=row.selected_comparison_performed,card=document.createElement('details');card.open=true;card.className='mr-view-card';root.append(card);
+   add(card,'summary','Vista '+row.prior_view_id+' → '+row.current_view_id+' · '+(comparable?'Comparación acotada a extremos seleccionados':'Abstención por alcance'),!comparable?'mr-abstained':'');
+   const body=document.createElement('div');card.append(body);
+   if(!comparable){
+    add(body,'p','No se compararon extremos ni Tags por ocurrencia en este par. Motivos: '+row.scope_abstention_reasons.map(k=>(reasonText[k]||k)+' ('+k+')').join('; ')+'.','warning');
+   }else add(body,'p','Ámbito declarado comparable sólo para extremos 2D de ocurrencias seleccionadas. No prueba marco común, igualdad del modelo ni de la lámina.');
+   add(body,'p','Anterior: '+countLine(row.prior_counts));
+   add(body,'p','Vigente: '+countLine(row.current_counts));
+   add(body,'p','Geometría de las ocurrencias excluidas no comparada. Igual cantidad o motivo de omisión no prueba geometría igual.');
+   if(comparable){
+    add(body,'h4','Ocurrencias seleccionadas · comparación');
+    const c=row.selected_status_counts;
+    add(body,'p',statusText.same_observed_selected_endpoints+': '+displayCount(c.same_observed_selected_endpoints??0)+' · '+statusText.changed_observed_selected_endpoints+': '+displayCount(c.changed_observed_selected_endpoints??0));
+    add(body,'p',['omission_to_emitted','emitted_to_omission','both_omitted_reason_changed','both_omitted_same_reason'].map(k=>statusText[k]+': '+displayCount(c[k]??0)).join(' · ')+'. Sin comparación de extremos en estas omisiones.');
+    add(body,'p',['prior_selection_only','current_selection_only'].map(k=>statusText[k]+': '+displayCount(c[k]??0)).join(' · ')+'. Diferencia de selección, no elemento agregado o eliminado del modelo.');
+   }
+   add(body,'h4','Tags literales');
+   const observations=row.selected_rows.filter(x=>x.label_observation),counts={};
+   for(const x of observations){const k=x.label_observation.status;counts[k]=(counts[k]||0)+1;}
+   add(body,'p','Declarados en los planes: anterior '+displayCount(row.prior_label_count)+' · vigente '+displayCount(row.current_label_count)+'. '+(comparable?Object.keys(tagStatusText).map(k=>tagStatusText[k]+': '+displayCount(counts[k]??0)).join(' · ')+'. No prueba visibilidad ni impresión.':'No hubo comparación de Tags por ocurrencia debido a la abstención.'));
+   const changedLabels=observations.filter(x=>x.label_observation.status!=='same_observed_label_evidence');
+   if(changedLabels.length){const detail=document.createElement('details');body.append(detail);add(detail,'summary','Ver diferencias de evidencia de Tag ('+changedLabels.length+')');
+    for(const x of changedLabels){const o=x.label_observation;add(detail,'p',x.guid+' · '+x.type+' · '+tagStatusText[o.status]+': '+value(o.prior?.tag)+' → '+value(o.current?.tag)+(o.changed_fields?.length?' · campos distintos: '+o.changed_fields.map(k=>labelText[k]||k).join(', '):''));}
+   }
+   add(body,'h4','Contexto declarado');const ctx=row.context_comparison;
+   add(body,'p',(contextText[ctx.status]||ctx.status)+' · anterior: '+list(row.prior_context_view_ids)+' · vigente: '+list(row.current_context_view_ids)+'.');
+   if(ctx.prior_unpaired_context_view_ids.length||ctx.current_unpaired_context_view_ids.length)add(body,'p','Contexto sin par · anterior: '+list(ctx.prior_unpaired_context_view_ids)+' · vigente: '+list(ctx.current_unpaired_context_view_ids)+'.','warning');
+   if(ctx.any_paired_context_scope_abstained)add(body,'p','Al menos un par de vistas de contexto también se abstuvo.','warning');
+   add(body,'p','El contexto no verifica equivalencia de contenido de la lámina.');
+   add(body,'h4','Lámina y presentación declaradas');
+   const p=row.presentation,a=p.prior,b=p.current;
+   add(body,'p','Anterior: '+value(a.sheet_metadata.sheet_id)+' · REV '+value(a.sheet_metadata.revision)+' · '+value(a.paper)+' / 1:'+value(a.scale)+' · '+value(a.palette_role));
+   add(body,'p','Vigente: '+value(b.sheet_metadata.sheet_id)+' · REV '+value(b.sheet_metadata.revision)+' · '+value(b.paper)+' / 1:'+value(b.scale)+' · '+value(b.palette_role));
+   add(body,'p','Componentes distintos: '+(p.changed_components.length?p.changed_components.map(k=>componentText[k]||k).join(', '):'ninguno observado')+'. No compara los bytes del dibujo.');
+   if(p.sheet_metadata_changed_fields.length){const detail=document.createElement('details');body.append(detail);add(detail,'summary','Ver campos de lámina distintos ('+p.sheet_metadata_changed_fields.length+')');for(const k of p.sheet_metadata_changed_fields)add(detail,'p',(metadataText[k]||k)+': '+value(a.sheet_metadata[k])+' → '+value(b.sheet_metadata[k]));}
+   if(p.native_component_changed_fields.length)add(body,'p','Campos distintos del componente nativo: '+p.native_component_changed_fields.join(', ')+'.');
+  }
+  $('mr-raw').textContent=decode(raw);
+ }
  async function run(){
   if(!state||busy||otherBusy()||!access||!$('mr-frame').checked)return;
   const s=state,pairs=[...$('mr-pairs').querySelectorAll('select')].filter(x=>x.value).map(x=>({prior_view_id:x.dataset.prior,current_view_id:x.value}));
   if(!pairs.length||new Set(pairs.map(x=>x.current_view_id)).size!==pairs.length)return;
-  const now=++revision,c=new AbortController();abort=c;busy=true;setBusy(true);result=null;$('mr-result').hidden=true;$('mr-error').textContent='';$('mr-operation').textContent='Reproduciendo los dos planes originales de forma secuencial…';refresh();
+  const now=++revision,c=new AbortController();abort=c;busy=true;setBusy(true);clearReport();$('mr-error').textContent='';$('mr-operation').textContent='Reproduciendo los dos planes originales de forma secuencial…';refresh();
   try{
    const pairing={schema:'mixed-native-plan-pairing/v1',prior_plan:id(s.pins.prior.plan),current_plan:id(s.pins.current.plan),confirm_same_project_frame_no_transform:true,view_pairs:pairs};
    const pr=enc.encode(stable(pairing)),pairID={bytes:pr.byteLength,sha256:await hash(pr)};
@@ -249,10 +326,8 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
    if(!response.ok){let msg='Comparación local no disponible.';try{msg=JSON.parse(decode(raw)).detail||msg;}catch{}throw Error(msg);}
    const r=await validateReport(raw,s,pairing,pairID);
    const digest=await hash(raw);if(now!==revision||c.signal.aborted)return;
-   result=raw;$('mr-result').hidden=false;
-   $('mr-summary').textContent=r.counts.paired_views+' pares declarados · '+r.counts.comparable_selected_scope_pairs+' comparables para endpoints seleccionados · '+r.counts.scope_abstained_pairs+' abstenciones · '+r.counts.unpaired_prior_views+' anteriores y '+r.counts.unpaired_current_views+' vigentes sin par. Sin equivalencia visual, aprobación o reemisión.';
-   $('mr-report-sha').textContent='SHA-256 informe exacto: '+digest;
-  }catch(e){if(now===revision&&!c.signal.aborted)$('mr-error').textContent=e.message;}
+   renderReport(r,raw,digest);result=raw;$('mr-result').hidden=false;
+  }catch(e){if(now===revision&&!c.signal.aborted){clearReport();$('mr-error').textContent=e.message;}}
   finally{if(now===revision){busy=false;abort=null;setBusy(false);$('mr-operation').textContent='';refresh();}}
  }
  $('mr-frame').addEventListener('change',()=>invalidate(false));$('mr-compare').addEventListener('click',run);$('mr-cancel').addEventListener('click',()=>invalidate(false));

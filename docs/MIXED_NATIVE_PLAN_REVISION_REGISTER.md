@@ -177,3 +177,15 @@ el informe emitido por ASGI, y se bloquearon sustitución del resultado,
 cambio de archivo del mismo nombre, par duplicado, otro modo ocupado y
 cancelación; no se ejecutó ni se generó un dibujo. No se midió latencia/RSS
 máximos ni se certifica capacidad real de oficina con esta muestra pequeña.
+
+
+The local comparison panel summarizes only the verified report: one card per
+explicit pair with comparable selected endpoints or the exact scope abstention
+reasons; counts refer to selected occurrences (not additions/deletions of the
+model). Omission/selection, literal Tag evidence, declared context pairing,
+metadata/presentation and unpaired views remain distinct. An abstained pair
+does not display endpoint or per-occurrence Tag equality counts. The full
+unchanged JSON is available for inspection and download. Any input or pair
+change, new request or cancellation clears the displayed report, including the
+raw JSON. The cards do not establish alignment, sheet-byte/visual or model
+equivalence, approve content, generate drafts or authorize reissue.
