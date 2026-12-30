@@ -246,3 +246,39 @@ export async function readPolygonResponse(response,request,requestSha,current=()
  need(hashOK(p.value.report_sha256)&&await sha256Bytes(enc(p.without('report_sha256')))===p.value.report_sha256&&current(),'Huella interna del informe no coincide.');
  const report=validatePolygonReport(p.value,request,requestSha);need(current());return {report,bytes,rawSha};
 }
+
+// Raster registration only: validate both declared local mm-grid rings and
+// return a boundary-inclusive exact point predicate. This never fits a polygon
+// to an image or to a site. Preserve input order for drawing.
+export function polygonRasterScope(parcel,footprint){
+ const ring=raw=>{
+  need(Array.isArray(raw)&&raw.length>=3&&raw.length<=100,'Se requieren 3–100 vértices locales declarados.');
+  const p=Array.from(raw,v=>{
+   need(Array.isArray(v)&&v.length===2&&finite(v[0])&&finite(v[1]),'Vértice local no verificable.');
+   return [numericMm(v[0]),numericMm(v[1])];
+  });
+  simple(normalRing(p),1n);return p;
+ };
+ const land=ring(parcel),prop=ring(footprint);
+ need(insideGuard(land.map(p=>p.map(n=>n*100n)),prop.map(p=>p.map(n=>n*100n)),1n),
+  'La huella aceptada no está estrictamente dentro de la parcela declarada.');
+ const xs=parcel.map(p=>p[0]),ys=parcel.map(p=>p[1]),width=Math.max(...xs)-Math.min(...xs),depth=Math.max(...ys)-Math.min(...ys);
+ const contains=p=>{
+  if(!Array.isArray(p)||p.length!==2||!finite(p[0])||!finite(p[1])||p.some(x=>Math.abs(x)>10000))return false;
+  // Two decimal Number spellings may have different denominators; their
+  // common integer scale includes the source mm grid. No rounding or fuzzy
+  // boundary tolerance, including on a concave notch or diagonal edge.
+  const c=p.map(decimal),scale=1000n*c[0][1]*c[1][1];
+  const point=c.map(([n,d])=>n*(scale/d)),boundary=edges(land.map(v=>v.map(n=>n*(scale/1000n))));
+  return boundary.some(e=>on(e.a,e.b,point))||pointInside(point,boundary);
+ };
+ return {width,depth,contains};
+}
+
+// Avoid silently rounding a typed control just outside a declared boundary
+// onto the boundary when passing it to the Number-based similarity fit.
+export function polygonRasterControlNumber(text){
+ const r=decimalText(text),v=Number(text);
+ need(finite(v)&&cmp(r,decimal(v))===0,'La precisión del control no se reproduce exactamente.');
+ return v===0?0:v;
+}

@@ -63,3 +63,42 @@ test('withdraw, new parent, new selection, or delayed bitmap never retain pixels
  load();await screen.findByRole('img',{name:'Imagen local autorizada, sin ubicación comprobada'});
  v.rerender(<PlusRasterContext {...parent} scenarioKey={'b'.repeat(64)}/>);expect(screen.queryByRole('img')).toBeNull();expect(screen.getByRole('checkbox').checked).toBe(false);expect(global.fetch).not.toHaveBeenCalled();
 });
+
+const polygonReportText=fs.readFileSync(path.join(__dirname,'__fixtures__','plus-polygon-ready.json'),'utf8');
+const polygonParent={sourceStatus:'operator_declared',scenarioKey:sha(polygonReportText),scenarioEnvelope:JSON.parse(polygonReportText).geometry};
+const polygonGood=[[20,20,0,0],[170,20,60,0],[20,107.5,0,35]];
+test('verified polygon parent: local exact fit uses parcel and accepted footprint vertices, no crop or concavity heuristics',async()=>{
+ const v=render(<PlusRasterContext {...polygonParent}/>);permission();select(file());load();
+ await screen.findByRole('img',{name:'Imagen local autorizada, sin ubicación comprobada'});
+ expect(screen.getByText(/parcela poligonal declarada/)).toBeTruthy();
+ controls(polygonGood);fireEvent.click(screen.getByRole('button',{name:'Comprobar registro manual'}));
+ const svg=await screen.findByRole('img',{name:'Superposición conceptual aproximada, no georreferenciada'});
+ const shapes=svg.querySelectorAll('polygon'),g=polygonParent.scenarioEnvelope.polygons;
+ const points=vertices=>vertices.map(([x,y])=>[x*2.5+20,y*2.5+20].join(',')).join(' ');
+ expect(shapes).toHaveLength(2);expect(shapes[0].getAttribute('points')).toBe(points(g.parcel));
+ expect(shapes[1].getAttribute('points')).toBe(points(g.accepted_footprint));
+ // Explicit third point in the outside notch, matching the same transform.
+ controls([[20,20,0,0],[170,20,60,0],[45,120,10,40]]);
+ fireEvent.click(screen.getByRole('button',{name:'Comprobar registro manual'}));
+ await screen.findByText(/controles fuera/);expect(screen.queryByRole('img',{name:/Superposición conceptual/})).toBeNull();
+ controls(polygonGood);fireEvent.change(screen.getByLabelText('Y local (m) · control 3'),{target:{value:'35.0000000000000000001'}});
+ fireEvent.click(screen.getByRole('button',{name:'Comprobar registro manual'}));await screen.findByText(/precisión del control/);
+ expect(screen.queryByRole('img',{name:/Superposición conceptual/})).toBeNull();
+ controls(polygonGood);fireEvent.click(screen.getByRole('button',{name:'Comprobar registro manual'}));await screen.findByRole('img',{name:/Superposición conceptual/});
+ v.rerender(<PlusRasterContext {...polygonParent} scenarioKey={'f'.repeat(64)}/>);expect(screen.queryByRole('img')).toBeNull();expect(screen.getByRole('checkbox').checked).toBe(false);
+ expect(global.fetch).not.toHaveBeenCalled();
+});
+test('polygon unverified/blocked/synthetic/changed accepted geometry never permits raster read',()=>{
+ const changed=JSON.parse(JSON.stringify(polygonParent.scenarioEnvelope));changed.polygons.accepted_footprint[0][0]+=1;
+ const v=render(<PlusRasterContext {...polygonParent} scenarioEnvelope={changed}/>);expect(screen.queryByRole('checkbox')).toBeNull();
+ v.rerender(<PlusRasterContext {...polygonParent} sourceStatus="synthetic"/>);expect(screen.queryByRole('checkbox')).toBeNull();
+ v.rerender(<PlusRasterContext {...polygonParent} scenarioEnvelope={{...polygonParent.scenarioEnvelope,status:'blocked'}}/>);expect(screen.queryByRole('checkbox')).toBeNull();
+ v.rerender(<PlusRasterContext {...polygonParent} scenarioKey="invalid"/>);expect(screen.queryByRole('checkbox')).toBeNull();expect(global.createImageBitmap).not.toHaveBeenCalled();
+});
+test('polygon scope change during asynchronous decode releases bitmap and does not carry permission',async()=>{
+ let resolve;const delayed=bm();global.createImageBitmap.mockImplementationOnce(()=>new Promise(r=>{resolve=r;}));
+ const v=render(<PlusRasterContext {...polygonParent}/>);permission();select(file());load();await waitFor(()=>expect(resolve).toBeDefined());
+ v.rerender(<PlusRasterContext {...polygonParent} scenarioKey={'c'.repeat(64)}/>);
+ await act(async()=>resolve(delayed));expect(delayed.close).toHaveBeenCalledTimes(1);
+ expect(screen.queryByRole('img')).toBeNull();expect(screen.getByRole('checkbox').checked).toBe(false);expect(global.fetch).not.toHaveBeenCalled();
+});
