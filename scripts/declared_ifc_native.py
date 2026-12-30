@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest="mode",required=True)
+    tags=sub.add_parser("tags");tags.add_argument("source",type=Path);tags.add_argument("--output",type=Path,required=True)
     for mode in ("plan","execute","verify"):
         q=sub.add_parser(mode);q.add_argument("source",type=Path)
         q.add_argument("--inventory",type=Path,required=True);q.add_argument("--declaration",type=Path,required=True)
@@ -24,6 +25,11 @@ def main():
     out=None
     try:
         out=destination(a.output,op.require)
+        if a.mode=="tags":
+            result=op.tag_labels.catalog(a.source.name,read(a.source,op.compiler.MAX_FILE,op.require))
+            publish(a.output,out,result,op.require)
+            print("Explicit literal Tag choices required; no drawings generated.")
+            return 0
         recipe=read(a.recipe,op.MAX_RECIPE,op.require)
         declared=op.work.decode(recipe,op.MAX_RECIPE)
         op.require(declared["native_template"]["name"]==a.template.name,"Exact native template basename required.")

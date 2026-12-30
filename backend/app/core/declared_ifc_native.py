@@ -11,7 +11,7 @@ import struct
 import sys
 import zipfile
 
-from app.core import declared_ifc_views as views, drawing_production_work_order as work
+from app.core import declared_ifc_views as views, drawing_production_work_order as work, declared_ifc_tag_labels as tag_labels
 from app.core import plan_compiler as compiler, office_sheet_composition as office
 from app.core import native_reissue as legacy, native_model_evidence as model_evidence
 from app.core import cad_execution
@@ -24,6 +24,9 @@ RECIPE="declared-ifc-native-recipe/v1"
 PLAN="declared-ifc-native-plan/v1"
 ARCHIVE="declared-ifc-native-draft/v1"
 RECEIPT="declared-ifc-native-receipt/v1"
+TAG_PLAN="declared-ifc-native-literal-tags-plan/v1"
+TAG_ARCHIVE="declared-ifc-native-literal-tags-draft/v1"
+TAG_RECEIPT="declared-ifc-native-literal-tags-receipt/v1"
 MAX_RECIPE=512*1024
 MAX_PLAN=2*1024*1024
 MAX_RECEIPT=128*1024
@@ -45,8 +48,9 @@ def recipe_inputs(name,blob,inventory_raw,declaration_raw,template,recipe_raw):
             and isinstance(declaration_raw,bytes) and 0<len(declaration_raw)<=views.MAX_DECLARATION,
             "Inventory/declaration byte cap exceeded.")
     c=work.decode(recipe_raw,MAX_RECIPE)
-    require(work.exact(c,("schema","recipe_id","source","inventory_raw","declaration_raw","native_template",
-                         "paper","scale","native_titleblock","sheet_profile","view_bindings"))
+    keys={"schema","recipe_id","source","inventory_raw","declaration_raw","native_template",
+          "paper","scale","native_titleblock","sheet_profile","view_bindings"}
+    require(isinstance(c,dict) and set(c) in (keys,keys|{"literal_tag_labels"})
             and c["schema"]==RECIPE and work.token(c["recipe_id"]),"Explicit native source-view recipe required.")
     require(c["source"]==views._source(name,blob) and c["inventory_raw"]==work.ident(inventory_raw)
             and c["declaration_raw"]==work.ident(declaration_raw),"Recipe source/inventory/declaration changed.")
@@ -126,6 +130,8 @@ def prepare(name,blob,inventory_raw,declaration_raw,template,recipe_raw):
     c,byid,roles,bysheet=recipe_inputs(name,blob,inventory_raw,declaration_raw,template,recipe_raw)
     proof_raw,geometry=views.prepare(name,blob,inventory_raw,declaration_raw);proof=json.loads(proof_raw)
     per_view={v["view"]["view_id"]:v for v in proof["views"]}
+    labelled="literal_tag_labels" in c
+    label_evidence,byview=(tag_labels.selections(name,blob,c["literal_tag_labels"],geometry) if labelled else (None,{}))
     elems={k:[{**row,"discipline":roles[k],"source_sha256":c["source"]["sha256"]} for row in rows] for k,rows in geometry.items()}
     blockers=[{"view_id":k,"reason":"no_primary_selected_geometry_emitted"} for k,v in elems.items() if not v]
     plan_sheets=[];prepared_sheets=[];total=0
@@ -156,12 +162,14 @@ def prepare(name,blob,inventory_raw,declaration_raw,template,recipe_raw):
                         "segments":segments,"element_occurrences":len(elements),"native_component":component,
                         "native_model_sha256":model_evidence.expected_model_sha256(elements,[]),
                         "source_tagged_endpoint_sha256":tagged_endpoint_hash(elements),"paths":sheet_paths(k,m["sheet_id"])}
+            if labelled:plan_sheet["literal_tag_labels"]=tag_labels.validate_layout(byview.get(k,[]),component)
             plan_sheets.append(plan_sheet);prepared_sheets.append((plan_sheet,elements,native))
-    p={"schema":PLAN,"status":"blocked" if blockers else "ready_for_exact_native_draft_confirmation","recipe_id":c["recipe_id"],
+    p={"schema":TAG_PLAN if labelled else PLAN,"status":"blocked" if blockers else "ready_for_exact_native_draft_confirmation","recipe_id":c["recipe_id"],
        "recipe_raw":work.ident(recipe_raw),"source":c["source"],"inventory_raw":c["inventory_raw"],"declaration_raw":c["declaration_raw"],
        "native_template":c["native_template"],"paper":c["paper"],"scale":c["scale"],"native_titleblock":c["native_titleblock"],
        "geometry_proof":proof,"sheets":plan_sheets,"blockers":blockers,"professional_approval":False,
        "design_inferred":False,"alignment_verified":False,"drawing_written":False,"limitations":LIMITATIONS}
+    if labelled:p["literal_tag_label_evidence"]=label_evidence
     p["confirmation_sha256"]=proposal_id(p)
     raw=work.canonical(p);require(len(raw)<=MAX_PLAN,"Native view plan exceeds local cap.")
     return raw,p,prepared_sheets
@@ -173,7 +181,7 @@ def plan(name,blob,inventory_raw,declaration_raw,template,recipe_raw):
 
 def confirmed(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_raw,confirmation):
     p=work.decode(plan_raw,MAX_PLAN)
-    require(isinstance(p,dict) and p.get("schema")==PLAN and p.get("recipe_raw")==work.ident(recipe_raw)
+    require(isinstance(p,dict) and p.get("schema") in (PLAN,TAG_PLAN) and p.get("recipe_raw")==work.ident(recipe_raw)
             and p.get("source")==views._source(name,blob) and p.get("inventory_raw")==work.ident(inventory_raw)
             and p.get("declaration_raw")==work.ident(declaration_raw) and p.get("native_template",{}).get("sha256")==sha(template),
             "Exact native draft plan inputs changed.")
@@ -186,11 +194,13 @@ def confirmed(name,blob,inventory_raw,declaration_raw,template,recipe_raw,plan_r
 
 
 def manifest_header(p,plan_raw):
-    return {"schema":ARCHIVE,"status":"received_documentary_review_required","recipe_raw":p["recipe_raw"],"plan_raw":work.ident(plan_raw),
+    header={"schema":TAG_ARCHIVE if p["schema"]==TAG_PLAN else ARCHIVE,"status":"received_documentary_review_required","recipe_raw":p["recipe_raw"],"plan_raw":work.ident(plan_raw),
             "confirmation_sha256":p["confirmation_sha256"],"source":p["source"],"inventory_raw":p["inventory_raw"],
             "declaration_raw":p["declaration_raw"],"native_template":p["native_template"],"geometry_proof_sha256":p["geometry_proof"]["proof_sha256"],
             "paper":p["paper"],"scale":p["scale"],"professional_approval":False,"design_inferred":False,
             "alignment_verified":False,"legacy_reissue_compatible":False,"limitations":LIMITATIONS}
+    if p["schema"]==TAG_PLAN:header["literal_tag_label_evidence"]=p["literal_tag_label_evidence"]
+    return header
 
 
 def _render(p,prepared,plan_raw):
@@ -201,9 +211,12 @@ def _render(p,prepared,plan_raw):
         m=s["sheet_metadata"];v=s["primary_view"];scale=p["scale"];paper=p["paper"]
         dxf=compiler.generate_dxf(elements,s["extent_m"],m["level"],s["palette_role"],scale,paper,
                                   sheet_meta=m,native=native)
+        labels=s.get("literal_tag_labels",[])
+        if labels:dxf=tag_labels.append_dxf(dxf,labels)
         dxf,audit=office.compose_generated_dxf(dxf,native)
         pdf=compiler.generate_pdf(elements,s["extent_m"],m["level"],s["palette_role"],scale,v["plane_z"],v["band_bottom"],v["band_top"],
                                   paper,sheet_meta=m,native=native,exact_native_vectors=True)
+        if labels:pdf=tag_labels.append_pdf(pdf,labels,s["native_component"],compiler.PAPERS[paper])
         marker=verify_vectors(pdf,read_document(dxf),s["native_component"],compiler.PAPERS[paper],expected_palette_only=True)
         paths=s["paths"];files.update({paths[0]:dxf,paths[1]:pdf})
         sheets.append({**s,"files":{paths[0]:sha(dxf),paths[1]:sha(pdf)},"native_titleblock":audit,"native_pdf_emission":marker})
@@ -232,7 +245,7 @@ def verify_isolated(archive,template,p,plan_raw):
     require(bool(reply),"Native view verifier returned no proof.")
     data=work.decode(bytes(reply[1:]),MAX_RECEIPT)
     if reply[:1]==b"E":raise ValueError(data.get("error","Native view artifact verification failed."))
-    require(reply[:1]==b"J" and isinstance(data,dict) and data.get("schema")==RECEIPT and data.get("status")=="received_documentary_review_required"
+    require(reply[:1]==b"J" and isinstance(data,dict) and data.get("schema")== (TAG_RECEIPT if p["schema"]==TAG_PLAN else RECEIPT) and data.get("status")=="received_documentary_review_required"
             and data.get("archive")==work.ident(archive) and data.get("plan_raw")==work.ident(plan_raw)
             and data.get("receipt_sha256")==proposal_id({k:v for k,v in data.items() if k!="receipt_sha256"})
             and all(data.get(k)==p[k] for k in ("source","native_template","recipe_raw","inventory_raw","declaration_raw","confirmation_sha256"))
@@ -247,8 +260,15 @@ def verify_isolated(archive,template,p,plan_raw):
                 and s["sheet_id"]==expected["sheet_metadata"]["sheet_id"] and s["source_tagged_endpoint_sha256"]==expected["source_tagged_endpoint_sha256"]
                 and s["segments"]==expected["segments"] and set(s["files"])==set(expected["paths"]) and all(work.digest(v) for v in s["files"].values()),
                 "Native view receipt sheet inventory contradicts plan.")
-    require(data.get("counts")=={"verified_sheets":len(p["sheets"]),"verified_artifacts":2*len(p["sheets"]),
-                    "source_tagged_segments":sum(s["segments"] for s in p["sheets"])},"Native view receipt counts contradict plan.")
+    counts={"verified_sheets":len(p["sheets"]),"verified_artifacts":2*len(p["sheets"]),
+            "source_tagged_segments":sum(s["segments"] for s in p["sheets"])}
+    if p["schema"]==TAG_PLAN:
+        require(data.get("literal_tag_label_evidence")==p["literal_tag_label_evidence"]
+                and data.get("literal_tags_rechecked") is True
+                and all(s.get("literal_tag_labels")==expected["literal_tag_labels"] for s,expected in zip(data["sheets"],p["sheets"])),
+                "Native literal Tag receipt differs from exact label plan.")
+        counts["verified_literal_tag_labels"]=sum(len(s["literal_tag_labels"]) for s in p["sheets"])
+    require(data.get("counts")==counts,"Native view receipt counts contradict plan.")
     return bytes(reply[1:])
 
 
