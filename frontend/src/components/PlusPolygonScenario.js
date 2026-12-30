@@ -78,7 +78,7 @@ function Result({result,onDownload}){
  </Stack>;
 }
 export default function PlusPolygonScenario(){
- const [form,setForm]=useState(()=>emptyPolygonForm()),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null);
+ const [expanded,setExpanded]=useState(false),[form,setForm]=useState(()=>emptyPolygonForm()),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null);
  const epoch=useRef(0),abort=useRef(null),running=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;abort.current?.abort();running.current=false;};},[]);
  function invalidate(){epoch.current++;abort.current?.abort();abort.current=null;running.current=false;setResult(null);setBusy(false);setError('');}
@@ -98,8 +98,8 @@ export default function PlusPolygonScenario(){
  }
  function download(){if(!result||busy||result.epoch!==epoch.current)return;const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='edivetra-plus-escenario-poligonal.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <Paper component="section" aria-label="Escenario poligonal experimental" variant="outlined" sx={{p:{xs:1.5,sm:2},minWidth:0,overflowWrap:'anywhere'}}>
-  <details className="plus-polygon-main"><summary>Opcional · hipótesis poligonal local experimental</summary>
-   <Stack spacing={2} sx={{mt:1.5}}>
+  <details className="plus-polygon-main" open={expanded}><summary onClick={e=>{e.preventDefault();if(expanded&&running.current)invalidate();setExpanded(v=>!v);}}>Opcional · hipótesis poligonal local experimental</summary>
+   {expanded&&<Stack spacing={2} sx={{mt:1.5}}>
     <Typography component="h2" variant="h6" fontWeight={700}>Parcela y huella poligonales explícitas</Typography>
     <Alert severity="warning">Declara dos polígonos simples en metros locales sobre malla de 1 mm. No se dibuja, mueve, repara ni optimiza una huella automáticamente. No hay georreferenciación, levantamiento, CIP, cumplimiento legal, diseño, precios de mercado ni recomendación de inversión.</Alert>
     <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="outlined" color="warning" onClick={()=>{invalidate();setForm(fictionalPolygonForm());}}>Cargar ejemplo poligonal ficticio</Button><Button onClick={()=>{invalidate();setForm(emptyPolygonForm());}}>Nuevo escenario poligonal vacío</Button></Stack>
@@ -127,7 +127,7 @@ export default function PlusPolygonScenario(){
     {busy&&<LinearProgress aria-label="Evaluando hipótesis poligonal"/>}
     <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={busy} onClick={evaluate}>Evaluar polígonos y supuestos declarados</Button>{busy&&<Button onClick={invalidate}>Cancelar evaluación poligonal</Button>}</Stack>
     {!busy&&result?.epoch===epoch.current&&<Result result={result} onDownload={download}/>}
-   </Stack>
+   </Stack>}
   </details>
  </Paper>;
 }

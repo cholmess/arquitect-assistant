@@ -96,3 +96,12 @@ test('held request after edit or cancellation and 404 remain no result',async()=
  fireEvent.change(screen.getByLabelText(/Retiro\ uniforme\ declarado\ \(m\)/),{target:{value:'6'}});await act(async()=>resolve(response(raw('ready'))));expect(screen.queryByRole('region',{name:'Resultado poligonal verificado'})).toBeNull();
  global.fetch=jest.fn(async()=>({ok:false,status:404}));evaluate();await screen.findByText(/no está habilitado/);
 });
+
+test('collapsed standalone scenario registers no competing fields or requests and keeps unsubmitted local draft only upon reopening',()=>{
+ global.fetch=jest.fn();render(<PlusPolygonScenario/>);
+ expect(screen.queryByLabelText(/Nombre del escenario poligonal/)).toBeNull();
+ open();expect(screen.getByLabelText(/Nombre del escenario poligonal/).value).toBe('');
+ example();const label=screen.getByLabelText(/Nombre del escenario poligonal/).value;
+ open();expect(screen.queryByLabelText(/Nombre del escenario poligonal/)).toBeNull();
+ open();expect(screen.getByLabelText(/Nombre del escenario poligonal/).value).toBe(label);expect(global.fetch).not.toHaveBeenCalled();
+});
