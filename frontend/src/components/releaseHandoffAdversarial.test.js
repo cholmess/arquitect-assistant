@@ -107,13 +107,35 @@ test('inspected receipt cannot attach after target item meaning changes at same 
  fireEvent.click(withinReceipt(item));
  fireEvent.change(screen.getByLabelText('Recibo JSON para inspección'),{target:{files:[new File([text],'receipt.json')]}});
  fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Exact receipt');
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(false);
  const source=d.items.find(x=>x.id==='register');
  const changed=editItem(d,'register',{...Object.fromEntries(editable.map(k=>[k,source[k]])),title:'Registro con otro alcance'},'Ana','Cambió alcance');
+ const changedItem=changed.items.find(x=>x.id==='register');
+ expect(changedItem.revision).toBe(source.revision);
+ expect(changedItem.title).not.toBe(source.title);
  view.rerender(<MemoryRouter><DossierDashboard dossier={changed} actor="Ana" onChange={onChange}/></MemoryRouter>);
- fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
- await screen.findByText(/El expediente cambió o saliste/);
+ await screen.findByText(/El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual/);
+ expect(screen.queryByText('Exact receipt')).toBeNull();
+ const attach=screen.getByRole('button',{name:'Adjuntar como recibido'}),inspect=screen.getByRole('button',{name:'Inspeccionar JSON'}),input=screen.getByLabelText('Recibo JSON para inspección');
+ expect(attach.disabled).toBe(true);expect(inspect.disabled).toBe(true);expect(input.disabled).toBe(true);
+ // Even programmatic attempts to reuse the stale dialog cannot inspect or attach.
+ fireEvent.change(input,{target:{files:[new File([text],'receipt.json')]}});
+ fireEvent.click(inspect);fireEvent.click(attach);
+ expect(global.fetch).toHaveBeenCalledTimes(1);
  expect(onChange).not.toHaveBeenCalled();
-});
+ fireEvent.click(screen.getByRole('button',{name:'Cancelar'}));
+ fireEvent.click(withinReceipt(screen.getByRole('region',{name:'Registro con otro alcance'})));
+ fireEvent.change(screen.getByLabelText('Recibo JSON para inspección'),{target:{files:[new File([text],'receipt.json')]}});
+ fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Exact receipt');
+ const fresh=screen.getByRole('button',{name:'Adjuntar como recibido'});expect(fresh.disabled).toBe(false);
+ fireEvent.click(fresh);
+ await waitFor(()=>expect(onChange).toHaveBeenCalledTimes(1));
+ expect(onChange.mock.calls[0][1]).toBe(changed);
+ const attached=onChange.mock.calls[0][0].items.find(x=>x.id==='register');
+ expect(attached.revision).toBe(source.revision);
+ expect(attached.title).toBe(changedItem.title);
+ expect(attached.status).toBe('received');
+},15000); // Two async inspections and complete dossier rerenders under CI.
 function withinReceipt(item){return Array.from(item.querySelectorAll('button')).find(b=>b.textContent.includes('Inspeccionar recibo'));}
 
 test('v2 controller exact raw mode refreshes only explicit same-tab verified snapshot and invalidates external change',async()=>{

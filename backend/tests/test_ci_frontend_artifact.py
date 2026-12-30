@@ -168,7 +168,7 @@ def test_archived_review_receipts_remain_required_on_workspace_shard():
     assert match is not None
     moved=re.findall(r'smoke_([a-z0-9_]+)\.py',match[1])
     assert moved==['release_review_package','review_archive_replay','review_archive_receipt',
-                   'document_review_declarations','document_review_receipt','receipt_inspector','literal_receipt_inspector']
+                   'document_review_declarations','document_review_receipt','receipt_inspector','literal_receipt_inspector','native_draft_receipt']
     assert all(text.count(f'python scripts/smoke_{name}.py')==1 for name in moved)
     # Preserve the native original-analysis browser executable override, and
     # independent strict-source replay on the release shard.

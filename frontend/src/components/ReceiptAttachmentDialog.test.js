@@ -302,3 +302,49 @@ test('full contract refuses nine impossible retired levels with matching display
  response.scope=response.scope.replace('L2 / otra',proof.explicit_retirement.map(k=>k.join(' / ')).join(', '));
  global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={jest.fn()}/>);select(invalid);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de reemisión completa/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
 });
+
+function nativeDraftFixture(schema='declared-ifc-native-literal-tags-receipt/v1'){
+ const id={bytes:1000,sha256:'1'.repeat(64)},mixed=schema!=='drawing-production-work-order-receipt/v1',tagged=schema.includes('literal-tags');
+ const proof={schema,status:'received_documentary_review_required',native_template:id,plan_raw:id,archive:id,confirmation_sha256:'2'.repeat(64),manifest_sha256:'3'.repeat(64),
+  source_plan_reproduced:true,native_artifacts_semantically_rechecked:true,archive_bytes_reproduced:false,pre_titleblock_source_dxf_hash_reproduced:false,professional_approval:false,authorship_authenticated:false,design_inferred:false,alignment_verified:false,submission_performed:false,
+  counts:{verified_sheets:1,verified_artifacts:2,[mixed?'source_tagged_segments':'model_line_occurrences']:4,...(tagged?{verified_literal_tag_labels:1}:{})},
+  sheets:[mixed?{segments:4,...(tagged?{literal_tag_labels:[{}]}:{})}:{pdf_emission:{line_occurrences:4}}],
+  ...(mixed?{source:id,recipe_raw:id,inventory_raw:id,declaration_raw:id,geometry_proof_sha256:'4'.repeat(64),source_tagged_endpoints_rechecked:true,legacy_reissue_compatible:false}:{source_identities:[id],order_raw:id,exact_emitted_source_tags_rechecked:true}),
+  ...(tagged?{literal_tags_rechecked:true,literal_tag_label_evidence:{selected_labels:1}}:{})};
+ proof.receipt_sha256=SHA(canonical(proof));const raw=JSON.stringify(proof);
+ const refs=[{label:'IFC declarado',sha256:id.sha256},{label:'Plantilla declarada',sha256:id.sha256},{label:'Plan declarado',sha256:id.sha256},{label:'ZIP declarado',sha256:id.sha256},{label:'Manifiesto declarado',sha256:proof.manifest_sha256},{label:'Confirmación declarada',sha256:proof.confirmation_sha256},...(mixed?['Receta declarada','Inventario declarado','Vistas declaradas']:['Orden declarada']).map(label=>({label,sha256:id.sha256})),...(mixed?[{label:'Prueba geométrica declarada',sha256:proof.geometry_proof_sha256}]:[])];
+ const response={...body(raw),kind:'native_drawing_draft',label:'Recibo de borrador nativo IFC declarado',declared_status:proof.status,embedded_digest:{field:'receipt_sha256',sha256:proof.receipt_sha256},
+ metrics:[{label:'Láminas declaradas',value:1},{label:'Artefactos declarados',value:2},{label:'Trazos declarados',value:4},...(tagged?[{label:'Tags literales declarados',value:1}]:[])],references:refs,
+ scope:'Sólo se inspeccionó el JSON y su estructura. No se recibieron ni releyeron IFC, DXF, PDF, ZIP, plantilla, orden o plan. Las comprobaciones nativas son declaraciones previas, no verificación actual de fuentes, alcance, visibilidad, diseño, vigencia, autoría o aprobación. Adjuntar conserva únicamente evidencia recibida.'};
+ response.bytes=new TextEncoder().encode(raw).length;return {raw,response};
+}
+test.each(['drawing-production-work-order-receipt/v1','declared-ifc-native-receipt/v1','declared-ifc-native-literal-tags-receipt/v1'])('native receipt attaches exact metadata only after explicit click %s',async schema=>{
+ const {raw,response}=nativeDraftFixture(schema),attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de borrador nativo IFC declarado');expect(attach).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0]).toMatchObject({sha256:SHA(raw),revision:'A'});
+});
+test.each([r=>{r.metrics[3].value=2;},r=>{r.references[1].sha256='5'.repeat(64);},r=>{r.scope='Visible / approved';},r=>{r.embedded_digest.sha256='5'.repeat(64);},r=>{r.kind='release_ledger';r.declared_status='human_drawing_review_required';}])('native receipt refuses altered summary even with exact selected raw hash',async mutate=>{
+ const {raw,response}=nativeDraftFixture(),attach=jest.fn();mutate(response);global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de borrador nativo/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+
+test('native inspection cannot attach after current requirement revision or permission scope changes',async()=>{
+ const {raw,response}=nativeDraftFixture(),attach=jest.fn(),close=jest.fn();let scope=true;
+ const current=()=>scope;
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));
+ const view=render(<ReceiptAttachmentDialog item={item} onClose={close} onAttach={attach} projectScopeCurrent={current}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de borrador nativo IFC declarado');
+ scope=false;
+ view.rerender(<ReceiptAttachmentDialog item={{...item,revision:'B'}} onClose={close} onAttach={attach} projectScopeCurrent={current}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));
+ expect(attach).not.toHaveBeenCalled();
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});
+
+test('native inspection refuses boolean per-sheet count despite coherent echoed summary',async()=>{
+ const {raw,response}=nativeDraftFixture('declared-ifc-native-receipt/v1'),p=JSON.parse(raw),attach=jest.fn();
+ p.sheets[0].segments=true;p.counts.source_tagged_segments=1;delete p.receipt_sha256;p.receipt_sha256=SHA(canonical(p));
+ const changed=JSON.stringify(p);response.file_sha256=SHA(changed);response.bytes=new TextEncoder().encode(changed).length;
+ response.metrics[2].value=1;response.embedded_digest.sha256=p.receipt_sha256;
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(changed);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(/La respuesta no coincide con el recibo exacto de borrador nativo/);
+ expect(attach).not.toHaveBeenCalled();
+});

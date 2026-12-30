@@ -111,3 +111,22 @@ label proof do not certify engineering, pixel/plot equivalence, line
 clearance, construction, professional approval or official submission.
 Measured synthetic output is not real-project eligibility, human savings,
 or ROI evidence.
+
+### Independent guided-form acceptance (synthetic, not a customer pilot)
+
+A separate operator started from only the four source-only training files in
+a fresh opt-in local browser. No prepared JSON, application API, prior output
+or implementation was used for the workflow. The operator declared both
+views, exact occurrences, context, two literal Tags, six title-field
+bindings and the paper decisions using the visible controls, then separately
+reviewed and confirmed composition and the native plan. Both DXF/PDF pairs
+and the receipt were downloaded. Independent native IFC, DXF and PDF
+readers confirmed all 24 line occurrences, the two editable source-bound
+Tags and their visible PDF traces, exact title fields, guide exclusion and
+stationery geometry, an A3 1:50 viewport, and unchanged source bytes.
+No product request timed out; an invalid machine role containing spaces was
+rejected and corrected without losing the rest of the form. The operator
+took 212 seconds including reading, browser automation, launch, and
+artifact checks; this is **not** measured human labor, production savings,
+or office compatibility. No real project or professional acceptance was
+tested. The source-only training generator remains the reproducible input.
