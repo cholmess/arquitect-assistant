@@ -44,3 +44,16 @@ took 5.89 and 8.22 seconds respectively in the test environment.
 This is a selected-only preparation proof. It does not establish native
 artifact output, full-source extraction, cross-release object equivalence,
 alignment, professional correctness, or operator savings.
+
+## Actual selected-native output and independent replay
+
+A separate explicitly reviewed neutral stationery and selected-native plan
+were used to create two independent partial native DXF/PDF pairs from the
+four earlier selected occurrences. The actual native source-tagged line
+counts were 112 and 152; zero selected omissions. Receipt reproduction was
+byte-identical in both cases. Total from pre-existing inventory to
+independent verification was 12.50 and 14.14 seconds, respectively; the
+second original was approximately 20.9 MB. Source bytes remained unchanged.
+
+No full building or discipline production, plot legibility, source identity
+authentication, design, professional approval or human ROI is asserted.
