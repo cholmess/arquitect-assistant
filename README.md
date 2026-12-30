@@ -18,7 +18,7 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
-**Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». Cabidas queda fuera del flujo comercial por defecto, pendiente de validación profesional.
+**Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». El laboratorio de Cabidas se mantiene separado del flujo documental; permite revisar fuentes y escenarios cuantitativos sin afirmar aprobación urbanística.
 
 **Prueba de oficina desde cero:** [descarga LUMEN 12 (ZIP, ocho archivos ficticios)](frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip) o descárgala desde `/caso-entrega`. Es un ejercicio sin configuraciones, mapeos, vínculos ni resultados preparados; incluye documentos de trabajo ficticios, registro de emisión y una decisión documental expresamente inventada. No usa datos reales ni inicia una sesión, no acredita aprobación profesional, seguridad, productividad o ahorro comercial.
 
@@ -36,9 +36,14 @@ Antes de usar fuentes reales, consulta el [checklist de compatibilidad documenta
 
 Con Docker/Compose compatible, sigue [LOCAL_PILOT.md](LOCAL_PILOT.md): comprueba el checkout y el motor local, construye con la revisión exacta declarada, arranca y verifica las imágenes, salud, OCR y acceso sólo loopback. Luego abre `http://127.0.0.1:8080/proyectos`. Para una primera tarea de oficina, consulta [Piloto de primer cambio documental](docs/PILOTO_OFICINA_PRIMER_CAMBIO.md). API privada, workspace remoto y vía de IFC grandes deshabilitados en este perfil. El CI verificó el arranque y flujo sintético real en contenedores; no es un despliegue comercial.
 
-## Laboratorio de cabidas (deshabilitado por defecto)
+## Laboratorio de cabidas (opt-in local)
 
-El módulo original se limita a una estimación aritmética con valores explícitos de un CIP y supuestos de escenario. No verifica cumplimiento normativo, no emite permisos ni determina la viabilidad de una construcción. Las reglas urbanísticas, citas legales y casos reales requieren validación de un arquitecto.
+El lector CIP admite PDF de texto, páginas escaneadas e imágenes JPEG/PNG, registra candidatos por página y SHA-256 del documento, y exige revisión explícita de valores. Detecta celdas alineadas como sugerencias, no confunde subdivisión mínima con superficie real y se abstiene ante conflictos, tablas o unidades ambiguas. Se comprobó la extracción con un [CIP público de SERVIU](docs/CABIDAS_REGULATORY_BASIS.md#caso-a--serviu-coquimbo-ex-maestranza-lote-1-a4) y un expediente escaneado de SMA.
+
+- El motor aritmético original conserva su contrato experimental; no es un cálculo urbanístico integral.
+- La comprobación de envolvente declarada distingue área neta y bruta, límites de ocupación por nivel, altura, constructibilidad y densidad; informa cotas parciales y datos faltantes en vez de inferir restricciones.
+- La equivalencia de densidad para el destino vivienda usa explícitamente la versión de OGUC del 02-10-2026 (art. 2.1.22 y DS 68), con el escenario de proximidad condicionado a antecedentes declarados. Devuelve cocientes exactos sin redondeo administrativo ni máximo legal.
+- [Matriz normativa, vigencias, casos públicos y protocolo de verificación](docs/CABIDAS_REGULATORY_BASIS.md) documenta reglas, evidencias, excepciones y brechas. El motor calcula límites condicionados; no emite permisos, no autentica el CIP, no sustituye el diseño del proyecto ni la suscripción profesional.
 
 La aplicación comercial muestra una página de revisión en `/cabidas` y no lo incluye en el menú. Solo para pruebas locales controladas, compilar/iniciar el frontend con `REACT_APP_ENABLE_CABIDAS_EXPERIMENTAL=true`. La bandera no es autenticación ni habilita un despliegue público.
 

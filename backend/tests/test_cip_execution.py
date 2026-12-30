@@ -118,4 +118,4 @@ def test_ocr_output_equivalence_if_spanish_language_available():
     draw.multiline_text((20,20),'CERTIFICADO DE INFORMACIONES PREVIAS\nMunicipalidad\nRol: 123-45\nSuperficie terreno: 500 m2',fill='black',font=font,spacing=8)
     out=io.BytesIO();image.save(out,format='PNG');blob=out.getvalue()
     processor=PDFProcessor();text=processor.extract_text_from_image(blob);valid=processor.validate_certificate_format(text)
-    assert cip.execute('validate',blob,'.png')=={'valid':valid,'preview_data':processor.extract_certificate_data(text).model_dump() if valid else {}}
+    assert cip.execute('validate',blob,'.png')=={'valid':valid,'preview_data':processor.extract_file(blob,'.png').model_dump() if valid else {}}

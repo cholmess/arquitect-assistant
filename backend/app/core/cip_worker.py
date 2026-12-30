@@ -22,12 +22,9 @@ def run():
         return {'certificate_data':processor.process_file(file_content,filename).model_dump()}
     if header['action']!='validate':
         raise ValueError('Operación CIP inválida.')
-    if filename=='.pdf':
-        text=processor.extract_text_from_pdf(file_content)
-    else:
-        text=processor.extract_text_from_image(file_content, "PNG" if filename==".png" else "JPEG")
-    valid=processor.validate_certificate_format(text)
-    return {'valid':valid,'preview_data':processor.extract_certificate_data(text).model_dump() if valid else {}}
+    data=processor.extract_file(file_content,filename)
+    return {'valid':data is not None,'preview_data':data.model_dump() if data is not None else {}}
+
 
 
 if __name__=='__main__':

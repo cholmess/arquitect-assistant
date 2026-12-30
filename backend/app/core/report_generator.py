@@ -8,6 +8,7 @@ static, with no user-supplied Flowable, font, file path, URI or markup.
 from datetime import datetime, timezone
 import io
 import math
+import re
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -64,6 +65,80 @@ def _number(value, unit="", decimals=1):
     return text + unit
 
 
+CERTIFICATE_EVIDENCE_LABELS = {
+    "superficie_terreno": "Superficie del terreno",
+    "altura_maxima": "Altura máxima indicada",
+    "coeficiente_constructibilidad": "Coeficiente de constructibilidad",
+    "porcentaje_ocupacion": "Ocupación de suelo",
+}
+EVIDENCE_METHODS = {"pdf_text": "Texto PDF", "ocr": "OCR", "text": "Texto"}
+
+
+def declared_numeric_evidence(certificate: dict) -> dict:
+    """Whitelist bounded client-declared evidence, not an authentication record."""
+    raw = certificate.get("additional_data") or {}
+    if not isinstance(raw, dict):
+        raise ValueError("Proveniencia inválida.")
+    output = {}
+    if "document_sha256" in raw:
+        digest = raw["document_sha256"]
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("Huella declarada inválida.")
+        output["document_sha256"] = digest
+    if "extraction_scope" in raw:
+        scope = raw["extraction_scope"]
+        if not isinstance(scope, str) or not scope or len(scope) > 512:
+            raise ValueError("Alcance declarado inválido.")
+        _literal(scope)
+        output["extraction_scope"] = scope
+    omitted = raw.get("evidence_omitted", {})
+    if not isinstance(omitted, dict) or any(
+        key not in CERTIFICATE_EVIDENCE_LABELS or value is not True for key, value in omitted.items()
+    ):
+        raise ValueError("Límites declarados de evidencia inválidos.")
+    raw_evidence = raw.get("numeric_evidence", {})
+    if not isinstance(raw_evidence, dict) or set(raw_evidence) - CERTIFICATE_EVIDENCE_LABELS.keys():
+        raise ValueError("Campos de evidencia inválidos.")
+    if set(omitted) & set(raw_evidence):
+        raise ValueError("Evidencia omitida contradictoria.")
+    records = {}
+    for field, rows in raw_evidence.items():
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 12:
+            raise ValueError("Número de referencias fuera de límite.")
+        clean = []
+        for row in rows:
+            expected = {"page", "method", "literal", "status", "value"}
+            if not isinstance(row, dict) or not expected <= row.keys() or row.keys() - expected - {"candidate_value", "candidate_unit"}:
+                raise ValueError("Referencia no representable.")
+            page, method, literal, status, value = (row[k] for k in ("page", "method", "literal", "status", "value"))
+            if ((page is not None and (type(page) is not int or not 1 <= page <= 10000))
+                    or not isinstance(method, str) or method not in EVIDENCE_METHODS or status not in ("parsed", "unresolved")
+                    or not isinstance(literal, str) or not literal or len(literal) > 512
+                    or (value is not None and (type(value) not in (int, float) or not math.isfinite(value)))
+                    or (status == "parsed") != (value is not None)):
+                raise ValueError("Referencia no representable.")
+            _literal(literal)
+            item = {key: row[key] for key in expected}
+            if "candidate_value" in row:
+                candidate = row["candidate_value"]
+                if status != "unresolved" or type(candidate) not in (int, float) or not math.isfinite(candidate):
+                    raise ValueError("Valor sugerido inválido.")
+                item["candidate_value"] = candidate
+            if "candidate_unit" in row:
+                unit = row["candidate_unit"]
+                if status != "unresolved" or not isinstance(unit, str) or len(unit) > 64:
+                    raise ValueError("Unidad sugerida inválida.")
+                _literal(unit)
+                item["candidate_unit"] = unit
+            clean.append(item)
+        records[field] = clean
+    if records:
+        output["numeric_evidence"] = records
+    if omitted:
+        output["evidence_omitted"] = omitted
+    return output
+
+
 class ReportGenerator:
     def __init__(self):
         self.styles = getSampleStyleSheet()
@@ -111,6 +186,36 @@ class ReportGenerator:
             ("Zona declarada del CIP", certificate.get("zona")),
             ("Propietario declarado", certificate.get("nombre_propietario")),
         ])
+
+    def _evidence(self, certificate):
+        declared = declared_numeric_evidence(certificate)
+        paragraphs = [
+            self._text("Referencias declaradas de extracción", self.heading),
+            self._text("Estas ubicaciones y literales fueron suministrados por el cliente. No se cotejaron con el archivo original y no prueban autenticidad ni vigencia del CIP."),
+        ]
+        if declared.get("document_sha256"):
+            paragraphs.append(self._text("SHA-256 declarado, no verificado: " + declared["document_sha256"]))
+        if declared.get("extraction_scope"):
+            paragraphs.append(self._text("Alcance declarado: " + declared["extraction_scope"]))
+        for field, label in CERTIFICATE_EVIDENCE_LABELS.items():
+            paragraphs.append(self._text(label, self.heading))
+            if declared.get("evidence_omitted", {}).get(field):
+                paragraphs.append(self._text("Evidencia no incorporada por límite del informe. Consulta el CIP original."))
+                continue
+            rows = declared.get("numeric_evidence", {}).get(field, [])
+            if not rows:
+                paragraphs.append(self._text("No se adjuntó una referencia localizada."))
+            for row in rows:
+                page = f"Pág. {row['page']}" if row["page"] else "Sin página"
+                status = "Valor leído (no confirmado)" if row["status"] == "parsed" else "Requiere revisión"
+                paragraphs.append(self._text(f"{page} · {EVIDENCE_METHODS[row['method']]} · {status}"))
+                paragraphs.append(self._text(row["literal"]))
+                if row["status"] == "parsed":
+                    paragraphs.append(self._text("Valor leído: " + _number(row["value"])))
+                if "candidate_value" in row:
+                    unit = row.get("candidate_unit") or "unidad no confirmada"
+                    paragraphs.append(self._text("Posible valor no confirmado: " + _number(row["candidate_value"]) + " · " + unit))
+        return paragraphs
 
     def _parameters(self, parameters):
         sources = parameters.get("input_sources", {})
@@ -191,6 +296,7 @@ class ReportGenerator:
             self._parameters(parameters),
             self._text("Cotas aritméticas estimadas", self.heading),
             self._results(calculation_result),
+            *self._evidence(certificate_data),
             *self._limitations(calculation_result),
         ]
         return self._build(story)
@@ -209,6 +315,7 @@ class ReportGenerator:
                 self._certificate(entry["certificate_data"]),
                 self._parameters(entry["parameters"]),
                 self._results(entry["calculation_result"]),
+                *self._evidence(entry["certificate_data"]),
                 *self._limitations(entry["calculation_result"]),
                 Spacer(1, 12),
             ])
