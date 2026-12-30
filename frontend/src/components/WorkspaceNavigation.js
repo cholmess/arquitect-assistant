@@ -43,12 +43,10 @@ export default function WorkspaceNavigation() {
     <AppBar elevation={0} position="static" sx={{bgcolor:'#16344c',borderBottom:'1px solid #234861'}}>
       <Container maxWidth="xl">
         <Toolbar disableGutters sx={{minHeight:'68px!important',py:1.2,gap:1.5,flexWrap:'wrap'}}>
-          <Stack component={Link} to="/proyectos" direction="row" spacing={1.2} alignItems="center"
-            sx={{color:'inherit',textDecoration:'none',mr:'auto'}}>
-            <Box aria-hidden="true" sx={{width:34,height:34,display:'grid',placeItems:'center',border:'1px solid #8dbcae',
-              borderRadius:1.5,color:'#c6eee0',fontWeight:900,fontSize:'1.25rem'}}>A</Box>
-            <Box><Typography variant="subtitle1" sx={{fontWeight:750,lineHeight:1.1}}>Arquitect Assistant</Typography>
-              <Typography variant="caption" sx={{color:'#d1e0e8'}}>Control documental de proyectos</Typography></Box>
+          <Stack component={Link} to="/proyectos" aria-label="Edivetra · Cartera de proyectos"
+            sx={{color:'inherit',textDecoration:'none',mr:'auto',minWidth:0,maxWidth:'100%'}}>
+            <Typography component="span" variant="h6" sx={{fontWeight:800,lineHeight:1.1,letterSpacing:'-.02em'}}>Edivetra</Typography>
+            <Typography variant="caption" lang="en" sx={{color:'#d1e0e8',lineHeight:1.35}}>The AI production agent for architecture</Typography>
           </Stack>
           <Box component="nav" aria-label="Navegación principal" sx={{display:'flex',gap:{xs:.25,sm:1},flexWrap:'wrap'}}>
             {routeButton('Cartera','/proyectos',projects,<FolderOpenOutlined />)}

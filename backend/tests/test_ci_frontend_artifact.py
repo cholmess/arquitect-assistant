@@ -371,6 +371,8 @@ def test_applicability_workspace_actions_remain_required():
     assert text.count('python scripts/smoke_agent_dossier_handoff.py')==1
     assert 'python scripts/smoke_agent_config_export.py' in step
     assert text.count('python scripts/smoke_agent_config_export.py')==1
+    assert 'python scripts/smoke_edivetra_brand.py' in step
+    assert text.count('python scripts/smoke_edivetra_brand.py')==1
 
 
 def test_role_target_read_only_smoke_remains_required():

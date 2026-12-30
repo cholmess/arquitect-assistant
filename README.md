@@ -1,6 +1,8 @@
-# Arquitect Assistant — control documental de proyectos
+# Edivetra
 
-Workspace de preparación y revisión de expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas.
+**The AI production agent for architecture**
+
+Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
@@ -267,6 +269,8 @@ seguridad, infraestructura y límites.
 MIT License - ver archivo LICENSE
 
 ## 📞 Soporte
+
+Referencias heredadas del módulo original Arquitect Assistant; no son nuevos dominios ni canales de soporte de la marca Edivetra.
 
 - 📧 Email: soporte@arquitect-assistant.cl
 - 📖 Documentación: docs.arquitect-assistant.cl

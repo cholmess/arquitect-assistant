@@ -247,6 +247,7 @@ jobs:
           python scripts/smoke_project_workplan.py
           python scripts/smoke_agent_dossier_handoff.py
           python scripts/smoke_agent_config_export.py
+          python scripts/smoke_edivetra_brand.py
           python scripts/smoke_example_onboarding.py
           python scripts/smoke_contract_milestones.py
           python scripts/smoke_dossier_dependencies.py
