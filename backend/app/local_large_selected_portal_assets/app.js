@@ -184,7 +184,7 @@ function transferControls(){
 function clearTransferResult(){
  transferReport=null;transferChoices.clear();transferPage=0;show('transfer-result',false);$('transfer-confirm').checked=false;
  for(const id of ['transfer-status','transfer-summary','transfer-json','transfer-count','transfer-page'])$(id).textContent='';
- $('transfer-rows').replaceChildren();
+ $('transfer-rows').replaceChildren();$('transfer-ancestry-differences').replaceChildren();show('transfer-ancestry',false);
 }
 function clearTransferSelection(){
  clearTransferResult();transferPermission=false;priorInventoryFile=null;priorDeclarationFile=null;$('transfer-permission').checked=false;$('transfer-inventory').value='';$('transfer-declaration').value='';
@@ -327,6 +327,27 @@ async function validateTransferResponse(raw,expected,old,dec,inv,currentRef,inpu
  check(keys(r,['schema','status','inputs','prior_source_record','current_source_record','prior_storey','current_storey','storey_ancestry_abstention','rows','counts','original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval','limitations','report_sha256'])&&r.schema===TRANSFER_REPORT&&r.status==='individual_candidate_review_required'&&eq(r.inputs,inputs)&&eq(r.prior_source_record,old.value.source)&&eq(r.current_source_record,inv.value.source)&&eq(r.prior_storey,dec.view.storey)&&eq(r.current_storey,currentRef)&&eq(r.storey_ancestry_abstention,expected.storey_ancestry_abstention)&&eq(r.rows,expected.rows)&&eq(r.counts,expected.counts)&&['original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval'].every(k=>r[k]===false)&&eq(r.limitations,TRANSFER_LIMITATIONS)&&await self(p,'report_sha256'),'Informe de candidatas no reproduce los registros, ámbito, filas o límites exactos.');
  return p;
 }
+const ANCESTRY_REASONS={
+ child_guid_changed:'Cambió el GUID del hijo escrito',child_class_changed:'Cambió la clase del hijo escrito',
+ aggregation_relationship_guid_changed:'Cambió el GUID de la relación de agregación',
+ parent_guid_changed:'Cambió el GUID del padre escrito',parent_class_changed:'Cambió la clase del padre escrito',
+ prior_hop_not_observed_at_current_index:'Salto anterior no observado en este índice actual',
+ current_hop_not_observed_at_prior_index:'Salto actual no observado en este índice anterior'
+};
+function renderAncestryWitness(witness){
+ const container=$('transfer-ancestry-differences');container.replaceChildren();show('transfer-ancestry',!!witness);
+ if(!witness)return;
+ const describe=hop=>hop?['Hijo '+hop.child.type+' · '+hop.child.guid,'Relación '+hop.aggregation_relationship.type+' · '+hop.aggregation_relationship.guid,'Padre '+hop.parent.type+' · '+hop.parent.guid].join(' / '):'No observado en este índice';
+ for(const row of witness.differences){
+  const block=document.createElement('div');block.className='occurrence';
+  const heading=document.createElement('strong');heading.textContent='Salto '+(row.hop_index+1)+' desde el nivel';block.append(heading);
+  const reason=document.createElement('p');reason.textContent=row.categories.map(k=>ANCESTRY_REASONS[k]).join(' · ');block.append(reason);
+  for(const [label,hop] of [['Anterior',witness.prior_chain[row.hop_index]],['Actual',witness.current_chain[row.hop_index]]]){
+   const text=document.createElement('p');text.textContent=label+': '+describe(hop);block.append(text);
+  }
+  container.append(block);
+ }
+}
 function renderTransferRows(){
  const p=transferReport;if(!p)return;const rows=p.value.rows,size=50;
  transferPage=Math.min(transferPage,Math.max(0,Math.ceil(rows.length/size)-1));$('transfer-rows').replaceChildren();
@@ -371,7 +392,7 @@ $('transfer-run').addEventListener('click',()=>{
   const checked=await validateTransferResponse(res.raw,expected,old,dec,inv,st,inputs);check(still());
   transferReport={...checked,inventory:inv,currentStorey:st};show('transfer-result',true);
   $('transfer-summary').textContent='Registro anterior '+old.value.source.name+' · SHA '+old.value.source.sha256+' / actual '+inv.value.source.name+' · SHA '+inv.value.source.sha256+' · '+checked.value.rows.length+' filas · '+(checked.value.counts.candidate_requires_individual_review||0)+' candidatas que requieren revisión y selección explícita.';
-  $('transfer-json').textContent=checked.text;$('transfer-status').textContent='Informe de registros exacto; no se ha cambiado ninguna selección ni generado declaración o plan.';renderTransferRows();
+  renderAncestryWitness(checked.value.storey_ancestry_abstention);$('transfer-json').textContent=checked.text;$('transfer-status').textContent='Informe de registros exacto; no se ha cambiado ninguna selección ni generado declaración o plan.';renderTransferRows();
  });
 });
 $('transfer-apply').addEventListener('click',()=>{

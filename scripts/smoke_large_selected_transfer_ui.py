@@ -183,6 +183,10 @@ def run():
             assert [hop["parent"]["type"] for hop in witness["prior_chain"]]==["IfcBuilding","IfcSite","IfcProject"]
             assert witness["differences"][0]["categories"]==["aggregation_relationship_guid_changed","parent_guid_changed"]
             assert page.locator("#transfer-rows input").count()==0 and page.locator("#transfer-apply").is_disabled()
+            assert page.locator("#transfer-ancestry").is_visible()
+            visible=page.locator("#transfer-ancestry-differences").inner_text()
+            assert "Cambió el GUID de la relación de agregación" in visible and "Cambió el GUID del padre escrito" in visible
+            assert witness["prior_chain"][0]["parent"]["guid"] in visible and witness["current_chain"][0]["parent"]["guid"] in visible
             # Coherent forged/resealed explanatory data is not accepted just
             # because all row statuses and report digest still match.
             for variant in ("wrong_parent","wrong_categories","wrong_step","missing_witness","legacy_v1"):
@@ -197,6 +201,7 @@ def run():
                 page.route(base+"/selection-transfer",lambda route:route.fulfill(status=200,content_type="application/json",body=views.work.canonical(forged)))
                 query(False);page.unroute(base+"/selection-transfer")
                 assert page.locator("#transfer-apply").is_disabled() and "0 seleccionadas" in page.locator("#selection-count").inner_text()
+                assert page.locator("#transfer-ancestry").is_hidden() and page.locator("#transfer-ancestry-differences").inner_text()==""
             assert page.evaluate("()=>localStorage.length===0") and page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
             assert not external and not errors,(external,errors)
             browser.close()
