@@ -13,7 +13,9 @@ inventarios o huellas de otro caso.
 
 ## Coordinador en el operador local
 
-1. Pide a TI que prepare el [entorno Python local revisado](LOCAL_OPERATOR_ADMIN_PREFLIGHT.md).
+1. En la aplicación principal, abre **Preparar borradores de planos IFC en el operador local** y descarga **dos IFC y viñeta (ZIP)**. Descomprime localmente en una carpeta nueva. La descarga ofrece los cuatro originales del generador sintético público; no selecciona ni sube fuentes, no abre el operador y no hereda permisos.
+
+   Alternativamente, para regeneración por TI, pide que prepare el [entorno Python local revisado](LOCAL_OPERATOR_ADMIN_PREFLIGHT.md).
    Desde el repositorio y con el intérprete del entorno verificado, crea una
    carpeta nueva bajo un padre local existente:
 
@@ -84,3 +86,32 @@ interaction/proof were observed, including tool orchestration. These are
 synthetic usability observations, **not** measured human savings or real
 office acceptance. The later neutral profile supports explicit repeat
 stationery reuse but still requires fresh confirmations and project choices.
+
+### Descargas públicas reproducibles
+
+Las descargas estáticas de práctica se construyen únicamente con los dos
+generadores públicos por defecto, no con los originales o resultados de
+operadores ciegos. Cada ZIP tiene exactamente cuatro miembros, orden fijo,
+metadatos fijos y SHA-256 de ZIP y miembros fijados en
+`scripts/check_native_training_downloads.py`. No contiene un plan u orden.
+El índice de la práctica mixta sólo registra identidades y papelería
+declarada con confirmaciones falsas.
+
+```sh
+# Verificar originales sintéticos estáticos sin dependencias nativas ni red.
+python scripts/check_native_training_downloads.py
+# Regenerar en carpeta nueva con dependencias fijadas y comprobar los bytes.
+python -I -B scripts/check_native_training_downloads.py --generate /tmp/native-training-verification
+# Verificar en el build SPA elegido, si ya existe.
+python scripts/check_native_training_downloads.py --check-build
+```
+
+SHA-256 del ZIP ordinario (26.894 bytes):
+`ae3566cd3898b22af257a0ead30957bedcd99aa65aa00df438332ff09c919ed6`.
+SHA-256 del ZIP mixto (29.084 bytes):
+`af898451e4e869a28ec4a8a5d5cf772808e58057c2ca47968e24faef8210dd9c`.
+Los generadores sintéticos fijan metadata y orden de las declaraciones IFC
+SET y clases del DXF recién creado; no se normalizan archivos de oficina.
+El smoke del proxy local comprueba los bytes realmente servidos cuando se
+ejecuta con el contenedor seleccionado. Descargar por sí solo no inicia ni
+autoriza un trabajo.

@@ -6,6 +6,7 @@ from importlib import metadata
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -116,7 +117,10 @@ def check(root=ROOT,check_installed=False):
     require('location = /api/v1/large-ifc { return 404; }' in nginx and 'location ^~ /api/v1/large-ifc/ { return 404; }' in nginx,'Dedicated large IFC API must remain blocked.')
     require(all(v in nginx for v in ('"127.0.0.1:8080" 1;','"localhost:8080" 1;','if ($pilot_host_ok = 0) { return 403; }','if ($pilot_origin_ok = 0) { return 403; }','if ($pilot_fetch_ok = 0) { return 403; }','try_files $uri $uri/ /index.html;','client_body_timeout 60s;')),'Proxy host/origin/SPA/timeout policy missing.')
     require(all(v in proxy for v in ('proxy_pass http://api:8000;','proxy_request_buffering off;','proxy_buffering off;','proxy_next_upstream off;','proxy_set_header Authorization "";','proxy_set_header Proxy-Authorization "";','proxy_set_header Cookie "";','proxy_set_header X-Forwarded-For "";','proxy_set_header X-Forwarded-Host "";','proxy_set_header X-Forwarded-Port "";','proxy_set_header X-Forwarded-Prefix "";','proxy_set_header X-Real-IP "";','proxy_set_header Forwarded "";','proxy_set_header X-Forwarded-Proto http;','proxy_hide_header Access-Control-Allow-Origin;','proxy_hide_header Set-Cookie;','proxy_read_timeout 600s;')),'Proxy streaming/private upstream/security/timeouts drift.')
-    return {'services':sorted(services),'host_port':'127.0.0.1:8080','native_ingress_mib':192,'route_caps':len(mapped),'python_pins':len(locked),'npm_lock_packages':len(lock['packages']),'checked_installed':check_installed}
+    require("COPY --chown=node:node frontend/public/ ./public/" in web_docker and "COPY --from=builder /build/build/ /usr/share/nginx/html/" in web_docker,
+            "Public assets no longer copied by pilot image.")
+    training=runpy.run_path(str(root/"scripts/check_native_training_downloads.py"))["verify_directory"](root/"frontend/public")
+    return {'native_training_downloads':training,'services':sorted(services),'host_port':'127.0.0.1:8080','native_ingress_mib':192,'route_caps':len(mapped),'python_pins':len(locked),'npm_lock_packages':len(lock['packages']),'checked_installed':check_installed}
 
 
 if __name__=='__main__':
