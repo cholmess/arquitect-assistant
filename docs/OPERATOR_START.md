@@ -29,7 +29,9 @@ autorizado de la oficina.
    confundir el ejemplo con una aprobación o un proyecto del cliente.
 3. Para probar un cambio documental, usa los archivos ficticios LUMEN del
    [recorrido de oficina](PILOTO_OFICINA_PRIMER_CAMBIO.md). También puedes
-   seguir el [recorrido del agente documental](DEMO_DOCUMENTARY_AGENT_90S.md) o el
+   seguir el [recorrido del agente documental](DEMO_DOCUMENTARY_AGENT_90S.md), el
+   [recorrido Patio Norte A→B→C](PATIO_OPERATOR_QUICKSTART.md) para combinar
+   cierre literal, láminas mixtas, comparación y recepción, o el
    [ejercicio ordinario de dos IFC y viñeta](ORDINARY_NATIVE_TRAINING.md). Para probar
    láminas nativas desde un IFC mixto, crea los [insumos de entrenamiento
    ficticios](MIXED_NATIVE_TRAINING.md); no contienen órdenes aprobadas
