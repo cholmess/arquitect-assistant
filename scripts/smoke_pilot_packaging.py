@@ -38,7 +38,10 @@ def built_spa():
     verify=runpy.run_path(str(ROOT/"scripts/check_native_training_downloads.py"))["verify_directory"]
     training=verify(PUBLIC)
     assert verify(root)==training,"Native training static assets changed or are absent in SPA build."
-    return {'native_training_downloads':training,'external_scripts':len(scripts),'inline_scripts':0,'source_maps':0,'synthetic_demo_assets_byte_exact':5}
+    verify_starter=runpy.run_path(str(ROOT/"scripts/check_neutral_stationery_download.py"))["verify_directory"]
+    starter=verify_starter(PUBLIC)
+    assert verify_starter(root)==starter,"Neutral starter static asset changed or is absent in SPA build."
+    return {'native_training_downloads':training,'neutral_stationery_download':starter,'external_scripts':len(scripts),'inline_scripts':0,'source_maps':0,'synthetic_demo_assets_byte_exact':5}
 
 
 # Test each mounted family (including the more specific override for replay)
@@ -558,6 +561,10 @@ async def smoke(use_proxy=False):
         for name in training['NAMES']:
             raw=await asset(name,'/'+training['RELATIVE'].as_posix()+'/')
             training['verify'](name,raw)
+        starter=runpy.run_path(str(ROOT/'scripts/check_neutral_stationery_download.py'))
+        starter_report=starter['verify_directory'](PUBLIC)
+        starter_raw=await asset(starter['NAME'],'/'+starter['RELATIVE'].as_posix()+'/')
+        assert starter['verify'](starter_raw)==starter_report
         cfg=json.loads(await asset('configuration.json'))
         for change in cfg['contract']['changes']:change['required_roles'].append('native_dxf')
         cfg['mappings']['demo-equipos.dxf']={'role':'native_dxf','layout':'Model','block':'DEMO_EQUIPMENT','id_tag':'ID','aliases':{},
@@ -590,7 +597,7 @@ async def smoke(use_proxy=False):
                           'Content-Type':'multipart/form-data; boundary=pilot'},content=b'')
                 assert at_cap.status_code in (400,422),(path,at_cap.status_code,at_cap.text)
                 boundaries[path]=at_cap.status_code
-        return {'native_training_downloads':training_report,'mode':'actual loopback proxy' if use_proxy else 'in-process ASGI; no Docker/proxy',
+        return {'native_training_downloads':training_report,'neutral_stationery_download':starter_report,'mode':'actual loopback proxy' if use_proxy else 'in-process ASGI; no Docker/proxy',
                 'health':health.status_code,'workspace_disabled':404,'private_routes_blocked':len(private_paths),
                 'native_declared_oversize':oversizes['/api/v1/plan-compiler/native-reissue/preview'],
                 'declared_oversize_checks':len(oversizes),

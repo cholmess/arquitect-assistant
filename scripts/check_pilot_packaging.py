@@ -120,7 +120,10 @@ def check(root=ROOT,check_installed=False):
     require("COPY --chown=node:node frontend/public/ ./public/" in web_docker and "COPY --from=builder /build/build/ /usr/share/nginx/html/" in web_docker,
             "Public assets no longer copied by pilot image.")
     training=runpy.run_path(str(root/"scripts/check_native_training_downloads.py"))["verify_directory"](root/"frontend/public")
-    return {'native_training_downloads':training,'services':sorted(services),'host_port':'127.0.0.1:8080','native_ingress_mib':192,'route_caps':len(mapped),'python_pins':len(locked),'npm_lock_packages':len(lock['packages']),'checked_installed':check_installed}
+    starter=runpy.run_path(str(root/"scripts/check_neutral_stationery_download.py"))
+    neutral=starter["verify_directory"](root/"frontend/public")
+    require(starter["verify"](starter["deterministic_zip"](starter["read_sources"](root)))==neutral,"Neutral starter static ZIP differs from exact original files.")
+    return {'native_training_downloads':training,'neutral_stationery_download':neutral,'services':sorted(services),'host_port':'127.0.0.1:8080','native_ingress_mib':192,'route_caps':len(mapped),'python_pins':len(locked),'npm_lock_packages':len(lock['packages']),'checked_installed':check_installed}
 
 
 if __name__=='__main__':

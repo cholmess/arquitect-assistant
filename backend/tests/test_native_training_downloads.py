@@ -63,8 +63,10 @@ def test_selected_build_asset_integrity_check_rejects_missing_or_altered_zip(tmp
     (build/"app.js").write_text("/* test fixture */")
     shutil.copytree(PUBLIC/"examples/release-office-demo",build/"examples/release-office-demo")
     shutil.copytree(PUBLIC/c["RELATIVE"],build/c["RELATIVE"])
+    shutil.copytree(PUBLIC/"examples/neutral-stationery",build/"examples/neutral-stationery")
     # Checker executable is repository source, only build tree mocked.
     (tmp_path/"scripts").mkdir();shutil.copy2(SCRIPT,tmp_path/"scripts"/SCRIPT.name)
+    shutil.copy2(ROOT/"scripts/check_neutral_stationery_download.py",tmp_path/"scripts/check_neutral_stationery_download.py")
     monkeypatch.setattr(smoke,"ROOT",tmp_path);monkeypatch.setattr(smoke,"PUBLIC",PUBLIC)
     assert smoke.built_spa()["native_training_downloads"]==c["verify_directory"](PUBLIC)
     p=build/c["RELATIVE"]/c["MIXED"];p.write_bytes(p.read_bytes()+b"x")
