@@ -42,7 +42,7 @@ export default function WorkspaceNavigation() {
   return (
     <AppBar elevation={0} position="static" sx={{bgcolor:'#16344c',borderBottom:'1px solid #234861'}}>
       <Container maxWidth="xl">
-        <Toolbar disableGutters sx={{minHeight:'68px!important',py:1.2,gap:1.5,flexWrap:'wrap'}}>
+        <Toolbar disableGutters sx={{minHeight:'68px!important',py:{xs:.5,sm:1.2},gap:{xs:.5,sm:1.5},flexWrap:'wrap'}}>
           <Stack component={Link} to="/proyectos" aria-label="Edivetra · Cartera de proyectos"
             sx={{color:'inherit',textDecoration:'none',mr:'auto',minWidth:0,maxWidth:'100%'}}>
             <Typography component="span" variant="h6" sx={{fontWeight:800,lineHeight:1.1,letterSpacing:'-.02em'}}>Edivetra</Typography>
