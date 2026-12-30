@@ -30,3 +30,17 @@ selected-only geometry path, not a cap increase or an inferred complete
 drawing. Machine wall times are not human savings or service guarantees.
 Two positive partial witnesses do not establish complete geometry, alignment,
 professional engineering, legibility, approval, office acceptance or ROI.
+
+## Selected-only preparation follow-up
+
+The isolated selected-only geometry worker then reproduced a frozen four
+occurrence heating scope on each of two authorized releases. The original
+source bytes stayed unchanged; no geometry from unselected occurrences was
+requested (the kernel can evaluate internal dependencies). Each scope had
+four emitted, zero selected omissions; the earlier release yielded 112
+endpoint lines and the larger release 152. Inventory plus preparation
+took 5.89 and 8.22 seconds respectively in the test environment.
+
+This is a selected-only preparation proof. It does not establish native
+artifact output, full-source extraction, cross-release object equivalence,
+alignment, professional correctness, or operator savings.
