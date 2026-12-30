@@ -44,7 +44,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
  }
  function clearBatch(keepPicker=null){
   pendingBatch=null;batchBusy=false;
-  for(const s of SIDES){const picker=batchEl(s,'files');if(!picker)continue;if(s!==keepPicker)picker.value='';batchEl(s,'status').textContent='';batchEl(s,'proposal').replaceChildren();batchEl(s,'proposal').hidden=true;}
+  for(const s of SIDES){const picker=batchEl(s,'files');if(!picker)continue;if(s!==keepPicker)picker.value='';const n=KEYS.filter(k=>files[s][k]).length;batchEl(s,'status').textContent=n?n+'/6 archivos asignados conservados a este lado. El selector de lote es temporal y se vacía; no elimina los originales asignados. Los pares, marco e informe deben volver a declararse o verificarse.':'';batchEl(s,'proposal').replaceChildren();batchEl(s,'proposal').hidden=true;}
  }
  function revokeBatchForBusy(){
   if(!pendingBatch||pendingBatch.invalidated)return;
@@ -71,6 +71,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   return total>=CAP||total+minimum>CAP?'Los doce archivos y sus declaraciones deben caber en 32 MiB, antes de leer. Usa CLI si corresponde.':null;
  }
  const batchCurrent=(p,v)=>pendingBatch===p&&!p.invalidated&&revision===v&&!otherBusy()&&!busy;
+ const batchApplying=()=>!!(batchBusy&&pendingBatch?.applying&&!pendingBatch.invalidated);
  async function proposeBatch(p,v){
   const pre=preflightBatch(p.side,p.chosen);need(!pre,pre);
   const records=[],plans=[];
@@ -109,6 +110,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   for(const k of KEYS){const pin=proposal.map[k].pin;add(list,'li',title[k]+': '+pin.name+' · '+pin.bytes+' bytes · SHA-256 '+pin.sha256);}
  }
  function pickBatch(side,chosen){
+  if(batchApplying()){batchEl(side,'files').value='';return;}
   invalidate(true,side);if(!chosen.length){void readSelection();return;}
   const error=preflightBatch(side,chosen);
   pendingBatch={side,chosen,invalidated:false,proposal:null,error};
@@ -127,7 +129,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
  }
  async function applyBatch(side){
   const p=pendingBatch;if(!p||p.side!==side||!p.proposal||p.invalidated||batchBusy||busy||otherBusy()||!access)return;
-  const v=revision,old=p.proposal;batchBusy=true;batchEl(side,'status').textContent='Recomprobando la propuesta exacta antes de aplicarla…';refresh();
+  const v=revision,old=p.proposal;batchBusy=true;p.applying=true;batchEl(side,'status').textContent='Recomprobando la propuesta exacta antes de aplicarla… Espera a que aparezcan seis archivos asignados o descarta explícitamente este lote. Mientras tanto no puedes reemplazar originales de ningún lado.';refresh();
   try{const fresh=await proposeBatch(p,v);if(!batchCurrent(p,v))return;
    need(!fresh.errors.length&&KEYS.every(k=>old.map[k].file===fresh.map[k].file&&eq(old.map[k].pin,fresh.map[k].pin)),'La propuesta cambió; vuelve a seleccionar.');
    files[side]=Object.fromEntries(KEYS.map(k=>[k,fresh.map[k].file]));
@@ -137,7 +139,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
    $('mr-'+side+'-manual').open=false;invalidate();assigned();batchEl(side,'status').textContent='Seis archivos aplicados a este lado. Puedes reemplazar cada rol manualmente. Aún debes declarar pares y marco, y comparar.';
    void readSelection();
   }catch(e){if(batchCurrent(p,v)){p.proposal=null;batchEl(side,'proposal').replaceChildren();batchEl(side,'proposal').hidden=true;batchEl(side,'status').textContent=e.message;}}
-  finally{if(batchCurrent(p,v)){batchBusy=false;refresh();}}
+  finally{if(batchCurrent(p,v)){p.applying=false;batchBusy=false;refresh();}}
  }
  function discardBatch(side){if(pendingBatch?.side!==side)return;invalidate();batchEl(side,'status').textContent='Lote descartado. Se conserva la selección anterior de este lado, si la había; vuelve a declarar pares y marco.';void readSelection();}
 
@@ -147,8 +149,9 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   $('mr-compare').disabled=!access||!state||busy||!!pendingBatch||batchBusy||otherBusy()||!$('mr-frame').checked||!values.length||unique.size!==values.length;
   $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
   $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();$('mr-download-pairing').disabled=!result||!resultPairing||busy||otherBusy();$('mr-frame').disabled=!!pendingBatch||batchBusy;
+  const applying=batchApplying();
   for(const s of SIDES){const p=pendingBatch?.side===s?pendingBatch:null;if(!batchEl(s,'files'))continue;const lock=!access||busy||otherBusy()||batchBusy;
-   batchEl(s,'files').disabled=!access||busy||otherBusy();batchEl(s,'review').disabled=lock||!p||p.invalidated||!!p.error;batchEl(s,'apply').disabled=lock||!p||p.invalidated||!p.proposal;batchEl(s,'discard').disabled=!p;
+   batchEl(s,'files').disabled=!access||busy||otherBusy()||applying;for(const k of KEYS)input(s,k).disabled=applying;batchEl(s,'review').disabled=lock||!p||p.invalidated||!!p.error;batchEl(s,'apply').disabled=lock||!p||p.invalidated||!p.proposal;batchEl(s,'discard').disabled=!p;
   }
  }
  function clearReport(){
@@ -162,20 +165,24 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
  }
  function addInputs(){
   for(const s of SIDES){
-   const parent=$('mr-'+s),panel=document.createElement('details');parent.append(panel);add(panel,'summary','Seleccionar los seis archivos juntos (opcional)');
-   add(panel,'p','Elige sólo los seis originales autorizados de este lado, incluido el plan JSON exacto. Se proponen roles por huellas, no nombres de archivos JSON. No se lee una carpeta, no se envía nada, no se aplica automáticamente. Cambiar el lote revoca el informe, pares y marco; puedes descartarlo sin sustituir los archivos asignados.');
+   const parent=$('mr-'+s),panel=document.createElement('details');
+   // Keep the authoritative assigned count above the ephemeral picker so
+   // selecting the opposite side cannot look like a lost assignment.
+   const heading=add(parent,'h4','Archivos asignados a este lado');heading.id='mr-'+s+'-assigned-title';heading.setAttribute('aria-live','polite');
+   parent.append(panel);add(panel,'summary','Seleccionar los seis archivos juntos (opcional)');
+   add(panel,'p','Elige sólo los seis originales autorizados de este lado, incluido el plan JSON exacto. Se proponen roles por huellas, no nombres de archivos JSON. No se lee una carpeta, no se envía nada, no se aplica automáticamente. El selector de lote es temporal: se vacía después de aplicar o cambiar de lado. El contador superior y la lista de asignados de abajo conservan tus originales ya elegidos. Cambiar el lote revoca el informe, pares y marco; puedes descartarlo sin sustituir los archivos asignados.');
    const label=document.createElement('label'),picker=document.createElement('input');label.textContent='Lote de seis archivos ';picker.type='file';picker.multiple=true;picker.accept='.ifc,.dxf,.json,application/json';picker.id='mr-'+s+'-batch-files';label.append(picker);panel.append(label);
    picker.addEventListener('change',()=>{const chosen=[...picker.files];pickBatch(s,chosen);});
    for(const [key,caption,action] of [['review','Revisar lote exacto',()=>reviewBatch(s)],['discard','Descartar lote',()=>discardBatch(s)]]){const b=add(panel,'button',caption);b.type='button';b.id='mr-'+s+'-batch-'+key;b.disabled=true;b.addEventListener('click',action);}
    const status=add(panel,'p','');status.id='mr-'+s+'-batch-status';status.setAttribute('role','status');
    const proposed=document.createElement('div');proposed.id='mr-'+s+'-batch-proposal';proposed.hidden=true;panel.append(proposed);
    const apply=add(panel,'button','Aplicar seis archivos propuestos');apply.type='button';apply.id='mr-'+s+'-batch-apply';apply.disabled=true;apply.addEventListener('click',()=>applyBatch(s));
-   const heading=add(parent,'h4','Archivos asignados a este lado');heading.id='mr-'+s+'-assigned-title';const active=document.createElement('ul');active.id='mr-'+s+'-assigned';parent.append(active);
+   const active=document.createElement('ul');active.id='mr-'+s+'-assigned';parent.append(active);
    const manual=document.createElement('details');manual.id='mr-'+s+'-manual';manual.open=true;parent.append(manual);add(manual,'summary','Seleccionar o reemplazar archivos individualmente');
    add(manual,'p','Elige o reemplaza cualquier rol. La lista de arriba muestra los archivos realmente asignados, también si los aplicaste en lote.');
    for(const k of KEYS){
     const l=document.createElement('label'),i=document.createElement('input');l.textContent=title[k]+' ';i.type='file';i.id='mr-'+s+'-'+k;i.accept=k==='source'?'.ifc':k==='template'?'.dxf':'.json,application/json';l.append(i);manual.append(l);
-    i.addEventListener('change',()=>{files[s][k]=i.files[0]||null;invalidate();assigned();void readSelection();});
+    i.addEventListener('change',()=>{if(batchApplying()){i.value='';return;}files[s][k]=i.files[0]||null;invalidate();assigned();void readSelection();});
    }
   }assigned();
  }
