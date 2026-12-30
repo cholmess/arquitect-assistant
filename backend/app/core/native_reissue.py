@@ -108,6 +108,8 @@ def inspect_package(blob):
         require(set(bindings)==set(cfg['disciplines']),'Fuentes y configuración previas no coinciden.')
         require(isinstance(m['sheets'],list) and 1<=len(m['sheets'])<=MAX_SHEETS,'Inventario de láminas inválido.')
         policy=m.get('native_pdf_emission_policy')
+        combined=spec.get("request",{}).get("schema")=="office-native-titleblock-combined/v1"
+        require(not combined or policy==V2,"Papelería combinada requiere evidencia PDF v2 sin legado.")
         require(('native_pdf_emission_policy' not in m) or policy==V2,'Política de emisión PDF nativa desconocida.')
         sheets={};paths=set();ids=set()
         for s in m['sheets']:
@@ -121,7 +123,7 @@ def inspect_package(blob):
             if policy==V2:
                 proof=s.get('native_pdf_emission')
                 legacy=(isinstance(proof,dict) and proof==legacy_marker() and proof.get('endpoint_multiset_rechecked') is False)
-                require(valid_marker(proof,s['segments']) or legacy,'Evidencia de emisión PDF nativa inválida.')
+                require(valid_marker(proof,s['segments']) or legacy and not combined,'Evidencia de emisión PDF nativa inválida.')
                 require(not legacy or 'native-reissue-review.json' in files,'PDF legado solo puede ser copia histórica explícita.')
             else:require('native_pdf_emission' not in s,'PDF legado con evidencia de versión contradictoria.')
             native=s['native_titleblock']
@@ -203,6 +205,15 @@ def _compute(previous,old_files,new_files,template,new_config,cache):
     before=_compile(old_files,old_config,template,cache,preview=True)
     b={identity(s):s for s in before['sheets']}
     require(set(b)==set(old['sheets']) and all(_same_manifest_sheet(old['sheets'][sid],b[sid]) for sid in b),'No se reproduce firma de emisión anterior con fuentes exactas; no se conservan láminas.')
+    if spec.get("request",{}).get("schema")=="office-native-titleblock-combined/v1":
+        # Combined first issue always has source-bound stationery v2 proof.
+        # Do not use self-declared historical room-label/source reports as
+        # the independent PDF stationery oracle without replaying them.
+        def level_content(levels):
+            return proposal_id([{k:l[k] for k in ("level","extent_m","warnings","source_models")} for l in levels])
+        require(level_content(old["manifest"]["levels"])==level_content(before["levels"]),
+                "Inventario de nivel previo combinado no reproduce fuentes exactas.")
+
     from app.core.cad_execution import run
     check=run('native_prior_issue_verify',{'components':[{'level':k[0],'discipline':k[1],'component':_native_component(s),'model_sha256':s['native_model_sha256']} for k,s in b.items()]},[previous,template])
     require(check.get('verified_sheets')==len(b),'No se pudieron verificar las viñetas anteriores.')
@@ -329,6 +340,14 @@ def verify_prior_artifacts(previous,template,components):
             from app.core.native_first_source_evidence import assert_sheet,assert_paper,assert_pdf_stationery
             level=next(l for l in package['manifest']['levels'] if l['level']['level']==sid[0])
             assert_sheet(doc,level,s)
+            assert_paper(doc,layout,s,prepared)
+            assert_pdf_stationery(pdf,level,s,prepared,cfg)
+        elif ir["schema"]==tb.COMBINED_SCHEMA:
+            # New combined mode has no legacy fallback; re-check paper and
+            # stationery before copying historical native bytes. Do not
+            # assert current STEP tags for an unchanged historical artifact.
+            from app.core.native_first_source_evidence import assert_paper,assert_pdf_stationery
+            level=next(l for l in package['manifest']['levels'] if l['level']['level']==sid[0])
             assert_paper(doc,layout,s,prepared)
             assert_pdf_stationery(pdf,level,s,prepared,cfg)
 

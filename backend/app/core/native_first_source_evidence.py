@@ -69,7 +69,7 @@ def assert_paper(doc,layout,sheet,prepared):
             "Inventario de viewport de primera emisión no admitido.")
     draft=layout.query("TEXT")[0];tb._no_extras(draft)
     require(draft.dxf.text==DRAFT and draft.dxf.layer=="0" and tb._text_geometry(doc,draft.dxf,draft)=={
-        "insert":[15.,ph-10.],"height":2.5,"rotation":0.,"width":1.,"oblique":0.,"halign":0,"valign":0
+        "insert":prepared["content_signature_component"].get("draft_warning_insert_mm",[15.,ph-10.]),"height":2.5,"rotation":0.,"width":1.,"oblique":0.,"halign":0,"valign":0
     } and tb._appearance(doc,draft)=={"color":7,"lineweight":25},"Aviso de borrador de primera emisión alterado.")
     ins=layout.query("INSERT")[0];tb._no_extras(ins);d=ins.dxf
     expected_name="OFFICE_"+p["confirmation_sha256"][:16].upper()
@@ -89,10 +89,93 @@ def assert_paper(doc,layout,sheet,prepared):
             "Conteo declarado de entidades/atributos de primera emisión contradictorio.")
 
 
+def _combined_pdf_resources(doc,page):
+    """Only the actual plain-page resource profile emitted by this compiler."""
+    def ref(obj,key):
+        kind,value=doc.xref_get_key(obj,key)
+        require(kind=="xref" and re.fullmatch(r"[1-9][0-9]* 0 R",value),"Recursos de papelería PDF no admitidos.")
+        x=int(value.split()[0]);require(0<x<doc.xref_length(),"Referencia PDF fuera de límites.")
+        return x
+    def keys(obj,names):
+        require(set(doc.xref_get_keys(obj))==set(names),"Recursos de papelería PDF no admitidos.")
+    root=doc.pdf_catalog();keys(root,("Type","Pages"))
+    require(doc.xref_get_key(root,"Type")==("name","/Catalog"),"Catálogo PDF no admitido.")
+    pages=ref(root,"Pages");keys(pages,("Type","Count","Kids"))
+    require(doc.xref_get_key(pages,"Type")==("name","/Pages") and doc.xref_get_key(pages,"Count")==("int","1")
+            and re.fullmatch(r"\[\s*"+str(page.xref)+r"\s+0 R\s*\]",doc.xref_get_key(pages,"Kids")[1]),"Árbol de página PDF no admitido.")
+    keys(page.xref,("Type","MediaBox","Rotate","Resources","Parent","Contents"))
+    require(doc.xref_get_key(page.xref,"Type")==("name","/Page") and ref(page.xref,"Parent")==pages and not page.rotation and not doc.needs_pass,
+            "Página PDF no admitida.")
+    resources=ref(page.xref,"Resources");keys(resources,("Font",))
+    kind,value=doc.xref_get_key(resources,"Font")
+    require(kind=="dict" and re.fullmatch(r"<<\s*/helv\s+[1-9][0-9]* 0 R\s*>>",value),"Fuentes PDF no admitidas.")
+    font=ref(resources,"Font/helv");keys(font,("Type","Subtype","BaseFont","Encoding"))
+    require([doc.xref_get_key(font,k) for k in ("Type","Subtype","BaseFont","Encoding")]==
+            [("name","/Font"),("name","/Type1"),("name","/Helvetica"),("name","/WinAnsiEncoding")],"Fuente PDF sustituida o no admitida.")
+
+
+def _combined_pdf_streams(doc,page):
+    contents=page.get_contents()
+    require(isinstance(contents,list) and 1<=len(contents)<=16000 and len(set(contents))==len(contents),"Inventario de contenido PDF no admitido.")
+    result=[];total=0
+    for x in contents:
+        require(type(x) is int and 0<x<doc.xref_length() and doc.xref_is_stream(x),"Contenido PDF no admitido.")
+        # No external stream file, custom filter chains or decode params.
+        require(set(doc.xref_get_keys(x))<= {"Length","Filter"} and doc.xref_get_key(x,"Filter") in (("null","null"),("name","/FlateDecode")),
+                "Flujo de papelería PDF no admitido.")
+        stream=doc.xref_stream(x)
+        require(isinstance(stream,bytes) and 0<len(stream)<=32*1024**2,"Flujo PDF fuera de límites.")
+        total+=len(stream);require(total<=32*1024**2,"Contenido PDF fuera de límites.")
+        result.append(stream)
+    return result
+
+
+def _combined_model_stream(stream,expected_lines):
+    from app.core.native_pdf_vectors import MAX_LINES
+    from app.core.plan_compiler import PDF_COLORS
+    # Exact grammar emitted by append_explicit_lines. No clipping, forms,
+    # graphics-state, text, fills, transforms, masks or extra paint commands.
+    headers={("q "+ " ".join(f"{v:.8f}" for v in color)+f" RG {0.7 if role=='arquitectura' else 0.85:.2f} w").encode()
+             for role,color in PDF_COLORS.items()}
+    decimal=rb"-?(?:0|[1-9][0-9]{0,15})\.[0-9]{8}"
+    line=re.compile(decimal+b" "+decimal+b" m "+decimal+b" "+decimal+b" l")
+    count=0;opened=False;used=set();in_group=0
+    require(stream.endswith(b"\n"),"Flujo de modelo PDF no admitido.")
+    for row in stream.split(b"\n")[:-1]:
+        if not opened:
+            require(row in headers and row not in used,"Comando de modelo PDF no admitido.")
+            used.add(row);opened=True;in_group=0
+        elif row==b"S Q":
+            require(in_group>0,"Grupo de modelo PDF vacío.")
+            opened=False
+        else:
+            require(line.fullmatch(row) is not None,"Comando de modelo PDF no admitido.")
+            count+=1;in_group+=1;require(count<=MAX_LINES,"Trazos de modelo PDF fuera de límites.")
+    require(not opened and count==expected_lines and count>0,"Inventario de trazos PDF no coincide.")
+
+
+def _assert_combined_pdf_streams(actual,oracle,frame_oracle,sheet):
+    """Raw stationery/room text streams and resource bound; native vectors
+    remain independently checked against DXF endpoints elsewhere."""
+    require(len(actual)==len(oracle)==1,"Número de páginas PDF no admitido.")
+    a,b=actual[0],oracle[0]
+    _combined_pdf_resources(actual,a);_combined_pdf_resources(oracle,b)
+    require(all(actual.xref_get_key(a.xref,k)==oracle.xref_get_key(b.xref,k) for k in ("MediaBox","Rotate")),"Marco de página PDF difiere de papelería exacta.")
+    a_streams=_combined_pdf_streams(actual,a);b_streams=_combined_pdf_streams(oracle,b)
+    if frame_oracle is None:
+        prefix=len(b_streams)
+    else:
+        frame=_combined_pdf_streams(frame_oracle,frame_oracle[0]);prefix=len(frame)
+        require(b_streams[:prefix]==frame,"Oráculo de papelería PDF no coincide.")
+    require(len(a_streams)==len(b_streams)+1 and a_streams[:prefix]==b_streams[:prefix]
+            and a_streams[prefix+1:]==b_streams[prefix:],"Texto o papelería PDF no reproduce los flujos exactos de la plantilla.")
+    _combined_model_stream(a_streams[prefix],sheet["segments"])
+
+
 def assert_pdf_stationery(pdf,level,sheet,prepared,config):
     """Independent generated text/stationery oracle, not pixel/print proof."""
     import fitz
-    from app.core import plan_compiler as compiler
+    from app.core import plan_compiler as compiler,office_titleblock as tb
     from app.core.native_pdf_vectors import TOL,MAX_DRAWING_PATHS
     room_source=next(r for r in level["source_models"] if r["discipline"]=="arquitectura")
     outside={w["guid"] for w in level["warnings"] if w.get("reason")=="room_label_outside_sheet_geometry"}
@@ -118,6 +201,16 @@ def assert_pdf_stationery(pdf,level,sheet,prepared,config):
         fields=("type","opacity","layer","font","chars","color","size","dir","wmode")
         return [tuple(span.get(k) for k in fields) for span in page.get_texttrace()]
     with fitz.open(stream=pdf,filetype="pdf") as actual,fitz.open(stream=oracle,filetype="pdf") as wanted:
+        if prepared["preview"]["template"]["schema"]==tb.COMBINED_SCHEMA:
+            frame=None
+            try:
+                if labels:
+                    frame=fitz.open(stream=compiler.generate_pdf([],level["extent_m"],l["level"],sheet["discipline"],config["scale"],
+                        l["section_z"],l["band_bottom"],l["band_top"],config["paper"],labels=(),
+                        sheet_meta=sheet["sheet_metadata"],native=prepared),filetype="pdf")
+                _assert_combined_pdf_streams(actual,wanted,frame,sheet)
+            finally:
+                if frame is not None:frame.close()
         a,b=actual[0],wanted[0]
         require(not a.get_image_info() and not a.get_links() and not list(a.annots() or ()) and not list(a.widgets() or ()),
                 "Objetos PDF no declarados en primera emisión.")

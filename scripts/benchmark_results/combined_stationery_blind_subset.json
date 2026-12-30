@@ -1,0 +1,47 @@
+{
+  "source_sha256": "00ff014c38796a4481b325e40d81758d47d500ed5bf103995472ea55acf89e96",
+  "template_sha256": "93af5fff5fadcbab3ee470a4492455d0ad01a087123c372b3afd71ed578ae3f2",
+  "scope": "architecture-only research subset of frozen synthetic M52 task",
+  "full_two_role_request_satisfied": false,
+  "equipment_sheet_generated": false,
+  "ambiguous_entrepiso_selected": false,
+  "status": "received_documentary_review_required",
+  "blockers": [],
+  "professional_approval": false,
+  "plan_bytes": 4424,
+  "plan_elapsed_seconds": 9.130419367997092,
+  "execute_seconds": 2.40596805399764,
+  "verify_seconds": 1.6507382840027276,
+  "archive_bytes": 13840,
+  "verified_artifacts": 2,
+  "verified_model_lines": 64,
+  "selected_paper_records_exact_coordinates": 6,
+  "editable_attributes": 6,
+  "native_pdf_emission": {
+    "schema": "native-ifc-pdf-vector-emission/v2",
+    "line_occurrences": 64,
+    "endpoint_tolerance_pt": 0.002,
+    "endpoint_multiset_rechecked": true,
+    "pixel_visibility_verified": false
+  },
+  "source_tags_exact": true,
+  "template_original_bytes_unchanged": true,
+  "nonprinting_guide_excluded": true,
+  "source_levels_observed": [
+    {
+      "name": "NIVEL ACCESO",
+      "step_id": 31,
+      "guid": "3EUqmq_8D2ZPzj2GdcUKHT"
+    },
+    {
+      "name": "ENTREPISO",
+      "step_id": 37,
+      "guid": "30kQbD45XDrBs2j_xdbZvM"
+    },
+    {
+      "name": "ENTREPISO",
+      "step_id": 43,
+      "guid": "18u7WGqSP9xQr19RS_qIMT"
+    }
+  ]
+}

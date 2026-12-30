@@ -55,7 +55,7 @@ def main():
     sub=parser.add_subparsers(dest="mode",required=True)
     p=sub.add_parser("inventory");p.add_argument("source_dir",type=Path)
     p.add_argument("--ifc",action="append",required=True);p.add_argument("--template",required=True)
-    p.add_argument("--flat-layout");p.add_argument("--flat-layer");p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--flat-layout");p.add_argument("--flat-layer");p.add_argument("--combined-layout");p.add_argument("--paper-layer",action="append");p.add_argument("--output",type=Path,required=True)
     p=sub.add_parser("compose");p.add_argument("inventory",type=Path);p.add_argument("choices",type=Path);p.add_argument("source_dir",type=Path)
     p.add_argument("--confirm-template");p.add_argument("--output",type=Path,required=True)
     args=parser.parse_args()
@@ -70,7 +70,9 @@ def main():
         if args.mode=="inventory":
             op.require((args.flat_layout is None)==(args.flat_layer is None),"Selecciona layout y capa plana juntos.")
             flat={"layout":args.flat_layout,"layer":args.flat_layer} if args.flat_layout is not None else None
-            data=op.inventory(args.ifc,args.template,read_sources(args.source_dir,args.ifc,args.template,op),flat)
+            op.require((args.combined_layout is None)==(args.paper_layer is None),"Selecciona layout y capas combinadas juntos.")
+            combined={"layout":args.combined_layout,"layers":args.paper_layer} if args.combined_layout is not None else None
+            data=op.inventory(args.ifc,args.template,read_sources(args.source_dir,args.ifc,args.template,op),flat,combined)
         else:
             inv=read_file(args.inventory,op.MAX_INVENTORY,op.require)
             choices=read_file(args.choices,op.MAX_CHOICES,op.require)

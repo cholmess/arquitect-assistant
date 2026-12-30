@@ -10,12 +10,14 @@ import math
 
 from shapely.geometry import LineString, box
 from shapely.affinity import rotate, translate
+from shapely.ops import unary_union
 
 from app.core.cad_base import fingerprints, read_document
 from app.core.cad_revision import proposal_id, sha
 from app.core import office_titleblock as tb
 
 SCHEMA = "office-sheet-placement/v1"
+COMBINED_PLACEMENT = "office-sheet-placement-combined/v1"
 DRAFT = "BORRADOR DOCUMENTAL - REVISION PROFESIONAL"
 
 
@@ -57,6 +59,8 @@ def prepare_sheet(template_blob, template_request, confirmed, placement, values,
     Caller must build values explicitly for each sheet (not infer old field text).
     The full returned object is internal, not an importable authorization token.
     """
+    if isinstance(template_request,dict) and template_request.get("schema")==tb.COMBINED_SCHEMA:
+        raise ValueError("Papelería combinada sólo en compilador IFC nativo directo.")
     p=tb.preview(template_blob,template_request)
     if not isinstance(confirmed,str) or p["confirmation_sha256"]!=confirmed:
         raise ValueError("Confirma de nuevo la plantilla de oficina.")
@@ -66,13 +70,27 @@ def prepare_sheet(template_blob, template_request, confirmed, placement, values,
 def _prepare_verified_preview(p, confirmed, placement, values, scale):
     p=copy.deepcopy(p) # same-job internal immutable source preview, never caller JSON
     ir=p["template"]; wh=ir["paper_mm"]
-    if (not isinstance(placement,dict) or set(placement)!={"schema","reserved_rect_mm","viewport_rect_mm","confirm_reserved_area"}
-            or placement["schema"]!=SCHEMA or placement["confirm_reserved_area"] is not True):
+    combined=ir["schema"]==tb.COMBINED_SCHEMA
+    keys={"schema","reserved_rect_mm","viewport_rect_mm","confirm_reserved_area"}
+    if combined:keys|={"paper_reserved_rects_mm","draft_warning_insert_mm"}
+    if (not isinstance(placement,dict) or set(placement)!=keys
+            or placement["schema"]!=(COMBINED_PLACEMENT if combined else SCHEMA) or placement["confirm_reserved_area"] is not True):
         raise ValueError("Confirma las áreas reservadas de viñeta y viewport.")
     reserved=_rect(placement["reserved_rect_mm"],wh)
     viewport=_rect(placement["viewport_rect_mm"],wh)
-    if box(*reserved).distance(box(*viewport)) < 1:
-        raise ValueError("Área reservada de viñeta y viewport se superponen o no tienen margen.")
+    paper_regions=[];warning_insert=None
+    if combined:
+        regions=placement["paper_reserved_rects_mm"]
+        if not isinstance(regions,list) or not 1<=len(regions)<=12:
+            raise ValueError("Declara 1–12 regiones reservadas para geometría de papel.")
+        paper_regions=[_rect(r,wh) for r in regions]
+        if len({tuple(r) for r in paper_regions})!=len(paper_regions):
+            raise ValueError("Regiones reservadas de papel duplicadas.")
+        if not isinstance(placement["draft_warning_insert_mm"],list) or len(placement["draft_warning_insert_mm"])!=2:
+            raise ValueError("Posición de aviso de borrador XY explícita requerida.")
+        warning_insert=tb._point(placement["draft_warning_insert_mm"])
+    if any(box(*r).distance(box(*viewport))<1 for r in [reserved,*paper_regions]):
+        raise ValueError("Área reservada de viñeta/papel y viewport se superponen o no tienen margen.")
     if isinstance(scale,bool) or not isinstance(scale,int) or not 1<=scale<=10000:
         raise ValueError("Escala de viewport explícita requerida.")
     roles={r["role"] for r in ir["entities"] if r["kind"]=="ATTDEF"}
@@ -83,18 +101,24 @@ def _prepare_verified_preview(p, confirmed, placement, values, scale):
         raise ValueError("Campo de aprobación/firma no permitido.")
     if "scale" in vals and vals["scale"]!=f"1:{scale}":
         raise ValueError("Campo escala de viñeta difiere de viewport.")
+    if "paper" in vals and (not combined or vals["paper"]!=ir["declared_paper"]):
+        raise ValueError("Campo papel difiere de formato exacto declarado.")
     # Exclude confirmation's sample field values from content identity. Source
     # hash remains, so a changed template requires its own confirmation.
     template_geometry=proposal_id({**ir,"entities":[{k:v for k,v in r.items() if k!="value"} for r in ir["entities"]]})
+    paper_union=unary_union([box(*r) for r in paper_regions]) if combined else None
     for r in ir["entities"]:
         if r["kind"]=="ATTDEF":r["value"]=vals[r["role"]]
         shp=translate(_shape(r),ir["insertion_mm"][0]-ir["block_base"][0],ir["insertion_mm"][1]-ir["block_base"][1])
-        if not box(*reserved).covers(shp):
-            raise ValueError("Geometría o envolvente de texto excede el área reservada de viñeta.")
+        region=paper_union if combined and r.get("source_scope")=="paper" else box(*reserved)
+        if not region.covers(shp):
+            raise ValueError("Geometría o envolvente de texto excede el área reservada de viñeta/papel.")
     p.pop("confirmation_sha256")
     p["confirmation_sha256"]=proposal_id(p)
-    component={"schema":SCHEMA,"source_sha256":p["source_sha256"],"template_geometry_sha256":template_geometry,
+    component={"schema":COMBINED_PLACEMENT if combined else SCHEMA,"source_sha256":p["source_sha256"],"template_geometry_sha256":template_geometry,
                "reserved_rect_mm":reserved,"viewport_rect_mm":viewport,"scale":scale,"values":vals}
+    if combined:
+        component.update(paper_reserved_rects_mm=paper_regions,draft_warning_insert_mm=warning_insert)
     return {"preview":p,"content_signature_component":component,"original_confirmation_sha256":confirmed}
 
 
@@ -146,6 +170,8 @@ def _verify_native(doc, ins, ir):
         raise ValueError("Difieren posición o campos editables al releer.")
     expected_records={r["tag"]:r for r in ir["entities"] if r["kind"]=="ATTDEF"}
     for attr in ins.attribs:
+        if ir["schema"]==tb.COMBINED_SCHEMA and attr.dxf.layer!="0":
+            raise ValueError("Atributo combinado fuera de capa nativa exacta.")
         r=expected_records[attr.dxf.tag]
         geom={k:r[k] for k in ("insert","height","rotation","width","oblique","halign","valign","align_point") if k in r}
         for k in ("insert","align_point"):
@@ -155,11 +181,13 @@ def _verify_native(doc, ins, ir):
     block=doc.blocks.get(ins.dxf.name)
     actual=[]
     for e in block:
+        if ir["schema"]==tb.COMBINED_SCHEMA and (e.dxf.layer!="0" or e.dxftype()=="ATTDEF" and e.dxf.text!=""):
+            raise ValueError("Definición de papelería combinada no conserva capa/atributo neutro exacto.")
         rec=tb._record(doc,e,ins)
         if rec["kind"]=="ATTDEF":
             r=expected_records[rec["tag"]];rec.update(role=r["role"],value=r["value"])
         actual.append(rec)
-    expected=[{k:v for k,v in r.items() if k not in ("source_handle","source_style","source_xdata_discarded")} for r in ir["entities"]]
+    expected=[{k:v for k,v in r.items() if k not in ("source_handle","source_style","source_xdata_discarded","source_scope","source_paper_geometry")} for r in ir["entities"]]
     if actual!=expected or tb._point(block.block.dxf.base_point)!=ir["block_base"]:
         raise ValueError("Geometría nativa difiere al releer.")
 
@@ -220,18 +248,20 @@ def prepare_compiler_template(blob, spec, paper_mm):
 
 def compiler_sheet(spec, validated, meta, scale):
     roles,p=validated
-    values={role:(f"1:{scale}" if role=="scale" else meta[role]) for role in roles}
+    values={role:(f"1:{scale}" if role=="scale" else p["template"]["declared_paper"] if role=="paper" else meta[role]) for role in roles}
     prepared=_prepare_verified_preview(p,spec["confirmation_sha256"],spec["placement"],values,scale)
     # Signature also binds the exact reviewed request and source confirmation.
     component=prepared["content_signature_component"]
     component["template_request_sha256"]=proposal_id(spec["request"])
     component["template_confirmation_sha256"]=spec["confirmation_sha256"]
     pw,ph=prepared["preview"]["template"]["paper_mm"]
-    warning={"kind":"TEXT","insert":[15,ph-10],"height":2.5,"width":1,"rotation":0,"oblique":0,
+    warning={"kind":"TEXT","insert":component.get("draft_warning_insert_mm",[15,ph-10]),"height":2.5,"width":1,"rotation":0,"oblique":0,
              "halign":0,"valign":0,"text":DRAFT}
     envelope=_shape(warning)
-    if any(envelope.intersects(box(*component[k])) for k in ("reserved_rect_mm","viewport_rect_mm")):
-        raise ValueError("El aviso de borrador necesita una franja superior libre de viñeta y viewport.")
+    if any(envelope.intersects(box(*r)) for r in [component["reserved_rect_mm"],component["viewport_rect_mm"],*component.get("paper_reserved_rects_mm",[])]):
+        raise ValueError("El aviso de borrador necesita una franja libre de viñeta/papel y viewport.")
+    if component["schema"]==COMBINED_PLACEMENT and not box(0,0,pw,ph).covers(envelope):
+        raise ValueError("Aviso de borrador fuera del formato de papel.")
     return prepared
 
 
@@ -259,7 +289,11 @@ def draw_template_pdf(page, prepared, pt):
         elif k=="LWPOLYLINE":
             points=[p(x) for x in r["points"]]
             if r["closed"]:points.append(points[0])
-            page.draw_polyline(points,color=color,width=width)
+            if ir["schema"]==tb.COMBINED_SCHEMA and r.get("source_scope")=="paper":
+                # Separate paper-space border edges: a closed border's entire
+                # bounding box encloses the viewport although no edge does.
+                for a,b in zip(points,points[1:]):page.draw_line(a,b,color=color,width=width)
+            else:page.draw_polyline(points,color=color,width=width)
         elif k=="CIRCLE":page.draw_circle(p(r["center"]),r["radius"]*pt,color=color,width=width)
         elif k=="ARC":
             # Bounded vector polyline with at most 0.02 mm sagitta (or 2 deg).
@@ -282,8 +316,9 @@ def draw_template_pdf(page, prepared, pt):
             font=fitz.Font("helv")
             y+=size*{0:0,1:font.descender,2:(font.ascender+font.descender)/2,3:font.ascender}[r["valign"]]
             page.insert_text((x,y),value,fontsize=size,fontname="helv",color=color)
-            expected.append((value,x,y))
-    page.insert_text((15*pt,10*pt),DRAFT,fontsize=2.5*pt,color=(.1,.1,.1))
+            expected.append((value,x,y,r.get("source_scope")=="paper"))
+    warning_insert=prepared["content_signature_component"].get("draft_warning_insert_mm",[15,ph-10])
+    page.insert_text((warning_insert[0]*pt,(ph-warning_insert[1])*pt),DRAFT,fontsize=2.5*pt,color=(.1,.1,.1))
     # Do not rely solely on approximate width. Verify the actual PDF text
     # characters and baselines, and that their extracted bounding boxes are
     # contained in the reserved region, before returning the compiled sheet.
@@ -294,7 +329,9 @@ def draw_template_pdf(page, prepared, pt):
         for line in block.get("lines",[]):
             chars=[c for span in line["spans"] for c in span["chars"]]
             lines.append(("".join(c["c"] for c in chars),chars))
-    for val,x,y in expected:
+    paper_reserved=[[a*pt,(ph-d)*pt,c*pt,(ph-b)*pt] for a,b,c,d in prepared["content_signature_component"].get("paper_reserved_rects_mm",[])]
+    for val,x,y,on_paper in expected:
+        regions=paper_reserved if on_paper and ir["schema"]==tb.COMBINED_SCHEMA else [reserved]
         matched=False
         for text,chars in lines:
             start=text.find(val)
@@ -302,8 +339,8 @@ def draw_template_pdf(page, prepared, pt):
                 candidate=chars[start:start+len(val)]
                 cx,cy=candidate[0]["origin"]
                 if abs(cx-x)<.1 and abs(cy-y)<.1:
-                    if all(c["bbox"][0]>=reserved[0]-.1 and c["bbox"][1]>=reserved[1]-.1 and
-                           c["bbox"][2]<=reserved[2]+.1 and c["bbox"][3]<=reserved[3]+.1 for c in candidate):
+                    if all(any(c["bbox"][0]>=region[0]-.1 and c["bbox"][1]>=region[1]-.1 and
+                           c["bbox"][2]<=region[2]+.1 and c["bbox"][3]<=region[3]+.1 for region in regions) for c in candidate):
                         matched=True;break
                 start=text.find(val,start+1)
             if matched:break

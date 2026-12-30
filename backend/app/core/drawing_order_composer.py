@@ -6,7 +6,7 @@ select a source, discipline, storey, frame, titleblock or approval by inference.
 from app.core import drawing_production_work_order as work, large_specialty, cad_execution, plan_compiler as compiler
 from app.core.cad_base import MAX_DXF
 from app.core.sheet_profile import validate_profile
-from app.core.office_titleblock import SCHEMA as BLOCK,FLAT_SCHEMA as FLAT
+from app.core.office_titleblock import SCHEMA as BLOCK,FLAT_SCHEMA as FLAT,COMBINED_SCHEMA as COMBINED
 from app.core.office_sheet_composition import prepare_compiler_template,compiler_sheet
 from app.core.cad_revision import proposal_id,sha
 
@@ -40,8 +40,18 @@ def _flat(selection):
             and selection["layout"].casefold()!="model","Selecciona layout de papel y capa explícitos.")
 
 
-def inventory(models,template,files,flat_selection=None):
-    names=_names(models,template);_flat(flat_selection)
+def _combined(selection):
+    if selection is None:return
+    require(work.exact(selection,("layout","layers")) and isinstance(selection["layout"],str) and 0<len(selection["layout"])<=160
+            and selection["layout"].isprintable() and selection["layout"].casefold()!="model"
+            and isinstance(selection["layers"],list) and 1<=len(selection["layers"])<=8
+            and all(isinstance(x,str) and 0<len(x)<=160 and x.isprintable() for x in selection["layers"])
+            and len(set(selection["layers"]))==len(selection["layers"]),"Selecciona layout y capas de papel combinadas explícitas.")
+
+
+def inventory(models,template,files,flat_selection=None,combined_selection=None):
+    names=_names(models,template);_flat(flat_selection);_combined(combined_selection)
+    require(flat_selection is None or combined_selection is None,"Selecciona modo plano o combinado, no ambos.")
     require(isinstance(files,dict) and set(files)==set(names) and all(isinstance(files[n],bytes) for n in names),
             "Se requieren sólo los archivos explícitamente elegidos.")
     require(all(0<len(files[n])<=compiler.MAX_FILE for n in models) and sum(len(files[n]) for n in models)<=compiler.MAX_TOTAL
@@ -70,6 +80,7 @@ def inventory(models,template,files,flat_selection=None):
             row["storeys"]=[];blocked.append({"source":n,"reason":str(exc)[:200] or "Catálogo IFC no disponible."})
         sources.append(row)
     template_row={"identity":identities[template],"flat_selection":flat_selection}
+    if combined_selection is not None:template_row["combined_selection"]=combined_selection
     try:
         catalog=cad_execution.run("office_titleblock_catalog",{},[files[template]])
         require(catalog["source_sha256"]==identities[template]["sha256"],"Catálogo de viñeta no corresponde a fuente.")
@@ -81,6 +92,16 @@ def inventory(models,template,files,flat_selection=None):
             require(result["source_sha256"]==identities[template]["sha256"] and result["layout"]==flat_selection["layout"]
                     and result["layer"]==flat_selection["layer"],"Inventario plano no corresponde a selección.")
             template_row["flat_catalog"]=result
+        if combined_selection:
+            layout=combined_selection["layout"];catalogs=[]
+            for layer in combined_selection["layers"]:
+                require(any(x["layout"]==layout and layer in x["eligible_layers"] for x in catalog["flat_layouts"]),
+                        "Capa/layout combinado no está en inventario de plantilla.")
+                result=cad_execution.run("office_titleblock_flat_catalog",{"layout":layout,"layer":layer},[files[template]])
+                require(result["source_sha256"]==identities[template]["sha256"] and result["layout"]==layout and result["layer"]==layer,
+                        "Inventario de papel combinado no corresponde a selección.")
+                catalogs.append(result)
+            template_row["combined_catalogs"]=catalogs
     except (ValueError,KeyError,TypeError,AttributeError,RecursionError) as exc:
         blocked.append({"source":template,"reason":str(exc)[:200] or "Catálogo de plantilla no disponible."})
     report={"schema":INVENTORY,"status":"blocked" if blocked else "explicit_choices_required",
@@ -102,6 +123,8 @@ def inventory_inputs(raw):
     require(sum(s["bytes"] for s in identities)<=compiler.MAX_TOTAL,"Fuentes IFC fuera de límite ordinario.")
     require(len({s["sha256"] for s in identities+[template]})==len(identities)+1,"Fuentes con bytes duplicados.")
     flat=report["template"].get("flat_selection");_flat(flat)
+    combined=report["template"].get("combined_selection");_combined(combined)
+    require(flat is None or combined is None,"Inventario plano/combinado contradictorio.")
     require(work.digest(report.get("inventory_sha256")) and report["inventory_sha256"]==proposal_id({k:v for k,v in report.items() if k!="inventory_sha256"}),
             "Autodigest de inventario no coincide.")
     return report,identities+[template],flat
@@ -140,21 +163,25 @@ def choice_missing(c):
             for i,s in enumerate(profile["sheets"]):_missing(s,("level","discipline","sheet_id","title","revision","date","prepared_by"),f"sheet_profile.sheets[{i}].",missing)
     if "template_selection" in c:
         t=c["template_selection"];_missing(t,("name","sample_sheet_id","request","placement"),"template_selection.",missing)
-        if "placement" in t:_missing(t["placement"],("schema","reserved_rect_mm","viewport_rect_mm","confirm_reserved_area"),"template_selection.placement.",missing)
+        if "placement" in t:
+            keys=("schema","reserved_rect_mm","viewport_rect_mm","confirm_reserved_area")
+            if (isinstance(t.get("request"),dict) and t["request"].get("schema")==COMBINED) or (isinstance(t["placement"],dict) and t["placement"].get("schema")=="office-sheet-placement-combined/v1"):
+                keys+=("paper_reserved_rects_mm","draft_warning_insert_mm")
+            _missing(t["placement"],keys,"template_selection.placement.",missing)
         if "request" in t:
             r=t["request"];require(isinstance(r,dict),"Solicitud de plantilla explícita requerida.")
             prefix="template_selection.request."
             if "schema" not in r:missing.append(prefix+"schema")
             else:
-                schema=r["schema"];require(schema in (BLOCK,FLAT),"Esquema de selección de plantilla no admitido.")
+                schema=r["schema"];require(schema in (BLOCK,FLAT,COMBINED),"Esquema de selección de plantilla no admitido.")
                 common=("schema","layout","static_text_handles","fields","confirm_blank_stationery","confirm_paper_mm")
-                extra=("insert_handle",) if schema==BLOCK else ("geometry_handles","confirm_standard_font_substitution","confirm_discard_xdata")
+                extra=(("insert_handle",) if schema==BLOCK else ("geometry_handles","confirm_standard_font_substitution","confirm_discard_xdata") if schema==FLAT else ("insert_handle","paper_geometry_handles","paper_static_text_handles","excluded_paper_handles","confirm_standard_font_substitution","confirm_discard_xdata"))
                 _missing(r,common+extra,prefix,missing)
                 if "fields" in r:
                     require(isinstance(r["fields"],list) and len(r["fields"])<=48,"Campos de viñeta fuera de límites.")
                     if not r["fields"]:missing.append(prefix+"fields[]")
                     for i,f in enumerate(r["fields"]):
-                        _missing(f,("tag","role") if schema==BLOCK else ("source_handle","tag","role"),prefix+f"fields[{i}].",missing)
+                        _missing(f,("tag","role") if schema in (BLOCK,COMBINED) else ("source_handle","tag","role"),prefix+f"fields[{i}].",missing)
     return sorted(missing)
 
 
@@ -183,7 +210,7 @@ def compose(inventory_raw,choices_raw,files,template_confirmation=None):
             "Inventario o fuentes cambiaron; prepara inventario nuevo.")
     # Exact raw report + actual metadata replay. A resealed invented inventory
     # or replaced original cannot supply a candidate order.
-    require(inventory(names[:-1],template,files,flat)==inventory_raw,"Inventario o fuentes cambiaron; prepara inventario nuevo.")
+    require(inventory(names[:-1],template,files,flat,r["template"].get("combined_selection"))==inventory_raw,"Inventario o fuentes cambiaron; prepara inventario nuevo.")
     if r["status"]=="blocked":return _diagnostic("inventory_blocked",r,choices_raw,blockers=r["blockers"],missing_choices=missing)
     if missing:return _diagnostic("choices_required",r,choices_raw,missing_choices=missing)
     require(work.token(choices["work_order_id"]) and type(choices["room_tags"]) is bool,"ID de orden y etiquetas de recinto explícitos requeridos.")
@@ -223,13 +250,23 @@ def compose(inventory_raw,choices_raw,files,template_confirmation=None):
     req=dict(t["request"])
     require(req["confirm_blank_stationery"] is True and req["confirm_paper_mm"] is True,"Declara papelería neutra y unidades explícitamente.")
     # Inventory contains the actual native candidates or explicit flat layer.
-    if req["schema"]==BLOCK:
+    if req["schema"] in (BLOCK,COMBINED):
         hits=[x for x in r["template"]["catalog"]["candidates"] if x["layout"]==req["layout"] and x["insert_handle"]==req["insert_handle"]]
         require(len(hits)==1 and hits[0]["candidate_flat_block"] is True,"INSERT/layout exacto no elegible en inventario.")
         require(all(isinstance(f["tag"],str) and f["tag"] in {x["tag"] for x in hits[0]["field_tags"]} for f in req["fields"]),
                 "Campo exacto no observado en plantilla.")
         require(isinstance(req["static_text_handles"],list) and all(isinstance(h,str) for h in req["static_text_handles"]) and set(req["static_text_handles"])<={x["handle"] for x in hits[0]["text_labels"]},
                 "Etiqueta estática no observada en plantilla.")
+        if req["schema"]==COMBINED:
+            selection=r["template"].get("combined_selection");catalogs=r["template"].get("combined_catalogs")
+            require(isinstance(selection,dict) and selection["layout"]==req["layout"] and isinstance(catalogs,list),
+                    "Selecciona inventario explícito combinado de layout/capas.")
+            handles={x["handle"] for fc in catalogs for x in fc["entities"]}
+            require(all(isinstance(req[k],list) for k in ("paper_geometry_handles","paper_static_text_handles","excluded_paper_handles"))
+                    and all(isinstance(h,str) for h in req["paper_geometry_handles"]+req["paper_static_text_handles"]+req["excluded_paper_handles"])
+                    and set(req["paper_geometry_handles"]+req["paper_static_text_handles"]+req["excluded_paper_handles"])<=handles,
+                    "Handle de papel combinado no observado en inventario.")
+            req["declared_paper"]=cfg["paper"]
     else:
         fc=r["template"].get("flat_catalog")
         require(isinstance(fc,dict) and fc["layout"]==req["layout"],"Selecciona inventario plano explícito de layout/capa.")
@@ -240,8 +277,8 @@ def compose(inventory_raw,choices_raw,files,template_confirmation=None):
                 "Handle plano no observado en inventario.")
     fields=[]
     for f in req["fields"]:
-        role=f["role"];require(isinstance(role,str) and (role=="scale" or role in sample[0]),"Rol de campo no corresponde a lámina declarada.")
-        value=f"1:{cfg['scale']}" if role=="scale" else sample[0][role]
+        role=f["role"];require(isinstance(role,str) and (role=="scale" or role in sample[0] or role=="paper" and req["schema"]==COMBINED),"Rol de campo no corresponde a lámina declarada.")
+        value=f"1:{cfg['scale']}" if role=="scale" else cfg["paper"] if role=="paper" else sample[0][role]
         fields.append({**f,"value":value})
     req["fields"]=fields;req["source_sha256"]=r["template"]["identity"]["sha256"]
     preview=cad_execution.run("office_titleblock_preview",{"request":req},[files[template]])
