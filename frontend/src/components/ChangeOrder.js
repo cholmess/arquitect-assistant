@@ -1,41 +1,72 @@
-import React,{useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
+import {pinnedFile,validateImportedOrder,verifyImportedReview,ORDER_CAP,BASE_CAP} from './importedChangeOrder';
 const statuses={new_sheet:'Nueva',regenerate:'Regenerar',removed_sheet_review:'Baja: revisar',retain_previous_sheet:'Conservar'};
 
 export default function ChangeOrder({baseline}){
   const [commands,setCommands]=useState(''),[revision,setRevision]=useState('B'),[source,setSource]=useState(''),[report,setReport]=useState(null),[confirmed,setConfirmed]=useState(false),[image,setImage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  function reset(){setReport(null);setConfirmed(false);setImage('');setError('');}
-  useEffect(()=>{setReport(null);setConfirmed(false);setImage('');setError('');},[baseline]);
+  const [mode,setMode]=useState('controlled'),[orderFile,setOrderFile]=useState(null),[permission,setPermission]=useState(false),[baselineExpected,setBaselineExpected]=useState(''),[orderExpected,setOrderExpected]=useState(''),[importPins,setImportPins]=useState(null);
+  const scope=useRef({generation:0,controller:null}),currentBaseline=useRef(baseline),inputRef=useRef(null);currentBaseline.current=baseline;
+  const reset=useCallback(()=>{scope.current.generation++;scope.current.controller?.abort();scope.current.controller=null;setBusy(false);setReport(null);setConfirmed(false);setImage('');setError('');setImportPins(null);},[]);
+  const clearImport=useCallback(()=>{setPermission(false);setOrderFile(null);setBaselineExpected('');setOrderExpected('');if(inputRef.current)inputRef.current.value='';},[]);
+  useLayoutEffect(()=>{reset();clearImport();},[baseline,reset,clearImport]);
+  useEffect(()=>()=>{scope.current.generation++;scope.current.controller?.abort();},[]);
   useEffect(()=>()=>{if(image)URL.revokeObjectURL(image);},[image]);
+  function chooseMode(next){if(next===mode)return;reset();clearImport();setCommands('');setSource('');setRevision('B');setMode(next);}
   async function run(action,selected){
+    if(!baseline||scope.current.controller|| (action==='import'&&(mode!=='import'||!permission||!orderFile)) || (action!=='import'&&mode!=='controlled'))return;
+    if(action==='preview'||action==='import')reset();
+    const generation=++scope.current.generation,controller=new AbortController(),base=baseline;
+    scope.current.controller=controller;const current=()=>{if(scope.current.generation!==generation||controller.signal.aborted||currentBaseline.current!==base)throw new Error('La selección cambió.');};
     setBusy(true);setError('');
     try{
-      const form=new FormData();
-      if(action==='sheet'){
+      const form=new FormData();let b,o;
+      if(action==='import'){
+        // The explicit preview button is the first read of the selected order.
+        b=await pinnedFile(base,BASE_CAP,current,baselineExpected.trim());current();
+        o=await pinnedFile(orderFile,ORDER_CAP,current,orderExpected.trim());current();validateImportedOrder(o.value);
+        form.append('baseline',base);form.append('order_file',orderFile);form.append('baseline_sha256',b.pin.sha256);form.append('order_sha256',o.pin.sha256);
+      }else if(action==='sheet'){
         form.append('spec',new File([JSON.stringify(report.proposed_contract)],'proposed.json',{type:'application/json'}));
         form.append('level',selected.level);form.append('discipline',selected.discipline);form.append('confirmed_sha256',report.delta.current_sha256);
       }else{
-        form.append('baseline',baseline);
-        if(action==='preview'){reset();form.append('commands',commands);form.append('revision',revision);form.append('source_ref',source);}
-        else{form.append('order',JSON.stringify(report.order));form.append('confirmation_sha256',report.confirmation_sha256);}
+        form.append('baseline',base);
+        if(action==='preview'){form.append('commands',commands);form.append('revision',revision);form.append('source_ref',source);}
+        else{if(!confirmed||!report)throw new Error('Revisa y confirma la orden vigente.');form.append('order',JSON.stringify(report.order));form.append('confirmation_sha256',report.confirmation_sha256);}
       }
-      const path=action==='sheet'?'contract/preview-sheet':'order/'+action;
-      const res=await fetch('/api/v1/plan-compiler/'+path,{method:'POST',body:form});
-      if(!res.ok){const e=await res.json();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo procesar la orden.');}
-      if(action==='preview')setReport(await res.json());
-      else if(action==='sheet')setImage(URL.createObjectURL(await res.blob()));
-      else{const u=URL.createObjectURL(await res.blob()),a=document.createElement('a');a.href=u;a.download='orden-documental-borrador.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-    }catch(e){setError(e.message);}finally{setBusy(false);}
+      current();const path=action==='import'?'order/import-preview':action==='sheet'?'contract/preview-sheet':'order/'+action;
+      const res=await fetch('/api/v1/plan-compiler/'+path,{method:'POST',body:form,signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});current();
+      if(!res.ok){if(action==='import'){res.body?.cancel?.().catch(()=>{});throw new Error('Orden importada rechazada; comprueba formato, tamaño, huellas y revisión del contrato base.');}const e=await res.json();current();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo procesar la orden.');}
+      if(action==='import'){const data=await verifyImportedReview(res,b,o,current);current();setReport(data);setImportPins({baseline:b.pin,order:o.pin});}
+      else if(action==='preview'){const data=await res.json();current();setReport(data);}
+      else if(action==='sheet'){const blob=await res.blob();current();setImage(URL.createObjectURL(blob));}
+      else{const blob=await res.blob();current();const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='orden-documental-borrador.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+    }catch(e){if(scope.current.generation===generation&&!controller.signal.aborted&&currentBaseline.current===base)setError(e.message);}finally{if(scope.current.generation===generation&&currentBaseline.current===base){scope.current.controller=null;setBusy(false);}}
   }
   return <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
     <Typography variant="h6">Orden de cambio documental</Typography>
     <Typography variant="body2">Aplica instrucciones controladas a IDs del contrato base. DX/DY son metros en coordenadas de proyecto, ROTACION es absoluta en grados. No interpreta instrucciones ambiguas ni elige trayectorias.</Typography>
+    <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
+      <Button variant={mode==='controlled'?'contained':'outlined'} onClick={()=>chooseMode('controlled')}>Instrucciones controladas</Button>
+      <Button variant={mode==='import'?'contained':'outlined'} onClick={()=>chooseMode('import')}>Importar orden JSON (solo revisión)</Button>
+    </Stack>
+    {mode==='controlled'?<>
     <Button disabled={!baseline||busy} onClick={()=>{setCommands('MOVER ELE-002 DX -0.3 DY 0.2\nRUTA ELE-003 (2,2); (2,3.8); (7.7,3.8); (7.7,2.2)');setRevision('B');setSource('Ejemplo de decisión documental explícita');reset();}}>Cargar orden de ejemplo</Button>
     <TextField multiline minRows={4} label="Instrucciones controladas" value={commands} disabled={busy} placeholder={'MOVER ELE-002 DX -0.3 DY 0.2\nETIQUETA RES-002 "Zona nueva"'} onChange={e=>{setCommands(e.target.value);reset();}}/>
     <Typography variant="caption">Comandos: MOVER ID DX n DY n; RUTA ID (x,y); (x,y); ROTACION ID n; ESPESOR ID n; ETIQUETA ID "texto"; ELIMINAR ID. Una acción por ID por orden.</Typography>
     <TextField label="Revisión resultante" value={revision} disabled={busy} onChange={e=>{setRevision(e.target.value);reset();}}/>
     <TextField label="Referencia de la decisión" value={source} disabled={busy} onChange={e=>{setSource(e.target.value);reset();}}/>
     <Button variant="contained" disabled={!baseline||!commands.trim()||!source.trim()||!revision.trim()||busy} onClick={()=>run('preview')}>Interpretar orden y proponer delta</Button>
+    </>:<Stack spacing={1}>
+      <Alert severity="info">Selecciona la orden JSON original de hasta 256 KiB y el contrato base actual. La huella de entrega es opcional; la coincidencia no autentica al autor. Esta importación sólo prepara revisión, no genera ni confirma láminas.</Alert>
+      <Button component="label" variant="outlined" disabled={!baseline}>Orden JSON seleccionada<input ref={inputRef} type="file" accept=".json,application/json" hidden aria-label="Orden JSON seleccionada" onChange={e=>{reset();setOrderFile(e.target.files?.[0]||null);setPermission(false);setOrderExpected('');}}/></Button>
+      <Typography variant="body2">{orderFile?.name||'Sin orden seleccionada'}</Typography>
+      <FormControlLabel control={<Checkbox checked={permission} disabled={!baseline||!orderFile} onChange={e=>{reset();setPermission(e.target.checked);}}/>} label="Autorizo leer y revisar estos dos archivos seleccionados"/>
+      <TextField label="SHA-256 de contrato base (opcional)" value={baselineExpected} onChange={e=>{reset();setBaselineExpected(e.target.value);}}/>
+      <TextField label="SHA-256 de orden (opcional)" value={orderExpected} onChange={e=>{reset();setOrderExpected(e.target.value);}}/>
+      <Button variant="contained" disabled={!baseline||!orderFile||!permission||busy} onClick={()=>run('import')}>Revisar orden JSON exacta</Button>
+      {importPins&&<Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Contrato base SHA-256: {importPins.baseline.sha256} · Orden SHA-256: {importPins.order.sha256}</Typography>}
+    </Stack>}
     {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
     {report&&<Stack spacing={1}>
       <Typography variant="h6">{report.evidence.length} operaciones propuestas · {report.delta.baseline_revision} → {report.delta.current_revision}</Typography>
@@ -45,12 +76,12 @@ export default function ChangeOrder({baseline}){
       </Paper>)}
       {report.delta.sheets.map((s,i)=><Stack direction="row" alignItems="center" spacing={1} key={i}>
         <Typography variant="body2">{s.level} · {s.discipline} · {statuses[s.status]}</Typography>
-        {s.after&&s.status!=='retain_previous_sheet'&&<Button disabled={busy} onClick={()=>run('sheet',s)}>Ver borrador</Button>}
+        {mode==='controlled'&&s.after&&s.status!=='retain_previous_sheet'&&<Button disabled={busy} onClick={()=>run('sheet',s)}>Ver borrador</Button>}
       </Stack>)}
       {image&&<Box component="img" src={image} alt="Vista previa de orden documental" sx={{width:'100%',border:'1px solid #ccc'}}/>}
       <Alert severity="warning">{report.limitations.join(' ')}</Alert>
-      <FormControlLabel control={<Checkbox checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>} label="Confirmo las operaciones propuestas como documentación, no diseño técnico."/>
-      <Button variant="contained" disabled={!confirmed||busy} onClick={()=>run('export')}>Exportar láminas afectadas y nuevo contrato</Button>
+      {mode==='controlled'?<> <FormControlLabel control={<Checkbox checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>} label="Confirmo las operaciones propuestas como documentación, no diseño técnico."/>
+      <Button variant="contained" disabled={!confirmed||busy} onClick={()=>run('export')}>Exportar láminas afectadas y nuevo contrato</Button></>:<Alert severity="warning">Orden importada en revisión únicamente. No habilita confirmación ni exportación.</Alert>}
     </Stack>}
   </Stack></Paper>;
 }
