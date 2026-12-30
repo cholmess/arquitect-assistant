@@ -11,3 +11,5 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;margin:.8rem 0 2r
 .patio-body{margin-top:1.2rem}.patio-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;margin:1rem 0}.patio-counts div{display:flex;flex-direction:column;gap:.35rem;padding:.75rem;border:1px solid var(--line);border-radius:.4rem;font-size:.86rem}.patio-counts b{color:var(--sea);font-size:1.6rem;line-height:1}
 .patio-sheet-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;align-items:baseline}.patio-body figure img{max-height:none;width:100%;height:auto}.patio-body figure a{display:block}
 @media(max-width:740px){.patio-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.patio-sheet-title{display:block}}
+
+.patio-revision-images article{padding:.85rem}.patio-revision-images figure img{max-height:none}
