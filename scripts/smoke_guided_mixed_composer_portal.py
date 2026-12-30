@@ -10,7 +10,98 @@ from app.core.cad_revision import proposal_id
 from generate_mixed_native_training import files as public_training
 from smoke_exact_response import ControlledResponse
 
-def run():
+def run_bulk_scope(browser,base,token,generated):
+    """Actual synthetic multi-page mixed inventory; export declarations only."""
+    import ifcopenshell,ifcopenshell.api
+    idx=json.loads(generated['SOURCE-INDEX.json']);model=ifcopenshell.file.from_string(generated['training-mixed.ifc'].decode())
+    extras=[ifcopenshell.api.run("root.create_entity",model,ifc_class="IfcWall",name="Synthetic unrepresented occurrence %03d"%i) for i in range(104)]
+    ifcopenshell.api.run("spatial.assign_container",model,products=extras,relating_structure=model.by_id(idx['storey']['step_id']))
+    raw=model.to_string().encode();template=generated['training-paper.dxf']
+    page=browser.new_page(accept_downloads=True,viewport={'width':390,'height':844});page.set_default_timeout(30000)
+    calls=[];errors=[]
+    page.on('request',lambda r:calls.append(r.url) if r.method=='POST' else None)
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(base+'/#'+token);page.locator('#mixed-compose-panel > summary').press('Space')
+    def upload(id,name,data):page.locator('#'+id).set_input_files({'name':name,'mimeType':'application/octet-stream','buffer':data})
+    def btn(title):return page.get_by_role('button',name=title,exact=True)
+    upload('mc-source','synthetic-pages.ifc',raw);upload('mc-template','training-paper.dxf',template)
+    page.locator('#mc-tags').select_option('yes');btn('Leer inventario mixto exacto').click();page.locator('#mc-observed').wait_for(timeout=60000)
+    page.locator('#mc-mode').select_option('block');page.locator('#mc-decisions').wait_for()
+    inventory=json.loads(page.locator('#mc-inventory-json').text_content())
+    assert inventory['source_inventory']['source']['sha256']==native.sha(raw)
+    project=page.locator('#mc-project')
+    for k,val in [('ID de receta','SYN-PAGE'),('Referencia de marco SI','Synthetic explicit local SI'),('Código de proyecto','DEMO-PAGE'),('Título del proyecto','Synthetic page choices'),('Oficina','Training office'),('Propósito documental','DEMO ONLY')]:project.get_by_label(k,exact=True).fill(val)
+    project.get_by_label('Declaro marco SI común sin transformar coordenadas').check();project.get_by_label('Formato de papel').select_option('A3');project.get_by_label('Escala 1:n').select_option('50')
+    def view(j,vid,role,palette,sid):
+        btn('Añadir vista explícita').click();v=page.locator('#mc-views > fieldset').nth(j)
+        for k,val in [('ID de vista',vid),('ID de rol declarado, sin espacios (ej. arquitectura-corte)',role),('Plano Z (m)','1.2'),('Banda inferior (m)','0'),('Banda superior (m)','3'),('Alias de nivel de lámina','Training Level'),('Código de lámina',sid),('Título de lámina','Synthetic '+sid),('Revisión de lámina','DEMO-R0'),('Fecha de lámina','2000-01-01'),('Preparado por','Training operator')]:v.get_by_label(k,exact=True).fill(val)
+        v.get_by_label('Nivel exacto STEP/GUID').select_option(str(idx['storey']['step_id']));v.get_by_label('Tipo de vista').select_option('section')
+        v.get_by_label('Rol de presentación (no clasifica IFC)').select_option(palette);v.get_by_label('Contexto explícito').select_option('none');v.get_by_label('Etiquetas en esta vista').select_option('some')
+        return v
+    ar=view(0,'AR','synthetic-one','arquitectura','DEMO-A01');eq=view(1,'EQ','synthetic-two','otra','DEMO-E01')
+    def filter(v,s):v.get_by_label('Filtrar ocurrencias visibles por STEP, GUID o clase (no selecciona)',exact=True).fill(s)
+    def shown(v):return {int(x) for x in v.locator('input[data-occ-step]').evaluate_all("xs=>xs.map(x=>x.value)")}
+    def checked(v):return {int(x) for x in v.locator('input[data-occ-step]:checked').evaluate_all("xs=>xs.map(x=>x.value)")}
+    def selected(v):return {int(line.split(' · ')[0].split()[1]) for line in v.locator('.mc-occ-selected').text_content().splitlines() if line}
+    def bulk(v,add=True):return v.locator('.mc-occ-bulk button').nth(0 if add else 1)
+    def choose_tag(v,element,tag):
+        filter(v,element['guid']);bulk(v).press('Enter')
+        row=v.get_by_role('group',name='STEP '+str(element['step_id'])+' · Tag '+tag,exact=True)
+        assert not row.get_by_label('Incluir este Tag literal').is_checked()
+        row.get_by_label('Incluir este Tag literal').check();row.get_by_label('Modo de colocación').select_option('bbox_center_offset')
+        row.get_by_label('X (m)',exact=True).fill('0.25');row.get_by_label('Y (m)',exact=True).fill('0.55');row.get_by_label('Altura de texto (m)').fill('0.12')
+        return row
+    gear,other=idx['equipment']
+    tag=choose_tag(ar,gear,'DEMO-E01');eqtag=choose_tag(eq,other,'DEMO-E02')
+    assert selected(ar)=={gear['step_id']} and selected(eq)=={other['step_id']}
+    filter(ar,'');first=shown(ar);assert len(first)==50 and gear['step_id'] in first
+    assert '49' in bulk(ar).inner_text();bulk(ar).click();assert selected(ar)==first and checked(ar)==first
+    assert tag.get_by_label('X (m)',exact=True).input_value()=='0.25' and selected(eq)=={other['step_id']}
+    ar.get_by_role('button',name='Página siguiente de ocurrencias').click();second=shown(ar);assert len(second)==50 and not checked(ar)
+    bulk(ar).press('Space');assert selected(ar)==first|second and checked(ar)==second
+    ar.get_by_role('button',name='Página siguiente de ocurrencias').click();third=shown(ar);assert len(third)==7
+    bulk(ar).click();assert selected(ar)==first|second|third and selected(eq)=={other['step_id']}
+    bulk(ar,False).click();assert selected(ar)==first|second and not checked(ar)
+    # Filter without dispatching the input event: stale displayed page refuses.
+    ar.get_by_label('Filtrar ocurrencias visibles por STEP, GUID o clase (no selecciona)',exact=True).evaluate("el=>el.value='IfcWall'")
+    bulk(ar).click();assert selected(ar)==first|second
+    expect(page.locator('#mc-error')).to_contain_text('La página o las identidades mostradas')
+    # Stale visible row identity cannot change either view.
+    ar.locator('input[data-occ-step]').first.evaluate("el=>el.dataset.occStep='999999'")
+    (bulk(ar,False) if checked(ar) else bulk(ar)).click();assert selected(ar)==first|second and selected(eq)=={other['step_id']}
+    expect(page.locator('#mc-error')).to_contain_text('La página o las identidades mostradas')
+    # Remove the selected literal explicitly; only its Tag choice disappears.
+    filter(ar,gear['guid']);bulk(ar,False).click();assert selected(ar)==(first|second)-{gear['step_id']} and tag.count()==0
+    assert eqtag.get_by_label('X (m)',exact=True).input_value()=='0.25' and eqtag.get_by_label('Incluir este Tag literal').is_checked()
+    # Preserve an off-page explicit selection while filtering out all rows.
+    filter(ar,'NO-SUCH');assert not shown(ar) and bulk(ar).is_disabled() and selected(ar)
+    ar.get_by_label('Etiquetas en esta vista').select_option('none')
+    # Actual exact serialized choices include all offpage IDs in inventory order.
+    t=page.locator('#mc-template-form');req=idx['template_request_choices'];plac=idx['placement_choices']
+    t.get_by_label('Lámina de muestra para valores de viñeta').select_option('DEMO-A01')
+    t.get_by_label('INSERT de bloque observado').select_option(req['insert_handle'])
+    for handle in req['static_text_handles']:t.locator('input[type=checkbox][value="'+handle+'"]').check()
+    record=next(x for x in inventory['template']['catalog']['candidates'] if x['insert_handle']==req['insert_handle'])
+    for field in req['fields']:
+        if field['role']=='paper':continue  # block mode does not bind paper field
+        tag=next(x for x in record['field_tags'] if x['tag']==field['tag']);t.get_by_label(tag['tag']+' · '+tag['handle'],exact=True).select_option(field['role'])
+    t.get_by_label('Confirmo que la selección es papelería documental neutra, no aprobada').check();t.get_by_label('Confirmo papel en milímetros sin transformación').check()
+    for prefix,value in [('Área reservada de viñeta (mm)',plac['reserved_rect_mm']),('Viewport de modelo (mm)',plac['viewport_rect_mm'])]:
+        for suffix,x in zip(['X mínima / X','Y mínima / Y','X máxima','Y máxima'],value):t.get_by_label(prefix+' '+suffix,exact=True).fill(str(x))
+    t.get_by_label('Confirmo áreas reservadas y viewport declarados').check()
+    with page.expect_download() as event:btn('Descargar decisiones actuales sin confirmar').click()
+    choices=json.loads(event.value.path().read_bytes())
+    assert choices['views'][0]['selected_step_ids']==[m['step_id'] for m in inventory['source_inventory']['nonopening_elements'] if m['step_id'] in selected(ar)]
+    assert choices['views'][1]['selected_step_ids']==[other['step_id']] and len(choices['views'][1]['literal_tag_labels'])==1
+    assert choices['views'][0]['literal_tag_labels']==[] and choices['views'][0]['context_view_ids']==[] and choices['views'][1]['context_view_ids']==[]
+    assert len(calls)==1 and calls[0].endswith('/mixed-inventory') and not errors
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0')
+    upload('mc-source','synthetic-pages.ifc',raw+b' ')
+    assert page.locator('#mc-decisions').is_hidden() and page.locator('#mc-views > fieldset').count()==0
+    page.close()
+    print('PASS mixed per-view page scope: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
+
+def run(bulk_only=False):
     generated=public_training(False);source=generated['training-mixed.ifc'];template=generated['training-paper.dxf'];idx=json.loads(generated['SOURCE-INDEX.json'])
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];token=secrets.token_urlsafe(32);base=f'http://127.0.0.1:{port}'
     app=create_app(hashlib.sha256(token.encode()).hexdigest(),port=port)
@@ -24,7 +115,10 @@ def run():
         with sync_playwright() as p:
             opts={'headless':True}
             if os.getenv('CHROMIUM_PATH'):opts['executable_path']=os.environ['CHROMIUM_PATH']
-            b=p.chromium.launch(**opts);page=b.new_page(accept_downloads=True,viewport={'width':390,'height':844});page.set_default_timeout(30000);urls=[]
+            b=p.chromium.launch(**opts)
+            run_bulk_scope(b,base,token,generated)
+            if bulk_only:b.close();return
+            page=b.new_page(accept_downloads=True,viewport={'width':390,'height':844});page.set_default_timeout(30000);urls=[]
             page.on('request',lambda r:urls.append(r.url));page.goto(base+'/#'+token);page.locator('#mixed-compose-panel > summary').press('Space')
             btn=lambda title:page.get_by_role('button',name=title,exact=True)
             def dl(label):
@@ -112,12 +206,12 @@ def run():
             # focuses its group rather than pretending readiness.
             ar=page.locator('#mc-views > fieldset').nth(0);eqv=page.locator('#mc-views > fieldset').nth(1)
             ar_group=ar.locator('.mc-group').first;eq_group=eqv.locator('.mc-group').first
-            ar_group.locator('summary').press('Space');assert not ar_group.evaluate('e=>e.open')
-            expect(ar_group.locator('summary')).to_contain_text('AR · 1 ocurrencia')
-            ar_group.locator('summary').press('Enter');assert ar_group.evaluate('e=>e.open')
+            ar_group.locator(':scope > summary').press('Space');assert not ar_group.evaluate('e=>e.open')
+            expect(ar_group.locator(':scope > summary')).to_contain_text('AR · 1 ocurrencia')
+            ar_group.locator(':scope > summary').press('Enter');assert ar_group.evaluate('e=>e.open')
             expect(ar.locator('input[type=checkbox][value="'+str(idx['wall']['step_id'])+'"]')).to_be_checked()
-            ar.get_by_label('Título de lámina',exact=True).fill('');ar_group.locator('summary').press('Space')
-            expect(ar_group.locator('summary')).to_contain_text('decisiones pendientes')
+            ar.get_by_label('Título de lámina',exact=True).fill('');ar_group.locator(':scope > summary').press('Space')
+            expect(ar_group.locator(':scope > summary')).to_contain_text('decisiones pendientes')
             before=len([url for url in urls if url.endswith('/mixed-compose-preview')]);btn('Revisar candidata de vistas mixtas').click()
             expect(page.locator('#mc-error')).to_contain_text('Título de lámina');assert ar_group.evaluate('e=>e.open')
             expect(ar.get_by_label('Título de lámina',exact=True)).to_be_focused()
@@ -129,8 +223,8 @@ def run():
             expect(role_input).to_be_focused();assert len([url for url in urls if url.endswith('/mixed-compose-preview')])==before
             role_input.fill('architecture-cut')
             ar.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();assert not ar_group.evaluate('e=>e.open')
-            expect(ar_group.locator('summary')).to_be_focused()
-            eqv.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();expect(eq_group.locator('summary')).to_contain_text('EQ · 2 ocurrencias')
+            expect(ar_group.locator(':scope > summary')).to_be_focused()
+            eqv.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();expect(eq_group.locator(':scope > summary')).to_contain_text('EQ · 2 ocurrencias')
             project.get_by_role('button',name='Contraer proyecto y marco',exact=True).click()
             for title in ('Contraer selección de papelería','Contraer regiones y viewport','Contraer opciones y confirmaciones'):t.get_by_role('button',name=title,exact=True).click()
             assert page.locator('#mc-form .mc-group[open]').count()==0
@@ -144,6 +238,18 @@ def run():
             r=json.loads(review);assert r['status']=='composition_review_required' and r['label_geometry_placement_verified'] is False and r['professional_approval'] is False
             assert [l['tag'] for l in r['candidate']['recipe']['literal_tag_labels']['labels']]==['DEMO-E01','DEMO-E02']
             expect(page.locator('#mc-compose')).to_be_disabled()
+            # Filter navigation changes display only; exact composition review
+            # survives until the explicitly selected occurrence changes.
+            ar_group.locator(':scope > summary').press('Enter')
+            f=ar.get_by_label('Filtrar ocurrencias visibles por STEP, GUID o clase (no selecciona)',exact=True)
+            prior_posts=len([u for u in urls if u.endswith('/mixed-compose-preview')])
+            f.fill('NO-SUCH-ROW');expect(page.locator('#mc-review-section')).to_be_visible()
+            f.fill(idx['wall']['guid']);expect(page.locator('#mc-review-section')).to_be_visible()
+            ar.locator('.mc-occ-bulk button').nth(1).click();expect(page.locator('#mc-review-section')).to_be_hidden()
+            assert not page.locator('#mc-confirm').is_checked()
+            ar.locator('.mc-occ-bulk button').nth(0).click();assert len([u for u in urls if u.endswith('/mixed-compose-preview')])==prior_posts
+            assert ar.locator('input[data-occ-step]:checked').count()==1
+            ar.get_by_role('button',name='Contraer edición de esta vista',exact=True).click()
             fake={'raw':review}
             def transport(route):route.fulfill(status=200,content_type='application/json',body=fake['raw'])
             page.route('**/mixed-compose-preview',transport)
@@ -205,4 +311,4 @@ def run():
             b.close()
         print('PASS guided public synthetic form-only scope→exact candidate→separate typed plan/consent→2 sheets/24 lines/2 literal Tags; advanced exact fallback and missing-decision diagnostics, 11 rehashed attacks, stale held response and partial manual/composer handoff isolated, explicit keyboard collapse and missing-hidden-field focus, no storage/external/approval.')
     finally:server.should_exit=True;thread.join(timeout=5)
-if __name__=='__main__':run()
+if __name__=='__main__':run(bulk_only='--bulk-only' in sys.argv)

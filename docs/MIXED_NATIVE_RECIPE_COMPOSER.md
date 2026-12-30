@@ -25,6 +25,15 @@ choices are preselected.
   `telecomunicaciones` are distinct presentation roles, not inferred IFC
   classes or engineering scopes; legacy `hvac` is unchanged. The existing
   unique palette, explicit occurrence and no-overlap rules remain in force.
+  Each view has 50-row pages and an optional literal STEP/GUID/class filter.
+  After reviewing a page, explicit add/remove acts only on the visible rows
+  of that view, with an all-or-nothing cap of 3500. All selected identities
+  can be inspected in inventory order and survive display-only filtering and
+  pagination. Other views, off-page choices and their existing Tag decisions
+  are not changed. Removing a selected occurrence removes its own Tag
+  decision; adding an occurrence never selects a Tag, role or context. A
+  stale display is refused; an actual mutation invalidates the previous
+  composition review, bundle and handoff.
 - If desired, select authored Tags only on their primary view and declare
   absolute anchor or emitted-bbox center offsets and a height. The form
   displays the measured literal; no inferred identifier or placement.

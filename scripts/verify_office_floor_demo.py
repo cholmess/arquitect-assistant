@@ -51,7 +51,7 @@ def qa_inputs(files):
          "fields":[{**f,"value":vals[f["role"]]} for f in selected["fields"]]}
     preview=native.cad_execution.run("office_titleblock_preview",{"request":req},[template])
     assert index["placement_choices"]["confirm_reserved_area"] is False
-    recipe={"schema":native.RECIPE,"recipe_id":"DEMO-PATIO-QA","source":i["source"],"inventory_raw":work.ident(inv),
+    recipe={"schema":native.RECIPE,"recipe_id":"DEMO-PATIO-QA-B" if index.get("synthetic_revision")=="B" else "DEMO-PATIO-QA","source":i["source"],"inventory_raw":work.ident(inv),
             "declaration_raw":work.ident(declaration),"native_template":{"name":demo.TEMPLATE,**work.ident(template)},
             "paper":"A3","scale":50,"native_titleblock":{"schema":"ifc-office-template/v1","request":req,
                 "confirmation_sha256":preview["confirmation_sha256"],"placement":{**index["placement_choices"],"confirm_reserved_area":True}},
@@ -118,11 +118,11 @@ def oracle(archive,plan,receipt,index):
             ins,=doc.layouts.get("LAMINA").query("INSERT")
             attrs={a.dxf.tag:a.dxf.text for a in ins.attribs}
             assert attrs["TITLE"]==choices["sheet"]["title"] and attrs["SHEET"]==choices["sheet"]["sheet_id"]
-            assert attrs["PURPOSE"]==demo.PROJECT["purpose"] and attrs["SCALE"]=="1:50"
+            assert attrs["PURPOSE"]==demo.PROJECT["purpose"] and attrs["SCALE"]=="1:50" and attrs["REV"]==choices["sheet"]["revision"]
             with fitz.open(stream=z.read(pp),filetype="pdf") as pdf:
                 assert len(pdf)==1
                 page=pdf[0];text=page.get_text()
-                for value in [choices["sheet"]["title"],choices["sheet"]["sheet_id"],"FICTICIO / NO CONSTRUIR","BORRADOR DOCUMENTAL","1:50",*seen_labels.values()]:
+                for value in [choices["sheet"]["title"],choices["sheet"]["sheet_id"],"FICTICIO / NO CONSTRUIR","BORRADOR DOCUMENTAL","1:50",choices["sheet"]["revision"],*seen_labels.values()]:
                     assert value in text
                 # Check actual visible tag text doesn't overlap other tag
                 # text or the sheet title/header; not printer/pixel proof.

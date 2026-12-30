@@ -17,6 +17,7 @@ from app.core import drawing_production_work_order as work, large_specialty as d
 from app.core import space_membership_worklist, plan_compiler as compiler
 from app.core.cad_revision import proposal_id
 from app.core.ifc_runtime import IFCWorkerError, _capture_worker, kernel_slot
+from app.core.large_selected_worker_errors import SelectedOperationFailure, WORKER_REJECTIONS
 
 INVENTORY="large-selected-ifc-occurrence-inventory/v1"
 DECLARATION="large-selected-ifc-view-declaration/v1"
@@ -267,13 +268,21 @@ def prepare(name,blob,inventory_raw,declaration_raw):
     try:
         with kernel_slot():
             reply=_capture_worker(cmd,struct.pack("!I",len(declaration_raw))+declaration_raw+blob,MAX_WALL,MAX_REPLY+1)
-        require(bool(reply),"Selected geometry worker returned no proof.")
-        result=work.decode(bytes(reply[1:]),MAX_REPLY)
-        if reply[:1]==b"E":raise ValueError(result.get("error","Bounded selected geometry failed."))
-        require(reply[:1]==b"J","Unexpected selected geometry worker output.")
-        actual,geometry=_validate_result(result,src,inv,declaration_raw,wanted)
     except IFCWorkerError as exc:
-        raise ValueError("Bounded selected geometry worker could not complete extraction.") from exc
+        raise SelectedOperationFailure(exc.reason_code) from None
+    try:
+        require(isinstance(reply,(bytes,bytearray)) and 1<len(reply)<=MAX_REPLY+1,"Invalid selected worker frame.")
+        if reply[:1]==b"E":
+            rejection=work.decode(bytes(reply[1:]),512)
+            require(work.exact(rejection,("reason_code",)) and isinstance(rejection["reason_code"],str)
+                    and rejection["reason_code"] in WORKER_REJECTIONS,"Invalid selected worker rejection.")
+            raise SelectedOperationFailure(rejection["reason_code"])
+        require(reply[:1]==b"J","Unexpected selected geometry worker output.")
+        result=work.decode(bytes(reply[1:]),MAX_REPLY)
+        actual,geometry=_validate_result(result,src,inv,declaration_raw,wanted)
+    except SelectedOperationFailure:raise
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,RecursionError):
+        raise SelectedOperationFailure("invalid_response") from None
     v=c["view"]
     excluded=[]
     for step,m in sorted(idx.items()):

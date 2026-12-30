@@ -166,7 +166,15 @@ The result is a bounded stored ZIP with an exact independent receipt; the
 browser checks source/preview bindings, scope, ZIP members/CRC and byte hashes
 before separate user-chosen downloads of the ZIP and receipt. Neither action
 asserts professional approval, source authorship, technical design or submission.
-The existing controlled-instruction workflow remains separate.
+The existing controlled-instruction workflow remains separate. The generated exact receipt JSON is supported by the project's
+**Inspeccionar recibo JSON** workflow. Keep the receipt, ZIP, baseline, order and
+preview in the authorized local folder. Return to the intended project, choose
+the correct requirement and revision, inspect the receipt and explicitly select
+**Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos**
+for that exact destination, then **Adjuntar como recibido**. The receipt does not embed a project revision or
+prove this association; the project retains only file metadata and raw SHA.
+No ZIP or source is reread by the receipt inspector, and no applicability,
+review, approval or submission is recorded automatically.
 The source reference and hash do not authenticate a professional or confer approval.
 
 For an explicit manual API review instead, the existing trusted local application

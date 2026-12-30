@@ -1,7 +1,6 @@
 """Offline static browser demo: exact synthetic witnesses, no network API."""
 import functools,hashlib,http.server,json,os,threading,zipfile,io
 from pathlib import Path
-from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
 STATIC=ROOT/"frontend/public/demo"
@@ -9,9 +8,16 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def ident(b):return {"bytes":len(b),"sha256":digest(b)}
 def load(path):return json.loads(path.read_bytes())
 def verify_assets():
+    from static_patio_revision_exhibit import verify_static as verify_revision
+    assert verify_revision()["retained_prior_native_artifacts"]==0
     from static_patio_exhibit import verify_static
     assert verify_static()["counts"]=={"verified_sheets":3,"verified_artifacts":6,"source_tagged_segments":336,"verified_literal_tag_labels":12}
     d=STATIC/"assets/documentary";n=STATIC/"assets/native"
+    # Fixed reviewed synthetic manifests, not an arbitrary self-resealed package.
+    assert digest((d/"manifest.json").read_bytes())=="4c24d9e54c013c2b4164a8ee666d598ef67c13b964356c39db1f60ca401a3b5b"
+    assert digest((n/"manifest.json").read_bytes())=="220ed45b2f8ee118eaeadcd4860ef30c362291efc9e131f1dea136a8ef61b65a"
+    assert digest((d/"proyecto-recibido.json").read_bytes())=="6611b0ac85f158c00d7350605b72f3f2426a435c6bc741ebedc2f943b157652d"
+    assert (d/"source-lumen.zip").read_bytes()==(ROOT/"frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip").read_bytes()
     md=load(d/"manifest.json");mn=load(n/"manifest.json")
     assert md["precomputed"] and md["synthetic"] and not md["live_processing"]
     for folder,records in ((d,md["artifacts"]),(n,mn["files"])):
@@ -36,6 +42,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 
 def run():
+    from playwright.sync_api import sync_playwright
     verify_assets()
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=STATIC))
     t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
@@ -77,6 +84,16 @@ def run():
                     with page.expect_download() as dl:page.get_by_role("link",name=label,exact=True).click()
                     assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio"/filename).read_bytes()
                 summary.focus();summary.press("Enter");assert patio.get_attribute("open") is None
+                revision=page.locator("#patio-revision details");assert revision.get_attribute("open") is None
+                rv_summary=revision.locator("summary");rv_summary.focus();rv_summary.press("Enter")
+                assert revision.get_attribute("open") is not None
+                assert page.locator("#patio-revision img").count()==2 and page.locator("#patio-revision img").evaluate_all("xs=>xs.every(i=>i.complete&&i.naturalWidth===1429&&i.naturalHeight===1011)")
+                assert page.get_by_text("0 bytes de artefactos históricos conservados como actuales",exact=False).is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                for label,filename in (("Patio A/B · registro exacto de comparación","revision-register.json"),("Patio B · archivo nuevo","current/native-demo.zip"),("Patio A/B · manifiesto y procedencia","revision-exhibit.json")):
+                    with page.expect_download() as dl:page.get_by_role("link",name=label,exact=True).click()
+                    assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio-revision"/filename).read_bytes()
+                rv_summary.focus();rv_summary.press("Enter");assert revision.get_attribute("open") is None
                 assert page.get_by_text("Recibido · sin revisar",exact=True).count()==1
                 assert not errors and all(method=="GET" and url.startswith(base+"/") and "/api/" not in url for method,url in seen),seen
                 assert page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0
@@ -84,6 +101,6 @@ def run():
                     page.goto(base+"/");page.screenshot(path=f"/tmp/edivetra-static-{width}.png",full_page=True)
                 page.close()
             browser.close()
-        print("PASS: static synthetic evidence hashes, Patio exact three-sheet archive, actual v1 received-only replay, desktop/mobile keyboard navigation, byte-exact downloads, no requests outside static origin, no storage")
+        print("PASS: static synthetic evidence hashes, Patio exact three-sheet and A/B revision archive, actual v1 received-only replay, desktop/mobile keyboard navigation, byte-exact downloads, no requests outside static origin, no storage")
     finally:server.shutdown();t.join(timeout=5)
 if __name__=="__main__":run()

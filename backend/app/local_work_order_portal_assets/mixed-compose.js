@@ -2,7 +2,7 @@
 // Explicit form-first mixed-source composition. No inferred choices, no
 // geometry planner or derivative writer. The separate runner owns execution.
 window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,dParse,dKeys,dEq,dCount,dTuple,download,validateSource,validateTemplateInventory,validateNativeTemplate,otherBusy,setBusy,useCandidate,invalidateHandoff})=>{
- const $=id=>document.getElementById(id),M=1024*1024,MAX=8*M,CHOICES=512*1024;
+ const $=id=>document.getElementById(id),M=1024*1024,MAX=8*M,CHOICES=512*1024,OCC_PAGE=50,OCC_MAX=3500;
  const LIM=[
   "One exact original IFC and template. No automatically selected storey, occurrence, view, palette role, context, plane, sheet, Tag, label position or template entity.",
   "Fill only measured source identities and explicitly repeated fields from reviewed source-view and template catalogues. Literal Tag text only from an explicitly chosen eligible authored occurrence.",
@@ -37,7 +37,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   $('mc-compose').disabled=lock||!preview||!$('mc-confirm').checked;$('mc-use-bundle').disabled=lock||!bundle;
   $('mc-download-inventory').disabled=!inventory;$('mc-download-bundle').disabled=!bundle;
   const profileLock=lock||!inventory||!templateControls||$('mc-advanced').checked;
-  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;summaries();
+  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;for(const v of views)occurrenceControls(v);summaries();
  }
  function clearReview(){invalidateHandoff();preview=bundle=null;$('mc-confirm').checked=false;$('mc-review-section').hidden=true;$('mc-result').hidden=true;$('mc-review-json').textContent='';$('mc-diagnostics').textContent='';$('mc-summary').textContent='';$('mc-confirm-sha').textContent='';}
  function clearProfile(){profileBusy=false;pendingProfile=null;$('mc-profile-preview').hidden=true;$('mc-profile-json').textContent='';$('mc-profile-status').textContent='';}
@@ -67,7 +67,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  function summary(g,description,pending){if(!g)return;g.summary.textContent=g.title+' · '+description+(pending?' · '+pending:' · sin verificar');g.summary.classList.toggle('mc-pending',!!pending);}
  function summaries(){
   if(project?.group){const p=project,missing=[p.recipe,p.frame,p.paper,p.scale,p.code,p.title,p.office,p.purpose].filter(e=>!filled(e)).length+(!p.frameConfirm.checked?1:0);summary(p.group,(p.recipe.value||'sin ID')+' · '+(p.paper.value||'formato pendiente')+' / '+(p.scale.value?'1:'+p.scale.value:'escala pendiente'),missing?missing+' decisiones pendientes':'');}
-  for(const v of views){if(!v.group)continue;const n=ticks(v.occ).length,labels=[...v.tagsMap.values()].filter(x=>x.choose.checked).length,cm=v.contextMode.value,lm=v.labelMode.value;let missing=[v.id,v.role,v.storey,v.mode,v.z,v.lo,v.hi,v.palette,v.contextMode,v.labelMode,...Object.values(v.sheet)].filter(e=>!filled(e)).length+(n?0:1);if(cm==='some'&&!ticks(v.context).length)missing++;if(lm==='some'){if(!labels)missing++;for(const a of v.tagsMap.values())if(a.choose.checked)missing+=[a.p,a.x,a.y,a.h].filter(e=>!filled(e)).length;}
+  for(const v of views){if(!v.group)continue;const n=v.selected.size,labels=[...v.tagsMap.values()].filter(x=>x.choose.checked).length,cm=v.contextMode.value,lm=v.labelMode.value;let missing=[v.id,v.role,v.storey,v.mode,v.z,v.lo,v.hi,v.palette,v.contextMode,v.labelMode,...Object.values(v.sheet)].filter(e=>!filled(e)).length+(n?0:1);if(cm==='some'&&!ticks(v.context).length)missing++;if(lm==='some'){if(!labels)missing++;for(const a of v.tagsMap.values())if(a.choose.checked)missing+=[a.p,a.x,a.y,a.h].filter(e=>!filled(e)).length;}
    summary(v.group,(v.id.value||'sin ID')+' · '+n+' ocurrencia'+(n===1?'':'s')+' · '+(cm==='none'?'sin contexto':cm==='some'?ticks(v.context).length+' contextos':'contexto pendiente')+' · '+(lm==='none'?'sin Tags':lm==='some'?labels+' Tags':'Tags pendientes'),missing?missing+' decisiones pendientes':'');
   }
   const t=templateControls;if(!t?.groups)return;const fieldCount=t.mode==='flat'?t.paperRows.filter(x=>x.choose.value==='field'&&filled(x.tag)&&filled(x.role)).length:t.fields.filter(x=>filled(x.role)).length,paperChosen=t.paperRows.filter(x=>filled(x.choose)).length;
@@ -126,21 +126,108 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   if(templateControls) setOptions(templateControls.sample,views.filter(v=>v.sheet.sheet_id.value).map(v=>v.sheet.sheet_id.value),templateControls.sample.value);
  }
  function labelRows(v){
-  const selected=new Set(ticks(v.occ).map(Number));
+  const selected=new Set(selectedIds(v));
   for(const [k,row] of v.tagsMap)if(!selected.has(k)){row.box.remove();v.tagsMap.delete(k);}
   for(const k of selected){const t=inventory.tagrows.get(k),m=inventory.members.get(k);if(!t||t.status!=='explicit_choice_required'||!eq(ident(t),ident(m))||v.tagsMap.has(k))continue;
    const box=legend(v.tags,'STEP '+k+' · Tag '+t.tag),choose=input(box,'Incluir este Tag literal','checkbox'),body=node('div',{hidden:true});box.append(body);const p=select(body,'Modo de colocación',[['absolute_xy','Ancla absoluta XY (m)'],['bbox_center_offset','Centro de caja emitida + desplazamiento XY (m)']]),x=input(body,'X (m)','number',{step:'any'}),y=input(body,'Y (m)','number',{step:'any'}),h=input(body,'Altura de texto (m)','number',{step:'any'});choose.addEventListener('change',()=>body.hidden=!choose.checked);v.tagsMap.set(k,{box,choose,p,x,y,h});}
  }
+ function eligibleOccurrences(v){
+  const st=Number(v.storey.value),floor=inventory?.floors.get(st);
+  return floor?.eligible_explicit_direct_storey?[...inventory.members.values()].filter(m=>m.identity_unique&&m.membership==='unique_direct_storey'&&eq(m.storey,sid(floor))):[];
+ }
+ function selectedIds(v){
+  // Exact inventory ordering, not page or button click order.
+  const ids=eligibleOccurrences(v).filter(m=>v.selected.has(m.step_id)).map(m=>m.step_id);
+  need(ids.length===v.selected.size,'La selección de esta vista dejó de coincidir con el inventario exacto.');
+  return ids;
+ }
+ function occurrenceRows(v){
+  const all=eligibleOccurrences(v),filter=v.filter.value,query=filter.trim().toLowerCase();
+  return {all,filter,rows:all.filter(m=>[m.step_id,m.guid,m.type].some(x=>String(x).toLowerCase().includes(query)))};
+ }
+ function occurrenceScope(v,rows,filter){
+  const f=inventory?.floors.get(Number(v.storey.value)),slice=rows.slice(v.occPage*OCC_PAGE,(v.occPage+1)*OCC_PAGE);
+  return {inventory,view:v,rows:slice,filtered:rows.length,filter,
+   fingerprint:canon({source:inventory?.report.source_inventory.source??null,inventory_sha256:inventory?.report.inventory_sha256??null,view:v.key,storey:f?sid(f):null,filter,page:v.occPage,filtered:rows.length,rows:slice.map(ident)}),
+   selection:canon([...v.selected].sort((a,b)=>a-b))};
+ }
+ const occurrenceLock=()=>!access||busy||profileBusy||otherBusy()||!manualAllowed();
+ function occurrenceControls(v){
+  if(!v.occAdd)return;
+  const scope=v.occScope,visible=scope?.rows||[],included=visible.filter(m=>v.selected.has(m.step_id)).length,missing=visible.length-included;
+  const enabled=!!(inventory&&scope?.inventory===inventory&&views.includes(v)&&visible.length&&!occurrenceLock());
+  v.occAdd.textContent='Añadir '+missing+' de esta página a esta vista';
+  v.occRemove.textContent='Quitar '+included+' de esta página de esta vista';
+  v.occAdd.disabled=!enabled||missing===0||v.selected.size+missing>OCC_MAX;v.occRemove.disabled=!enabled||included===0;
+  v.occScopeText.textContent=visible.length?'Vista '+(v.id.value||v.key)+' · rol '+(v.role.value||'por declarar')+' · nivel STEP #'+v.storey.value+' · '+visible.length+' filas en esta página · '+included+' seleccionadas aquí; '+v.selected.size+' en esta vista. Filtro: '+(scope.filter.trim()||'sin filtro')+'.':'Sin ocurrencias elegibles visibles.';
+  v.occLimit.textContent=(v.selected.size+missing>OCC_MAX&&missing?'Límite 3500 de esta vista: quita otras ocurrencias o elige individualmente. ':'')+'Sólo filas visibles de esta vista (máx. 50). Se conservan las selecciones de otras páginas/filtros y otras vistas. No añade contexto ni Tags automáticamente.';
+  v.occPrev.disabled=!inventory||v.occPage===0;v.occNext.disabled=!scope||(v.occPage+1)*OCC_PAGE>=scope.filtered;
+ }
+ function occurrenceDisplayMatches(v,changed=null){
+  if(!inventory||!v.occScope||!views.includes(v))return false;
+  const {rows,filter}=occurrenceRows(v),s=occurrenceScope(v,rows,filter),old=v.occScope,shown=[...v.occ.querySelectorAll('input[data-occ-step]')];
+  return old.inventory===inventory&&old.view===v&&old.fingerprint===s.fingerprint&&old.selection===s.selection&&(!changed||shown.includes(changed))&&shown.length===s.rows.length&&shown.every((el,i)=>el.dataset.occStep===String(s.rows[i].step_id)&&el.value===String(s.rows[i].step_id)&&(el===changed||el.checked===v.selected.has(s.rows[i].step_id)));
+ }
+ function occurrenceStale(v){renderOccurrences(v);$('mc-error').textContent='La página o las identidades mostradas de esta vista cambiaron. Revisa las filas actuales y vuelve a elegir; no se cambió la selección.';}
+ function occurrenceUpdated(v){
+  // Only an actual explicit selection mutation affects composition.
+  labelRows(v);renderOccurrences(v);invalidate();
+ }
+ function bulkOccurrence(v,adding){
+  const control=adding?v.occAdd:v.occRemove;if(control.disabled||occurrenceLock())return;
+  if(!occurrenceDisplayMatches(v)){occurrenceStale(v);return;}
+  const delta=v.occScope.rows.filter(m=>v.selected.has(m.step_id)!==adding).map(m=>m.step_id);
+  if(!delta.length)return;
+  if(adding&&v.selected.size+delta.length>OCC_MAX){$('mc-error').textContent='La página supera el límite de 3500 de esta vista. No se añadió ninguna.';return;}
+  const focused=document.activeElement===control;
+  for(const k of delta){if(adding)v.selected.add(k);else v.selected.delete(k);}
+  occurrenceUpdated(v);
+  if(focused&&control.disabled){const other=adding?v.occRemove:v.occAdd;if(!other.disabled)other.focus();}
+ }
+ function selectedText(v){return selectedIds(v).map(k=>{const t=inventory.members.get(k);return 'STEP '+k+' · '+t.type+' · '+t.guid;}).join('\n');}
+ function renderOccurrences(v){
+  const {all,filter,rows}=occurrenceRows(v);
+  v.occPage=Math.max(0,Math.min(v.occPage,Math.max(0,Math.ceil(rows.length/OCC_PAGE)-1)));
+  v.occScope=occurrenceScope(v,rows,filter);v.occ.replaceChildren();
+  for(const m of v.occScope.rows){
+   const el=input(v.occ,'STEP '+m.step_id+' · '+m.type+' · '+m.guid+(m.representation_declared?'':' · sin representación declarada'),'checkbox',{value:String(m.step_id),checked:v.selected.has(m.step_id)});
+   el.dataset.occStep=String(m.step_id);
+   el.addEventListener('input',e=>e.stopPropagation());
+   el.addEventListener('change',e=>{
+    e.stopPropagation();
+    if(!inventory||!views.includes(v)||!el.isConnected)return;
+    if(!occurrenceDisplayMatches(v,el)){occurrenceStale(v);return;}
+    const was=v.selected.has(m.step_id);
+    if(el.checked===was)return;
+    if(el.checked&&v.selected.size>=OCC_MAX){el.checked=false;$('mc-error').textContent='Máximo 3500 ocurrencias de esta vista.';return;}
+    if(el.checked)v.selected.add(m.step_id);else v.selected.delete(m.step_id);
+    // Preserve keyboard focus instead of replacing the clicked row.
+    labelRows(v);v.occScope.selection=canon([...v.selected].sort((a,b)=>a-b));v.occSelected.textContent=selectedText(v);invalidate();
+   });
+  }
+  v.occCount.textContent=all.length+' ocurrencias directas elegibles; las demás no se seleccionan. '+(rows.length?((v.occPage*OCC_PAGE+1)+'–'+Math.min(rows.length,(v.occPage+1)*OCC_PAGE)+' de '+rows.length+' filas filtradas.'):'Sin filas visibles.');
+  v.occSelected.textContent=selectedText(v);occurrenceControls(v);
+ }
  function occurrenceList(v){
-  v.tagsMap.clear();v.tags.replaceChildren();const st=Number(v.storey.value),eligible=[...inventory.members.values()].filter(m=>m.identity_unique&&m.membership==='unique_direct_storey'&&m.storey?.step_id===st);
-  checkList(v.occ,eligible.map(m=>[m.step_id,'STEP '+m.step_id+' · '+m.type+' · '+m.guid+(m.representation_declared?'':' · sin representación declarada')]));
-  v.occCount.textContent=eligible.length+' ocurrencias directas elegibles; las demás no se seleccionan.';
+  v.selected.clear();v.tagsMap.clear();v.tags.replaceChildren();
+  v.occPage=0;v.filter.value='';renderOccurrences(v);
  }
  function addView(){
-  if(!inventory||views.length>=8)return;invalidate();const box=legend($('mc-views'),'Vista '+(++uid)),groupView=group(box,'Editar vista '+uid),editor=groupView.body,v={box,key:uid,group:groupView,tagsMap:new Map()};views.push(v);
+  if(!inventory||views.length>=8)return;invalidate();const box=legend($('mc-views'),'Vista '+(++uid)),groupView=group(box,'Editar vista '+uid),editor=groupView.body,v={box,key:uid,group:groupView,tagsMap:new Map(),selected:new Set(),occPage:0,occScope:null};views.push(v);
   v.id=input(editor,'ID de vista');v.role=input(editor,'ID de rol declarado, sin espacios (ej. arquitectura-corte)');v.storey=select(editor,'Nivel exacto STEP/GUID',[...inventory.floors.values()].filter(x=>x.eligible_explicit_direct_storey).map(f=>[f.step_id,(f.name||'Sin nombre')+' · STEP '+f.step_id+' · '+f.guid]));
   v.mode=select(editor,'Tipo de vista',[['section','Corte horizontal'],['projection','Proyección en banda']]);v.z=input(editor,'Plano Z (m)','number',{step:'any'});v.lo=input(editor,'Banda inferior (m)','number',{step:'any'});v.hi=input(editor,'Banda superior (m)','number',{step:'any'});
-  const oc=legend(editor,'Ocurrencias primarias explícitas');v.occCount=node('p',{textContent:'Elige un nivel primero.'});oc.append(v.occCount);v.occ=node('div');oc.append(v.occ);v.storey.addEventListener('change',()=>occurrenceList(v));v.occ.addEventListener('change',()=>labelRows(v));
+  const oc=legend(editor,'Ocurrencias primarias explícitas');v.occCount=node('p',{textContent:'Elige un nivel primero.'});oc.append(v.occCount);
+  v.filter=input(oc,'Filtrar ocurrencias visibles por STEP, GUID o clase (no selecciona)','search',{maxLength:160});
+  v.filter.addEventListener('input',e=>{e.stopPropagation();v.occPage=0;renderOccurrences(v);});v.filter.addEventListener('change',e=>e.stopPropagation());
+  const pagination=node('div',{className:'mc-occ-actions'});oc.append(pagination);
+  v.occPrev=button(pagination,'Página anterior de ocurrencias',()=>{if(v.occPage>0){v.occPage--;renderOccurrences(v);}});
+  v.occNext=button(pagination,'Página siguiente de ocurrencias',()=>{if(v.occScope&&(v.occPage+1)*OCC_PAGE<v.occScope.filtered){v.occPage++;renderOccurrences(v);}});
+  const bulk=node('div',{className:'mc-occ-bulk'});bulk.setAttribute('role','region');bulk.setAttribute('aria-label','Selección explícita de la página de esta vista');oc.append(bulk);
+  v.occScopeText=node('p');v.occScopeText.setAttribute('role','status');bulk.append(v.occScopeText);
+  v.occAdd=button(bulk,'Añadir filas de esta página a esta vista',()=>bulkOccurrence(v,true));v.occRemove=button(bulk,'Quitar filas de esta página de esta vista',()=>bulkOccurrence(v,false));v.occLimit=node('p');bulk.append(v.occLimit);
+  v.occ=node('div');v.occ.className='mc-occ-visible';oc.append(v.occ);
+  const chosen=node('details'),chosenSummary=node('summary',{textContent:'Revisar todas las identidades seleccionadas de esta vista'});v.occSelected=node('pre');v.occSelected.className='mc-occ-selected';chosen.append(chosenSummary,v.occSelected);oc.append(chosen);
+  v.storey.addEventListener('change',()=>occurrenceList(v));
   v.palette=select(editor,'Rol de presentación (no clasifica IFC)',Object.keys(COLORS));v.contextMode=select(editor,'Contexto explícito',[['none','Ningún contexto'],['some','Seleccionar otras vistas']]);v.context=node('div',{hidden:true});editor.append(v.context);v.contextMode.addEventListener('change',()=>{v.context.hidden=v.contextMode.value!=='some';if(v.context.hidden)for(const e of v.context.querySelectorAll('input'))e.checked=false;});
   const sh=legend(editor,'Datos de lámina');v.sheet={level:input(sh,'Alias de nivel de lámina'),sheet_id:input(sh,'Código de lámina'),title:input(sh,'Título de lámina'),revision:input(sh,'Revisión de lámina'),date:input(sh,'Fecha de lámina','date'),prepared_by:input(sh,'Preparado por')};
   v.id.addEventListener('input',contextOptions);v.sheet.sheet_id.addEventListener('input',contextOptions);
@@ -226,7 +313,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   if(!recipeId(q.recipe_id))invalid(p.recipe,'Usa un ID de receta sin espacios (letras, números, punto, guion o guion bajo).');
   if(!p.frameConfirm.checked)invalid(p.frameConfirm,'Declara explícitamente el marco SI antes de revisar.');
   if(!views.length)invalid($('mc-add-view'),'Añade al menos una vista explícita.');
-  for(const v of views){const selected=ticks(v.occ).map(Number),cm=required(v.contextMode,'elección de contexto'),lm=required(v.labelMode,'elección de etiquetas'),contexts=cm==='some'?ticks(v.context):[],labels=[];
+  for(const v of views){const selected=selectedIds(v),cm=required(v.contextMode,'elección de contexto'),lm=required(v.labelMode,'elección de etiquetas'),contexts=cm==='some'?ticks(v.context):[],labels=[];
    if(!selected.length)invalid(v.occ.querySelector('input')||v.storey,'Selecciona ocurrencias primarias explícitas.');if(cm==='some'&&!contexts.length)invalid(v.context.querySelector('input')||v.contextMode,'Selecciona el contexto declarado o elige ninguno.');
    if(lm==='some'){for(const [k,a] of v.tagsMap)if(a.choose.checked){const place=required(a.p,'colocación de Tag'),xy=[numeric(a.x,'X'),numeric(a.y,'Y')];labels.push({step_id:k,placement:{mode:place,[place==='absolute_xy'?'anchor_m':'offset_m']:xy},height_m:numeric(a.h,'altura de Tag')});}if(!labels.length)invalid(v.tagsMap.values().next().value?.choose||v.labelMode,'Selecciona al menos un Tag o declara sin etiquetas.');}
    q.views.push({view_id:required(v.id,'ID de vista'),declared_role:required(v.role,'rol declarado'),storey_step_id:numeric(v.storey,'nivel STEP'),mode:required(v.mode,'tipo de vista'),plane_z:numeric(v.z,'plano Z'),band_bottom:numeric(v.lo,'banda inferior'),band_top:numeric(v.hi,'banda superior'),selected_step_ids:selected,palette_role:required(v.palette,'rol presentación'),context_view_ids:contexts,sheet:Object.fromEntries(Object.entries(v.sheet).map(([k,e])=>[k,required(e,k)])),literal_tag_labels:labels});

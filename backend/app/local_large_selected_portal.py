@@ -8,10 +8,11 @@ import threading
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
-from starlette.responses import Response
+from starlette.responses import Response,JSONResponse
 from starlette.routing import Route
 
 from app.core import large_selected_portal_transport as tr
+from app.core.large_selected_worker_errors import SelectedOperationFailure
 from app.local_work_order_portal import (HEADERS,HASH,TOKEN,InputError,fail,values,header,length,
                                         FramedBody,bounded_thread,AdmittedResponse)
 from app.local_mixed_revision_portal import _wait_reap
@@ -112,6 +113,7 @@ def create_app(token_digest=None,*,port=8766):
         except InputError as e:return fail(e.status,e.message)
         except tr.SizeLimit:return fail(413,"Entradas superan límites locales seleccionados.")
         except ClientDisconnect:return fail(400,"Operación local interrumpida.")
+        except SelectedOperationFailure as e:return JSONResponse(e.public(),status_code=422,headers=HEADERS)
         except Exception:return fail(422,"Originales, selección o salida no verificables dentro de los límites locales; revisa el plan o usa CLI.")
         finally:
             if not transferred:gate.release()

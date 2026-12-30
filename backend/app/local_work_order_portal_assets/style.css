@@ -10,3 +10,5 @@
 #mixed-revision-panel .mr-view-card{border:1px solid #ccd8e1;border-radius:.4rem;margin:.65rem 0;padding:.55rem;min-width:0;overflow-wrap:anywhere}#mixed-revision-panel .mr-view-card>summary{font-weight:650;cursor:pointer;padding:.3rem}#mixed-revision-panel .mr-abstained{background:#fff3ce;border-left:3px solid #bb7b08}#mixed-revision-panel summary:focus-visible{outline:3px solid #dcaa00;outline-offset:2px}#mixed-revision-panel .mr-view-card h4{margin:.9rem 0 .35rem}#mixed-revision-panel .mr-view-card p{margin:.4rem 0}
 
 #mixed-revision-panel [id$="-assigned"],#mixed-revision-panel [id$="-batch-proposal"]{overflow-wrap:anywhere;padding-left:1rem}#mixed-revision-panel [id$="-batch-proposal"]{background:#f5f7fa;padding:.5rem}#mixed-revision-panel button{max-width:100%;white-space:normal}
+
+#mixed-compose-panel .mc-occ-actions{display:flex;flex-wrap:wrap;gap:.35rem}#mixed-compose-panel .mc-occ-bulk{border:1px solid #b8c5ce;background:#f5f8fa;border-radius:.4rem;padding:.6rem;margin:.6rem 0}#mixed-compose-panel .mc-occ-bulk p{margin:.35rem 0;overflow-wrap:anywhere}#mixed-compose-panel .mc-occ-bulk p:first-child{font-weight:650}

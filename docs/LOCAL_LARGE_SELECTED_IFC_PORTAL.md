@@ -129,7 +129,13 @@ The standalone local portal now has a source-first form, without reusing the
 ordinary portal token, sources or limits. Authorize the two named originals,
 then explicitly read the IFC occurrence inventory and DXF title-block
 catalogue. Choose an eligible storey by GUID and STEP, then individual
-occurrence checkboxes (50 visible per page, filter is not selection). The
+occurrence checkboxes (50 visible per page, filter is not selection). After
+reviewing a page, the explicit add/remove buttons act only on its displayed
+eligible rows, showing how many will change; previously selected rows on
+other pages or outside the filter remain unchanged. The 3500-selection cap
+is all-or-nothing for adding a page; a stale displayed page is refused. Each
+actual mutation revokes the previous preview, plan and confirmation. No
+whole-source or whole-storey select-all, and no automatic role assignment. The
 explicit role, presentation palette, frame, cut/band, sheet identity and
 scale are separate decisions. All controls start blank/unselected. Selecting
 a replacement original invalidates prior results and permission; declare
@@ -305,3 +311,36 @@ en GET estático, mientras el seleccionado los rechaza; ambos rechazan
 cabeceras de proxy y requieren bearer explícito en POST. No se observó
 bypass de autorización ni se cambió compatibilidad. Conviene conservar
 pruebas recíprocas si se unifican guardas en una futura revisión.
+
+### Bounded worker abstention diagnostics
+
+A failed selected-geometry preparation has **no usable proof, plan or native
+result**. The local operator may return HTTP 422 with the failure-only fields
+`detail`, `reason_code` and `stage` (`selected_geometry` or
+`portal_coordinator`). The CLI reports the same selected failure category in
+fixed wording. The browser maps only known category/stage pairs to fixed
+operator guidance; raw exception detail, source IDs and worker logs are not
+displayed. Other invalid input retains the existing generic refusal.
+
+Direct transport observations: `wall_timeout` (actual deadline or
+TimeoutExpired), `response_too_large`, `nonzero_exit`, `signal_exit`,
+`cpu_limit_signal` (observed SIGXCPU only), `empty_response`,
+`cancelled`, `transport_failed`. A signal such as SIGKILL or an unsuccessful
+exit does **not** establish whether memory, CPU, external cancellation, a
+native library failure or another cause was responsible. Unclassified
+errors remain `unknown`. A malformed or contradictory response is
+`invalid_response`, not a source diagnosis.
+
+Selected-worker rejection categories include `worker_rejected` (bounded
+validation/parser refusal), `source_inventory_changed` (exact replayed
+inventory mismatch), `triangle_limit`, `segment_limit`,
+`worker_reply_limit` (observed cap) and `memory_error` only when the worker
+actually reports a MemoryError. Geometry memory failures are not ordinary
+per-occurrence unsupported geometry omissions. No limit, timeout, source
+coverage, resource budget or success schema is expanded. Review the original
+and a newly declared smaller scope when indicated; no automatic retry,
+fallback, or partial geometry promotion.
+
+Existing source holdout abstentions produced before this taxonomy were only
+generic failures. Their precise cause remains unknown; do not retrospectively
+attribute them to a specific limit or signal.

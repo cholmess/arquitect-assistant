@@ -102,8 +102,21 @@ IFC_ENV = {
 }
 
 
+WORKER_FAILURE_REASONS=frozenset({"unknown","wall_timeout","response_too_large","nonzero_exit",
+    "signal_exit","cpu_limit_signal","empty_response","cancelled","transport_failed"})
+
+
 class IFCWorkerError(Exception):
-    """Internal process, transport or JSON failure; never includes input/logs."""
+    """Internal process/transport/JSON failure, category from observed facts."""
+    def __init__(self,message="",reason_code="unknown"):
+        super().__init__(message)
+        self.reason_code=reason_code if isinstance(reason_code,str) and reason_code in WORKER_FAILURE_REASONS else "unknown"
+
+
+def _worker_exit_reason(status):
+    if status<0:
+        return "cpu_limit_signal" if -status==getattr(signal,"SIGXCPU",None) else "signal_exit"
+    return "nonzero_exit" if status>0 else "empty_response"
 
 
 # Only the dedicated local comparison coordinator opts into this context.
@@ -144,7 +157,7 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
     deadline=time.monotonic()+wall
     def check_cancel():
         if cancel_event is not None and cancel_event.is_set():
-            raise IFCWorkerError('IFC worker cancelled')
+            raise IFCWorkerError('IFC worker cancelled','cancelled')
     check_cancel()
     try:
         with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
@@ -162,12 +175,12 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                         check_cancel()
                         remaining=deadline-time.monotonic()
                         if remaining<=0:
-                            raise IFCWorkerError('IFC worker wall time exceeded')
+                            raise IFCWorkerError('IFC worker wall time exceeded','wall_timeout')
                         events=sel.select(min(remaining,.1) if cancel_event is not None else remaining)
                         if not events:
                             check_cancel()
                             if time.monotonic()>=deadline:
-                                raise IFCWorkerError('IFC worker wall time exceeded')
+                                raise IFCWorkerError('IFC worker wall time exceeded','wall_timeout')
                             continue
                         for key,event in events:
                             stream=key.fileobj
@@ -194,7 +207,7 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                                 else:
                                     output.extend(part)
                                     if len(output)>max_output:
-                                        raise IFCWorkerError('IFC worker response exceeded limit')
+                                        raise IFCWorkerError('IFC worker response exceeded limit','response_too_large')
                 if graceful_group:
                     # Keep the session leader waitable until group cleanup:
                     # its PID cannot be reused while the zombie is unreaped.
@@ -202,10 +215,12 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                         check_cancel()
                         remaining=deadline-time.monotonic()
                         if remaining<=0:
-                            raise IFCWorkerError('IFC worker wall time exceeded')
+                            raise IFCWorkerError('IFC worker wall time exceeded','wall_timeout')
                         info=os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG)
                         if info is not None:
-                            status=0 if info.si_code==os.CLD_EXITED and info.si_status==0 else 1
+                            if info.si_code==os.CLD_EXITED:status=info.si_status
+                            elif info.si_code in (os.CLD_KILLED,os.CLD_DUMPED):status=-info.si_status
+                            else:raise IFCWorkerError('IFC worker failed or returned no response')
                             break
                         time.sleep(min(.05,remaining))
                     check_cancel()
@@ -217,14 +232,14 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                         check_cancel()
                         remaining=deadline-time.monotonic()
                         if remaining<=0:
-                            raise IFCWorkerError('IFC worker wall time exceeded')
+                            raise IFCWorkerError('IFC worker wall time exceeded','wall_timeout')
                         try:
                             status=child.wait(timeout=min(.1,remaining));break
                         except subprocess.TimeoutExpired:
                             continue
                     check_cancel()
                 if status or not output:
-                    raise IFCWorkerError('IFC worker failed or returned no response')
+                    raise IFCWorkerError('IFC worker failed or returned no response',_worker_exit_reason(status))
                 succeeded=True
                 return output
             finally:
@@ -250,8 +265,10 @@ def _capture_worker(command,payload,wall,max_output,*,env=None,cancel_event=None
                         try:os.killpg(child.pid,signal.SIGKILL)
                         except ProcessLookupError:pass
                     child.wait()
-    except (OSError,subprocess.TimeoutExpired) as exc:
-        raise IFCWorkerError('IFC worker failed or exceeded wall time') from exc
+    except subprocess.TimeoutExpired as exc:
+        raise IFCWorkerError('IFC worker failed or exceeded wall time','wall_timeout') from exc
+    except OSError as exc:
+        raise IFCWorkerError('IFC worker failed or exceeded wall time','transport_failed') from exc
 
 
 def run_json_worker(kind,payload):

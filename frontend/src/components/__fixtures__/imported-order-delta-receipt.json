@@ -1,0 +1,93 @@
+{
+  "raw": "{\"archive\":{\"bytes\":50204,\"sha256\":\"dec7af06e8928e95c5a1976aa33fb7a25803643b62211d3fb53b12c57c79b64e\"},\"baseline_raw\":{\"bytes\":471,\"sha256\":\"5186627e40db796343215f1370e0450375929e5f73c3deaa7717dba73d9583bf\"},\"complete_issue\":false,\"confirmation_sha256\":\"f50bcdd0cf4b548a193bd84b79cf3bfc2c70d09943f17c97abdea4cf67892492\",\"delta_sha256\":\"861fa7352fc6118b1a4326fd7d0e42ad8f26ebfdf51bd364646e5e8856aec188\",\"limitations\":[\"Only changed/new documentary sheets are included; retained and removed sheets are review declarations, not included prior bytes or deletion.\",\"Exact native compiler replay excludes narrowly declared volatile DXF/PDF writer metadata; no professional approval, design verification, authorship authentication, whole issue or submission.\"],\"members\":{\"change-order-review.json\":{\"bytes\":5274,\"sha256\":\"6064c72f89d5fb6ceffd91bf5e5ac2b53c9b1b6cd86224e038d79fdd66c32bbe\"},\"current-contract.json\":{\"bytes\":827,\"sha256\":\"fd6509e845cfb37677be2f6699c75accb57cea7fd69385ff12dd051861df6f1b\"},\"planos/N1/arquitectura.dxf\":{\"bytes\":18211,\"sha256\":\"7789cac0800c93b890c7a982955b9dbe9e278600eb37e8f5e7b9d212a3ea6ea6\"},\"planos/N1/arquitectura.pdf\":{\"bytes\":1654,\"sha256\":\"8c965c0750f59bd70f908ab693b78998367757f755ef901fe9196720978aece2\"},\"planos/N1/electricidad.dxf\":{\"bytes\":18728,\"sha256\":\"06fe7f4eff9417a01b654325e36ea3167e8958a6a1bbb13fcba9973080273486\"},\"planos/N1/electricidad.pdf\":{\"bytes\":1810,\"sha256\":\"e249c557a627af656273fae45994b3bd19494d47fe00bf108f5829a0ebf7f114\"},\"revision-review.json\":{\"bytes\":2808,\"sha256\":\"48533aca93b525b905ed57ed3c7b8bfdaa3a1d3dcf1ba4ee2773d29e08ba5b47\"}},\"native_delta_replayed\":true,\"order_raw\":{\"bytes\":358,\"sha256\":\"31c7d488f368d9d32e359634deb2cc952c1913b7312926e624573e50860da06f\"},\"originals_modified\":false,\"preview_raw\":{\"bytes\":3985,\"sha256\":\"8b7fb01548af4e3b0b21fb67efc3b80164ec0e3190ddd87d584c3e00021bade9\"},\"prior_sheet_bytes_verified\":false,\"professional_approval\":false,\"receipt_sha256\":\"4f9a866a9095fd64b0d476176e428a200ac1c0530181ed2bb06ffa45f71b8a39\",\"schema\":\"imported-draft-order-delta-receipt/v1\",\"sheet_actions\":[{\"discipline\":\"arquitectura\",\"level\":\"N1\",\"status\":\"regenerate\"},{\"discipline\":\"electricidad\",\"level\":\"N1\",\"status\":\"regenerate\"}],\"status\":\"changed_native_documentary_review_required\",\"submission_performed\":false}",
+  "inspection": {
+    "schema": "dossier-receipt-inspection/v1",
+    "file_sha256": "9be07e263523c545651b357bbc087399a82f0c01f679510733c477c935210ee1",
+    "bytes": 2286,
+    "kind": "imported_order_native_delta",
+    "label": "Recibo de delta nativo de orden importada",
+    "declared_status": "changed_native_documentary_review_required",
+    "embedded_digest": {
+      "field": "receipt_sha256",
+      "sha256": "4f9a866a9095fd64b0d476176e428a200ac1c0530181ed2bb06ffa45f71b8a39"
+    },
+    "metrics": [
+      {
+        "label": "Láminas modificadas declaradas",
+        "value": 2
+      },
+      {
+        "label": "Láminas conservadas declaradas",
+        "value": 0
+      },
+      {
+        "label": "Láminas retiradas por revisar",
+        "value": 0
+      },
+      {
+        "label": "Artefactos DXF/PDF declarados",
+        "value": 4
+      }
+    ],
+    "references": [
+      {
+        "label": "Contrato base crudo declarado",
+        "sha256": "5186627e40db796343215f1370e0450375929e5f73c3deaa7717dba73d9583bf"
+      },
+      {
+        "label": "Orden cruda declarada",
+        "sha256": "31c7d488f368d9d32e359634deb2cc952c1913b7312926e624573e50860da06f"
+      },
+      {
+        "label": "Vista previa cruda declarada",
+        "sha256": "8b7fb01548af4e3b0b21fb67efc3b80164ec0e3190ddd87d584c3e00021bade9"
+      },
+      {
+        "label": "ZIP delta declarado",
+        "sha256": "dec7af06e8928e95c5a1976aa33fb7a25803643b62211d3fb53b12c57c79b64e"
+      },
+      {
+        "label": "Confirmación semántica declarada",
+        "sha256": "f50bcdd0cf4b548a193bd84b79cf3bfc2c70d09943f17c97abdea4cf67892492"
+      },
+      {
+        "label": "Delta semántico declarado",
+        "sha256": "861fa7352fc6118b1a4326fd7d0e42ad8f26ebfdf51bd364646e5e8856aec188"
+      },
+      {
+        "label": "change-order-review.json",
+        "sha256": "6064c72f89d5fb6ceffd91bf5e5ac2b53c9b1b6cd86224e038d79fdd66c32bbe"
+      },
+      {
+        "label": "current-contract.json",
+        "sha256": "fd6509e845cfb37677be2f6699c75accb57cea7fd69385ff12dd051861df6f1b"
+      },
+      {
+        "label": "planos/N1/arquitectura.dxf",
+        "sha256": "7789cac0800c93b890c7a982955b9dbe9e278600eb37e8f5e7b9d212a3ea6ea6"
+      },
+      {
+        "label": "planos/N1/arquitectura.pdf",
+        "sha256": "8c965c0750f59bd70f908ab693b78998367757f755ef901fe9196720978aece2"
+      },
+      {
+        "label": "planos/N1/electricidad.dxf",
+        "sha256": "06fe7f4eff9417a01b654325e36ea3167e8958a6a1bbb13fcba9973080273486"
+      },
+      {
+        "label": "planos/N1/electricidad.pdf",
+        "sha256": "e249c557a627af656273fae45994b3bd19494d47fe00bf108f5829a0ebf7f114"
+      },
+      {
+        "label": "revision-review.json",
+        "sha256": "48533aca93b525b905ed57ed3c7b8bfdaa3a1d3dcf1ba4ee2773d29e08ba5b47"
+      }
+    ],
+    "scope": "Sólo láminas modificadas declaradas, no emisión completa. Las láminas conservadas son declaraciones sin verificación de bytes previos y las retiradas requieren revisión, no eliminación. Sólo se inspeccionó el JSON y su estructura; no se recibieron ni releyeron contrato base, orden, vista previa, ZIP, DXF ni PDF. La reproducción nativa es una declaración previa, no verificación actual de fuente, vigencia, revisión del proyecto, autoría, diseño o aprobación. Adjuntar conserva únicamente evidencia recibida.",
+    "receipt_integrity": "self_digest_and_declared_structure_consistent",
+    "source_artifact_bytes_reread": false,
+    "current_project_revision_verified": false,
+    "authorship_authenticated": false,
+    "professional_approval": false
+  }
+}

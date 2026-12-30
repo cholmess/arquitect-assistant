@@ -27,6 +27,7 @@ from app.core.space_membership_worker import worklist
 from app.core.space_membership_worklist import MAX_REPORT
 from app.core.cad_revision import proposal_id
 from app.core.plan_geometry import validate_vertices,cut_triangles,band_outline
+from app.core.large_selected_worker_errors import SelectedWorkerRejection
 
 require=api.require
 
@@ -57,7 +58,7 @@ def extract(model,v,wanted):
                 seen.add(step);verts=shape.geometry.verts;faces=shape.geometry.faces
                 require(len(verts)%3==len(faces)%3==0,"Selected native mesh not verifiable.")
                 count=len(faces)//3;triangles+=count
-                require(triangles<=api.MAX_TRIANGLES,"Selected native mesh triangle limit exceeded.")
+                if triangles>api.MAX_TRIANGLES:raise SelectedWorkerRejection("triangle_limit")
                 vs=[tuple(verts[i:i+3]) for i in range(0,len(verts),3)]
                 fs=[tuple(faces[i:i+3]) for i in range(0,len(faces),3)]
                 try:
@@ -72,11 +73,12 @@ def extract(model,v,wanted):
                         lo,hi=v["band_bottom"],v["band_top"];intersects=low<=hi and high>=lo
                         lines=band_outline(vs,fs,lo,hi) if intersects else []
                         coplanar=0
+                except MemoryError:raise
                 except Exception:
                     omit(step,"unsupported_geometry",count)
                 else:
                     segments+=len(lines)
-                    require(segments<=api.MAX_SEGMENTS,"Selected projected segment cap exceeded.")
+                    if segments>api.MAX_SEGMENTS:raise SelectedWorkerRejection("segment_limit")
                     if lines:
                         elements.append({**api.ident(wanted[step]),"segments":lines,"mesh_triangles":count,
                                          "coplanar_faces_skipped":coplanar})
@@ -115,18 +117,20 @@ def main():
     require(len(json.dumps(report,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode())<=MAX_REPORT,
             "Replayed source worklist exceeds metadata cap.")
     inv=api.work.decode(api.inventory_from_worklist(src,report),api.MAX_INVENTORY);del report
-    require(inv["inventory_sha256"]==options["inventory_sha256"],"Exact authored source inventory changed.")
+    if inv["inventory_sha256"]!=options["inventory_sha256"]:raise SelectedWorkerRejection("source_inventory_changed")
     c,_,wanted=api.selection(inv,decl)
     result={"schema":api.WORKER,"source":src,"inventory_sha256":inv["inventory_sha256"],
             "declaration_raw":api.work.ident(decl),"source_step_entities":count,
             "unit_evidence_sha256":proposal_id(inv["unit_evidence"]),**extract(model,c["view"],wanted)}
     result["result_sha256"]=proposal_id(result)
     body=api.work.canonical(result)
-    require(len(body)<=api.MAX_REPLY,"Selected geometry proof exceeds isolated reply cap.")
+    if len(body)>api.MAX_REPLY:raise SelectedWorkerRejection("worker_reply_limit")
     sys.stdout.buffer.write(b"J"+body)
 
 
 if __name__=="__main__":
     try:main()
-    except ValueError as exc:sys.stdout.buffer.write(b"E"+json.dumps({"error":str(exc)[:220]}).encode())
-    except Exception:sys.stdout.buffer.write(b'E{"error":"Bounded selected-occurrence geometry unavailable."}')
+    except SelectedWorkerRejection as exc:sys.stdout.buffer.write(b"E"+api.work.canonical({"reason_code":exc.reason_code}))
+    except MemoryError:sys.stdout.buffer.write(b'E{"reason_code":"memory_error"}')
+    except ValueError:sys.stdout.buffer.write(b'E{"reason_code":"worker_rejected"}')
+    except Exception:sys.stdout.buffer.write(b'E{"reason_code":"unknown"}')
