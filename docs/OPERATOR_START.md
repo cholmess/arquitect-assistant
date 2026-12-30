@@ -51,7 +51,10 @@ autorizado de la oficina.
 
 - Confirma permisos, custodios y formato de cada fuente. Revisa la
   [compatibilidad de piloto](PILOT_SOURCE_COMPATIBILITY.md), incluyendo las
-  limitaciones de DWG, fórmulas, exportaciones y plantillas.
+  limitaciones de DWG, fórmulas, exportaciones y plantillas. Puedes preparar
+  un [diagnóstico de ingreso por lote](OFFICE_SOURCE_READINESS.md),
+  con lista explícita de fuentes/roles/permisos y motivos de bloqueo,
+  sin leer originales no autorizados ni declarar elegibilidad técnica.
 - La viñeta de oficina debe ser compatible, seleccionada explícitamente
   y revisada por quien la protege. Si combina bloque editable y geometría
   de papel, consulta el [modo combinado](COMBINED_NATIVE_STATIONERY.md).
