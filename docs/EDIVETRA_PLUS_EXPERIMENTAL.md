@@ -50,6 +50,15 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   22 de octubre de 2023, CC BY 4.0. Carga local opcional, sin consulta externa
   ni relación con el candidato, georreferencia, linderos o disponibilidad. No
   sustituye un levantamiento reciente ni es un render del proyecto.
+- Para un escenario declarado (no ficticio) ya calculado, se puede usar una
+  imagen PNG/JPEG local autorizada (máximo 5 MiB, 4096 px por lado). Dos
+  controles expresos determinan una similitud en coordenadas de la imagen;
+  un tercer control independiente comprueba residuo y geometría. Se abstiene
+  ante degeneración, error, reflejo o parcela recortada. El archivo se lee
+  sólo tras permiso y clic, se dibuja localmente en memoria, no se transmite
+  ni persiste; retirar permiso/imagen/escenario borra la vista. No verifica
+  linderos, lugar, ortorrectificación, escala de levantamiento o derechos;
+  la superposición es conceptual y manual.
 
 ## Activación local explícita
 

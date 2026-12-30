@@ -18,6 +18,7 @@ on:
       - 'frontend/public/examples/oam-historical-preview/**'
       - 'frontend/package-lock.json'
       - 'scripts/smoke_plus_experimental.py'
+      - 'scripts/smoke_plus_raster_context.py'
       - '.github/workflows/plus-experimental.yml'
   workflow_dispatch:
 permissions:
@@ -67,3 +68,4 @@ jobs:
         run: |
           unset CHROMIUM_PATH
           python scripts/smoke_plus_experimental.py
+          python scripts/smoke_plus_raster_context.py
