@@ -9,10 +9,18 @@ MIXED_HEADERS=('x-view-recipe-length','x-view-inventory-length','x-view-declarat
 
 def recipe_pins(raw,inventory,declaration):
     r=work.decode(raw,native.MAX_RECIPE)
-    work.require(work.exact(r,("schema","recipe_id","source","inventory_raw","declaration_raw","native_template",
-                               "paper","scale","native_titleblock","sheet_profile","view_bindings"))
+    keys={"schema","recipe_id","source","inventory_raw","declaration_raw","native_template",
+          "paper","scale","native_titleblock","sheet_profile","view_bindings"}
+    work.require(isinstance(r,dict) and set(r) in (keys,keys|{"literal_tag_labels"})
                  and r["schema"]==native.RECIPE and r["inventory_raw"]==work.ident(inventory)
                  and r["declaration_raw"]==work.ident(declaration),"Exact recipe/inventory/declaration bytes required.")
+    if "literal_tag_labels" in r:
+        labels=r["literal_tag_labels"]
+        work.require(work.exact(labels,("schema","tag_catalog_sha256","labels"))
+                     and labels["schema"]==native.tag_labels.LABELS
+                     and work.digest(labels["tag_catalog_sha256"]) and isinstance(labels["labels"],list)
+                     and 1<=len(labels["labels"])<=native.tag_labels.MAX_LABELS,
+                     "Explicit bounded literal Tag selection required.")
     source=work.source_identity(r["source"],".ifc",native.compiler.MAX_FILE)
     template=work.source_identity(r["native_template"],".dxf",native.MAX_DXF)
     work.require(source["name"].casefold()!=template["name"].casefold() and source["sha256"]!=template["sha256"],

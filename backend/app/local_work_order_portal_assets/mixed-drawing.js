@@ -26,6 +26,97 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
  const digest=x=>hash(enc.encode(canon(x))),same=dEq,unique=a=>new Set(a).size===a.length;
  const tally=(rows,field)=>{const out=Object.create(null);for(const r of rows)out[r[field]]=(out[r[field]]||0)+1;return out;};
  const bytePin=async b=>({bytes:b.byteLength,sha256:await hash(b)});
+ const TAG_SCHEMA='declared-ifc-literal-tag-labels/v1',TAG_PLAN='declared-ifc-native-literal-tags-plan/v1',TAG_ARCHIVE='declared-ifc-native-literal-tags-draft/v1',TAG_RECEIPT='declared-ifc-native-literal-tags-receipt/v1';
+ const TAG_LIMITS=[
+  "Only exact existing authored occurrence Tag attributes from the selected original IFC; not names, types, inferred equipment/system identifiers or new labels.",
+  "Explicit operator anchor or emitted-bounding-box midpoint plus explicit offset, exact text height, neutral presentation layer. No source coordinate transformation or geometry modification.",
+  "Conservative label-label footprint and viewport checks; not a guarantee of no overlap with drawing lines, physical objects, typography/plot equivalence, or label suitability."
+ ];
+ const isLabelled=r=>Object.hasOwn(r,'literal_tag_labels'),literal=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}(?![\s\S])/.test(x);
+ const pair=(x,max)=>dTuple(x,2)&&x.every(n=>Math.abs(n)<=max);
+ // Python round(binary64,9), exactly: rational mantissa/exponent and
+ // ties-to-even decimal rounding; no tolerance or JS Math.round on x*1e9.
+ function nativeRound(x){
+  if(x===0)return 0;
+  const bits=new DataView(new ArrayBuffer(8));bits.setFloat64(0,Math.abs(x));const raw=bits.getBigUint64(0),exponent=Number((raw>>52n)&2047n),mantissa=(raw&((1n<<52n)-1n))|(exponent?1n<<52n:0n),power=(exponent||1)-1023-52;
+  let n=mantissa*1000000000n;
+  if(power>=0)n<<=BigInt(power);
+  else{const den=1n<<BigInt(-power),q=n/den,r=n%den;n=q+(r*2n>den||r*2n===den&&q%2n===1n?1n:0n);}
+  if(n===0n)return 0;
+  const a=n.toString().padStart(10,'0');return Number((x<0?'-':'')+a.slice(0,-9)+'.'+a.slice(-9));
+ }
+ function labelChoices(r,viewMap,parsed){
+  const tag=r.literal_tag_labels,byView=new Map(),seen=new Set();
+  need(keys(tag,'schema tag_catalog_sha256 labels')&&tag.schema===TAG_SCHEMA&&hex(tag.tag_catalog_sha256)&&Array.isArray(tag.labels)&&tag.labels.length>=1&&tag.labels.length<=100,'Declara entre una y cien etiquetas literales y el catálogo exacto.');
+  const tagRaw=dParse(parsed.fields.get('literal_tag_labels'));
+  for(const [index,row] of tag.labels.entries()){
+   const v=viewMap.get(row.view_id),o=row.occurrence,k=row.view_id+'|'+o?.step_id,p=row.placement;
+   need(keys(row,'view_id occurrence tag placement height_m')&&v&&keys(o,'step_id guid type')&&v.selected_occurrences.some(x=>same(x,o))&&literal(row.tag)&&!seen.has(k)&&typeof row.height_m==='number'&&Number.isFinite(row.height_m)&&row.height_m>0&&row.height_m<=1&&(keys(p,'mode anchor_m')&&p.mode==='absolute_xy'&&pair(p.anchor_m,1e7)||keys(p,'mode offset_m')&&p.mode==='bbox_center_offset'&&pair(p.offset_m,5)),'Etiqueta literal requiere ocurrencia primaria seleccionada, Tag admitido y colocación explícita.');
+   seen.add(k);const a=byView.get(row.view_id)||[];a.push({row,placementRaw:dParse(tagRaw.labelReports.get(index)).fields.get('placement')});byView.set(row.view_id,a);
+  }
+  return byView;
+ }
+ function labelEvidence(e,s){
+  need(keys(e,'schema tag_catalog_sha256 authored_register_sha256 global_exact_tag_index_sha256 selected_labels limitations')&&e.schema===TAG_SCHEMA&&e.tag_catalog_sha256===s.r.literal_tag_labels.tag_catalog_sha256&&hex(e.authored_register_sha256)&&hex(e.global_exact_tag_index_sha256)&&e.selected_labels===s.r.literal_tag_labels.labels.length&&same(e.limitations,TAG_LIMITS),'Evidencia de catálogo o cantidad de etiquetas no coincide con la receta explícita.');
+ }
+ async function sheetLabels(sh,s,proof,rawSheet){
+  const wanted=s.tagChoices.get(sh.view_id)||[],actual=sh.literal_tag_labels,component=sh.native_component,extent=sh.extent_m;
+  need(Array.isArray(actual)&&actual.length===wanted.length,'Inventario de etiquetas de la vista primaria no coincide.');
+  const [x1,y1,x2,y2]=component.viewport_rect_mm,[cx,cy]=component.view_center_m,scale=component.scale,w=(x2-x1)*scale/1000,h=(y2-y1)*scale/1000,vp=[cx-w/2,cy-h/2,cx+w/2,cy+h/2];
+  const boxes=[],shown=new Set();
+  for(const [index,row] of actual.entries()){
+   const {row:choice,placementRaw}=wanted[index],b=row.emitted_bbox_m,a=row.anchor_m,ph=row.height_m;
+   need(keys(row,'view_id occurrence tag tag_utf8_sha256 source_sha256 placement emitted_bbox_m anchor_m height_m')&&row.view_id===sh.view_id&&same(row.occurrence,choice.occurrence)&&proof.selected.some(x=>x.result==='emitted'&&same(ident(x),row.occurrence))&&row.tag===choice.tag&&literal(row.tag)&&row.tag_utf8_sha256===await hash(enc.encode(row.tag))&&row.source_sha256===s.r.source.sha256&&same(row.placement,choice.placement)&&dParse(rawSheet.labelReports.get(index)).fields.get('placement')===placementRaw&&dTuple(b,4)&&b.every(x=>Math.abs(x)<=1e7)&&b[0]<=b[2]&&b[1]<=b[3]&&(b[0]<b[2]||b[1]<b[3])&&extent[0]<=b[0]&&extent[1]<=b[1]&&b[2]<=extent[2]&&b[3]<=extent[3]&&pair(a,1e7)&&Object.is(ph,nativeRound(choice.height_m))&&ph*1000/scale>=1.5&&ph*1000/scale<=6,'Etiqueta literal, identidad, huella, caja o altura no coincide con selección exacta.');
+   const mid=[(b[0]+b[2])/2,(b[1]+b[3])/2],anchor=choice.placement.mode==='absolute_xy'?choice.placement.anchor_m:mid.map((n,i)=>n+choice.placement.offset_m[i]);
+   need(anchor.every((n,i)=>Math.abs(n-mid[i])<=5)&&same(a,anchor.map(nativeRound))&&!shown.has(row.tag.toLowerCase()),'Ancla de etiqueta literal no coincide con colocación declarada.');
+   shown.add(row.tag.toLowerCase());const box=[a[0]-.1*ph,a[1]-.5*ph,a[0]+(row.tag.length*1.5+.1)*ph,a[1]+1.5*ph];
+   need(vp[0]<=box[0]&&vp[1]<=box[1]&&box[2]<=vp[2]&&box[3]<=vp[3]&&boxes.every(b=>box[2]<b[0]||b[2]<box[0]||box[3]<b[1]||b[3]<box[1]),'Envolvente declarada de etiqueta fuera de viewport o en conflicto.');
+   boxes.push(box);
+  }
+ }
+ // Labelled transport sanity: scan generated text DXF ENTITIES group
+ // pairs, not a general CAD reader. Independently bind actual modelspace
+ // TEXT and its literal source XDATA to the confirmed label rows. Original
+ // source, rendered PDF and drawing semantics remain worker-only evidence.
+ function labelDxf(bytes,expected){
+  const body=new TextDecoder('windows-1252').decode(bytes);
+  const fail=v=>need(v,'DXF no conserva inventario literal, coordenadas y XDATA de etiquetas confirmadas.');
+  let at=0,section='',awaitSection=false,entity=null,found=new Set(),entitiesSections=0;
+  const read=()=>{const end=body.indexOf('\n',at);fail(end>=at);let v=body.slice(at,end);at=end+1;if(v.endsWith('\r'))v=v.slice(0,-1);return v;};
+  const number=x=>typeof x==='string'&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(x)&&Number.isFinite(Number(x));
+  function finish(){
+   if(!entity)return;
+   const {kind,groups}=entity,all=k=>groups.filter(x=>x[0]===k).map(x=>x[1]),one=k=>{const a=all(k);fail(a.length===1);return a[0];},optional=(k,v)=>{const a=all(k);fail(a.length<=1);return a.length?a[0]:v;};
+   const layer=optional(8,''),paper=optional(67,'0');
+   if(layer.toUpperCase()==='IFC_AUTHORED_TAGS'||section==='ENTITIES'&&kind==='TEXT'&&paper==='0'){
+    fail(section==='ENTITIES'&&kind==='TEXT'&&paper==='0'&&layer==='IFC_AUTHORED_TAGS');
+    const strings=all(1000),step=one(1071),apps=all(1001);
+    fail(strings.length===2&&apps.length===1&&apps[0]==='ARQUITECT'&&/^[1-9]\d*$/.test(step));
+    const row=expected.find(x=>x.occurrence.guid===strings[1]&&String(x.occurrence.step_id)===step);
+    fail(row&&!found.has(step)&&strings[0]===row.source_sha256&&one(1)===row.tag);
+    const coords=[one(10),one(20),one(40)];fail(coords.every(number)&&same(coords.map(Number),[...row.anchor_m,row.height_m])&&number(optional(30,'0'))&&Number(optional(30,'0'))===0);
+    for(const [k,value] of [[60,0],[70,0],[71,0],[72,0],[73,0],[50,0],[51,0],[41,1],[62,256],[370,-1],[48,1]]){const v=optional(k,String(value));fail(number(v)&&Number(v)===value);}
+    fail(optional(7,'Standard').toLowerCase()==='standard'&&optional(6,'BYLAYER').toLowerCase()==='bylayer'&&all(420).length===0&&all(440).length===0);
+    found.add(step);
+   }
+   entity=null;
+  }
+  while(at<body.length){
+   const a=read().trim(),v=read();fail(/^\d{1,4}$/.test(a));const k=Number(a);
+   if(awaitSection){fail(k===2);section=v;awaitSection=false;if(section==='ENTITIES')entitiesSections++;continue;}
+   if(k===0){
+    finish();
+    if(v==='SECTION'){fail(!section);awaitSection=true;}
+    else if(v==='ENDSEC'){fail(section);section='';}
+    else if(section==='ENTITIES'||section==='BLOCKS')entity={kind:v,groups:[]};
+   }else if(entity){
+    // Ordinary LINE groups are small; retain only fields needed to detect
+    // unexpected Tag layer use and literal TEXT. Bound per-entity work.
+    if(entity.kind==='TEXT'||[8,67].includes(k)){fail(entity.groups.length<256);entity.groups.push([k,v]);}
+   }
+  }
+  fail(!section&&!awaitSection&&entitiesSections===1&&found.size===expected.length);
+ }
  const files={recipe:null,inventory:null,declaration:null,source:null,template:null};let epoch=0,selection=null,plan=null,result=null,busy=false,abort=null;
  function buttons(){const ready=access&&selection&&!busy&&!otherBusy();$('mixed-prepare').disabled=!ready;$('mixed-execute').disabled=!ready||!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked;}
  function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=plan=result=null;setBusy(false);$('mixed-plan-section').hidden=true;$('mixed-result-section').hidden=true;$('mixed-confirm').checked=false;$('mixed-source-status').textContent='';$('mixed-error').textContent='';$('mixed-operation').textContent='';$('mixed-pins').textContent='';buttons();}
@@ -36,7 +127,7 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
    need(f.source.size>0&&f.source.size<=16*M&&f.template.size>0&&f.template.size<=15*M&&f.source.size+f.template.size<=CAP,'Originales IFC/DXF superan 32 MiB o están vacíos.');
    const raw={},parsed={},pins={};for(const k of Object.keys(limits)){raw[k]=await f[k].arrayBuffer();need(raw[k].byteLength===f[k].size);parsed[k]=dParse(decode(raw[k]),k==='inventory');pins[k]=await bytePin(raw[k]);if(now!==epoch)return;}
    const r=parsed.recipe.value,i=parsed.inventory.value,d=parsed.declaration.value;
-   need(keys(r,'schema recipe_id source inventory_raw declaration_raw native_template paper scale native_titleblock sheet_profile view_bindings')&&r.schema==='declared-ifc-native-recipe/v1'&&safeName(r.recipe_id)&&pin(r.source,'.ifc')&&pin(r.native_template,'.dxf')&&r.source.name===f.source.name&&r.native_template.name===f.template.name&&r.source.bytes===f.source.size&&r.native_template.bytes===f.template.size&&r.source.sha256!==r.native_template.sha256&&same(r.inventory_raw,pins.inventory)&&same(r.declaration_raw,pins.declaration)&&['A3','A2','A1'].includes(r.paper)&&[20,25,50,75,100,150,200,250,500].includes(r.scale));
+   need(keys(r,'schema recipe_id source inventory_raw declaration_raw native_template paper scale native_titleblock sheet_profile view_bindings'+(isLabelled(r)?' literal_tag_labels':''))&&r.schema==='declared-ifc-native-recipe/v1'&&safeName(r.recipe_id)&&pin(r.source,'.ifc')&&pin(r.native_template,'.dxf')&&r.source.name===f.source.name&&r.native_template.name===f.template.name&&r.source.bytes===f.source.size&&r.native_template.bytes===f.template.size&&r.source.sha256!==r.native_template.sha256&&same(r.inventory_raw,pins.inventory)&&same(r.declaration_raw,pins.declaration)&&['A3','A2','A1'].includes(r.paper)&&[20,25,50,75,100,150,200,250,500].includes(r.scale));
    for(const [k,p] of [['source',r.source],['template',r.native_template]]){const b=await f[k].arrayBuffer();need(b.byteLength===p.bytes&&await hash(b)===p.sha256,'Original IFC/DXF exacto no coincide con SHA declarado.');if(now!==epoch)return;}
    need(keys(i,'schema status source ifc_schema source_step_entities unit_evidence membership_worklist_sha256 storeys nonopening_elements counts geometry_evaluated selection_inferred professional_approval limitations inventory_sha256')&&i.schema==='declared-ifc-source-view-inventory/v1'&&i.status==='explicit_occurrence_choices_required'&&same(i.source,r.source)&&hex(i.inventory_sha256)&&await hash(enc.encode(parsed.inventory.without('inventory_sha256')))===i.inventory_sha256&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>i[k]===false)&&same(i.limitations,VIEW_LIMITS));
    need(dString(i.ifc_schema)&&stepId(i.source_step_entities)&&hex(i.membership_worklist_sha256)&&dUnit(i.unit_evidence)&&Array.isArray(i.storeys)&&i.storeys.length>=1&&i.storeys.length<=100&&Array.isArray(i.nonopening_elements)&&i.nonopening_elements.length<=3500&&unique(i.nonopening_elements.map(x=>x.step_id))&&unique(i.storeys.map(x=>x.step_id))&&keys(i.counts,'nonopening_elements opening_elements_excluded membership')&&i.counts.nonopening_elements===i.nonopening_elements.length&&dCount(i.counts.opening_elements_excluded)&&same(i.counts.membership,tally(i.nonopening_elements,'membership')));
@@ -71,8 +162,9 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
     const sid=v.storey.step_id,label=m.level;need(dString(label)&&label.length<=40&&(!aliasByStorey.has(sid)||aliasByStorey.get(sid)===label)&&(!storeyByAlias.has(label.toLowerCase())||storeyByAlias.get(label.toLowerCase())===sid));aliasByStorey.set(sid,label);storeyByAlias.set(label.toLowerCase(),sid);
 
    }
+   const tagChoices=isLabelled(r)?labelChoices(r,viewMap,parsed.recipe):null;
    const requestRaw=dParse(parsed.recipe.fields.get('native_titleblock')).fields.get('request'),requestSha=await hash(enc.encode(requestRaw));if(now!==epoch)return;
-   selection={f,raw,parsed,pins,r,i,d,members,viewMap,requestSha};
+   selection={f,raw,parsed,pins,r,i,d,members,viewMap,requestSha,tagChoices};
    $('mixed-pins').textContent=[...Object.entries(pins).map(([k,v])=>k+' · '+v.bytes+' bytes · SHA '+v.sha256),r.source.name+' · SHA '+r.source.sha256,r.native_template.name+' · SHA '+r.native_template.sha256].join('\n');
    $('mixed-source-status').textContent='Cinco archivos exactos seleccionados · '+d.views.length+' vistas declaradas. Sin análisis todavía.';buttons();
   }catch(e){if(now===epoch){selection=null;$('mixed-error').textContent=e.message;buttons();}}
@@ -94,8 +186,9 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   if(combined)need(same(layout.paper_reserved_rects_mm,t.placement.paper_reserved_rects_mm)&&same(layout.draft_warning_insert_mm,t.placement.draft_warning_insert_mm));
  }
  async function validatePlan(raw,s){
-  const text=decode(raw),parsed=dParse(text,true),r=parsed.value,c=s.r,ready=r.status===GOOD;
-  need(keys(r,'schema status recipe_id recipe_raw source inventory_raw declaration_raw native_template paper scale native_titleblock geometry_proof sheets blockers professional_approval design_inferred alignment_verified drawing_written limitations confirmation_sha256')&&r.schema==='declared-ifc-native-plan/v1'&&r.recipe_id===c.recipe_id&&inputMatch(r,s)&&r.paper===c.paper&&r.scale===c.scale&&same(r.native_titleblock,c.native_titleblock)&&[...FLAGS,'drawing_written'].every(k=>r[k]===false)&&same(r.limitations,LIMITS)&&hex(r.confirmation_sha256)&&await hash(enc.encode(parsed.without('confirmation_sha256')))===r.confirmation_sha256&&[GOOD,'blocked'].includes(r.status));
+  const text=decode(raw),parsed=dParse(text,true),r=parsed.value,c=s.r,ready=r.status===GOOD,labelled=isLabelled(c);
+  need(keys(r,'schema status recipe_id recipe_raw source inventory_raw declaration_raw native_template paper scale native_titleblock geometry_proof sheets blockers professional_approval design_inferred alignment_verified drawing_written limitations confirmation_sha256'+(labelled?' literal_tag_label_evidence':''))&&r.schema===(labelled?TAG_PLAN:'declared-ifc-native-plan/v1')&&r.recipe_id===c.recipe_id&&inputMatch(r,s)&&r.paper===c.paper&&r.scale===c.scale&&same(r.native_titleblock,c.native_titleblock)&&[...FLAGS,'drawing_written'].every(k=>r[k]===false)&&same(r.limitations,LIMITS)&&hex(r.confirmation_sha256)&&await hash(enc.encode(parsed.without('confirmation_sha256')))===r.confirmation_sha256&&[GOOD,'blocked'].includes(r.status));
+  if(labelled)labelEvidence(r.literal_tag_label_evidence,s);
   const proof=r.geometry_proof,pp=dParse(parsed.fields.get('geometry_proof'),true);
   need(keys(proof,'schema status source source_inventory_raw declaration_raw frame_declaration views worker_scope source_identities_rechecked selection_inferred drawing_written professional_approval alignment_verified limitations proof_sha256')&&proof.schema==='declared-ifc-source-view-proof/v1'&&proof.status==='selected_geometry_evidence_review_required'&&same(proof.source,c.source)&&same(proof.source_inventory_raw,s.pins.inventory)&&same(proof.declaration_raw,s.pins.declaration)&&same(proof.frame_declaration,s.d.frame_declaration)&&proof.source_identities_rechecked===true&&['selection_inferred','drawing_written','professional_approval','alignment_verified'].every(k=>proof[k]===false)&&same(proof.limitations,VIEW_LIMITS)&&hex(proof.proof_sha256)&&await hash(enc.encode(pp.without('proof_sha256')))===proof.proof_sha256&&Array.isArray(proof.views)&&proof.views.length===s.d.views.length);
   const scope=proof.worker_scope;
@@ -125,27 +218,34 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   for(const [j,sh] of r.sheets.entries()){
    const b=c.view_bindings[j],v=s.viewMap.get(b.view_id),profile=c.sheet_profile,meta={...profile.sheets.find(x=>x.sheet_id===b.sheet_id),project_code:profile.project_code,project_title:profile.project_title,office:profile.office,purpose:profile.purpose},ids=[b.view_id,...b.context_view_ids];
    const evidence=ids.map(k=>({view_id:k,palette_role:c.view_bindings.find(b=>b.view_id===k).palette_role,counts:perView.get(k).count,view_proof_sha256:perView.get(k).sha}));
-   need(keys(sh,'view_id context_view_ids palette_role sheet_metadata storey primary_view extent_m view_occurrence_evidence segments element_occurrences native_component native_model_sha256 source_tagged_endpoint_sha256 paths')&&sh.view_id===b.view_id&&same(sh.context_view_ids,b.context_view_ids)&&sh.palette_role===b.palette_role&&same(sh.sheet_metadata,meta)&&same(sh.storey,v.storey)&&same(sh.primary_view,v)&&dTuple(sh.extent_m,4)&&sh.extent_m.every(x=>Math.abs(x)<=1e7)&&sh.extent_m[0]<=sh.extent_m[2]&&sh.extent_m[1]<=sh.extent_m[3]&&same(sh.view_occurrence_evidence,evidence)&&sh.segments===ids.reduce((n,x)=>n+perView.get(x).count.selected_segments,0)&&sh.element_occurrences===ids.reduce((n,x)=>n+perView.get(x).count.emitted_occurrences,0)&&step(sh.segments)&&hex(sh.native_model_sha256)&&hex(sh.source_tagged_endpoint_sha256)&&same(sh.paths,['views/'+b.view_id+'/'+b.sheet_id+'.dxf','views/'+b.view_id+'/'+b.sheet_id+'.pdf']));
+   need(keys(sh,'view_id context_view_ids palette_role sheet_metadata storey primary_view extent_m view_occurrence_evidence segments element_occurrences native_component native_model_sha256 source_tagged_endpoint_sha256 paths'+(labelled?' literal_tag_labels':''))&&sh.view_id===b.view_id&&same(sh.context_view_ids,b.context_view_ids)&&sh.palette_role===b.palette_role&&same(sh.sheet_metadata,meta)&&same(sh.storey,v.storey)&&same(sh.primary_view,v)&&dTuple(sh.extent_m,4)&&sh.extent_m.every(x=>Math.abs(x)<=1e7)&&sh.extent_m[0]<=sh.extent_m[2]&&sh.extent_m[1]<=sh.extent_m[3]&&same(sh.view_occurrence_evidence,evidence)&&sh.segments===ids.reduce((n,x)=>n+perView.get(x).count.selected_segments,0)&&sh.element_occurrences===ids.reduce((n,x)=>n+perView.get(x).count.emitted_occurrences,0)&&step(sh.segments)&&hex(sh.native_model_sha256)&&hex(sh.source_tagged_endpoint_sha256)&&same(sh.paths,['views/'+b.view_id+'/'+b.sheet_id+'.dxf','views/'+b.view_id+'/'+b.sheet_id+'.pdf']));
    need(!extentByStorey.has(v.storey.step_id)||same(extentByStorey.get(v.storey.step_id),sh.extent_m));extentByStorey.set(v.storey.step_id,sh.extent_m);
    nativeComponent(sh.native_component,s,meta,sh.extent_m);const rect=sh.native_component.viewport_rect_mm;need((sh.extent_m[2]-sh.extent_m[0])*1000/c.scale<=rect[2]-rect[0]-1&&(sh.extent_m[3]-sh.extent_m[1])*1000/c.scale<=rect[3]-rect[1]-1);
+   if(labelled)await sheetLabels(sh,s,proof.views.find(x=>x.view.view_id===sh.view_id),dParse(parsed.sheetReports.get(j)));
   }
   need(r.sheets.reduce((n,x)=>n+x.segments,0)<=250000);
-  return {raw,text,report:r,sha:await hash(raw)};
+  if(labelled&&ready)need(r.sheets.reduce((n,x)=>n+x.literal_tag_labels.length,0)===r.literal_tag_label_evidence.selected_labels);
+  return {raw,text,report:r,parsed,sha:await hash(raw)};
  }
  async function validateResult(raw,s,p,current){
   need(raw.byteLength>4);const n=new DataView(raw.buffer,raw.byteOffset,4).getUint32(0);need(n>0&&n<=RECEIPT&&raw.byteLength>4+n&&raw.byteLength-4-n<=CAP);
-  const receipt=raw.slice(4,4+n),zip=raw.slice(4+n),parsed=dParse(decode(receipt),true),r=parsed.value,q=p.report;
-  need(keys(r,'schema status source native_template recipe_raw inventory_raw declaration_raw plan_raw archive confirmation_sha256 manifest_sha256 geometry_proof_sha256 sheets counts source_tagged_endpoints_rechecked native_artifacts_semantically_rechecked source_plan_reproduced pre_titleblock_source_dxf_hash_reproduced archive_bytes_reproduced professional_approval authorship_authenticated alignment_verified design_inferred legacy_reissue_compatible submission_performed limitations receipt_sha256')&&r.schema==='declared-ifc-native-receipt/v1'&&r.status==='received_documentary_review_required'&&inputMatch(r,s)&&same(r.plan_raw,{bytes:p.raw.byteLength,sha256:p.sha})&&same(r.archive,await bytePin(zip))&&r.confirmation_sha256===q.confirmation_sha256&&r.geometry_proof_sha256===q.geometry_proof.proof_sha256&&hex(r.manifest_sha256)&&hex(r.receipt_sha256)&&await hash(enc.encode(parsed.without('receipt_sha256')))===r.receipt_sha256&&['source_tagged_endpoints_rechecked','native_artifacts_semantically_rechecked','source_plan_reproduced'].every(k=>r[k]===true)&&[...FLAGS,'pre_titleblock_source_dxf_hash_reproduced','archive_bytes_reproduced','authorship_authenticated','legacy_reissue_compatible','submission_performed'].every(k=>r[k]===false)&&same(r.limitations,LIMITS)&&Array.isArray(r.sheets)&&r.sheets.length===q.sheets.length);
+  const receipt=raw.slice(4,4+n),zip=raw.slice(4+n),parsed=dParse(decode(receipt),true),r=parsed.value,q=p.report,labelled=isLabelled(s.r);
+  need(keys(r,'schema status source native_template recipe_raw inventory_raw declaration_raw plan_raw archive confirmation_sha256 manifest_sha256 geometry_proof_sha256 sheets counts source_tagged_endpoints_rechecked native_artifacts_semantically_rechecked source_plan_reproduced pre_titleblock_source_dxf_hash_reproduced archive_bytes_reproduced professional_approval authorship_authenticated alignment_verified design_inferred legacy_reissue_compatible submission_performed limitations receipt_sha256'+(labelled?' literal_tag_label_evidence literal_tags_rechecked':''))&&r.schema===(labelled?TAG_RECEIPT:'declared-ifc-native-receipt/v1')&&r.status==='received_documentary_review_required'&&inputMatch(r,s)&&same(r.plan_raw,{bytes:p.raw.byteLength,sha256:p.sha})&&same(r.archive,await bytePin(zip))&&r.confirmation_sha256===q.confirmation_sha256&&r.geometry_proof_sha256===q.geometry_proof.proof_sha256&&hex(r.manifest_sha256)&&hex(r.receipt_sha256)&&await hash(enc.encode(parsed.without('receipt_sha256')))===r.receipt_sha256&&['source_tagged_endpoints_rechecked','native_artifacts_semantically_rechecked','source_plan_reproduced'].every(k=>r[k]===true)&&[...FLAGS,'pre_titleblock_source_dxf_hash_reproduced','archive_bytes_reproduced','authorship_authenticated','legacy_reissue_compatible','submission_performed'].every(k=>r[k]===false)&&same(r.limitations,LIMITS)&&Array.isArray(r.sheets)&&r.sheets.length===q.sheets.length);
+  if(labelled)need(r.literal_tags_rechecked===true&&same(r.literal_tag_label_evidence,q.literal_tag_label_evidence)&&parsed.fields.get('literal_tag_label_evidence')===p.parsed.fields.get('literal_tag_label_evidence'));
   const paths=new Map([['manifest.json',r.manifest_sha256]]);
   for(const [i,a] of r.sheets.entries()){const sh=q.sheets[i],proof=a.native_pdf_emission;
-   need(keys(a,'view_id context_view_ids sheet_id source_tagged_endpoint_sha256 segments files native_pdf_emission')&&a.view_id===sh.view_id&&same(a.context_view_ids,sh.context_view_ids)&&a.sheet_id===sh.sheet_metadata.sheet_id&&a.source_tagged_endpoint_sha256===sh.source_tagged_endpoint_sha256&&a.segments===sh.segments&&dKeys(a.files,sh.paths)&&sh.paths.every(k=>hex(a.files[k])&&!paths.has(k))&&keys(proof,'endpoint_multiset_rechecked endpoint_tolerance_pt line_occurrences pixel_visibility_verified schema')&&proof.schema==='native-ifc-pdf-vector-emission/v2'&&proof.endpoint_multiset_rechecked===true&&proof.pixel_visibility_verified===false&&proof.endpoint_tolerance_pt===0.002&&proof.line_occurrences===sh.segments);
+   need(keys(a,'view_id context_view_ids sheet_id source_tagged_endpoint_sha256 segments files native_pdf_emission'+(labelled?' literal_tag_labels':''))&&a.view_id===sh.view_id&&same(a.context_view_ids,sh.context_view_ids)&&a.sheet_id===sh.sheet_metadata.sheet_id&&a.source_tagged_endpoint_sha256===sh.source_tagged_endpoint_sha256&&a.segments===sh.segments&&dKeys(a.files,sh.paths)&&sh.paths.every(k=>hex(a.files[k])&&!paths.has(k))&&keys(proof,'endpoint_multiset_rechecked endpoint_tolerance_pt line_occurrences pixel_visibility_verified schema')&&proof.schema==='native-ifc-pdf-vector-emission/v2'&&proof.endpoint_multiset_rechecked===true&&proof.pixel_visibility_verified===false&&proof.endpoint_tolerance_pt===0.002&&proof.line_occurrences===sh.segments);
+   if(labelled)need(same(a.literal_tag_labels,sh.literal_tag_labels)&&dParse(parsed.sheetReports.get(i)).fields.get('literal_tag_labels')===dParse(p.parsed.sheetReports.get(i)).fields.get('literal_tag_labels'));
    sh.paths.forEach(k=>paths.set(k,a.files[k]));
   }
-  need(same(r.counts,{verified_sheets:q.sheets.length,verified_artifacts:q.sheets.length*2,source_tagged_segments:q.sheets.reduce((n,x)=>n+x.segments,0)}));
-  const {manifest}=await dReadZipMembers(zip,paths,current,{nativeEnvelope:true}),m=manifest.value;
-  need(keys(m,'schema status recipe_raw plan_raw confirmation_sha256 source inventory_raw declaration_raw native_template geometry_proof_sha256 paper scale professional_approval design_inferred alignment_verified legacy_reissue_compatible limitations sheets')&&m.schema==='declared-ifc-native-draft/v1'&&m.status===r.status&&inputMatch(m,s)&&same(m.plan_raw,r.plan_raw)&&m.confirmation_sha256===r.confirmation_sha256&&m.geometry_proof_sha256===r.geometry_proof_sha256&&m.paper===q.paper&&m.scale===q.scale&&[...FLAGS,'legacy_reissue_compatible'].every(k=>m[k]===false)&&same(m.limitations,LIMITS)&&Array.isArray(m.sheets)&&m.sheets.length===q.sheets.length);
+  need(same(r.counts,{verified_sheets:q.sheets.length,verified_artifacts:q.sheets.length*2,source_tagged_segments:q.sheets.reduce((n,x)=>n+x.segments,0),...(labelled?{verified_literal_tag_labels:q.literal_tag_label_evidence.selected_labels}:{})}));
+  const labelByDxf=labelled?new Map(q.sheets.map(sh=>[sh.paths[0],sh.literal_tag_labels])):null;
+  const {manifest}=await dReadZipMembers(zip,paths,current,{nativeEnvelope:true,inspectMember:labelled?(name,bytes)=>{if(labelByDxf.has(name))labelDxf(bytes,labelByDxf.get(name));}:null}),m=manifest.value;
+  need(keys(m,'schema status recipe_raw plan_raw confirmation_sha256 source inventory_raw declaration_raw native_template geometry_proof_sha256 paper scale professional_approval design_inferred alignment_verified legacy_reissue_compatible limitations sheets'+(labelled?' literal_tag_label_evidence':''))&&m.schema===(labelled?TAG_ARCHIVE:'declared-ifc-native-draft/v1')&&m.status===r.status&&inputMatch(m,s)&&same(m.plan_raw,r.plan_raw)&&m.confirmation_sha256===r.confirmation_sha256&&m.geometry_proof_sha256===r.geometry_proof_sha256&&m.paper===q.paper&&m.scale===q.scale&&[...FLAGS,'legacy_reissue_compatible'].every(k=>m[k]===false)&&same(m.limitations,LIMITS)&&Array.isArray(m.sheets)&&m.sheets.length===q.sheets.length);
+  if(labelled)need(same(m.literal_tag_label_evidence,q.literal_tag_label_evidence)&&manifest.fields.get('literal_tag_label_evidence')===p.parsed.fields.get('literal_tag_label_evidence'));
   for(const [i,a] of m.sheets.entries()){const sh=q.sheets[i],proof=r.sheets[i],{files,native_titleblock:t,native_pdf_emission,...scope}=a;
-   need(same(scope,sh)&&same(files,proof.files)&&same(native_pdf_emission,proof.native_pdf_emission)&&keys(t,'source_dxf_sha256 output_sha256 original_entities_verified viewport_handle native_insert_handle editable_attributes content_signature_component template_confirmation_sha256 limitations')&&hex(t.source_dxf_sha256)&&t.output_sha256===files[sh.paths[0]]&&t.original_entities_verified===sh.segments+3&&t.editable_attributes===s.r.native_titleblock.request.fields.length&&dHandle(t.viewport_handle)&&dHandle(t.native_insert_handle)&&t.viewport_handle.toUpperCase()!==t.native_insert_handle.toUpperCase()&&same(t.content_signature_component,sh.native_component)&&t.template_confirmation_sha256===s.r.native_titleblock.confirmation_sha256&&same(t.limitations,['Validación de coordenadas y relectura, no ajuste preciso de texto, apariencia/CTB, impresión, equivalencia visual con PDF, normativa o aprobación.']));
+   need(same(scope,sh)&&same(files,proof.files)&&same(native_pdf_emission,proof.native_pdf_emission)&&keys(t,'source_dxf_sha256 output_sha256 original_entities_verified viewport_handle native_insert_handle editable_attributes content_signature_component template_confirmation_sha256 limitations')&&hex(t.source_dxf_sha256)&&t.output_sha256===files[sh.paths[0]]&&t.original_entities_verified===sh.segments+3+(labelled?sh.literal_tag_labels.length:0)&&t.editable_attributes===s.r.native_titleblock.request.fields.length&&dHandle(t.viewport_handle)&&dHandle(t.native_insert_handle)&&t.viewport_handle.toUpperCase()!==t.native_insert_handle.toUpperCase()&&same(t.content_signature_component,sh.native_component)&&t.template_confirmation_sha256===s.r.native_titleblock.confirmation_sha256&&same(t.limitations,['Validación de coordenadas y relectura, no ajuste preciso de texto, apariencia/CTB, impresión, equivalencia visual con PDF, normativa o aprobación.']));
+   if(labelled)need(dParse(manifest.sheetReports.get(i)).fields.get('literal_tag_labels')===dParse(p.parsed.sheetReports.get(i)).fields.get('literal_tag_labels'));
   }
   need(current());return {receipt,zip,r};
  }
@@ -155,13 +255,19 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   $('mixed-plan-status').className=ready?'':'warning';$('mixed-recipe-json').textContent=decode(s.raw.recipe);$('mixed-declaration-json').textContent=decode(s.raw.declaration);$('mixed-plan-json').textContent=p.text;$('mixed-confirm-hash').textContent='Confirmación exacta SHA-256: '+r.confirmation_sha256;
   const steps=$('mixed-steps');steps.replaceChildren();const line=(text,warn=false)=>{const e=document.createElement('p');e.textContent=text;if(warn)e.className='warning';steps.append(e);};
   for(const v of r.geometry_proof.views){const b=s.r.view_bindings.find(x=>x.view_id===v.view.view_id),c=v.counts;line(v.view.view_id+' · '+v.view.declared_role+' · '+v.view.mode+' · nivel STEP '+v.view.storey.step_id+' / '+v.view.storey.guid+' · '+b.sheet_id+' · contexto '+(b.context_view_ids.join(', ')||'ninguno declarado'));line(c.selected_occurrences+' seleccionados · '+c.emitted_occurrences+' con trazos · '+c.omitted_occurrences+' omitidos · '+c.excluded_nonopening_occurrences+' excluidos · '+c.selected_segments+' trazos',c.omitted_occurrences>0);for(const o of v.selected.filter(x=>x.result==='omitted').slice(0,10))line('Omisión STEP '+o.step_id+' · '+o.type+' · '+o.reason,true);if(c.omitted_occurrences>10)line('Más omisiones en el plan JSON exacto.',true);}
+  if(isLabelled(s.r)){
+   const n=r.literal_tag_label_evidence.selected_labels;
+   line(n+' etiqueta'+(n===1?' literal declarada':'s literales declaradas')+' · catálogo SHA '+r.literal_tag_label_evidence.tag_catalog_sha256+'. El operador relee el Tag del IFC; el navegador no interpreta geometría ni verifica visibilidad.',true);
+   for(const sh of r.sheets)for(const a of sh.literal_tag_labels)line(sh.sheet_metadata.sheet_id+' / '+sh.view_id+' · Tag '+a.tag+' · STEP '+a.occurrence.step_id+' · ancla '+a.anchor_m.join(', ')+' m · altura '+a.height_m+' m · '+(a.placement.mode==='absolute_xy'?'posición absoluta explícita':'centro de caja emitida + desplazamiento explícito '+a.placement.offset_m.join(', ')+' m'));
+   if(!ready)line('Etiquetas declaradas sin borrador: el plan completo permanece bloqueado.',true);
+  }
   for(const b of r.blockers)line('Bloqueo '+b.view_id+' · '+b.reason,true);
   line('Una sola fuente IFC, sin inferir clasificación o transformar coordenadas. Las etiquetas de equipos no se generan automáticamente. La revisión técnica y profesional sigue pendiente.',true);buttons();
  }
  async function run(execute){
   if(!access||!selection||busy||otherBusy()||execute&&(!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked))return;
   const s=selection,p=execute?plan:null,v=++epoch,c=new AbortController();abort=c;busy=true;result=null;setBusy(true);$('mixed-result-section').hidden=true;$('mixed-error').textContent='';$('mixed-operation').textContent=execute?'Reproduciendo el plan y verificando borradores de vistas…':'Preparando plan de vistas de sólo lectura…';$('mixed-confirm').checked=false;if(!execute){plan=null;$('mixed-plan-section').hidden=true;}buttons();
-  try{const raw=await post(s,p,c.signal);if(v!==epoch)return;if(!execute){const checked=await validatePlan(raw,s);if(v!==epoch)return;plan=checked;show(plan,s);}else{const verified=await validateResult(raw,s,p,()=>v===epoch&&!c.signal.aborted);if(v!==epoch)return;result=verified;$('mixed-result-section').hidden=false;$('mixed-result-summary').textContent=verified.r.counts.verified_sheets+' vistas · '+verified.r.counts.verified_artifacts+' artefactos · '+verified.r.counts.source_tagged_segments+' trazos verificados por el operador.\nZIP SHA-256: '+verified.r.archive.sha256+'\nRecibo SHA-256: '+verified.r.receipt_sha256+'\nRevisión humana pendiente. No reemisión histórica ni aprobación.';}}
+  try{const raw=await post(s,p,c.signal);if(v!==epoch)return;if(!execute){const checked=await validatePlan(raw,s);if(v!==epoch)return;plan=checked;show(plan,s);}else{const verified=await validateResult(raw,s,p,()=>v===epoch&&!c.signal.aborted);if(v!==epoch)return;result=verified;$('mixed-result-section').hidden=false;$('mixed-result-summary').textContent=verified.r.counts.verified_sheets+' vistas · '+verified.r.counts.verified_artifacts+' artefactos · '+verified.r.counts.source_tagged_segments+' trazos verificados por el operador.'+(isLabelled(s.r)?' · '+verified.r.counts.verified_literal_tag_labels+' etiqueta'+(verified.r.counts.verified_literal_tag_labels===1?' literal':'s literales')+' releída por el operador.':'')+'\nZIP SHA-256: '+verified.r.archive.sha256+'\nRecibo SHA-256: '+verified.r.receipt_sha256+'\nRevisión humana pendiente. No reemisión histórica ni aprobación.';}}
   catch(e){if(v===epoch&&!c.signal.aborted)$('mixed-error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;setBusy(false);$('mixed-operation').textContent='';buttons();}}
  }
  $('mixed-prepare').addEventListener('click',()=>run(false));$('mixed-execute').addEventListener('click',()=>run(true));

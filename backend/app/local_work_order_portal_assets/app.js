@@ -211,14 +211,14 @@
  // JavaScript JSON.stringify (10.0, -0.0 and 1e-05 are distinct digests).
  // Strict duplicate detection at every object; reconstruct sorted compact
  // JSON from exact validated numeric lexemes, not a lossy JS number encoder.
- const dIntegerKeys=new Set(['bytes','storey_step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','element_count','room_labels','input_elements','included_elements','triangles','input_rooms','line_occurrences','verified_sheets','verified_artifacts','model_line_occurrences','original_entities_verified','editable_attributes','selected_geometry','selected_labels','selected_fields','selected_paper_geometry_count','selected_paper_label_count','paper_font_substitutions','paper_discarded_entity_xdata','omitted_unselected_text','omitted_unbound_fields','font_substitutions','discarded_entity_xdata','unselected_layout_entities','step_id','selected_occurrences','emitted_occurrences','omitted_occurrences','excluded_nonopening_occurrences','selected_segments','worker_whole_source_segments','whole_source_nonopening_elements','whole_source_triangles','aggregate_whole_source_segments','opening_elements_excluded','segment_count','coplanar_faces_skipped','element_occurrences','source_tagged_segments','nonopening_elements','direct_members','scale']);
+ const dIntegerKeys=new Set(['bytes','storey_step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','element_count','room_labels','input_elements','included_elements','triangles','input_rooms','line_occurrences','verified_sheets','verified_artifacts','model_line_occurrences','original_entities_verified','editable_attributes','selected_geometry','selected_labels','selected_fields','selected_paper_geometry_count','selected_paper_label_count','paper_font_substitutions','paper_discarded_entity_xdata','omitted_unselected_text','omitted_unbound_fields','font_substitutions','discarded_entity_xdata','unselected_layout_entities','step_id','selected_occurrences','emitted_occurrences','omitted_occurrences','excluded_nonopening_occurrences','selected_segments','worker_whole_source_segments','whole_source_nonopening_elements','whole_source_triangles','aggregate_whole_source_segments','opening_elements_excluded','segment_count','coplanar_faces_skipped','element_occurrences','source_tagged_segments','nonopening_elements','direct_members','scale','verified_literal_tag_labels']);
  function dParse(text,requireCanonical=false){
-  let i=0;const fields=new Map(),sourceReports=new Map(),viewReports=new Map();
+  let i=0;const fields=new Map(),sourceReports=new Map(),viewReports=new Map(),sheetReports=new Map(),labelReports=new Map();
   const ws=()=>{while(i<text.length&&/[ \t\r\n]/.test(text[i]))i++;};
   const compare=(a,b)=>{const x=Array.from(a,c=>c.codePointAt(0)),y=Array.from(b,c=>c.codePointAt(0));for(let j=0;j<Math.min(x.length,y.length);j++)if(x[j]!==y[j])return x[j]-y[j];return x.length-y.length;};
   function quoted(){const begin=i;check(text[i++]==='"','Cadena JSON inválida.');while(i<text.length){const c=text[i++];if(c==='"')return JSON.parse(text.slice(begin,i));if(c==='\\'){check(i<text.length,'Escape JSON inválido.');i++;}else check(c.charCodeAt(0)>=32,'Cadena JSON inválida.');}throw Error('Cadena JSON incompleta.');}
   function val(depth,key=null,path=[]){check(depth<=32,'JSON de dibujo demasiado profundo.');ws();const c=text[i];
-   if(c==='{'){i++;ws();const parts=new Map();if(text[i]==='}'){i++;return '{}';}while(true){ws();const k=quoted();check(!parts.has(k),'Clave JSON duplicada.');ws();check(text[i++]===':','Objeto JSON inválido.');const v=val(depth+1,k,[...path,k]);parts.set(k,v);if(depth===0)fields.set(k,v);ws();if(text[i]==='}'){i++;const body='{'+[...parts.keys()].sort(compare).map(k=>JSON.stringify(k)+':'+parts.get(k)).join(',')+'}';if(path.length===4&&path[0]==='levels'&&path[2]==='source_models')sourceReports.set(path[1]+'|'+path[3],body);if(path.length===2&&path[0]==='views')viewReports.set(path[1],body);return body;}check(text[i++]===',','Objeto JSON inválido.');}}
+   if(c==='{'){i++;ws();const parts=new Map();if(text[i]==='}'){i++;return '{}';}while(true){ws();const k=quoted();check(!parts.has(k),'Clave JSON duplicada.');ws();check(text[i++]===':','Objeto JSON inválido.');const v=val(depth+1,k,[...path,k]);parts.set(k,v);if(depth===0)fields.set(k,v);ws();if(text[i]==='}'){i++;const body='{'+[...parts.keys()].sort(compare).map(k=>JSON.stringify(k)+':'+parts.get(k)).join(',')+'}';if(path.length===4&&path[0]==='levels'&&path[2]==='source_models')sourceReports.set(path[1]+'|'+path[3],body);if(path.length===2&&path[0]==='views')viewReports.set(path[1],body);if(path.length===2&&path[0]==='sheets')sheetReports.set(path[1],body);if(path.length===2&&['labels','literal_tag_labels'].includes(path[0]))labelReports.set(path[1],body);return body;}check(text[i++]===',','Objeto JSON inválido.');}}
    if(c==='['){i++;ws();const a=[];if(text[i]===']'){i++;return '[]';}while(true){a.push(val(depth+1,null,[...path,a.length]));ws();if(text[i]===']'){i++;return '['+a.join(',')+']';}check(text[i++]===',','Lista JSON inválida.');}}
    if(c==='"')return JSON.stringify(quoted());
    for(const literal of ['true','false','null'])if(text.startsWith(literal,i)){i+=literal.length;return literal;}
@@ -233,7 +233,7 @@
    return t;
   }
   ws();check(text[i]==='{','JSON de dibujo debe ser objeto.');const canonical=val(0);ws();check(i===text.length&&(!requireCanonical||canonical===text),'JSON de dibujo no canónico o datos adicionales.');
-  return {value:JSON.parse(text),fields,sourceReports,viewReports,canonical,without:key=>'{'+[...fields.keys()].filter(k=>k!==key).sort(compare).map(k=>JSON.stringify(k)+':'+fields.get(k)).join(',')+'}'};
+  return {value:JSON.parse(text),fields,sourceReports,viewReports,sheetReports,labelReports,canonical,without:key=>'{'+[...fields.keys()].filter(k=>k!==key).sort(compare).map(k=>JSON.stringify(k)+':'+fields.get(k)).join(',')+'}'};
  }
  const dIdentity=(s,ext)=>dKeys(s,['name','bytes','sha256'])&&typeof s.name==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(s.name)&&!s.name.endsWith('\n')&&s.name.toLowerCase().endsWith(ext)&&Number.isSafeInteger(s.bytes)&&s.bytes>0&&hex(s.sha256);
  const dOrderKeys=['schema','work_order_id','frame_declaration','sources','native_template','compiler_manifest'];
@@ -355,7 +355,7 @@
    dZipCheck(bytes.byteLength>=64&&/^[ \t]*0\r?\nSECTION\r?\n[ \t]*2\r?\nHEADER\r?\n/.test(dAscii(bytes.subarray(0,64)))&&/\r?\n[ \t]*0\r?\nEOF[ \t\r\n]*$/.test(dAscii(bytes.subarray(Math.max(0,bytes.length-64)))));
   }
  }
- async function dReadZipMembers(zip,paths,current,{nativeEnvelope=false}={}){
+ async function dReadZipMembers(zip,paths,current,{nativeEnvelope=false,inspectMember=null}={}){
   const view=new DataView(zip.buffer,zip.byteOffset,zip.byteLength),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true),end=zip.byteLength-22;
   dZipCheck(end>0&&u32(end)===0x06054b50&&u16(end+4)===0&&u16(end+6)===0&&u16(end+8)===paths.size&&u16(end+10)===paths.size&&u16(end+20)===0);
   const dir=u32(end+16),dirSize=u32(end+12);dZipCheck(dir>0&&dirSize>0&&dirSize<=256*1024&&dir+dirSize===end);
@@ -373,7 +373,7 @@
    dZipCheck(current()&&pos===cursor&&pos+30<=dir&&start+compressed<=dir&&u32(pos)===0x04034b50&&u16(pos+6)===0&&u16(pos+8)===method&&u32(pos+14)===checksum&&u32(pos+18)===compressed&&u32(pos+22)===size&&u16(pos+26)===n&&u16(pos+28)===0&&dAscii(zip.subarray(pos+30,start))===name);
    const bytes=await dInflate(zip.subarray(start,start+compressed),size,method,current);
    dZipCheck(current()&&dCrc(bytes)===checksum);cursor=start+compressed;
-   const expected=paths.get(name);if(expected)dZipCheck(await hash(bytes)===expected&&current());if(nativeEnvelope)dNativeEnvelope(name,bytes);
+   const expected=paths.get(name);if(expected)dZipCheck(await hash(bytes)===expected&&current());if(nativeEnvelope)dNativeEnvelope(name,bytes);if(inspectMember)inspectMember(name,bytes);
    if(name==='manifest.json')manifest=dParse(decode(bytes),!paths.has('sheet-register.csv'));else if(name==='sheet-register.csv')register=bytes;
   }
   dZipCheck(cursor===dir&&manifest&&(!paths.has('sheet-register.csv')||register)&&current());

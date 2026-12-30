@@ -123,3 +123,26 @@ async def test_drawing_inventory_holds_shared_mixed_admission(args,monkeypatch):
             assert (await c.post("/mixed-drawing-plan",content=body,headers=h)).status_code==429
         finally:release.set()
         with pytest.raises(asyncio.CancelledError):await task
+
+
+
+@pytest.mark.asyncio
+async def test_optional_labels_transport_exact_shape_no_default(args,monkeypatch):
+    r=json.loads(args[-1]);pinned=json.loads(args[3])
+    r["literal_tag_labels"]={"schema":op.tag_labels.LABELS,"tag_catalog_sha256":"f"*64,
+                            "labels":[{"view_id":pinned["views"][0]["view_id"],"occurrence":pinned["views"][0]["selected_occurrences"][0],"tag":"EXPLICIT","placement":{"mode":"absolute_xy","anchor_m":[0,0]},"height_m":.12}]}
+    observed=[]
+    def capture(values,*rest):observed.append(values[-1]);return b"{}","application/json"
+    monkeypatch.setattr(mixed,"operate",capture)
+    async with client(portal.create_app(DIGEST,port=PORT)) as c:
+        # Transport pins shape only; actual source catalog is validated by
+        # the real immutable worker (exercised in browser regression).
+        raw=op.work.canonical(r);body,h=frame((*args[:-1],raw))
+        assert (await c.post("/mixed-drawing-plan",content=body,headers=h)).status_code==200 and observed==[raw]
+        for change in (lambda x:x["literal_tag_labels"].update(labels=[]),
+                       lambda x:x["literal_tag_labels"].update(schema="other"),
+                       lambda x:x["literal_tag_labels"].update(professional_approval=True),
+                       lambda x:x.update(extra_authority=True)):
+            bad=copy.deepcopy(r);change(bad);body,h=frame((*args[:-1],op.work.canonical(bad)))
+            assert (await c.post("/mixed-drawing-plan",content=body,headers=h)).status_code==422
+        assert observed==[raw]

@@ -204,7 +204,7 @@ Use the explicit loopback-only [local portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTA
 with the existing exact recipe, inventory and view declaration JSON, one original
 IFC, and exact original DXF template. The mixed-view panel is separate from an
 ordinary native drawing order or documentary change closure. It does not compose
-recipes, choose occurrence classes/context, or generate equipment tags. Select
+recipes or choose occurrence classes/context. Labels are only available with an explicit labelled recipe. Select
 all five files, prepare the read-only plan, inspect each view's selected, omitted
 and excluded occurrences and context, then explicitly confirm the exact plan.
 The download has the typed draft ZIP and matching coordinator receipt only;
@@ -343,3 +343,22 @@ unlabelled frozen plan retained its prior exact SHA
 An independent local comparison of the previous and labelled-capable
 coordinators re-reading the same actual unlabelled synthetic archive
 produced identical 3,780-byte unlabelled receipts. No measured human savings.
+
+#### Explicit labelled variant in the local portal
+
+The same five-file selection admits the optional exact recipe
+`literal_tag_labels` declaration only when present. There is no label default
+and the ordinary unlabelled typed v1 plan, archive and receipt remain distinct.
+Review each selected primary view Tag, occurrence STEP identity, declared
+absolute anchor or emitted-bbox center offset, resolved anchor and height
+before confirming. Counts of labels are separate from geometry segment
+counts. The server recomputes the authored Tag catalogue from the exact IFC;
+the browser validates the literal declaration, resolved placement, exact
+scope and typed receipt/ZIP bytes. The labelled-only browser transport check
+also reads the generated textual DXF ENTITIES group pairs to match literal
+modelspace TEXT inventory, source SHA/GUID/STEP XDATA, anchor and height to
+the confirmed rows. This is not a general CAD parser, independent original
+IFC Tag/geometry reread, or PDF content/visibility verification. It cannot
+establish drawing semantics, infer equipment identity, or prove that labels are
+appropriate for a professional drawing. Exact independent CLI verification
+remains available and the labelled output is not a historical reissue package.
