@@ -25,7 +25,7 @@ export default function ProjectReissue(){
   }
   const review=result?.review;
   return <Stack spacing={3}>
-    <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline" sx={{letterSpacing:2}}>Espacio de producción documental</Typography><Typography variant="h4" gutterBottom>Actualiza un proyecto sin repetir el trabajo</Typography><Typography sx={{color:'#c7d8e9',maxWidth:720}}>Parte de las decisiones documentales de una emisión IFC anterior. Detecta cambios, reaplica reglas aprobadas previamente como propuestas y reúne la nueva emisión completa con evidencia por lámina.</Typography></Box>
+    <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline" sx={{letterSpacing:2}}>Espacio de producción documental</Typography><Typography variant="h4" gutterBottom>Actualiza un proyecto sin repetir el trabajo</Typography><Typography sx={{color:'#c7d8e9',maxWidth:720}}>Parte de las decisiones documentales de una emisión IFC anterior. Detecta cambios, reaplica reglas aprobadas previamente como propuestas y reúne el paquete documental del alcance declarado, con evidencia por lámina y revisión profesional pendiente.</Typography></Box>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Abre la emisión anterior</Typography>
       <Typography color="text.secondary">Carga el ZIP de producción por anclajes, cuadro resuelto o una emisión completa ya ensamblada. No necesitas extraer archivos JSON ni crear un delta manual.</Typography>
@@ -36,7 +36,7 @@ export default function ProjectReissue(){
     </Stack></Paper>
     {info&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">{info.project} · Revisión {info.revision}</Typography>
-      <Typography>{info.sheets.length} láminas verificadas · Fuente IFC requerida: {info.source_file}</Typography><Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 fuente previa: {info.source_sha256}</Typography>
+      <Typography>{info.sheets.length} láminas con inventario cotejado · Fuente IFC requerida: {info.source_file}</Typography><Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 fuente previa: {info.source_sha256}</Typography>
       <Box sx={{display:'flex',gap:1,flexWrap:'wrap'}}>{info.sheets.map(s=><Chip key={s.level+'-'+s.discipline} label={s.level+' · '+s.discipline+' · origen '+s.artifact_origin.revision} size="small"/>)}</Box>
       <Typography variant="h6">2. Carga fuente original y versión actual</Typography>
       <Button component="label" variant="outlined" disabled={!!busy}>IFC original<input type="file" hidden accept=".ifc" aria-label="IFC original del proyecto" onChange={e=>{setBaseline(e.target.files[0]);clearReview();}}/></Button>
@@ -61,7 +61,7 @@ export default function ProjectReissue(){
       {review.sheet_revision_conflicts?.length>0&&<Button onClick={()=>{const cfg=JSON.parse(config);const k=new Set(review.sheet_revision_conflicts.map(s=>s.level+'|'+s.discipline));cfg.sheet_profile.sheets=cfg.sheet_profile.sheets.map(s=>k.has(s.level+'|'+s.discipline)?{...s,revision}:s);setConfig(JSON.stringify(cfg,null,2));clearReview();}}>Proponer revisión {revision} únicamente a láminas cambiadas</Button>}
       <Alert severity={review.can_export?'warning':'error'}>{review.can_export?result.limitations.join(' '):'Corrige todas las selecciones o colocaciones no resueltas antes de emitir. Los recintos nuevos no reciben reglas automáticamente.'}</Alert>
       <FormControlLabel control={<Checkbox checked={confirmed} disabled={!!busy||!review.can_export} onChange={e=>setConfirmed(e.target.checked)}/>} label="Confirmo el impacto y el paquete documental; conservaré la emisión anterior y revisaré profesionalmente."/>
-      <Button variant="contained" disabled={!confirmed||!review.can_export||!!busy} onClick={()=>run('export')}>Generar emisión completa del proyecto</Button>
+      <Button variant="contained" disabled={!confirmed||!review.can_export||!!busy} onClick={()=>run('export')}>Generar paquete de revisión del alcance declarado</Button>
     </Stack></Paper>}
   </Stack>;
 }

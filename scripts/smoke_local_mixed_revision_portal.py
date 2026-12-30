@@ -355,7 +355,36 @@ def run(pairing_only=False):
             assert all(u.startswith(base+"/") for u in urls) and not errors
             assert page.evaluate("localStorage.length===0&&sessionStorage.length===0")
             assert all(("/mixed-plan-revision" in p or "/mixed-drawing-plan" in p) and "execute" not in p for p in posts)
+            # Distinct current B handoff from a real manually prepared native
+            # plan. The previously assigned prior A and current blocked B'
+            # remain separate until explicit review/apply of the new lot.
+            old_prior=page.locator('#mr-prior-assigned li').all_text_contents()
+            old_current=page.locator('#mr-current-assigned li').all_text_contents()
+            sides['current']=b
+            for k in ("recipe","inventory","declaration","source","template"):page.locator("#mixed-"+k).set_input_files(f("current",k))
+            expect(mp).to_be_enabled();mt=mixed.arm();mp.click();assert mt.exact()==b['plan']
+            handoff=page.locator('#mixed-prepare-current-revision');expect(handoff).to_be_enabled()
+            reads=page.evaluate('window.__batchReads');before_posts=list(posts);handoff.click()
+            assert page.evaluate('window.__batchReads')==reads and posts==before_posts
+            expect(batch('current','status')).to_contain_text('preparados en memoria')
+            expect(batch('current','apply')).to_be_disabled();expect(go).to_be_disabled()
+            expect(page.locator('#mr-result')).to_be_hidden();expect(frame).not_to_be_checked()
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==old_prior
+            assert page.locator('#mr-current-assigned li').all_text_contents()==old_current
+            review_batch('current');assert page.locator('#mr-current-assigned li').all_text_contents()==old_current
+            for k in ('inventory','recipe','declaration','plan'):expect(batch('current','proposal')).to_contain_text(work.ident(b[k])['sha256'])
+            batch('current','apply').click();expect(batch('current','status')).to_contain_text('Seis archivos aplicados')
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==old_prior and posts==before_posts
+            expect(panel.locator('select')).to_have_count(2);expect(frame).not_to_be_checked()
+            choose();ct=control.arm();go.click();actual=json.loads(ct.exact());expect(page.locator('#mr-result')).to_be_visible()
+            assert actual['counts']['comparable_selected_scope_pairs']==2 and all(actual[k] is False for k in transport.FLAGS)
+            for side,fixture in sides.items():
+                for k in ('inventory','declaration','recipe','plan'):assert actual[side][k]==work.ident(fixture[k])
+                for k in ('source','template'):assert actual[side][k]=={'name':fixture[k+'_name'],**work.ident(fixture[k])}
+                assert actual[side]['exact_plan_reproduced'] is True
+            assert len(posts)==len(before_posts)+1 and posts[-1].endswith(ROUTE)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0") and not errors
             browser.close()
-        print("PASS: explicit two six-file batches by exact pins, held apply lock/explicit discard and retained opposite originals, pre-read cap/count/name, missing/duplicate/tampered/stale proposals and held local read cancellation, no auto compare; genuine comparable and abstained reports, exact download, forged report/other busy/cancel refused; manual replacement retained")
+        print("PASS: explicit two six-file batches by exact pins, held apply lock/explicit discard and retained opposite originals, pre-read cap/count/name, missing/duplicate/tampered/stale proposals and held local read cancellation, no auto compare; genuine comparable and abstained reports, exact download, forged report/other busy/cancel refused; manual replacement and distinct current-plan in-memory handoff retained")
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=="__main__":run(pairing_only="--pairing-only" in sys.argv)

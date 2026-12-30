@@ -51,7 +51,7 @@ def gate_receipt(r):
     fields=("status","register_sha256","bindings_sha256","bindings_source_base64","config",
             "input_files","artifact_inventory","sheets","counts","unmapped","unsupported","limitations","report_sha256")
     legacy="pdf_identity_policy" not in r
-    require(exact(r,fields if legacy else (*fields,"pdf_identity_policy")) and (legacy or r["pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY),
+    require(exact(r,fields if legacy else (*fields,"pdf_identity_policy")) and (legacy or r["pdf_identity_policy"] in gate.SUPPORTED_PDF_IDENTITY_POLICIES),
             "Formato de control externo no reconocido. Repite el control actualizado.")
     r = ledger.checked_gate_hash(r)
     expected = {}
@@ -72,7 +72,8 @@ def gate_receipt(r):
                       [metric("Láminas declaradas históricamente",c["expected"]),metric("Coincidencias históricas no revalidadas",c["metadata_verified"]),metric("Láminas por volver a verificar",c["expected"])],
                       [ref("Registro declarado",r["register_sha256"]),ref("Vínculos declarados",r["bindings_sha256"])],
                       "Recibo histórico de política anterior, estado original "+r["status"]+". No contiene política estricta de identidad PDF; no es utilizable para nuevo expediente. Repite control con fuentes originales. JSON histórico sin autenticar; no se releyeron PDF/DXF.")
-    return result("external_sheet_gate","Control externo PDF/DXF · identidad estricta",r,"report_sha256",r["status"],
+    label="Control externo PDF/DXF · identidad estricta" if r["pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY else "Control externo PDF/DXF · identidad literal v3 (contorno optativo)"
+    return result("external_sheet_gate",label,r,"report_sha256",r["status"],
                   [metric("Láminas declaradas",c["expected"]),metric("Metadatos coincidentes",c["metadata_verified"]),
                    metric("Láminas pendientes",c["review_required"]),metric("Páginas/layouts sin vínculo",c["unmapped_pages_layouts"]),
                    metric("Archivos no verificables",c["unsupported_files"])],
@@ -218,8 +219,14 @@ def closure_receipt(r):
 def ledger_receipt(r):
     fields=("schema","status","professional_approval","verification_boundaries","source_bindings","scope","approval","gate_package_status","gate_counts","tabular_warnings","counts","cases","blockers","manifest_sha256")
     legacy="gate_pdf_identity_policy" not in r
-    require(exact(r,fields if legacy else (*fields,"gate_pdf_identity_policy")) and (legacy or r["gate_pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY) and r["schema"]=="release-case-ledger/v1" and r["professional_approval"] is False,"Formato de expediente de cambio no reconocido. Repite la exportación actual.")
+    require(exact(r,fields if legacy else (*fields,"gate_pdf_identity_policy")) and (legacy or r["gate_pdf_identity_policy"] in gate.SUPPORTED_PDF_IDENTITY_POLICIES) and r["schema"]=="release-case-ledger/v1" and r["professional_approval"] is False,"Formato de expediente de cambio no reconocido. Repite la exportación actual.")
     hashcheck(r,"manifest_sha256")
+    scope=r.get("scope")
+    require(isinstance(scope,dict),"Alcance de expediente inválido.")
+    scope=scope.get("drawing_metadata","")
+    policy=r.get("gate_pdf_identity_policy")
+    if policy==gate.OUTLINE_PDF_IDENTITY_POLICY or scope==ledger.drawing_metadata_scope(gate.OUTLINE_PDF_IDENTITY_POLICY):
+        require(policy==gate.OUTLINE_PDF_IDENTITY_POLICY and scope==ledger.drawing_metadata_scope(policy),"Alcance de expediente PDF v3 contradictorio.")
     boundary={"tabular_output_bytes_rechecked":True,"original_tabular_source_bytes_rechecked":False,
               "gate_receipt_integrity_checked":True,"drawing_artifact_bytes_rechecked":False,
               "receipt_authorship_authenticated":False,"impact_scope_completeness_verified":False}
@@ -264,8 +271,13 @@ def ledger_receipt(r):
                     require(e["status"]=="observed_fields" and e["code"]["status"]=="observed" and e["revision"]["status"]=="observed"
                             and e["code"]["value"]==sid and e["revision"]["value"]==link["current_revision"] and good(e["file_sha256"]),"Metadatos de vínculo contradictorios.")
                     if fmt=="pdf":
-                        marker=gate.LEGACY_PDF_VISIBILITY if legacy else gate.STRICT_PDF_VISIBILITY
-                        require(all(e[f].get("visibility")==marker for f in ("code","revision")),"Política histórica/estricta de identidad PDF contradictoria.")
+                        policy=r.get("gate_pdf_identity_policy")
+                        if policy==gate.OUTLINE_PDF_IDENTITY_POLICY:
+                            for f in ("code","revision"):
+                                ledger.pdf_visibility_fields(e[f],policy,e.get("page_width_pt"),e.get("page_height_pt"),e.get("page_rotation"))
+                        else:
+                            marker=gate.LEGACY_PDF_VISIBILITY if legacy else gate.STRICT_PDF_VISIBILITY
+                            require(all(e[f].get("visibility")==marker and "outline_witness" not in e[f] for f in ("code","revision")),"Política histórica/estricta de identidad PDF contradictoria.")
                 matches+=1
             else:
                 require(status in ("missing_current_sheet","stale_or_conflicting_sheet_revision","sheet_metadata_review_required"),"Estado de vínculo no reconocido.")
@@ -588,7 +600,7 @@ def gate_source_reverification_receipt(r):
             "register_authority_authenticated","current_project_revision_verified","authorship_authenticated","professional_approval",
             "whole_drawing_content_verified","source_bindings","input_files","counts","limitations","proof_sha256"}
     require(exact(r,fields) and r["schema"]=="gate-source-reverification/v1" and r["status"]=="strict_gate_report_reproduced"
-            and r["pdf_identity_policy"]==gate.PDF_IDENTITY_POLICY and r["source_artifact_bytes_reread"] is True and r["report_semantically_reproduced"] is True
+            and r["pdf_identity_policy"] in gate.SUPPORTED_PDF_IDENTITY_POLICIES and r["source_artifact_bytes_reread"] is True and r["report_semantically_reproduced"] is True
             and all(r[k] is False for k in ("register_authority_authenticated","current_project_revision_verified","authorship_authenticated","professional_approval","whole_drawing_content_verified"))
             and r["limitations"]==GATE_REVERIFY_LIMITATIONS,"Alcance declarado de replay de control no admitido.")
     hashcheck(r,"proof_sha256")

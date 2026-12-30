@@ -76,6 +76,14 @@ choices are preselected.
   the selection revokes their download controls. Downloading does not
   confirm a draft or compare revisions. For historical/current packaging
   also retain the independently verified native ZIP and receipt.
+  In the same local tab only, you may explicitly prepare the current
+  plan as the current comparison-side batch without a download. This
+  retains the two already selected original File objects and four exact
+  JSON byte records; the prior applied side remains untouched. Review
+  and apply the proposed batch separately, then declare frame and view
+  pairs. A changed or re-run native plan before application revokes
+  the pending handoff. It does not establish a project or source
+  relationship and never starts comparison, generation or approval.
 
 The project, each view and the stationery/region/confirmation groups can
 be collapsed explicitly after editing. Summaries keep the view ID,

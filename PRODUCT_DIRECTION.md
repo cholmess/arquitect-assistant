@@ -315,3 +315,69 @@ El salto de producto no es sustituir el criterio arquitectónico ni incorporar o
 El plan debe congelar las fuentes y el alcance antes de ejecución, e invalidarse cuando cambian. Una respuesta parcial sigue siendo parcial. Los errores o formatos no soportados no se ocultan ni solucionan mediante reescritura automática; se deriva una acción verificable a la persona responsable.
 
 La primera implementación es determinista, local y acotada. Un eventual modelo de lenguaje puede ayudar a proponer pasos o extraer candidatos **sin autorización de ejecutarlos**, siempre que el plan resultante pase los mismos contratos y precondiciones. No debe tener credenciales, escritura libre ni permisos para emitir datos fuera del alcance. Ningún modelo externo ni una interfaz de chat constituyen en sí la validación de esta hipótesis.
+
+## Iteración de falsación — 2026-12-30: dos revisiones documentales consecutivas
+
+El [caso ficticio Patio Norte A→B→C](docs/PATIO_CLOSED_LOOP_STATIC_EXHIBIT.md)
+ahora permite comprobar una secuencia repetida, no sólo una herramienta aislada.
+Cada revisión comienza con los originales de autor y una decisión documental
+explícita. Un operador independiente usó los flujos reales y un segundo
+examinador cotejó los artefactos, sin promover resultados de metadatos a aprobación.
+
+- Las tres copias nativas por revisión (CSV, XLSX, DOCX) reflejan la marca
+  literal autorizada; los controles que repiten ese mismo texto, demás valores
+  y controles de formato permanecen. Los ocho archivos de entrada de cada
+  revisión conservan sus huellas.
+- Los PDF/DXF seleccionados de arquitectura y electricidad conservan 96 y 120
+  líneas de origen por emisión. La ocurrencia marcada cambia en los IFC
+  **aportados por el autor**, y la etiqueta y desplazamiento aparecen en el
+  cuerpo de la lámina, no sólo en su rótulo. Los demás endpoints seleccionados
+  permanecen. No es cobertura de arquitectura o ingeniería completa.
+- B es exactamente la fuente y el paquete anterior de C; la comparación
+  explícita de dos pares distingue arquitectura sin cambio observado y
+  electricidad con una ocurrencia y etiqueta cambiadas. Las pruebas de archivo,
+  plan y comparación conservan sus hashes; los recibos se adjuntan a la revisión
+  elegida como **recibidos**, no revisados ni presentados.
+- El paquete de revisión histórica/actual adicional copia los dos miembros
+  de arquitectura de B como históricos y los dos de electricidad de C como
+  actuales. No relabela bytes históricos ni acredita una emisión actual íntegra.
+  El [testigo de vínculo explícito](docs/CROSS_ARTIFACT_DECLARED_LINK_WITNESS.md)
+  coteja la misma marca en tres roles documentales y ambas etiquetas declaradas,
+  sin releer los cuerpos ni autenticar su relación técnica.
+- El primer recorrido contó 370 controles de interfaz y el siguiente 191;
+  167 de los 179 controles evitados corresponden a no regenerar B.
+  Excluyendo ese trabajo anterior, la comparación es 203→191 controles
+  (-5,9%). Son interacciones del operador simulado, no tiempo humano ni
+  ahorro frente a CAD/BIM/Office. El perfil de papelería, los lotes explícitos
+  y la transferencia de entradas exactas reducen tareas de preparación, pero
+  no justifican sustituir la revisión profesional.
+
+La tesis comercial sigue abierta: se probó la secuencia documental en fuentes
+ficticias y alcance declarado, no la demanda. El piloto debe comparar contra
+la mejor práctica real de la oficina (schedules y Tags vinculados, macros o
+scripts, revisión y control de emisión), incluyendo configuración,
+recaptura, excepciones, correcciones y revisión humana, con cero falsos
+verdes y al menos 25% de reducción de esfuerzo activo medido en cuatro
+revisiones consecutivas de dos oficinas, y una continuación pagada.
+Un prototipo de transferencia de selección por ancestría estricta fue
+técnicamente viable, pero en este caso de clases completas el filtro y lote
+existentes requieren menos controles; no se monta sin evidencia adicional.
+
+Una tercera revisión ficticia C→D reutilizó exactamente el paquete anterior
+de C y verificó nuevamente las tres copias de oficina, las dos vistas
+seleccionadas, el cambio de etiqueta y el registro de comparación. El
+examinador independiente confirmó los originales intactos, el desplazamiento
+de la única ocurrencia marcada según el IFC de autor, el resto de líneas y
+etiquetas seleccionadas sin cambio observado, y las seis evidencias B/C
+históricas más tres nuevas evidencias D recibidas en el mismo requisito.
+Tras incorporar la aplicación explícita de un desplazamiento relativo común
+a etiquetas elegidas y el traspaso en memoria de las entradas vigentes al
+lote de comparación, el recorrido de repetición pasó de 191 a 179 controles
+(-6,3%); preparación nativa 116→106 y comparación 16→14. Es una métrica de
+interacción simulada y no un tiempo productivo humano.
+El operador eligió en D un ID canónico local de registro distinto del GUID
+usado antes: el texto y los alias declarados son correctos, pero el recibo
+no establece continuidad canónica automática entre cambios sucesivos.
+Es una limitación observable, no una relación que deba inferirse o rellenarse
+retrospectivamente. El marco SI y los límites del plano requieren confirmación
+vigente, incluso si se reutiliza el perfil de papelería.

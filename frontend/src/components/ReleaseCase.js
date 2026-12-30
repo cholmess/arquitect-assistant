@@ -33,7 +33,7 @@ const TOOLS={
     actions:[['Abrir QA de proyecto','/revision-proyecto'],['Preparar proyecto','/proyecto']]},
 };
 const MODES=[
-  {id:'full',name:'Cambio y entrega completa',description:'De evidencia opcional a expediente y QA humana.',steps:['ifc','closure','gate','ledger','human'],required:['closure','gate','ledger']},
+  {id:'full',name:'Cambio y expediente de revisión',description:'De evidencia opcional a expediente y revisión humana pendiente.',steps:['ifc','closure','gate','ledger','human'],required:['closure','gate','ledger']},
   {id:'ifc',name:'Solo evidencia IFC',description:'Inventario o diferencias entre versiones; no genera planos.',steps:['ifc'],required:[]},
   {id:'native',name:'Borrador IFC parcial editable',description:'Genera DXF/PDF de ocurrencias seleccionadas en el operador local dedicado.',steps:['native'],required:[]},
   {id:'closure',name:'Solo cambios literales',description:'Actualizar CSV/XLSX/DOCX y atributos DXF existentes; no geometría.',steps:['closure'],required:['closure']},
@@ -94,32 +94,42 @@ export default function ReleaseCase(){
   const linked={closure:!!e.closure,gate:!!(e.gate&&e.register),ledger:!!e.ledger};
   const attachments=activeSession?.kind==='project'?release.ledgerAttachments():[];
   const currentAttachments=attachments.filter(x=>x.current);
-  const nextSession= !linked.closure?['Conservar cierre','/cierre-cambios']:!linked.gate?['Conservar control y registro','/control-entrega']:!e.mapping?['Declarar y conservar mapeo','/expediente-cambio']:!linked.ledger?['Preparar y conservar expediente','/expediente-cambio']:
+  const fullNextSession= !linked.closure?['Conservar cierre','/cierre-cambios']:!linked.gate?['Conservar control y registro','/control-entrega']:!e.mapping?['Declarar y conservar mapeo','/expediente-cambio']:!linked.ledger?['Preparar y conservar expediente','/expediente-cambio']:
     activeSession?.kind==='project'&&!currentAttachments.length?['Elegir requisito y adjuntar expediente','/proyectos']:
     activeSession?.kind==='project'?['Revisar requisitos del proyecto','/proyectos']:['Revisar contenido de planos','/verificacion-campos-pdf'];
 
   const needsDemoInputs=activeSession?.kind==='demo'&&!current?.demoInputs;
   const nativeMode=mode==='native';
   const firstDemo=release&&!nativeMode&&(!activeSession||needsDemoInputs);
-  const nextLabel= !linked.closure?'1 · Actualiza los registros':!linked.gate?'2 · Comprueba títulos de láminas':!e.mapping||!linked.ledger?'3 · Vincula cambios con láminas':activeSession?.kind==='project'?'4 · Registra y revisa evidencia':'4 · Revisa el contenido real de los planos';
+  const fullNextLabel= !linked.closure?'1 · Actualiza los registros':!linked.gate?'2 · Comprueba títulos de láminas':!e.mapping||!linked.ledger?'3 · Vincula cambios con láminas':activeSession?.kind==='project'?'4 · Registra y revisa evidencia':'4 · Revisa el contenido real de los planos';
+  const scopeNext={
+    full:[...fullNextSession,fullNextLabel],
+    closure:[linked.closure?'Abrir cierre de cambios':'Conservar cierre','/cierre-cambios',linked.closure?'Cierre conservado · revisión profesional pendiente':'Actualiza los registros'],
+    gate:[linked.gate?'Abrir control de entrega':'Conservar control y registro','/control-entrega',linked.gate?'Control y registro conservados · contenido pendiente':'Comprueba títulos de láminas'],
+    ledger:[linked.ledger?'Abrir expediente y revisión':'Abrir expediente','/expediente-cambio',linked.ledger?'Expediente conservado · revisión humana pendiente':'Vincula los recibos del cambio'],
+    ifc:['Inventario IFC','/productos-ifc','Consulta inventario o comparaciones IFC'],
+    internal:['Abrir QA de proyecto','/revision-proyecto','Revisa la emisión interna'],
+  }[mode]||[...fullNextSession,fullNextLabel];
+  const selectedLinked=selected.required.filter(id=>linked[id]).length;
+  const showLedgerContext=mode==='full'||mode==='ledger';
   return <Stack spacing={{xs:1.5,sm:2}}>
     <Paper id="inicio-flujo" sx={{p:{xs:2,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}>
       <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
-      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>{nativeMode?'De un IFC a un borrador parcial revisable':'De un cambio aprobado a una entrega revisable'}</Typography>
+      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>{nativeMode?'De un IFC a un borrador parcial revisable':'De una decisión declarada a un expediente revisable'}</Typography>
       <Typography sx={{color:'#c7d8e9',maxWidth:780}}>{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza registros y verifica la entrega con evidencia.'}</Typography>
       {activeSession&&!needsDemoInputs&&!nativeMode&&<Box sx={{mt:2}} aria-live="polite">
-        <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · siguiente paso</Typography>
-        <Typography fontWeight={700}>{nextLabel}</Typography>
+        <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · {mode==='full'?'siguiente paso':'alcance elegido'}</Typography>
+        <Typography fontWeight={700}>{scopeNext[2]}</Typography>
       </Box>}
       {!activeSession&&release&&<Typography variant="caption" display="block" sx={{color:'#c7d8e9',mt:.5}}>Sin sesión de entrega. Archivos en memoria, sólo por elección explícita.</Typography>}
       {firstDemo&&<Typography sx={{color:'#c7d8e9',mt:1}} variant="body2">Ejemplo con archivos ficticios, sin datos propios ni proyecto.</Typography>}
       <Stack direction={{xs:'column',sm:'row'}} spacing={.75} sx={{mt:1.5}}>
         {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
-        {activeSession&&!needsDemoInputs&&!nativeMode&&<Button ref={nextActionRef} component={Link} to={nextSession[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{nextSession[0]}</Button>}
+        {activeSession&&!needsDemoInputs&&!nativeMode&&<Button ref={nextActionRef} component={Link} to={scopeNext[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{scopeNext[0]}</Button>}
         {nativeMode&&<Button component="a" href="#operador-ifc-parcial" variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>Ver operador IFC parcial</Button>}
         {!activeSession&&<Button component={Link} to="/proyectos" variant="outlined" color="inherit">Trabajar con mi proyecto</Button>}
       </Stack>
-      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession?'Ver todos los pasos':'Elegir flujo'}</Button>{!nativeMode&&<Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button>}</Stack>
+      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession&&mode==='full'?'Ver todos los pasos':'Elegir flujo'}</Button>{!nativeMode&&<Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button>}</Stack>
       {!activeSession&&!nativeMode&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" sx={{color:'#c7d8e9'}}>Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
       {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
       {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
@@ -146,16 +156,16 @@ export default function ReleaseCase(){
         <Typography component="h2" variant="h6">{selected.name}</Typography>
         {!activeSession&&total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
       </Stack>
-      {nativeMode?<Typography variant="body2" color="text.secondary">Primera producción parcial separada. Revisa las instrucciones del operador, no se genera ni se conserva automáticamente ningún archivo.</Typography>:activeSession?<><Typography fontWeight={700}>{Object.values(linked).filter(Boolean).length} de 3 recibos exactos conservados en esta sesión</Typography>
-        <LinearProgress variant="determinate" value={100*Object.values(linked).filter(Boolean).length/3} aria-label="Recibos exactos conservados"/>
+      {nativeMode?<Typography variant="body2" color="text.secondary">Primera producción parcial separada. Revisa las instrucciones del operador, no se genera ni se conserva automáticamente ningún archivo.</Typography>:activeSession&&total>0?<><Typography fontWeight={700}>{selectedLinked} de {total} recibos exactos conservados {mode==='full'?'en esta sesión':'del alcance elegido'}</Typography>
+        <LinearProgress variant="determinate" value={100*selectedLinked/total} aria-label={mode==='full'?'Recibos exactos conservados':'Recibos exactos del alcance elegido'}/>
         <Stack direction="row" spacing={.5} useFlexGap flexWrap="wrap">
-          <Chip label={linked.closure?'Cierre conservado':'Cierre pendiente'} color={linked.closure?'info':'default'}/>
-          <Chip label={linked.gate?'Control y registro conservados':'Control y registro pendientes'} color={linked.gate?'info':'default'}/>
-          <Chip label={e.mapping?'Mapeo conservado':'Mapeo pendiente'} color={e.mapping?'info':'default'}/>
-          <Chip label={linked.ledger?'Expediente conservado':'Expediente pendiente'} color={linked.ledger?'info':'default'}/>
+          {selected.required.includes('closure')&&<Chip label={linked.closure?'Cierre conservado':'Cierre pendiente'} color={linked.closure?'info':'default'}/>}
+          {selected.required.includes('gate')&&<Chip label={linked.gate?'Control y registro conservados':'Control y registro pendientes'} color={linked.gate?'info':'default'}/>}
+          {showLedgerContext&&<Chip label={e.mapping?'Mapeo conservado':'Mapeo pendiente'} color={e.mapping?'info':'default'}/>}
+          {selected.required.includes('ledger')&&<Chip label={linked.ledger?'Expediente conservado':'Expediente pendiente'} color={linked.ledger?'info':'default'}/>}
         </Stack>
-        {activeSession.kind==='project'&&linked.ledger&&<Alert severity={currentAttachments.length?'info':'warning'}>{currentAttachments.length?'Metadatos de evidencia recibida registrados en '+currentAttachments.length+' requisito(s) de revisión vigente.':'Aún no se adjuntó este recibo a un requisito vigente.'}{attachments.length>currentAttachments.length?' Existen también vínculos de revisión anterior o inactivos.':''} No significa revisión ni aprobación.</Alert>}
-        {activeSession.kind==='demo'&&linked.ledger&&<Alert severity="info">Expediente sintético conservado. No se asocia a un proyecto real desde esta sesión.</Alert>}
+        {showLedgerContext&&activeSession.kind==='project'&&linked.ledger&&<Alert severity={currentAttachments.length?'info':'warning'}>{currentAttachments.length?'Metadatos de evidencia recibida registrados en '+currentAttachments.length+' requisito(s) de revisión vigente.':'Aún no se adjuntó este recibo a un requisito vigente.'}{attachments.length>currentAttachments.length?' Existen también vínculos de revisión anterior o inactivos.':''} No significa revisión ni aprobación.</Alert>}
+        {showLedgerContext&&activeSession.kind==='demo'&&linked.ledger&&<Alert severity="info">Expediente sintético conservado. No se asocia a un proyecto real desde esta sesión.</Alert>}
 
         <Typography variant="caption" color="text.secondary">Disponibilidad exacta de archivos, no estados aprobados. El control puede contener pendientes; los planos mantienen revisión humana.</Typography>
       </>:total>0?<><Typography variant="body2" fontWeight={600}>{n} de {total} entregables marcados como preparados (declaración personal)</Typography>

@@ -22,12 +22,25 @@ SHARD_COUNT=3
 HISTORICAL_A_CUT='tests/test_issue_archive_safety.py'
 HISTORICAL_A_EXTRAS=frozenset({'tests/test_native_reissue.py','tests/test_specialty_candidate_bridge.py'})
 HISTORICAL_B_EXTRAS=frozenset({'tests/test_drawing_order_composer.py'})
-# Reported top-20 phase sums from same run, milliseconds, not full
-# measured module runtimes. Add a conservative residual for all IDs.
+# Reported top-20 phase sums from the historical run, plus 13 rounded
+# underweight adjustments from hosted PR106/107/108 repeated slow phases
+# normalized by per-job median repeated-phase speed. These estimates do not
+# decide coverage; add the existing conservative residual for every ID.
 OBSERVED_SLOW_MS={
+    'tests/test_ordinary_native_training.py': 9600,
+    'tests/test_office_floor_revision.py': 17400,
+    'tests/test_office_floor_demo.py': 7200,
+    'tests/test_neutral_stationery_starter.py': 7900,
+    'tests/test_native_draft_receipt_inspection.py': 8200,
+    'tests/test_mixed_historical_current_review_cli.py': 41900,
+    'tests/test_mixed_historical_current_review.py': 45500,
+    'tests/test_local_mixed_revision_portal.py': 8900,
+    'tests/test_distinct_native_source_roles.py': 24900,
+    'tests/test_disjoint_standalone_native.py': 12200,
+    'tests/test_declared_link_witness.py': 14400,
     'tests/test_combined_native_stationery.py': 11190,
     'tests/test_declared_ifc_literal_tags_cli.py': 10790,
-    'tests/test_drawing_production_work_order.py': 16260,
+    'tests/test_drawing_production_work_order.py': 21900,
     'tests/test_native_reissue.py': 7970,
     'tests/test_declared_ifc_native.py': 19460,
     'tests/test_full_contract_operator_receipt_inspector.py': 7730,
@@ -36,7 +49,7 @@ OBSERVED_SLOW_MS={
     'tests/test_documentary_work_order_composer.py': 6550,
     'tests/test_ifc_product_closure.py': 6360,
     'tests/test_contract_full_operator.py': 11190,
-    'tests/test_declared_ifc_literal_tags.py': 11200,
+    'tests/test_declared_ifc_literal_tags.py': 13600,
     'tests/test_documentary_work_order.py': 5600,
     'tests/test_guided_release_independent.py': 5570,
     'tests/test_foodservice_substitution_demo.py': 5540,

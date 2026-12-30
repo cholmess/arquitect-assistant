@@ -61,7 +61,7 @@ def reverify(receipt_raw,register_raw,files):
             and valid_sizes([len(receipt_raw),len(register_raw),*[len(b) for _,b in files]]),
             'Máximo 12 PDF/DXF de 15 MB, recibo 8 MB, registro 256 KB y 50 MB de entradas totales.')
     receipt=_bounded_decode(receipt_raw)
-    require(isinstance(receipt,dict) and set(receipt)==FIELDS and receipt.get('pdf_identity_policy')==gate.PDF_IDENTITY_POLICY,
+    require(isinstance(receipt,dict) and set(receipt)==FIELDS and receipt.get('pdf_identity_policy') in gate.SUPPORTED_PDF_IDENTITY_POLICIES,
             'Sólo se admite un recibo de control PDF/DXF con política estricta vigente. Repite controles históricos.')
     # Do not use compatibility coercion of old reserialized integral floats:
     # replay requires the exact canonical report digest, not reconstructed data.
@@ -100,7 +100,7 @@ def reverify(receipt_raw,register_raw,files):
     result={'schema':'gate-source-reverification/v1',
             'status':'strict_gate_report_reproduced',
             'gate_status':reproduced['status'],
-            'pdf_identity_policy':gate.PDF_IDENTITY_POLICY,
+            'pdf_identity_policy':reproduced['pdf_identity_policy'],
             'source_artifact_bytes_reread':True,
             'report_semantically_reproduced':True,
             'register_authority_authenticated':False,

@@ -1,12 +1,15 @@
 import React from 'react';
-import {render,screen,fireEvent} from '@testing-library/react';
+import {act,render,screen,fireEvent,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import ReleaseCase from './ReleaseCase';
+import {ReleaseSessionProvider,useReleaseSession} from './ReleaseSession';
+import {createDossier} from './dossierModel';
+import {createHash} from 'crypto';
 
 function setup(){return render(<MemoryRouter><ReleaseCase/></MemoryRouter>);}
 test('full workflow declares only preparation, never approval, and links evidence through human QA',()=>{
  setup();
- expect(screen.getByRole('heading',{name:'De un cambio aprobado a una entrega revisable'})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'De una decisión declarada a un expediente revisable'})).toBeTruthy();
  expect(screen.getByText('0 de 3 entregables marcados como preparados (declaración personal)')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Comparar revisiones IFC'}).getAttribute('href')).toBe('/productos-ifc-revision');
  expect(screen.getByRole('link',{name:'Abrir cierre de cambios'}).getAttribute('href')).toBe('/cierre-cambios');
@@ -66,3 +69,50 @@ test('literal DXF and partial editable IFC are distinct explicit scopes',()=>{
  expect(screen.queryByRole('checkbox')).toBeNull();
  expect(screen.getByRole('link',{name:'Volver a la cartera y localizar el proyecto'}).getAttribute('href')).toBe('/proyectos');
 });
+
+
+test('active project primary action and receipt progress follow the selected scope without altering retained evidence',async()=>{
+ const sha=x=>createHash('sha256').update(Buffer.from(x)).digest('hex');
+ const oldCrypto=Object.getOwnPropertyDescriptor(globalThis,'crypto');
+ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,b)=>Uint8Array.from(createHash('sha256').update(Buffer.from(b)).digest()).buffer}}});
+ let ctx;function Capture(){ctx=useReleaseSession();return null;}
+ localStorage.clear();
+ const view=render(<MemoryRouter><ReleaseSessionProvider><Capture/><ReleaseCase/></ReleaseSessionProvider></MemoryRouter>);
+ try{
+  await act(async()=>ctx.startProject(createDossier({id:'scoped-project',name:'Proyecto de prueba'},'QA'),{persisted:false}));
+  const hero=within(view.container.querySelector('#inicio-flujo'));
+  const choose=(name)=>fireEvent.click(screen.getByRole('radio',{name}));
+  const primary=(label,path)=>expect(hero.getByRole('link',{name:label}).getAttribute('href')).toBe(path);
+  primary('Conservar cierre','/cierre-cambios');
+  expect(screen.getByText('0 de 3 recibos exactos conservados en esta sesión')).toBeTruthy();
+  choose(/Solo control de entrega/);primary('Conservar control y registro','/control-entrega');
+  expect(screen.getByText('0 de 1 recibos exactos conservados del alcance elegido')).toBeTruthy();
+  expect(screen.queryByText('Cierre pendiente')).toBeNull();
+  choose(/Ya tengo ambos recibos/);primary('Abrir expediente','/expediente-cambio');
+  expect(screen.getByText('0 de 1 recibos exactos conservados del alcance elegido')).toBeTruthy();
+  expect(screen.queryByText('Control y registro pendientes')).toBeNull();
+  choose(/Solo evidencia IFC/);primary('Inventario IFC','/productos-ifc');
+  expect(screen.queryByRole('progressbar',{name:/Recibos exactos/})).toBeNull();
+  choose(/QA de emisión interna/);primary('Abrir QA de proyecto','/revision-proyecto');
+  expect(screen.queryByRole('progressbar',{name:/Recibos exactos/})).toBeNull();
+  choose(/Borrador IFC parcial editable/);primary('Ver operador IFC parcial','#operador-ifc-parcial');
+  expect(screen.queryByRole('progressbar',{name:/Recibos exactos/})).toBeNull();
+  const closure=new File(['ZIP bytes'],'cierre.zip');
+  await act(async()=>ctx.storeClosure(closure,ctx.capture()));
+  choose(/Solo cambios literales/);primary('Abrir cierre de cambios','/cierre-cambios');
+  expect(hero.getByText('Cierre conservado · revisión profesional pendiente')).toBeTruthy();
+  expect(screen.getByText('1 de 1 recibos exactos conservados del alcance elegido')).toBeTruthy();
+  expect(screen.queryByText('Control y registro pendientes')).toBeNull();
+  const registerText='sheet_id,discipline,sheet_revision\nA101,arquitectura,B\n';
+  const register=new File([registerText],'registro.csv');
+  const gate=new File([JSON.stringify({pdf_identity_policy:'strict-native-literal/v2',register_sha256:sha(registerText)})],'control.json');
+  await act(async()=>ctx.storeGate(gate,register,sha(registerText),ctx.capture()));
+  const entries=ctx.state.entries;
+  choose(/Solo control de entrega/);primary('Abrir control de entrega','/control-entrega');
+  expect(hero.getByText('Control y registro conservados · contenido pendiente')).toBeTruthy();
+  expect(screen.getByText('1 de 1 recibos exactos conservados del alcance elegido')).toBeTruthy();
+  choose(/Cambio y expediente de revisión/);primary('Declarar y conservar mapeo','/expediente-cambio');
+  expect(screen.getByText('2 de 3 recibos exactos conservados en esta sesión')).toBeTruthy();
+  expect(ctx.state.entries).toBe(entries);
+ }finally{view.unmount();localStorage.clear();if(oldCrypto)Object.defineProperty(globalThis,'crypto',oldCrypto);else delete globalThis.crypto;}
+},20000);

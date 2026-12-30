@@ -18,6 +18,15 @@ MAX_PACKAGE=50*1024*1024
 HEX=re.compile(r'[0-9a-f]{64}\Z')
 TOKEN=re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,47}\Z')
 PDF_IDENTITY_POLICY='strict-native-literal/v2'
+OUTLINE_PDF_IDENTITY_POLICY='strict-native-literal-first-outline/v3'
+PDF_POLICY_FIELD='pdf_identity_policy'
+SUPPORTED_PDF_IDENTITY_POLICIES=(PDF_IDENTITY_POLICY,OUTLINE_PDF_IDENTITY_POLICY)
+OUTLINE_PDF_VISIBILITY='experimental_first_outline_nonintersecting_not_render_proof'
+OUTLINE_WITNESS_SCHEMA='experimental-pdf-first-outline-clearance/v1'
+PER_SHEET_DXF_SELECTOR='per-sheet-exact/v1'
+DXF_SELECTOR_FIELD='dxf_selector_policy'
+# Deliberately literal, bounded subset: no wildcard, anonymous or path syntax.
+EXACT_DXF_BLOCK=re.compile(r'[A-Za-z0-9_][A-Za-z0-9_. -]{0,79}\Z')
 LEGACY_PDF_VISIBILITY='native_text_trace_no_detected_obstruction_not_render_proof'
 STRICT_PDF_VISIBILITY='strict_native_literal_glyph_font_paint_raster_checks_not_render_proof'
 
@@ -58,14 +67,21 @@ def expected_register(raw):
         out[sid.casefold()]={'sheet_id':sid,'discipline':disc,'revision':rev,**optional}
     return out
 
-def bindings(raw,register):
+def bindings(raw,register,*,selector_policy=None):
+    if selector_policy not in (None,PER_SHEET_DXF_SELECTOR):raise ValueError('Política de selector DXF desconocida.')
+    per_sheet=selector_policy==PER_SHEET_DXF_SELECTOR
     fields={'sheet_id','pdf_file','pdf_page','dxf_file','dxf_layout'}
+    if per_sheet:fields.add('dxf_block')
     rows=csv_read(raw,fields,fields);out={};pages=set();layouts=set()
     for row in rows:
         sid=row['sheet_id'].casefold()
         if sid not in register or sid in out:raise ValueError('Vínculo con código de lámina desconocido o repetido.')
         pdf=row['pdf_file'];dxf=row['dxf_file'];page=row['pdf_page'];layout=row['dxf_layout']
         if bool(pdf)!=bool(page) or bool(dxf)!=bool(layout):raise ValueError('Cada vínculo debe indicar a la vez archivo y página/layout.')
+        if per_sheet:
+            block=row['dxf_block']
+            if bool(dxf)!=bool(block) or (block and not EXACT_DXF_BLOCK.fullmatch(block)):
+                raise ValueError('Cada vínculo DXF requiere bloque literal explícito por lámina, sin comodines; sin DXF, deja el bloque vacío.')
         if pdf:
             if not safe_name(pdf,'.pdf') or not re.fullmatch(r'[1-9][0-9]{0,2}',page):raise ValueError('Vínculo PDF inválido.')
             k=(pdf.casefold(),int(page))
@@ -86,17 +102,41 @@ def box(v):
 
 def validate(config):
     required={'pdf_code_box','pdf_revision_box','pdf_code_prefix','pdf_revision_prefix','dxf_block','dxf_code_tag','dxf_revision_tag'}
-    if not isinstance(config,dict) or set(config)!=required:raise ValueError('Declara campos de viñeta PDF y bloque/atributos CAD.')
+    per_sheet=isinstance(config,dict) and DXF_SELECTOR_FIELD in config
+    if per_sheet:
+        required=(required-{'dxf_block'})|{DXF_SELECTOR_FIELD}
+        if config[DXF_SELECTOR_FIELD]!=PER_SHEET_DXF_SELECTOR:
+            raise ValueError('Política de selector DXF desconocida.')
+    if isinstance(config,dict) and PDF_POLICY_FIELD in config:
+        required.add(PDF_POLICY_FIELD)
+        configured_pdf_policy(config)
+    if not isinstance(config,dict) or set(config)!=required:raise ValueError('Declara campos de viñeta PDF y bloque/atributos CAD; no mezcles selector global y por lámina.')
     a,b=box(config['pdf_code_box']),box(config['pdf_revision_box'])
     if min(a[2],b[2])>max(a[0],b[0]) and min(a[3],b[3])>max(a[1],b[1]):raise ValueError('Las zonas de código y revisión PDF no pueden solaparse.')
     for k in ('pdf_code_prefix','pdf_revision_prefix'):
         p=config[k]
         if not isinstance(p,str) or len(p)>40 or p.strip()!=p or not all(c.isprintable() for c in p):raise ValueError('Prefijo PDF inválido.')
-    for k in ('dxf_block','dxf_code_tag','dxf_revision_tag'):
+    for k in (('dxf_code_tag','dxf_revision_tag') if per_sheet else ('dxf_block','dxf_code_tag','dxf_revision_tag')):
         v=config[k]
         if not isinstance(v,str) or not 1<=len(v)<=80 or not all(c.isprintable() for c in v) or v.strip()!=v:raise ValueError('Bloque o atributo CAD inválido.')
     if config['dxf_code_tag'].casefold()==config['dxf_revision_tag'].casefold():raise ValueError('Atributos CAD deben ser distintos.')
     return config
+
+def configured_pdf_policy(config):
+    if PDF_POLICY_FIELD not in config:return PDF_IDENTITY_POLICY
+    if config[PDF_POLICY_FIELD]!=OUTLINE_PDF_IDENTITY_POLICY:
+        raise ValueError('Política de identidad PDF explícita desconocida; omite el campo para el control v2 original.')
+    return OUTLINE_PDF_IDENTITY_POLICY
+
+def dxf_block_for(config,binding=None):
+    if DXF_SELECTOR_FIELD in config and config[DXF_SELECTOR_FIELD]!=PER_SHEET_DXF_SELECTOR:
+        raise ValueError('Política de selector DXF desconocida.')
+    if config.get(DXF_SELECTOR_FIELD)==PER_SHEET_DXF_SELECTOR:
+        block=binding.get('dxf_block') if isinstance(binding,dict) else None
+        if not isinstance(block,str) or not EXACT_DXF_BLOCK.fullmatch(block) or block.strip()!=block:
+            raise ValueError('Falta selector literal DXF por lámina; no hay bloque predeterminado.')
+        return block
+    return config['dxf_block']
 
 def pdf_field(page,region,prefix,all_words,traces,paint,*,value_validator=token):
     # Extract full tokens first: clipped extraction silently truncates characters.
@@ -145,6 +185,14 @@ def pdf_evidence(doc,page_number,config):
     # (that module also uses the lower-level pdf_field helper above).
     from app.core import pdf_change_proof as proof
     if page_number is None:return {"status":"missing_page"}
+    pdf_policy=configured_pdf_policy(config)
+    if pdf_policy==OUTLINE_PDF_IDENTITY_POLICY and 1<=page_number<=doc.page_count:
+        from app.core import experimental_pdf_first_outline as outline
+        # New opt-in only: admit exact internal stream storage before native
+        # words/traces/paint extraction. Never interpret unsupported storage
+        # through the legacy renderer or silently downgrade the policy.
+        if not outline.admit_pdf_page(doc,page_number):
+            return {"status":"unverified_pdf_content_stream_storage","page":page_number}
     data,meta=proof._page_data(doc,page_number)
     if data is None:
         return {**meta,**({"page":page_number} if page_number is not None else {})}
@@ -156,6 +204,17 @@ def pdf_evidence(doc,page_number,config):
                               prefix=config["pdf_"+field+"_prefix"],value_validator=token)
         if item["status"]=="observed":
             item={**item,"visibility":STRICT_PDF_VISIBILITY}
+        elif (pdf_policy==OUTLINE_PDF_IDENTITY_POLICY
+              and item.get('status')=='visibility_unverified' and item.get('detail')=='background_stroke_unverified'):
+            # Only this narrow abstention can invoke the independently tested
+            # first-outline proof. Original v2 and change-field proof unchanged.
+            from app.core import experimental_pdf_first_outline as outline
+            candidate=outline.read_field(data,config['pdf_'+field+'_box'],
+                                         prefix=config['pdf_'+field+'_prefix'],value_validator=token)
+            if (candidate.get('status')=='observed' and candidate.get('visibility')==OUTLINE_PDF_VISIBILITY
+                    and isinstance(candidate.get('outline_witness'),dict)
+                    and candidate['outline_witness'].get('schema')==OUTLINE_WITNESS_SCHEMA):
+                item=candidate
         evidence[field]=item
     return evidence
 
@@ -169,10 +228,11 @@ def cad_visible(doc,entity,inherit='0'):
     except (ValueError,KeyError,AttributeError):
         return False
 
-def cad_evidence(doc,layout_name,config):
+def cad_evidence(doc,layout_name,config,*,binding=None):
     if not layout_name or layout_name not in doc.layouts:return {'status':'missing_layout'}
     layout=doc.layouts.get(layout_name)
-    hits=[e for e in layout.query('INSERT') if e.dxf.name.casefold()==config['dxf_block'].casefold()]
+    block=dxf_block_for(config,binding)
+    hits=[e for e in layout.query('INSERT') if e.dxf.name.casefold()==block.casefold()]
     if len(hits)!=1:return {'status':'ambiguous_titleblock' if hits else 'missing_titleblock','layout':layout_name,'matches':len(hits)}
     e=hits[0]
     if e.mcount!=1:return {'status':'ambiguous_titleblock','layout':layout_name,'matches':e.mcount}
@@ -202,8 +262,25 @@ def evaluate_format(expected,evidence,fmt):
     if expected.get(fmt+'_sha256') and evidence.get('file_sha256')!=expected[fmt+'_sha256']:problems.append('file_hash_mismatch')
     return problems
 
+def _issued_layout(doc,layout,config,declared_blocks):
+    inserts=layout.query('INSERT')
+    if config.get(DXF_SELECTOR_FIELD)==PER_SHEET_DXF_SELECTOR:
+        tags={config['dxf_code_tag'].casefold(),config['dxf_revision_tag'].casefold()}
+        # Coverage only: never infer a selector from tags or inventory. Other
+        # relevant model layouts must remain visible even with distinct blocks.
+        has_title=any(e.dxf.name.casefold() in declared_blocks or
+                      any(a.dxf.tag.casefold() in tags for a in e.attribs) or
+                      any(a.dxf.tag.casefold() in tags for a in doc.blocks.get(e.dxf.name).query('ATTDEF'))
+                      for e in inserts)
+    else:
+        has_title=any(e.dxf.name.casefold()==config['dxf_block'].casefold() for e in inserts)
+    visible_paper=not layout.is_modelspace and any(e.dxftype()!='VIEWPORT' or e.dxf.get('id',1)>1 for e in layout)
+    return has_title or visible_paper
+
 def verify(register_csv,bindings_csv,files,config):
-    config=validate(config);expected=expected_register(register_csv);mapping=bindings(bindings_csv,expected)
+    config=validate(config);expected=expected_register(register_csv);selector=config.get(DXF_SELECTOR_FIELD)
+    mapping=bindings(bindings_csv,expected,selector_policy=selector)
+    declared_blocks={m['dxf_block'].casefold() for m in mapping.values() if m.get('dxf_block')}
     if (not 1<=len(files)<=12 or len({n.casefold() for n,_ in files})!=len(files)
             or any(len(b)>MAX_FILE for _,b in files) or sum(len(b) for _,b in files)>MAX_PACKAGE):
         raise ValueError('Adjunta hasta 12 PDF/DXF, sin nombres repetidos.')
@@ -236,7 +313,7 @@ def verify(register_csv,bindings_csv,files,config):
                     elif fmt=='pdf':
                         used_pages.add((k,m['pdf_page']));ev=pdf_evidence(pdf_docs[k],m['pdf_page'],config)
                     else:
-                        used_layouts.add((k,m['dxf_layout'].casefold()));ev=cad_evidence(cad_docs[k],m['dxf_layout'],config)
+                        used_layouts.add((k,m['dxf_layout'].casefold()));ev=cad_evidence(cad_docs[k],m['dxf_layout'],config,binding=m)
                     ev.update({'filename':inputs[k]['filename'],'file_sha256':inputs[k]['sha256']})
                 item['evidence'][fmt]=ev
                 item['issues'] += [{'format':fmt,'reason':p} for p in evaluate_format(e,ev,fmt)]
@@ -250,9 +327,7 @@ def verify(register_csv,bindings_csv,files,config):
             # Empty model/paperspace without titleblock is not an issued sheet;
             # report non-empty named layouts or modelspace holding selected block.
             for l in d.layouts:
-                has_title=any(e.dxf.name.casefold()==config['dxf_block'].casefold() for e in l.query('INSERT'))
-                visible_paper=not l.is_modelspace and any(e.dxftype()!='VIEWPORT' or e.dxf.get('id',1)>1 for e in l)
-                if has_title or visible_paper:
+                if _issued_layout(d,l,config,declared_blocks):
                     eligible.append(l.name)
                     if (k,l.name.casefold()) not in used_layouts:unmapped.append({'filename':inputs[k]['filename'],'layout':l.name})
             inventory.append({**inputs[k],'format':'dxf','status':'parsed','layouts':[l.name for l in d.layouts],'issued_layouts':eligible})
@@ -260,7 +335,7 @@ def verify(register_csv,bindings_csv,files,config):
         inventory.extend({**inputs[k],'format':'pdf' if inputs[k]['filename'].lower().endswith('.pdf') else 'dxf','status':'unsupported'} for k in errors)
         counts=Counter(r['status'] for r in results)
         result={'status':'document_metadata_verified' if counts['review_required']==0 and not unmapped and not failed else 'document_metadata_review_required',
-                'pdf_identity_policy':PDF_IDENTITY_POLICY,
+                'pdf_identity_policy':configured_pdf_policy(config),
                 'register_sha256':sha(register_csv),'bindings_sha256':sha(bindings_csv),'bindings_source_base64':base64.b64encode(bindings_csv).decode('ascii'),'config':config,'input_files':list(inputs.values()),'artifact_inventory':inventory,'sheets':results,
                 'counts':{'expected':len(results),'metadata_verified':counts['metadata_verified'],'review_required':counts['review_required'],'unmapped_pages_layouts':len(unmapped),'unsupported_files':len(failed)},
                 'unmapped':unmapped,'unsupported':failed,
@@ -270,6 +345,10 @@ def verify(register_csv,bindings_csv,files,config):
                                'Los layouts CAD no vinculados se informan si incluyen el bloque declarado o contenido visible de papel; el modelspace auxiliar sin ese bloque no se trata como lámina.',
                                'El recibo conserva los bytes de vínculos y un inventario de páginas/layouts para revalidar coherencia interna; sus hashes no autentican autoría y sin los PDF/DXF no prueban el inventario de forma independiente.',
                                'No se aprueba diseño, construcción, firma, normativa ni emisión contractual; revisar discrepancias y documentos profesionalmente.']}
+        if configured_pdf_policy(config)==OUTLINE_PDF_IDENTITY_POLICY:
+            result['limitations'][1]='Política PDF v3 explícita: conserva todas las comprobaciones estrictas v2; sólo admite testigo acotado de contorno inicial exacto no intersectante ante abstención por caja de trazo de fondo, con fuentes/flujo internos y glifos completos. No demuestra visibilidad renderizada; sin OCR ni inferencia. Admisión acotada de almacenamiento interno antes de extraer texto/trazas; testigo posterior a extracción bajo trabajador existente, no aislamiento de ingestión. CAD requiere un solo bloque de título visible e imprimible, atributos simples y layout seleccionado.'
+        if selector==PER_SHEET_DXF_SELECTOR:
+            result['limitations'][3]='Cada vínculo DXF exige un bloque literal por lámina. Los layouts CAD no vinculados se informan si contienen un bloque declarado en el paquete o una inserción con atributos/definiciones de los tags declarados, o contenido visible de papel. Este inventario no infiere selectores ni verifica metadatos.'
         result['report_sha256']=proposal_id(result);return result
     finally:
         for d in pdf_docs.values():d.close()

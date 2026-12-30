@@ -18,7 +18,7 @@ const shaText=v=>sha256Bytes(new TextEncoder().encode(v));
 const exactDigest=async(v,key)=>{const { [key]:own,...body}=v;need(H.test(own)&&await shaText(canonicalClosure(body))===own);};
 // Gate uses Python-native floating point coordinates. Retain raw numeric
 // lexemes after the bounded duplicate-free JSON parse; never round them.
-function gateLexical(text){
+export function gateLexical(text){
  const value=parseReleaseJSON(text,8*1024*1024);
  const tokens=text.match(/"(?:[^"\\]|\\[\s\S])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}[\],:]/g)||[];
  let i=0;

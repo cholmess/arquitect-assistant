@@ -276,9 +276,42 @@ def _display_box(raw,w,h,rotation):
             270:[y0,h-x1,y1,h-x0]}[rotation]
 
 
-def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY):
+def drawing_metadata_scope(policy):
+    return policy+" gate report, exact embedded binding source, claimed page/layout inventory and coordinate evidence internally checked against current register; underlying PDF/DXF bytes not supplied or re-read; role/discipline declared only"
+
+
+def pdf_visibility_fields(item,pdf_policy,w,h,rotation):
+    """Check claimed marker/witness coherence, not PDF bytes or rendering."""
+    fields={"status","value","text","bbox_pt","bbox_display_pt","text_bbox_display_pt","visibility"}
+    marker=item.get("visibility")
+    if pdf_policy==gate.OUTLINE_PDF_IDENTITY_POLICY and marker==gate.OUTLINE_PDF_VISIBILITY:
+        evidence=item.get("outline_witness")
+        if (set(item)!=fields|{"outline_witness"} or not isinstance(evidence,dict)
+                or set(evidence)!={"schema","stroke_seqno","rectangle_pt","whole_glyph_envelope_pt","width_pt",
+                                  "minimum_edge_clearance_pt","required_clearance_pt","rendered_visibility_proven"}
+                or evidence["schema"]!=gate.OUTLINE_WITNESS_SCHEMA
+                or type(evidence["stroke_seqno"]) is not int or evidence["stroke_seqno"]!=0
+                or evidence["rendered_visibility_proven"] is not False or type(rotation) is not int or rotation!=0
+                or not all(type(v) in (int,float) and math.isfinite(v) and 0<v<=1e6 for v in (w,h))):
+            fail("Testigo de contorno inicial PDF no verificable; repite el control.")
+        rect,env,box=evidence["rectangle_pt"],evidence["whole_glyph_envelope_pt"],item.get("bbox_pt")
+        width,clearance,need=(evidence[k] for k in ("width_pt","minimum_edge_clearance_pt","required_clearance_pt"))
+        if (not all(type(v) in (int,float) and math.isfinite(v) for v in (width,clearance,need))
+                or not .05<=width<=10 or not _contains([0,0,w,h],rect,0)
+                or not _contains(rect,env,0) or not _contains(env,box,0)):
+            fail("Geometría declarada del testigo PDF no válida.")
+        measured=min(env[0]-rect[0],env[1]-rect[1],rect[2]-env[2],rect[3]-env[3])
+        if clearance<=need or not math.isclose(clearance,measured,rel_tol=0,abs_tol=1e-9) or not math.isclose(need,10*width+.5,rel_tol=0,abs_tol=1e-9):
+            fail("Holgura declarada del testigo PDF no válida.")
+        return
+    expected=gate.STRICT_PDF_VISIBILITY if pdf_policy in gate.SUPPORTED_PDF_IDENTITY_POLICIES else gate.LEGACY_PDF_VISIBILITY
+    if set(item)!=fields or marker!=expected:
+        fail("Evidencia de texto PDF incompleta o anterior al control de visibilidad; repite el control.")
+
+
+def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY,binding=None):
     """Require current gate evidence schema, not a pre-visibility-check receipt."""
-    if fmt == "dxf" and (not isinstance(ev.get("block_handle"),str) or not HANDLE.fullmatch(ev["block_handle"]) or ev.get("block", "").casefold() != config["dxf_block"].casefold()):
+    if fmt == "dxf" and (not isinstance(ev.get("block_handle"),str) or not HANDLE.fullmatch(ev["block_handle"]) or ev.get("block", "").casefold() != gate.dxf_block_for(config,binding).casefold()):
         fail("Evidencia CAD no identifica el bloque declarado.")
     if fmt=="pdf":
         w,h,rotation=ev.get("page_width_pt"),ev.get("page_height_pt"),ev.get("page_rotation")
@@ -288,6 +321,8 @@ def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY):
     for field in ("code", "revision"):
         item = ev[field]
         if item["status"] != "observed":
+            if fmt=="pdf" and "outline_witness" in item:
+                fail("Un campo PDF no observado no puede declarar testigo de contorno.")
             continue
         value = item.get("value")
         if not gate.token(value):
@@ -295,9 +330,8 @@ def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY):
         if fmt == "pdf":
             prefix = config["pdf_" + field + "_prefix"]
             bbox = item.get("bbox_pt")
-            if (set(item)!={"status","value","text","bbox_pt","bbox_display_pt","text_bbox_display_pt","visibility"}
-                    or item.get("visibility") != (gate.STRICT_PDF_VISIBILITY if pdf_policy==gate.PDF_IDENTITY_POLICY else gate.LEGACY_PDF_VISIBILITY)
-                    or item.get("text") != (prefix + " " if prefix else "") + value
+            pdf_visibility_fields(item,pdf_policy,w,h,rotation)
+            if (item.get("text") != (prefix + " " if prefix else "") + value
                     or not _finite_box(bbox)):
                 fail("Evidencia de texto PDF incompleta o anterior al control de visibilidad; repite el control.")
             region=config["pdf_"+field+"_box"]
@@ -357,7 +391,7 @@ def gate_report_contents(r, expected, *, allow_legacy_history=False):
     authoritative register or only from the receipt itself.
     """
     policy=r.get("pdf_identity_policy")
-    if policy!=gate.PDF_IDENTITY_POLICY and not (allow_legacy_history and "pdf_identity_policy" not in r):
+    if policy not in gate.SUPPORTED_PDF_IDENTITY_POLICIES and not (allow_legacy_history and "pdf_identity_policy" not in r):
         fail("Control PDF anterior a la política estricta de identidad; repite el control con los PDF/DXF originales.")
     if not good_hash(r.get("register_sha256")) or not good_hash(r.get("bindings_sha256")):
         fail("Hash de vínculos ausente.")
@@ -370,8 +404,14 @@ def gate_report_contents(r, expected, *, allow_legacy_history=False):
         raise ValueError("Vínculos originales codificados no válidos.") from exc
     if closure.sha(binding_bytes)!=r["bindings_sha256"]:
         fail("Hash de vínculos no coincide con sus bytes originales.")
-    binding_index=gate.bindings(binding_bytes,expected)
-    gate.validate(r["config"])
+    config=gate.validate(r["config"])
+    selector=config.get(gate.DXF_SELECTOR_FIELD)
+    if policy is None:
+        if selector is not None or gate.PDF_POLICY_FIELD in config:
+            fail("Una declaración explícita de selector o política PDF requiere una política PDF estricta vigente.")
+    elif gate.configured_pdf_policy(config)!=policy:
+        fail("Política de identidad PDF no coincide con configuración explícita.")
+    binding_index=gate.bindings(binding_bytes,expected,selector_policy=selector)
     file_index = {}
     for f in r["input_files"]:
         n = f["filename"]
@@ -459,7 +499,7 @@ def gate_report_contents(r, expected, *, allow_legacy_history=False):
                     elif ev["status"]=="observed_fields":
                         if ev.get("page" if fmt=="pdf" else "layout")!=loc:
                             fail("Evidencia de página/layout no coincide con su archivo/vínculo.")
-                        observed_evidence(ev, fmt, r["config"],pdf_policy=policy)
+                        observed_evidence(ev, fmt, config,pdf_policy=policy,binding=b)
                         if fmt=="dxf":
                             hs=[ev["block_handle"]]+[ev[field]["attribute_handle"] for field in ("code","revision") if ev[field]["status"]=="observed"]
                             for handle in hs:
@@ -612,7 +652,7 @@ def build(closure_zip, gate_json, register_csv, mapping_csv):
                                     "gate_json_sha256": closure.sha(gate_json), "gate_report_sha256": report["report_sha256"],
                                     "current_register_sha256": closure.sha(register_csv), "mapping_csv_sha256": closure.sha(mapping_csv)},
                 "scope": {"tabular_content": "actual output CSV, XLSX scalar cells and DOCX structured table bytes re-read through validated adapters; original input bytes not supplied",
-                          "drawing_metadata": "strict-native-literal/v2 gate report, exact embedded binding source, claimed page/layout inventory and coordinate evidence internally checked against current register; underlying PDF/DXF bytes not supplied or re-read; role/discipline declared only",
+                          "drawing_metadata": drawing_metadata_scope(report["pdf_identity_policy"]),
                           "drawing_content": "no verification of changed drawing content, geometry, calculations or compliance",
                           "mapping": "explicit user-declared affected sheets; completeness of impact scope is not inferred",
                           "receipt_authenticity": "self-hashes are integrity checks, not signatures or authenticated approvals"},

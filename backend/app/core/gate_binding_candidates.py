@@ -56,6 +56,10 @@ def discover(register_csv, files, config):
     if not valid_transport(options, [len(register_csv), *(len(b) for _, b in files)]):
         raise ValueError('Fuentes del barrido fuera de límites; usa vínculos manuales o divide la emisión.')
     config = gate.validate(config)
+    if gate.PDF_POLICY_FIELD in config:
+        raise ValueError("El barrido de candidatos sólo admite política PDF v2 original; utiliza control manual para v3.")
+    if gate.DXF_SELECTOR_FIELD in config:
+        raise ValueError("El barrido de candidatos no admite selector DXF por lámina; declara los vínculos literales manualmente.")
     expected = list(gate.expected_register(register_csv).values())
     wanted = {s['sheet_id']: s for s in expected}  # literal equality, not casefold match
     observed = {'pdf': {}, 'dxf': {}}

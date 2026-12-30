@@ -60,9 +60,10 @@ def run():
             for width,height in ((1440,900),(390,844),(320,800)):
                 page=browser.new_page(viewport={"width":width,"height":height},accept_downloads=True)
                 seen=[];errors=[];page.on("request",lambda r:seen.append((r.method,r.url)));page.on("pageerror",lambda e:errors.append(str(e)))
-                page.goto(base+"/");page.get_by_role("heading",name="De una decisión a una entrega revisable.").wait_for()
+                page.goto(base+"/");page.get_by_role("heading",name="Una decisión. Tres registros actualizados.").wait_for()
                 assert page.locator("input,form,script").count()==0
                 assert page.get_by_text("DEMO ESTÁTICA · DATOS FICTICIOS",exact=True).is_visible()
+                assert page.get_by_text("Borradores DXF/PDF de geometría ya definida en el IFC, generados y comparados sin modificar los originales.",exact=True).is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 assert page.evaluate("Array.from(document.images).every(i=>i.complete&&i.naturalWidth>0)")
                 assert page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0
@@ -71,7 +72,15 @@ def run():
                     if href.startswith("#"):assert page.locator(href).count()==1,href
                     else:assert (STATIC/href).is_file(),href
                 # Keyboard navigation to stages, download actual bytes.
-                action=page.get_by_role("link",name="Ver cambio documental")
+                hero_image=page.locator(".hero-proof img")
+                assert hero_image.is_visible() and hero_image.evaluate("i=>i.complete&&i.naturalWidth===720&&i.naturalHeight===360")
+                assert hero_image.bounding_box()["y"]<height,"Actual body excerpt below initial viewport"
+                loop_heading=page.get_by_role("heading",name="Patio Norte A → B → C: cambio documental repetido")
+                assert loop_heading.is_visible() and loop_heading.bounding_box()["y"]<height+200,"Promoted A/B/C still buried"
+                assert page.locator("#patio-loop .loop-technical").get_attribute("open") is None
+                action=page.get_by_role("link",name="Ver A → B → C")
+                action.focus();action.press("Enter");assert page.url.endswith("#patio-loop")
+                action=page.get_by_role("link",name="Otros ejemplos")
                 action.focus();action.press("Enter");assert page.url.endswith("#cambio")
                 for label,filename in (("Paquete exacto ZIP","assets/documentary/paquete-revision-documental.zip"),("Borrador ZIP exacto","assets/native/partial-selected-draft.zip"),("DXF editable","assets/native/P-A01.dxf"),("Exportación exacta del proyecto ficticio","assets/documentary/proyecto-recibido.json")):
                     with page.expect_download() as dl:page.get_by_role("link",name=label,exact=True).click()
@@ -112,6 +121,9 @@ def run():
                     assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio-review"/filename).read_bytes()
                 assert review_page.get_by_role("heading",name="Patio Norte A → B → C: cambio documental repetido").is_visible()
                 assert review_page.locator("#patio-loop img").count()==3
+                technical=review_page.locator("#patio-loop .loop-technical");assert technical.get_attribute("open") is None
+                assert not review_page.get_by_role("link",name="Patio A/B/C · manifiesto exacto y procedencia").is_visible()
+                technical.locator("summary").focus();technical.locator("summary").press("Enter");assert technical.get_attribute("open") is not None
                 assert review_page.locator("#patio-loop img").evaluate_all("xs=>xs.every(i=>i.complete&&i.naturalWidth===720&&i.naturalHeight===360)")
                 assert review_page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 for label,filename in (("Patio A/B/C · manifiesto exacto y procedencia","manifest.json"),("B/C · tres copias y evidencia","BC/literal-verified.zip"),("B/C · comparación exacta","BC/comparison.json"),("B/C · ZIP de revisión por origen","BC-review/review.zip"),("Testigo de consistencia declarada exacto","BC/declared-link-witness.json")):

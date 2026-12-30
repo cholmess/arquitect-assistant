@@ -1,7 +1,7 @@
 'use strict';
 // Separate typed first-draft format. The browser independently binds source
 // declarations, exact raw digests and archive members, never parses CAD.
-window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,dCount,dString,dTuple,dHandle,dCombined,dCombinedDeclaration,dReadZipMembers,dUnit,otherBusy,setBusy})=>{
+window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,dCount,dString,dTuple,dHandle,dCombined,dCombinedDeclaration,dReadZipMembers,dUnit,otherBusy,setBusy,canPrepareCurrentRevision,prepareCurrentRevision})=>{
  const M=1024*1024,CAP=32*M,PLAN=2*M,RECEIPT=128*1024;
  const LIMITS=[
   "One exact source, separately declared view scopes and explicit presentation palette roles; no classification, duplicate source, discipline inference, or automatic context.",
@@ -120,8 +120,8 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
  const files={recipe:null,inventory:null,declaration:null,source:null,template:null};let epoch=0,selection=null,plan=null,result=null,busy=false,abort=null,fromComposer=false;
  const inputDownloads={inventory:'inventario-fuente-vistas.json',declaration:'declaracion-vistas.json',recipe:'receta-vistas.json'};
  function currentPlanInputs(){return !!(access&&selection&&plan&&!busy&&!otherBusy()&&plan.report.status===GOOD&&inputMatch(plan.report,selection));}
- function buttons(){const ready=access&&selection&&!busy&&!otherBusy();$('mixed-prepare').disabled=!ready;$('mixed-execute').disabled=!ready||!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked;for(const k of Object.keys(inputDownloads))$('mixed-download-input-'+k).disabled=!currentPlanInputs();}
- function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=plan=result=null;setBusy(false);$('mixed-plan-section').hidden=true;$('mixed-input-downloads').hidden=true;$('mixed-input-download-pins').textContent='';$('mixed-result-section').hidden=true;$('mixed-confirm').checked=false;$('mixed-source-status').textContent='';$('mixed-error').textContent='';$('mixed-operation').textContent='';$('mixed-pins').textContent='';for(const id of ['mixed-recipe-json','mixed-declaration-json','mixed-plan-json','mixed-confirm-hash','mixed-plan-status'])$(id).textContent='';$('mixed-steps').replaceChildren();buttons();}
+ function buttons(){const ready=access&&selection&&!busy&&!otherBusy();$('mixed-prepare').disabled=!ready;$('mixed-execute').disabled=!ready||!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked;for(const k of Object.keys(inputDownloads))$('mixed-download-input-'+k).disabled=!currentPlanInputs();$('mixed-prepare-current-revision').disabled=!currentPlanInputs()||!canPrepareCurrentRevision();}
+ function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=plan=result=null;setBusy(false);$('mixed-plan-section').hidden=true;$('mixed-input-downloads').hidden=true;$('mixed-input-download-pins').textContent='';$('mixed-current-revision-status').textContent='';$('mixed-result-section').hidden=true;$('mixed-confirm').checked=false;$('mixed-source-status').textContent='';$('mixed-error').textContent='';$('mixed-operation').textContent='';$('mixed-pins').textContent='';for(const id of ['mixed-recipe-json','mixed-declaration-json','mixed-plan-json','mixed-confirm-hash','mixed-plan-status'])$(id).textContent='';$('mixed-steps').replaceChildren();buttons();}
  async function validateInventory(parsed,source){
   const i=parsed.value;
    need(keys(i,'schema status source ifc_schema source_step_entities unit_evidence membership_worklist_sha256 storeys nonopening_elements counts geometry_evaluated selection_inferred professional_approval limitations inventory_sha256')&&i.schema==='declared-ifc-source-view-inventory/v1'&&i.status==='explicit_occurrence_choices_required'&&same(i.source,source)&&hex(i.inventory_sha256)&&await hash(enc.encode(parsed.without('inventory_sha256')))===i.inventory_sha256&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>i[k]===false)&&same(i.limitations,VIEW_LIMITS));
@@ -296,6 +296,17 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   // The exact same in-memory bytes were submitted and bound by the verified
   // plan. No serialization, source reread, candidate reassembly or network.
   if(currentPlanInputs())download(selection.raw[key],name,'application/json');
+ });
+ $('mixed-prepare-current-revision').addEventListener('click',()=>{
+  if(!currentPlanInputs()||!canPrepareCurrentRevision())return;
+  const s=selection,p=plan,v=epoch,current=()=>access&&selection===s&&plan===p&&epoch===v&&!busy;
+  // Reuse the two already authorized File objects. The only new Files
+  // are the four exact JSON byte streams already held by the ready plan.
+  const selected={source:s.f.source,template:s.f.template,plan:new File([p.raw],'plan-vistas.json',{type:'application/json'})};
+  const pins={source:s.r.source,template:s.r.native_template,plan:{name:selected.plan.name,bytes:p.raw.byteLength,sha256:p.sha}};
+  for(const key of Object.keys(inputDownloads)){selected[key]=new File([s.raw[key]],s.f[key].name,{type:'application/json'});pins[key]={name:selected[key].name,...s.pins[key]};}
+  if(!current()||!prepareCurrentRevision({files:selected,pins,current}))return;
+  $('mixed-current-revision-status').textContent='Lote vigente preparado en memoria para revisión explícita. No se aplicó, no se comparó ni se confirmó relación con el proyecto.';
  });
  $('mixed-download-plan').addEventListener('click',()=>download(plan?.raw,'plan-vistas.json','application/json'));$('mixed-download-package').addEventListener('click',()=>download(result?.zip,'borradores-vistas.zip','application/zip'));$('mixed-download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-vistas.json','application/json'));
  buttons.validateInventory=(raw,source)=>validateInventory(dParse(decode(raw),true),source);

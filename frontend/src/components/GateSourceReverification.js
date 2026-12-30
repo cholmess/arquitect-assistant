@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {GATE_OUTLINE_POLICY} from './gateTitleProfileModel';
 import {Alert, Box, Button, LinearProgress, Paper, Stack, Typography} from '@mui/material';
 
 const MiB = 1024 * 1024;
@@ -46,6 +47,7 @@ function ReplayForm() {
       const blob=await response.blob();
       if(blob.size>256*1024)throw new Error('Respuesta fuera de límites.');
       const proof=JSON.parse(await blob.text());
+      if(proof?.pdf_identity_policy===GATE_OUTLINE_POLICY)throw new Error('La relectura PDF v3 por contorno sólo se admite por API manual; no se convierte a v2.');
       if(!validProof(proof))throw new Error('Respuesta de relectura no reconocida.');
       if(pending.current===controller)setResult({proof,blob});
     }catch(e){if(pending.current===controller)setError(e.message||'No fue posible reproducir el recibo.');}

@@ -53,3 +53,10 @@ test('native evidence displays precise worksheet and Word table coordinates',asy
  await screen.findByText(/Equipos!B3/);
  expect(screen.getByText(/tabla 1 · fila 2 · columna 2/)).toBeTruthy();
 });
+
+test('manual v3 ledger response is explicitly unsupported in browser, no export',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...report,manifest:{...report.manifest,gate_pdf_identity_policy:'strict-native-literal-first-outline/v3'}})}));
+ fireEvent.click(setup());
+ await screen.findByText(/expediente PDF v3 por contorno sólo se admite por API manual/);
+ expect(screen.queryByRole('button',{name:'Descargar expediente JSON'})).toBeNull();
+});

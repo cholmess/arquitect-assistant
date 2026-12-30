@@ -1,7 +1,7 @@
 'use strict';
 // Compare only independently replayed first-draft plans; no file or pair is
 // selected automatically, no execution, publication or project attachment.
-window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,stable,otherBusy,setBusy})=>{
+window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,stable,otherBusy,setBusy,refreshHandoff})=>{
  const M=1024*1024,CAP=32*M,REPORT=8*M,KEYS=['source','inventory','declaration','template','recipe','plan'],SIDES=['prior','current'];
  const limits={source:16*M,inventory:2*M,declaration:512*1024,template:15*M,recipe:512*1024,plan:2*M};
  const LIMITS=[
@@ -46,11 +46,14 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   pendingBatch=null;batchBusy=false;
   for(const s of SIDES){const picker=batchEl(s,'files');if(!picker)continue;if(s!==keepPicker)picker.value='';const n=KEYS.filter(k=>files[s][k]).length;batchEl(s,'status').textContent=n?n+'/6 archivos asignados conservados a este lado. El selector de lote es temporal y se vacía; no elimina los originales asignados. Los pares, marco e informe deben volver a declararse o verificarse.':'';batchEl(s,'proposal').replaceChildren();batchEl(s,'proposal').hidden=true;}
  }
- function revokeBatchForBusy(){
+ function revokeBatchForBusy(reason=null){
   if(!pendingBatch||pendingBatch.invalidated)return;
   revision++;batchBusy=false;pendingBatch.invalidated=true;pendingBatch.proposal=null;
+  // Drop pending handoff bytes/references even if a revoked operation held
+  // its own short-lived local snapshot. Already applied sides are untouched.
+  if(pendingBatch.originCurrent){pendingBatch.chosen=[];pendingBatch.originCurrent=null;pendingBatch.expectedPins=null;}
   const side=pendingBatch.side;batchEl(side,'files').value='';batchEl(side,'proposal').replaceChildren();batchEl(side,'proposal').hidden=true;
-  batchEl(side,'status').textContent='Otro modo se inició. La propuesta se invalidó; descarta el lote o selecciona nuevamente los seis archivos.';
+  batchEl(side,'status').textContent=reason||'Otro modo se inició. La propuesta se invalidó; descarta el lote o selecciona nuevamente los seis archivos.';
  }
  function preflightBatch(side,chosen){
   if(chosen.length!==KEYS.length)return 'Seleccionaste '+chosen.length+' archivos; '+(chosen.length<KEYS.length?(KEYS.length-chosen.length===1?'falta 1 archivo':'faltan '+(KEYS.length-chosen.length)+' archivos'):(chosen.length-KEYS.length===1?'hay 1 archivo de más':'hay '+(chosen.length-KEYS.length)+' archivos de más'))+'. Deben ser exactamente seis antes de leer.';
@@ -70,7 +73,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   }
   return total>=CAP||total+minimum>CAP?'Los doce archivos y sus declaraciones deben caber en 32 MiB, antes de leer. Usa CLI si corresponde.':null;
  }
- const batchCurrent=(p,v)=>pendingBatch===p&&!p.invalidated&&revision===v&&!otherBusy()&&!busy;
+ const batchCurrent=(p,v)=>pendingBatch===p&&!p.invalidated&&revision===v&&!otherBusy()&&!busy&&(!p.originCurrent||p.originCurrent());
  const batchApplying=()=>!!(batchBusy&&pendingBatch?.applying&&!pendingBatch.invalidated);
  async function proposeBatch(p,v){
   const pre=preflightBatch(p.side,p.chosen);need(!pre,pre);
@@ -100,6 +103,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
    map[k]=hits[0];used.add(hits[0]);
   }
   const excess=records.filter(x=>!used.has(x));if(excess.length)errors.push('Sin asignar: '+excess.map(x=>x.pin.name).join(', ')+'.');
+  if(p.expectedPins&&KEYS.some(k=>!map[k]||!eq(map[k].pin,p.expectedPins[k])))errors.push('Las huellas del lote no coinciden con el plan vigente que lo preparó.');
   return {errors,map,records};
  }
  function renderBatch(p,proposal){
@@ -116,6 +120,21 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   pendingBatch={side,chosen,invalidated:false,proposal:null,error};
   batchEl(side,'status').textContent=error||'Seis archivos seleccionados. Revisa sus huellas antes de aplicar; la selección actual del lado aún no cambió.';
   refresh();
+ }
+ const canPrepareCurrent=()=>access&&!pendingBatch&&!batchBusy&&!busy&&!otherBusy();
+ function prepareCurrent({files:chosen,pins,current}){
+  if(!canPrepareCurrent()||typeof current!=='function'||!current()||!keys(chosen,KEYS.join(' '))||!keys(pins,KEYS.join(' ')))return false;
+  // Validate role-specific names, sizes and pinned hashes before accepting
+  // the pending handoff. Existing review/apply still rehash and bind bytes.
+  if(!KEYS.every(k=>fileOk(chosen[k],k)&&keys(pins[k],'name bytes sha256')&&pins[k].name===chosen[k].name&&pins[k].bytes===chosen[k].size&&hex(pins[k].sha256)))return false;
+  const lot=KEYS.map(k=>chosen[k]),error=preflightBatch('current',lot);
+  invalidate();
+  if(!current())return false;
+  pendingBatch={side:'current',chosen:lot,invalidated:false,proposal:null,error,originCurrent:current,expectedPins:pins};
+  $('mixed-revision-panel').open=true;
+  batchEl('current','files').closest('details').open=true;
+  batchEl('current','status').textContent=error||'Seis archivos del plan vigente preparados en memoria. Revisa sus huellas y aplica explícitamente; los archivos ya asignados de ambos lados aún no cambiaron.';
+  refresh();batchEl('current','review').focus();return true;
  }
  async function reviewBatch(side){
   const p=pendingBatch;if(!p||p.side!==side||p.invalidated||p.error||batchBusy||busy||otherBusy()||!access)return;
@@ -144,7 +163,8 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
  function discardBatch(side){if(pendingBatch?.side!==side)return;invalidate();batchEl(side,'status').textContent='Lote descartado. Se conserva la selección anterior de este lado, si la había; vuelve a declarar pares y marco.';void readSelection();}
 
  function refresh(){
-  if(otherBusy())revokeBatchForBusy();
+  if(pendingBatch?.originCurrent&&!pendingBatch.originCurrent())revokeBatchForBusy('El plan que preparó este lote cambió. La propuesta se invalidó; descártala o prepara nuevamente el lote desde un plan vigente.');
+  else if(otherBusy())revokeBatchForBusy();
   const selects=[...$('mr-pairs').querySelectorAll('select')],values=selects.map(x=>x.value).filter(Boolean),unique=new Set(values);
   $('mr-compare').disabled=!access||!state||busy||!!pendingBatch||batchBusy||otherBusy()||!$('mr-frame').checked||!values.length||unique.size!==values.length;
   $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
@@ -153,6 +173,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   for(const s of SIDES){const p=pendingBatch?.side===s?pendingBatch:null;if(!batchEl(s,'files'))continue;const lock=!access||busy||otherBusy()||batchBusy;
    batchEl(s,'files').disabled=!access||busy||otherBusy()||applying;for(const k of KEYS)input(s,k).disabled=applying;batchEl(s,'review').disabled=lock||!p||p.invalidated||!!p.error;batchEl(s,'apply').disabled=lock||!p||p.invalidated||!p.proposal;batchEl(s,'discard').disabled=!p;
   }
+  refreshHandoff();
  }
  function clearReport(){
   result=null;resultPairing=null;$('mr-review-handoff-status').textContent='';$('mr-result').hidden=true;$('mr-summary').textContent='';$('mr-report-sha').textContent='';
@@ -465,5 +486,5 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
  $('mr-frame').addEventListener('change',()=>invalidate(false));$('mr-compare').addEventListener('click',run);$('mr-cancel').addEventListener('click',()=>invalidate(false));
  $('mr-download').addEventListener('click',()=>{if(result&&!busy&&!otherBusy())download(result,'registro-revision-vistas.json','application/json');});
  $('mr-download-pairing').addEventListener('click',()=>{if(result&&resultPairing&&!busy&&!otherBusy())download(resultPairing,'pares-revision-vistas.json','application/json');});
- addInputs();refresh();return {refresh};
+ addInputs();refresh();return {refresh,canPrepareCurrent,prepareCurrent};
 };

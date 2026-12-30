@@ -91,6 +91,7 @@ def run():
                 project.get_by_label('Declaro marco SI común sin transformar coordenadas').check()
                 t=page.locator('#mc-template-form');t.get_by_label('Lámina de muestra para valores de viñeta').select_option(prefix+'-AR')
                 for name in confirmations[:3]:t.get_by_label(name).check()
+                expect(page.locator('#mc-export-current')).to_be_enabled();expect(page.locator('#mc-export-current-status')).to_be_empty()
             def import_profile(raw,accepted=True):
                 profile_panel();n=len(urls);upload('mc-profile-import','profile.json',raw)
                 if accepted:
@@ -104,6 +105,11 @@ def run():
                 expect(t.get_by_label('Lámina de muestra para valores de viñeta')).to_have_value('')
                 for name in confirmations:expect(t.get_by_label(name)).not_to_be_checked()
                 expect(page.locator('#mc-project').get_by_label('Declaro marco SI común sin transformar coordenadas')).not_to_be_checked()
+                expect(page.locator('#mc-export-current')).to_be_disabled()
+                expect(page.locator('#mc-export-current-status')).to_contain_text('declara expresamente el marco SI')
+                # The neutral profile has no project, frame or permission;
+                # export remains deliberately independent of those decisions.
+                expect(page.locator('#mc-profile-export')).to_be_enabled()
             def compose_case(model,paper,inv,prefix,tags):
                 ticket=review_control.arm();btn('Revisar candidata de vistas mixtas').click();wait('#mc-review-section')
                 review=dl('Descargar revisión de composición');choices=dl('Descargar decisiones exactas');r=json.loads(review);q=json.loads(choices)
@@ -118,6 +124,9 @@ def run():
                 return q,bundle
             inv=inventory(source,'training-paper.dxf',template);report=json.loads(inv);fill_stationery();profile_panel()
             # Export before any project, source-view, sample or permission choices.
+            expect(page.locator('#mc-export-current')).to_be_disabled()
+            expect(page.locator('#mc-export-current-status')).to_contain_text('declara expresamente el marco SI')
+            expect(page.locator('#mc-profile-export')).to_be_enabled()
             viewport_x=page.locator('#mc-template-form').get_by_label('Viewport de modelo (mm) X mínima / X',exact=True)
             viewport_x.evaluate("e=>{e.value='1e-999';e.dispatchEvent(new Event('input',{bubbles:true}));}")
             before=len(urls);btn('Descargar perfil de papelería sin confirmar').click();expect(page.locator('#mc-error')).to_contain_text('Número no válido');expect(viewport_x).to_be_focused();assert len(urls)==before

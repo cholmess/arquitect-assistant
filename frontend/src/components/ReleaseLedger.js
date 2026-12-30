@@ -1,3 +1,4 @@
+import {GATE_OUTLINE_POLICY} from './gateTitleProfileModel';
 import {verifyClosureGuide} from './closureArchiveSource';
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
@@ -168,6 +169,7 @@ export default function ReleaseLedger(){
       if(!res.ok)throw new Error(typeof body.detail==='string'?body.detail:'No se pudo verificar la evidencia.');
       if(action==='template'){setTemplate(body);setMappingText(body.mapping_template_csv);}
       else{
+        if(body.manifest?.gate_pdf_identity_policy===GATE_OUTLINE_POLICY)throw new Error('El expediente PDF v3 por contorno sólo se admite por API manual; no se convierte a v2.');
         setReport(body);
         if(retain){
           await release.storeLedger(body,files,ticket);
