@@ -229,3 +229,86 @@ def test_local_cli_exact_report_and_refusal_no_original_write(specimen,tmp_path)
     bad=tmp_path/"other.ifc";bad.write_bytes(files["elec.ifc"])
     refused=subprocess.run([*command[:-1],str(bad)],capture_output=True,timeout=10)
     assert refused.returncode==1 and refused.stdout==b"" and b"basename" in refused.stderr
+
+
+def test_actual_author_corrected_direct_containment_reread_requires_fresh_declaration(specimen):
+    """Simulation of author-issued revision, not an edit proposed or performed by checker."""
+    before_decl,original_files,*_=specimen
+    original_snapshot=original_files.copy()
+    before_raw=work.canonical(before_decl)
+    before=c.check(before_raw,original_files)
+    assert before==c.check(before_raw,original_files)
+    assert statuses(before)==["authored_room_matches_declared_pair","authored_room_differs_from_declared_pair",
+                              "no_direct_room_observed","occurrence_identity_unverified"]
+    selected=before_decl["requirements"][1]["specialty_occurrence"]
+    expected_room=before_decl["room_pairs"][0]["specialty_room"]
+    # This fixture author explicitly corrects one authored containment. Use
+    # exact relation identity from the original independently reread witness,
+    # not room names or any coordinate/geometry/proximity assertion.
+    wrong_relation=before["results"][1]["authored_containment_relationship"]
+    intended_relation=before["results"][0]["authored_containment_relationship"]
+    model=ifcopenshell.file.from_string(original_files["elec.ifc"].decode())
+    occurrence=model.by_id(selected["step_id"])
+    old_rel=model.by_id(wrong_relation["step_id"])
+    new_rel=model.by_id(intended_relation["step_id"])
+    assert identity(occurrence)==selected
+    assert identity(old_rel)==wrong_relation and identity(new_rel)==intended_relation
+    assert identity(old_rel.RelatingStructure)==before_decl["room_pairs"][1]["specialty_room"]
+    assert identity(new_rel.RelatingStructure)==expected_room
+    assert occurrence in old_rel.RelatedElements and occurrence not in new_rel.RelatedElements
+    before_entities={entity.id():str(entity) for entity in model}
+    before_old=[e.id() for e in old_rel.RelatedElements]
+    before_new=[e.id() for e in new_rel.RelatedElements]
+    old_rel.RelatedElements=tuple(e for e in old_rel.RelatedElements if e.id()!=occurrence.id())
+    new_rel.RelatedElements=(*new_rel.RelatedElements,occurrence)
+    # Cardinality is preserved; the author neither creates/deletes an IFC
+    # entity nor invokes any geometry/placement API. Both relation identities
+    # remain intact. Only these two authored membership lists change.
+    assert old_rel.RelatedElements and new_rel.RelatedElements
+    assert [e.id() for e in old_rel.RelatedElements]==[i for i in before_old if i!=occurrence.id()]
+    assert [e.id() for e in new_rel.RelatedElements]==[*before_new,occurrence.id()]
+    revised_bytes=model.to_string().encode()
+    revised_model=ifcopenshell.file.from_string(revised_bytes.decode())
+    after_entities={entity.id():str(entity) for entity in revised_model}
+    assert set(before_entities)==set(after_entities)
+    assert {i for i in after_entities if after_entities[i]!=before_entities[i]}=={old_rel.id(),new_rel.id()}
+    assert identity(revised_model.by_id(occurrence.id()))==selected
+    assert identity(revised_model.by_id(old_rel.id()))==wrong_relation
+    assert identity(revised_model.by_id(new_rel.id()))==intended_relation
+    revised_files={**original_files,"elec.ifc":revised_bytes}
+    assert original_files==original_snapshot and revised_bytes!=original_files["elec.ifc"]
+    with pytest.raises(ValueError,match="bytes and SHA"):
+        c.check(before_raw,revised_files)
+    # Fresh declaration explicitly reconfirms the same exact pair/occurrence
+    # identities against the new actual source worklist and pins. No pairing
+    # created by the checker, no old receipt updated, no geometry involved.
+    revised_decl=copy.deepcopy(before_decl)
+    revised_decl["sources"]["specialty"],revised_worklist=pin("elec.ifc",revised_bytes)
+    assert revised_decl["sources"]["specialty"]["sha256"]!=before_decl["sources"]["specialty"]["sha256"]
+    assert revised_decl["sources"]["specialty"]["worklist_sha256"]!=before_decl["sources"]["specialty"]["worklist_sha256"]
+    exact_room=next(x for x in revised_worklist["spaces"] if x["step_id"]==expected_room["step_id"])
+    fresh_member=next(x for x in exact_room["source_direct_members"] if x["step_id"]==selected["step_id"])
+    assert {k:exact_room[k] for k in ("step_id","guid","type")}==expected_room and exact_room["identity_unique"] is True
+    assert {k:fresh_member[k] for k in ("step_id","guid","type")}==selected and fresh_member["identity_unique"] is True
+    assert fresh_member["containment_relationship"]==intended_relation
+    revised_raw=work.canonical(revised_decl)
+    after=c.check(revised_raw,revised_files)
+    assert after==c.check(revised_raw,revised_files)
+    assert statuses(after)==["authored_room_matches_declared_pair","authored_room_matches_declared_pair",
+                             "no_direct_room_observed","occurrence_identity_unverified"]
+    assert after["results"][1]["observed_specialty_room"]["identity"]==expected_room
+    assert after["results"][1]["observed_mapped_pair_id"]=="ROOM-1"
+    assert after["results"][1]["authored_containment_relationship"]==intended_relation
+    # No unrelated selected result changes. The duplicate GUID abstention
+    # remains exactly unresolved; neither direct-storey nor ambiguity is a room.
+    for i in (0,2,3):
+        assert after["results"][i]==before["results"][i]
+    assert before["declared_room_pairs_sha256"]==after["declared_room_pairs_sha256"]
+    assert before["declared_requirements_sha256"]==after["declared_requirements_sha256"]
+    assert before["declaration_sha256"]!=after["declaration_sha256"]
+    assert before["report_sha256"]!=after["report_sha256"]
+    assert before["sources"]["architecture"]==after["sources"]["architecture"]
+    assert original_files==original_snapshot and before==c.check(before_raw,original_files)
+    assert before["status"]==after["status"]=="human_documentary_review_required"
+    assert all(before[k] is after[k] is False for k in ("source_modified","geometry_evaluated","room_assignment_inferred",
+          "physical_location_verified","automatic_change_proposals_created","professional_approval"))

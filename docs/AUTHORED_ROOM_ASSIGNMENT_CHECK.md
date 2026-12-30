@@ -69,3 +69,41 @@ GUID, missing relationship, competing relations, conflicting and cyclic
 ancestry, altered pins, forged partial worklist, stale identities and
 explicitly unmapped observed room. No physical positioning or inferred
 room alignment is tested or claimed.
+
+## Fictional author-issued correction and reread
+
+The focused repeat test simulates a separate author issuing a corrected
+specialty IFC. In the known fixture, selected fixture STEP 38
+(`IfcLightFixture`) initially belongs to the different authored room STEP
+37 through relationship STEP 49. The fixture author explicitly moves
+that occurrence from relationship STEP 49's member list into the existing
+expected room STEP 35's relationship STEP 43. Both relationship identities
+and the selected occurrence's GUID/STEP/class remain unchanged.
+
+The test reparses the genuine revised IFC: all 46 STEP entity identities
+are preserved and **only STEP 43 and STEP 49 records differ**; all other
+entity records, including geometry/placement declarations, are identical
+in this fixture. This is record-level containment evidence, not a
+general guarantee of physical placement or rendering/geometry equivalence.
+The checker writes neither version, makes no proposal, and never performs
+the correction. The original source bytes and report remain intact.
+
+- Before: one declared match, one different authored room, one direct
+  storey/no-direct-room observation, one ambiguous-GUID abstention.
+- Applying the old declaration to the revised IFC fails exact SHA-256/byte
+  admission, with no automatic reuse or adoption.
+- After a fresh operator-declared exact source/worklist pin and explicit
+  reconfirmation of the same room pairs and occurrence identities: two
+  declared matches, with the other three selected result rows identical
+  (the original match and both abstentions). Report/declaration digests
+  change, mapping/requirement and architecture pins do not. Both reports
+  reproduce exactly against their own original bytes and remain
+  `human_documentary_review_required`.
+
+In one exact synthetic replay, the before report SHA-256 was
+`420223956f2f04d76917d57cef01fccb9f1c48b90cd7815ec46076b1045a7596`,
+and the corrected report SHA-256 was
+`af6d0b43db3aee6022f7b4d7bfeccc5978384046258da40f8aff1f4075b99511`.
+Separate fixture authoring may serialize IFC member lists in a different
+order; the replay claim is deterministic for each exact pinned input and
+declaration, not cross-serialization equivalence or authenticated authorship.
