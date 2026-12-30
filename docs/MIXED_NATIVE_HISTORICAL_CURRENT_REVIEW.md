@@ -8,6 +8,16 @@ reference visible beside independently verified current artifacts. It **does
 not** assemble a full current issue, update a source, authenticate project
 identity, perform a reissue, retire a view, or grant permission/approval.
 
+The existing local **Comparar revisiones de dos planes mixtos exactos**
+panel can now download the exact pairing JSON used in the independently
+verified comparison (`pares-revision-vistas.json`) alongside the report.
+The same exact pairs, all original six records per side and each original
+native ZIP/receipt are the input for the separate trusted CLI. Incomplete
+pairs can be compared but are not a complete review-package scope. The
+portal only hands off the comparison and pairing; it does not choose origins,
+read emitted archives in this step, or execute/export the review package.
+Changing originals, pairs or frame invalidates both downloads.
+
 ## Bounded pure local contract
 
 `app.core.mixed_historical_current_review` has three operations:
