@@ -25,7 +25,7 @@ def _storey_ref(ref):
 
 
 def _chain(chain,start,terminal=None):
-    require(isinstance(chain,list) and len(chain)<=64 and (terminal is None or bool(chain)),
+    require(isinstance(chain,list) and len(chain)<=31 and (terminal is None or bool(chain)),
             "Malformed authored aggregation chain.")
     current=start; steps={start["step_id"]}; semantic=[]
     for hop in chain:
@@ -58,6 +58,38 @@ def _inventory(raw):
             "Inventory population invalid.")
     require(type(i["source_step_entities"]) is int and i["source_step_entities"]>0, "Invalid STEP population.")
     floors={};spaces={};idx=defaultdict(list);steps={};containment_targets={}
+    # The same authored relationship has exactly one parent, and a claimed
+    # unique ancestry cannot give one child two different parent witnesses.
+    # Validate these across all supplied eligible chains, not only the chosen floor.
+    import ifcopenshell
+    try:schema=ifcopenshell.schema_by_name(i["ifc_schema"])
+    except (RuntimeError,TypeError) as exc:raise ValueError("Unknown declared IFC schema.") from exc
+    relation_parents={};child_parents={};terminal_roots=set();types={}
+    def ancestors(typ):
+        if typ not in types:
+            try:
+                node=schema.declaration_by_name(typ);seen=set()
+                while node is not None:
+                    require(hasattr(node,"supertype") and node.name() not in seen and len(seen)<64,"Invalid declared IFC entity class.")
+                    seen.add(node.name());node=node.supertype()
+                require(typ in seen,"Invalid declared IFC entity class.");types[typ]=seen
+            except RuntimeError as exc:raise ValueError("Unknown declared IFC entity class.") from exc
+        return types[typ]
+    def observe_chain(chain,start,terminal=None):
+        semantic=_chain(chain,start,terminal)
+        for hop in chain:
+            child,rel,parent=(hop[k] for k in ("child","aggregation_relationship","parent"))
+            if terminal is None:
+                kinds=ancestors(parent["type"])
+                require(not kinds&{"IfcSpace","IfcSpatialZone"} and bool(kinds&{"IfcProject","IfcSpatialStructureElement","IfcSpatialElement"}),
+                        "Unsupported declared terminal ancestry parent.")
+            else:
+                require(child["type"]=="IfcSpace" and parent["type"] in ("IfcSpace","IfcBuildingStorey"),"Unsupported declared space ancestry parent.")
+            c,r,p=(node["step_id"] for node in (child,rel,parent))
+            require(c!=r and relation_parents.setdefault(r,p)==p and child_parents.setdefault(c,(r,p))==(r,p),
+                    "Contradictory declared aggregation relationship or child ancestry.")
+        if terminal is None:terminal_roots.add(chain[-1]["parent"]["step_id"] if chain else start["step_id"])
+        return semantic
     def record(row):
         info=views._identity(views.ident(row),unique=False)
         old=steps.setdefault(info["step_id"],info)
@@ -72,7 +104,7 @@ def _inventory(raw):
             _storey_ref(views._storey_ref(f));g=f["terminal_storey_guard"]
             require(work.exact(g,("status","aggregation_chain")) and g["status"]=="unique_terminal_storey_boundary",
                     "Unverified terminal storey.")
-            _chain(g["aggregation_chain"],{**views._storey_ref(f),"type":"IfcBuildingStorey"})
+            observe_chain(g["aggregation_chain"],{**views._storey_ref(f),"type":"IfcBuildingStorey"})
             for h in g["aggregation_chain"]:
                 for node in h.values():record(node)
     for s in i["spaces"]:
@@ -81,10 +113,11 @@ def _inventory(raw):
                 and s["step_id"] not in spaces and s["step_id"] not in floors,"Invalid authored space.")
         ref=_storey_ref(s["storey"])
         require(ref["step_id"] in floors and views._storey_ref(floors[ref["step_id"]])==ref,"Unknown space storey.")
-        ancestry=_chain(s["aggregation_chain"],views.ident(s),{**ref,"type":"IfcBuildingStorey"})
+        ancestry=observe_chain(s["aggregation_chain"],views.ident(s),{**ref,"type":"IfcBuildingStorey"})
         spaces[s["step_id"]]=(s,ancestry);record(s)
         for h in s["aggregation_chain"]:
             for node in h.values():record(node)
+    require(not terminal_roots.intersection(child_parents),"Contradictory declared terminal ancestry boundary.")
     counts=Counter();elements=set()
     for r in i["nonopening_elements"]:
         require(work.exact(r,(*views.IDENTITY,"identity_unique","representation_declared","membership","storey","space",

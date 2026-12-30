@@ -132,3 +132,23 @@ def test_actual_same_class_space_to_different_space():
     r["space"]["ancestry_sha256"]="0"*64
     i["inventory_sha256"]=op.proposal_id({k:v for k,v in i.items() if k!="inventory_sha256"})
     with pytest.raises(ValueError,match="space witness"):execute(a,d,canonical(i),f)
+
+
+@pytest.mark.parametrize("tamper",["nonspatial_parent","relation_two_parents","truncated_terminal"])
+def test_resealed_unrelated_storey_cannot_contradict_authored_ancestry(pair,tamper):
+    a,d,b,f,w,*_=pair;i=json.loads(b)
+    selected=next(s for s in i["storeys"] if s["guid"]==f["guid"])
+    other=next(s for s in i["storeys"] if s["guid"]!=f["guid"])
+    hop=other["terminal_storey_guard"]["aggregation_chain"][0]
+    assert hop["aggregation_relationship"]==selected["terminal_storey_guard"]["aggregation_chain"][0]["aggregation_relationship"]
+    if tamper=="nonspatial_parent":hop["parent"]=op.ident(next(r for r in i["nonopening_elements"] if r["guid"]==w["guid"]))
+    elif tamper=="relation_two_parents":
+        hop["parent"]={"step_id":999999,"guid":"0"*22,"type":"IfcBuilding"}
+    else:
+        # The same project parent is declared terminal by the chosen floor,
+        # but another chain says it has an additional parent.
+        other["terminal_storey_guard"]["aggregation_chain"].append({"child":copy.deepcopy(hop["parent"]),
+            "aggregation_relationship":{"step_id":999998,"guid":"1"*22,"type":"IfcRelAggregates"},
+            "parent":{"step_id":999999,"guid":"0"*22,"type":"IfcBuilding"}})
+    i["inventory_sha256"]=op.proposal_id({k:v for k,v in i.items() if k!="inventory_sha256"})
+    with pytest.raises(ValueError,match="ancestry|aggregation"):execute(a,d,canonical(i),f)
