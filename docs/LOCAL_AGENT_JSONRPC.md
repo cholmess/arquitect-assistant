@@ -3,9 +3,10 @@
 This is an opt-in **local stdio JSON-RPC 2.0 request/reply subset**, protocol
 `edivetra-local-agent-jsonrpc/v1`. It is **not MCP**, not a model, not a
 network service, not a subprocess execution tool and not a background agent.
-The official MCP SDK is not installed in the pinned test environment; this
-prototype introduces no new dependency or external provider. A future official
-MCP adapter could wrap these exact bounded functions after a separate review.
+This standalone adapter requires no extra dependency. The separate optional
+[official MCP SDK stdio adapter](LOCAL_AGENT_MCP.md) now wraps these same six
+bounded functions in its own isolated environment; this custom protocol
+remains independent and is not itself MCP.
 
 Run from the repository with the existing backend Python environment:
 

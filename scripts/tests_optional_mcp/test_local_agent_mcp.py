@@ -97,3 +97,27 @@ def test_strict_sdk_stream_adapters_frame_count_and_wire_bounds():
         with pytest.raises(anyio.ClosedResourceError):await writer.write('x'*(rpc.MAX_REPLY+1)+'\n')
         assert dest.getvalue()==b'{}\n'
     anyio.run(run)
+
+
+def test_actual_public_demo_fresh_process_replay_manual_handoff_only(tmp_path):
+    demo=SCRIPT.with_name("demo_local_agent_mcp.py")
+    command=[sys.executable,"-B",str(demo),"--commands","MOVE E-1 DX 0.25 DY 0.5"]
+    result=subprocess.run(command,capture_output=True,cwd=tmp_path,timeout=65)
+    assert result.returncode==0,result.stderr.decode()
+    body=rpc.decode(result.stdout[:-1],rpc.MAX_REPLY)
+    assert result.stdout==rpc.canonical(body)+b"\n" and body["schema"]=="edivetra-mcp-synthetic-handoff/v1"
+    assert body["synthetic_only"] and body["fresh_process_same_validator_replayed"] and body["manual_review_required"]
+    assert all(body[k] is False for k in ("professional_approval","execution_performed","derivatives_written","source_files_read","submission_performed"))
+    handoff=body["handoff"]
+    for kind in ("baseline","order"):
+        assert handoff[kind+"_raw"]==rpc.ident(handoff[kind+"_json"].encode())
+    baseline,order=(json.loads(handoff[k+"_json"]) for k in ("baseline","order"))
+    assert body["review"]==change_order.apply_order(baseline,order)
+    assert body["review"]["evidence"][0]["after"]["points"]==[[1.25,1.5],[2.25,1.5]]
+    assert body["handoff_sha256"]==rpc.ident(rpc.canonical({k:v for k,v in body.items() if k!="handoff_sha256"}))["sha256"]
+    assert not list(tmp_path.iterdir())
+    for args in (["--commands","EXECUTE /private/path"],["--commands","MOVE UNKNOWN DX 1 DY 1"],
+                 ["--commands","MOVE E-1 DX 1 DY 1","--revision","A"]):
+        rejected=subprocess.run([sys.executable,"-B",str(demo),*args],capture_output=True,cwd=tmp_path,timeout=65)
+        assert rejected.returncode!=0 and rejected.stdout==b"" and b"/private/path" not in rejected.stderr
+    assert not list(tmp_path.iterdir())

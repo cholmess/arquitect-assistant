@@ -105,3 +105,59 @@ covers unknown read/execute, extra path arguments, bounded byte/Unicode input,
 invalid literal commands, duplicate embedded JSON and malformed outer frames.
 It uses only synthetic declarations in an empty temporary directory; no actual
 native sources or derivatives are created. The dedicated test suite is outside the main backend collection; missing or wrong SDK is a hard failure in its separately triggered CI. The earlier JSON-RPC adapter remains unchanged.
+
+## Synthetic client walkthrough: explicit change → replay → manual handoff
+
+The optional environment includes a reproducible client demonstration, not an
+LLM or autonomous operator. Its only baseline is a public fictional wall `A-1`
+and polyline `E-1`. Supply your explicit controlled example command:
+
+```sh
+"$HOME/.venvs/edivetra-local-mcp/bin/python" -B scripts/demo_local_agent_mcp.py \
+  --commands 'MOVE E-1 DX 0.25 DY 0.5' --revision B
+```
+
+The client discovers the exact six MCP tools, parses the explicit command,
+previews the literal synthetic baseline, and obtains the existing proposed
+change order. It then launches a **second fresh local SDK server** to validate
+the exact baseline and order JSON again using the existing deterministic
+validator. This is independent process replay, not an independent engineering
+validation or model-generated design. It compares the exact result, source
+input hashes, false authority flags and self-digests. It neither creates nor
+exports drawings and takes no arbitrary file input. Invalid commands produce
+no stdout handoff. The successful stdout object contains the proposed review,
+exact `handoff.baseline_json` and `handoff.order_json` strings, byte/SHA pins,
+and `manual_review_required: true`. No files are written automatically.
+
+For a separate, expressly chosen manual review you can redirect the **synthetic
+stdout** to a new file, inspect it, and save the two exact JSON strings as
+`baseline.json` and `order.json` (not JSON-quoted strings, and no added newline).
+For example after your explicit decision to retain the demonstration:
+
+```sh
+# User chooses the destination/current directory; these refuse overwrite.
+set -o noclobber
+"$HOME/.venvs/edivetra-local-mcp/bin/python" -B scripts/demo_local_agent_mcp.py \
+  --commands 'MOVE E-1 DX 0.25 DY 0.5' --revision B > demo-handoff.json
+python -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.stdout.write(p["handoff"]["baseline_json"])' demo-handoff.json > baseline.json
+python -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.stdout.write(p["handoff"]["order_json"])' demo-handoff.json > order.json
+```
+
+The existing browser **Orden de cambio documental** accepts controlled
+instructions, not an exact structured order import. Do not represent the browser
+as importing this handoff. An explicit user may instead submit the exact two
+files to an already-running, trusted **local** application API preview:
+
+```sh
+curl --fail-with-body --form 'baseline=@baseline.json;type=application/json' \
+  --form 'order=<order.json' \
+  http://127.0.0.1:8000/api/v1/plan-compiler/order/preview
+```
+
+Use your actual local application port; never send private data to another
+host. The API computes a fresh proposed review and does not export a drawing.
+Compare its `confirmation_sha256`, baseline, evidence and proposed contract to
+the handoff; a later separate human review/confirmation is required before the
+existing export workflow. This client never calls that API, writes a derivative,
+or transfers approval. The demonstration is deliberately not a production
+source-ingestion or agent execution service.

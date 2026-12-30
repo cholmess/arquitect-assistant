@@ -5,6 +5,8 @@ on:
       - 'backend/app/core/**'
       - 'backend/tests/test_local_agent_jsonrpc.py'
       - 'scripts/local_agent_mcp.py'
+      - 'scripts/demo_local_agent_mcp.py'
+      - 'docs/LOCAL_AGENT_JSONRPC.md'
       - 'scripts/tests_optional_mcp/**'
       - 'requirements-local-mcp.txt'
       - 'docs/LOCAL_AGENT_MCP.md'
@@ -15,6 +17,8 @@ on:
       - 'backend/app/core/**'
       - 'backend/tests/test_local_agent_jsonrpc.py'
       - 'scripts/local_agent_mcp.py'
+      - 'scripts/demo_local_agent_mcp.py'
+      - 'docs/LOCAL_AGENT_JSONRPC.md'
       - 'scripts/tests_optional_mcp/**'
       - 'requirements-local-mcp.txt'
       - 'docs/LOCAL_AGENT_MCP.md'
@@ -66,7 +70,8 @@ jobs:
           cases = root.findall('.//testcase')
           # A missing/skipped/xfail SDK test must not turn this optional check green.
           required = {'test_official_stdio_client_handshake_closed_tools_and_exact_parity',
-                      'test_strict_sdk_stream_adapters_frame_count_and_wire_bounds'}
+                      'test_strict_sdk_stream_adapters_frame_count_and_wire_bounds',
+                      'test_actual_public_demo_fresh_process_replay_manual_handoff_only'}
           required.update(f'test_bad_outer_frame_closes_without_reflecting_payload[{kind}]' for kind in
                           ('oversize','duplicate-key','boolean-id','depth','invalid-utf8'))
           names = [case.get('name') for case in cases]
