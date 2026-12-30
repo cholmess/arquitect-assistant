@@ -198,3 +198,28 @@ four profile controls (permission, file selection, inspect, apply) on the
 fresh repeat. This is a **control-count proxy**, not elapsed time or a claim
 of real office ROI. It includes wrong-template, rehashed hidden value,
 tiny-number roundtrip and stale permission/source cases.
+## Revisión opcional de candidatos desde una selección anterior
+
+La ruta adicional **POST /selection-transfer** del mismo portal local y
+cupo compartido es sólo de registros. Usa el encuadre y autenticación
+existentes, con partes crudas en orden exacto: `prior_inventory`,
+`prior_declaration`, `current_inventory`, `request` (nombres simples .json).
+Los topes respectivos son 2 MiB, 512 KiB, 2 MiB y 4 KiB, más metadato
+16 KiB (tope agregado de ruta 4.5 MiB + 20 KiB). No admite IFC, DXF, ZIP,
+rutas de sistema ni confirmación de plan. No cambia otros límites.
+
+El [contrato de transferencia](LARGE_SELECTED_IFC_SELECTION_TRANSFER.md)
+define el request exacto de revisión individual, vínculos SHA/tamaño de los
+tres registros y selección **explícita** del storey actual. La respuesta
+canónica es sólo `large-selected-ifc-selection-transfer-worklist/v1`,
+hasta 4 MiB. El coordinador aislado y acotado tiene 30 s de wall para esta
+ruta (misma limpieza/cupo hasta envío que las demás operaciones). Los
+originales IFC no son leídos ni autenticados: el informe liga exactamente
+registros aportados, no verdad de fuente.
+
+Cada fila es un candidato a revisión individual o motivo de abstención.
+No crea selección, declaración, geometría, plano o aprobación; no aporta
+alineación, igualdad de revisión ni prueba de eliminación. Se requiere
+volver a inventariar el IFC actual auténtico y elegir explícitamente cada
+ocurrencia y los demás campos del nuevo plano. No heredar confirmaciones
+del anterior.

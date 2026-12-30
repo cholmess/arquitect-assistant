@@ -91,7 +91,7 @@ def create_app(token_digest=None,*,port=8766):
                 raise InputError(415,"Carga binaria de longitud exacta requerida.")
             if any(k.lower() in (b"transfer-encoding",b"content-encoding") for k,v in request.scope["headers"]):
                 raise InputError(400,"No se admite compresión ni carga sin longitud.")
-            total=length(request,"content-length",tr.MAX_TOTAL)
+            total=length(request,"content-length",tr.route_total(mode))
             ml=length(request,tr.HEADER,tr.MAX_META)
             if ml>=total:raise InputError(400,"Longitudes contradictorias.")
         except InputError as e:return fail(e.status,e.message)

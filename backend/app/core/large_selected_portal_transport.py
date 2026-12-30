@@ -6,7 +6,7 @@ import struct
 import sys
 
 from app.core import large_selected_ifc_native as op, drawing_production_work_order as work
-from app.core import large_selected_ifc_views as views
+from app.core import large_selected_ifc_views as views, large_selected_ifc_selection_transfer as transfer
 from app.core.ifc_runtime import IFCWorkerError, _capture_worker
 from app.core.cad_revision import proposal_id
 
@@ -19,6 +19,7 @@ WALL = 240
 BASE = ("source", "inventory", "declaration", "template", "recipe")
 PARTS = {
     "inventory": ("source",),
+    "selection-transfer": ("prior_inventory", "prior_declaration", "current_inventory", "request"),
     "template-inventory": ("template",),
     "template-preview": ("template", "request"),
     "plan": BASE,
@@ -26,17 +27,25 @@ PARTS = {
     "verify": (*BASE, "plan", "archive"),
 }
 CAPS = {
+    "prior_inventory": (".json", op.MAX_INVENTORY), "current_inventory": (".json", op.MAX_INVENTORY),
+    "prior_declaration": (".json", op.MAX_DECLARATION),
     "source": (".ifc", op.MAX_SOURCE), "inventory": (".json", op.MAX_INVENTORY),
     "declaration": (".json", op.MAX_DECLARATION), "template": (".dxf", op.MAX_DXF),
     "recipe": (".json", op.MAX_RECIPE), "plan": (".json", op.MAX_PLAN),
     "archive": (".zip", op.MAX_ARCHIVE), "request": (".json", op.MAX_RECIPE),
 }
 OUTPUTS = {
-    "inventory": op.MAX_INVENTORY, "template-inventory": MAX_TEMPLATE_REPORT,
+    "selection-transfer": transfer.MAX_REPORT, "inventory": op.MAX_INVENTORY, "template-inventory": MAX_TEMPLATE_REPORT,
     "template-preview": MAX_TEMPLATE_REPORT, "plan": op.MAX_PLAN,
     "execute": 4 + op.MAX_RECEIPT + op.MAX_ARCHIVE, "verify": op.MAX_RECEIPT,
 }
 require = work.require
+TRANSFER_TOTAL = 2*op.MAX_INVENTORY + op.MAX_DECLARATION + transfer.MAX_REQUEST + MAX_META
+TRANSFER_WALL = 30
+
+
+def route_total(mode):
+    return TRANSFER_TOTAL if mode == "selection-transfer" else MAX_TOTAL
 
 
 class SizeLimit(ValueError):
@@ -56,6 +65,7 @@ def pins(mode, raw):
     for k in PARTS[mode]:
         p = m["parts"][k]
         ext, cap = CAPS[k]
+        if mode == "selection-transfer" and k == "request": cap = transfer.MAX_REQUEST
         if isinstance(p, dict) and type(p.get("bytes")) is int and p["bytes"] > cap:
             raise SizeLimit("Parte excede el límite local.")
         if k=="source":
@@ -64,8 +74,8 @@ def pins(mode, raw):
                     "Identidad IFC local inválida.")
         else:work.source_identity(p, ext, cap)
         total += p["bytes"]
-    if total > MAX_TOTAL:
-        raise SizeLimit("Entradas agregadas superan 166 MiB.")
+    if total > route_total(mode):
+        raise SizeLimit("Entradas agregadas superan el límite local.")
     return m, total
 
 
@@ -79,7 +89,7 @@ def check_data(raw, p):
 
 
 def unpack(mode, payload):
-    require(isinstance(payload, bytes) and 4 < len(payload) <= MAX_TOTAL + 4,
+    require(isinstance(payload, bytes) and 4 < len(payload) <= route_total(mode) + 4,
             "Carga local fuera de límite.")
     n = struct.unpack(">I", payload[:4])[0]
     require(0 < n <= MAX_META and 4+n < len(payload), "Encuadre local incompleto.")
@@ -100,7 +110,15 @@ def unpack(mode, payload):
 def precheck(mode, m, parts):
     """Bind exact client-declared raw inputs before any geometry or CAD worker."""
     p = m["parts"]
-    if mode == "template-preview":
+    if mode == "selection-transfer":
+        req = work.decode(parts["request"],transfer.MAX_REQUEST)
+        require(work.exact(req,("schema","prior_inventory","prior_declaration","current_inventory",
+                                "current_storey","confirm_candidate_review_only"))
+                and req["schema"]==transfer.REQUEST and req["confirm_candidate_review_only"] is True
+                and all(work.canonical(req[k])==work.canonical(identity(p[k])) for k in PARTS[mode][:-1]),
+                "Revisión individual de candidatos y entradas exactas requeridas.")
+        transfer._storey_ref(req["current_storey"])
+    elif mode == "template-preview":
         request = work.decode(parts["request"], CAPS["request"][1])
         require(isinstance(request, dict) and request.get("source_sha256") == p["template"]["sha256"],
                 "Vista previa no vinculada a la plantilla exacta.")
@@ -284,7 +302,14 @@ def check_response(mode, raw, m, parts):
         _bound_receipt(raw,m,parts,parts["archive"]);return
     obj=work.decode(raw,OUTPUTS[mode])
     require(isinstance(obj,dict) and work.canonical(obj)==raw,"Salida JSON no canónica.")
-    if mode=="inventory":
+    if mode=="selection-transfer":
+        # Re-derive the deterministic record-only worklist from exact accepted
+        # inputs, in the held coordinator thread. Both inventories are <=2MiB,
+        # selection <=3500, ancestry bounded; no source reader/native call.
+        # Native subprocess already applied full validation and wall/CPU caps.
+        expected=transfer.transfer(*(parts[k] for k in PARTS[mode]))
+        require(raw==expected,"Registro de candidatos no reproduce las entradas exactas.")
+    elif mode=="inventory":
         require(obj.get("schema")==views.INVENTORY and obj.get("status")=="explicit_occurrence_selection_required"
                 and obj.get("source")==p["source"] and obj.get("geometry_evaluated") is False
                 and obj.get("professional_approval") is False and obj.get("selection_inferred") is False
@@ -314,7 +339,7 @@ def run(mode, raw, parts, cancel_event):
     require(len(payload)==total+4,"Longitudes locales contradictorias.")
     cmd=[sys.executable,"-E","-s","-B",str(Path(__file__).with_name("large_selected_portal_worker.py")),str(os.getpid()),mode]
     try:
-        reply=_capture_worker(cmd,payload,WALL,OUTPUTS[mode]+1,cancel_event=cancel_event,graceful_group=True)
+        reply=_capture_worker(cmd,payload,TRANSFER_WALL if mode=="selection-transfer" else WALL,OUTPUTS[mode]+1,cancel_event=cancel_event,graceful_group=True)
     except IFCWorkerError as exc:
         raise ValueError("Operación seleccionada local excedió límites o fue interrumpida.") from exc
     require(bool(reply) and reply[:1]==b"J","Operación seleccionada local no verificable.")

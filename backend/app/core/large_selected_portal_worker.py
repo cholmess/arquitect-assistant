@@ -51,12 +51,15 @@ def main():
     from app.core import large_selected_ifc_views as views
     from app.core.ifc_runtime import local_comparison_group
     mode=sys.argv[2]
-    payload=sys.stdin.buffer.read(tr.MAX_TOTAL+5)
+    payload=sys.stdin.buffer.read(tr.route_total(mode)+5)
     m,parts=tr.unpack(mode,payload);del payload
     tr.precheck(mode,m,parts)
     with local_comparison_group(cancelled):
         if mode=="inventory":
             result=views.inventory(m["parts"]["source"]["name"],parts["source"])
+        elif mode=="selection-transfer":
+            from app.core import large_selected_ifc_selection_transfer as transfer
+            result=transfer.transfer(*(parts[k] for k in tr.PARTS[mode]))
         elif mode.startswith("template-"):
             result=template_read(mode,parts)
         else:
@@ -68,7 +71,8 @@ def main():
             elif mode=="verify":result=op.verify(*args,parts["plan"],m["confirmation_sha256"],parts["archive"])
             else:raise ValueError()
     if cancelled.is_set() or not 0<len(result)<=tr.OUTPUTS[mode]:raise ValueError()
-    tr.check_response(mode,result,m,parts)
+    # The transfer pure model is already the exact response producer.
+    if mode!="selection-transfer":tr.check_response(mode,result,m,parts)
     sys.stdout.buffer.write(b"J"+result)
 
 
