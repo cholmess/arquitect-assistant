@@ -179,3 +179,13 @@ def retail_layout_raw(raw:bytes)->bytes:
                       "source_status":request["source_status"],"parent_scenario_sha256":request["parent_scenario_sha256"],
                       "source_verified":False,"parent_scenario_verified":False,
                       "layout":evaluate_retail_layout(request["geometry"],request["program"])})
+
+
+def retail_concept_export_raw(raw:bytes)->bytes:
+    """Explicit conceptual-only native pair; source and parent are declarations."""
+    from app.core.plus_retail_concept import export_retail_concept
+    request=decode_request(raw)
+    if (type(request) is not dict or set(request)!={"schema","source_status","parent_scenario_sha256","geometry","program"}
+            or request["schema"]!="edivetra-plus-retail-concept-export-request/v1"):
+        raise ValueError("Esquema de exportación conceptual incorrecto.")
+    return export_retail_concept(request["geometry"],request["program"],request["source_status"],request["parent_scenario_sha256"])

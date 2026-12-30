@@ -1,5 +1,7 @@
 """Actual opt-in SPA + main ASGI API on direct loopback. No external traffic."""
 import hashlib
+import io
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -141,11 +143,30 @@ def run():
                 assert layout["source_status"]=="synthetic" and layout["parent_scenario_sha256"]==digest
                 assert layout["parent_scenario_verified"] is False and layout["source_verified"] is False
                 view=program.get_by_role("region",name="Resultado del programa conceptual")
-                try:view.get_by_role("img",name="Esquema rectangular: 4 recintos idénticos, una banda peatonal, y un rectángulo de estacionamiento declarado; no diseño arquitectónico").wait_for(timeout=8000)
-                except Exception:
-                    print("Retail program state:",program.inner_text());raise
+                view.get_by_role("img",name="Esquema rectangular: 4 recintos idénticos, una banda peatonal, y un rectángulo de estacionamiento declarado; no diseño arquitectónico").wait_for()
                 with page.expect_download() as ld:view.get_by_role("button",name="Descargar informe conceptual JSON exacto").click()
                 assert Path(ld.value.path()).read_bytes()==layout_raw
+                native=view.get_by_role("region",name="Exportación conceptual editable")
+                assert native.get_by_role("button",name="Descargar ZIP conceptual exacto").count()==0
+                with page.expect_response(lambda r:r.url.endswith("/api/v1/plus-feasibility/retail-concept-export")) as zip_event:
+                    native.get_by_role("button",name="Generar ZIP del esquema vigente").click()
+                zip_response=zip_event.value;archive=zip_response.body()
+                assert zip_response.status==200
+                assert hashlib.sha256(archive).hexdigest()==zip_response.headers["x-plus-report-sha256"]
+                with page.expect_download() as native_dl:native.get_by_role("button",name="Descargar ZIP conceptual exacto").click(timeout=15000)
+                assert Path(native_dl.value.path()).read_bytes()==archive
+                with zipfile.ZipFile(io.BytesIO(archive)) as package:
+                    assert sorted(package.namelist())==["manifest.json","retail-concept.dxf","retail-concept.pdf"]
+                    manifest=json.loads(package.read("manifest.json"))
+                    assert manifest["source_status"]=="synthetic" and manifest["parent_scenario_sha256"]==digest
+                    assert manifest["professional_approval"] is False and manifest["submission_performed"] is False
+                    import ezdxf,fitz
+                    dxf=ezdxf.read(io.StringIO(package.read("retail-concept.dxf").decode()))
+                    assert dxf.units==6 and len(list(dxf.modelspace().query("LWPOLYLINE")))==manifest["counts"]["rectangles"]
+                    labels=[e.dxf.text for e in dxf.modelspace().query("TEXT")]
+                    assert any("SINTETICO / NO TERRENO REAL" in label for label in labels)
+                    with fitz.open(stream=package.read("retail-concept.pdf"),filetype="pdf") as pdf:
+                        assert all("NO CONSTRUCTIVO" in pg.get_text() and "NO TERRENO REAL" in pg.get_text() for pg in pdf)
                 with page.expect_download() as dl:result.get_by_role("button",name="Descargar informe JSON exacto").click()
                 assert Path(dl.value.path()).read_bytes()==raw
                 reference=page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])
@@ -186,13 +207,13 @@ def run():
             v2=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",V2))
             assert len(v2["workspace"]["projects"])==2
             assert all("cookie" not in h and "referer" not in h for _,h,_ in requests),requests
-            assert len(requests)==9 and not external and not errors,(requests,external,errors)
+            assert len(requests)==11 and not external and not errors,(requests,external,errors)
             page.set_viewport_size({"width":390,"height":844})
             page.get_by_role("link",name="Plus experimental").click()
             page.get_by_role("heading",name="Hipótesis de terreno y viabilidad inicial").wait_for()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             browser.close()
-            print("PASS real Plus main API + browser: context/candidate/transit, two exact reports and explicit retail layouts and manual v1/v2 missing-only projects, no cookies/referrer/external requests; mobile.")
+            print("PASS real Plus main API + browser: context/candidate/transit, two exact reports and explicit retail layouts, editable conceptual ZIPs and manual v1/v2 missing-only projects, no cookies/referrer/external requests; mobile.")
     finally:
         server.should_exit=True;worker.join(10);sock.close()
         assert not worker.is_alive()

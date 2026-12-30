@@ -215,3 +215,34 @@ def test_duplicate_fetch_metadata_and_content_type_rejected():
         if data is not None:kwargs["json"]=data
         r=asyncio.run(_http(True,method,"/api/v1/plus-feasibility/"+path,**kwargs))
         assert r.status_code==200
+
+
+def test_retail_concept_export_opt_in_exact_zip_and_lock():
+    from app.api import plus_feasibility as api
+    import zipfile,io
+    geometry=sample()["geometry"]
+    program={"unit_count":4,"unit_frontage_m":6,"unit_depth_m":14,"aisle_depth_m":3,"parking_rectangle":None}
+    req={"schema":"edivetra-plus-retail-concept-export-request/v1","source_status":"synthetic",
+         "parent_scenario_sha256":"a"*64,"geometry":geometry,"program":program}
+    raw=canonical(req);path="/api/v1/plus-feasibility/retail-concept-export"
+    kwargs={"content":raw,"headers":{"content-type":"application/json"}}
+    assert asyncio.run(_http(False,"POST",path,**kwargs)).status_code==404
+    assert asyncio.run(_http(True,"POST",path,peer=("192.0.2.10",1234),**kwargs)).status_code==403
+    assert api._EXPORT_LOCK.acquire(blocking=False)
+    try:assert asyncio.run(_http(True,"POST",path,**kwargs)).status_code==429
+    finally:api._EXPORT_LOCK.release()
+    response=asyncio.run(_http(True,"POST",path,**kwargs))
+    assert response.status_code==200 and response.headers["content-type"]=="application/zip"
+    assert response.headers["x-plus-report-sha256"]==sha(response.content)
+    assert response.headers["x-plus-request-sha256"]==sha(raw)
+    assert response.headers["cache-control"]=="no-store"
+    with zipfile.ZipFile(io.BytesIO(response.content)) as z:
+        assert sorted(z.namelist())==["manifest.json","retail-concept.dxf","retail-concept.pdf"]
+        manifest=json.loads(z.read("manifest.json"))
+        assert manifest["parent_scenario_sha256"]=="a"*64 and manifest["source_status"]=="synthetic"
+        assert manifest["professional_approval"] is False and manifest["submission_performed"] is False
+    invalid=asyncio.run(_http(True,"POST",path,json={**req,"source_status":"verified"}))
+    assert invalid.status_code==422 and "application/zip" not in invalid.headers["content-type"]
+    blocked=asyncio.run(_http(True,"POST",path,json={**req,"program":{**program,"unit_count":100}}))
+    assert blocked.status_code==422 and "application/zip" not in blocked.headers["content-type"]
+    assert api._EXPORT_LOCK.acquire(blocking=False);api._EXPORT_LOCK.release()

@@ -23,7 +23,11 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   no cabe se bloquea, sin optimizar, redimensionar ni generar diseño técnico.
   No determina plazas, accesibilidad, seguridad, áreas útiles ni requisitos
   normativos. Retiene origen y huella declarada del escenario padre, no los
-  autentica.
+  autentica. La exportación opcional genera un ZIP acotado con DXF editable,
+  PDF vectorial esquemático y manifiesto con huellas. El servidor relee la
+  geometría emitida; el navegador comprueba el inventario y los bytes. Los
+  archivos llevan advertencia explícita no constructiva/no georreferenciada
+  y el origen declarado, incluido ficticio. Es un esquema, no planos técnicos.
 - Filtro explícito de hasta 30 terrenos **declarados** con disponibilidad,
   superficie, precio y condición urbanística opcionales. No sugiere
   ubicaciones reales, no ordena por atractivo ni trata lo desconocido
@@ -65,6 +69,9 @@ declarados; `GET /context` sólo expone la muestra pública atribuida. `POST /tr
 expone la referencia cartográfica fija; fuera del rectángulo se abstiene.
 `POST /retail-layout` vuelve a evaluar los supuestos geométricos y comprueba
 el programa explícito; no valida la identidad del escenario padre.
+`POST /retail-concept-export` vuelve a evaluar el programa y genera los tres
+miembros sólo si encajan y el resultado se puede releer. No adjunta al expediente
+ni realiza ningún cambio hasta otra decisión humana.
 Descargar el JSON y conservar las fuentes/estimaciones en el sistema
 autorizado de la oficina. Convertir un escenario en un nuevo proyecto es
 otra decisión explícita de la persona: propone el nombre en el formulario

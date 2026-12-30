@@ -3,6 +3,7 @@ import {Alert,Box,Button,Chip,LinearProgress,Paper,Stack,TextField,Typography} f
 import {emptyRetailProgram,fictionalRetailProgram,validRetailParent,retailRequest,readRetailResponse} from './plusRetailLayoutModel';
 import {sha256Bytes} from './dossierModel';
 import './PlusRetailLayout.css';
+import PlusRetailConceptExport from './PlusRetailConceptExport';
 
 const number=new Intl.NumberFormat('es-CL',{maximumFractionDigits:6});
 const fmt=v=>v===null?'No calculable':number.format(v);
@@ -54,6 +55,7 @@ function RetailResult({result,sourceStatus,onDownload}){
   <Alert severity="warning">Es un test de encaje de rectángulos en planta baja, no un diseño de strip center, área útil/vendible, comprobación de accesibilidad, estacionamientos legales, seguridad, normativa o demanda. Los pisos superiores no se distribuyen.</Alert>
   <details className="plus-retail-details"><summary>Límites y huella exacta del informe conceptual</summary><ul>{l.limitations.map(v=><li key={v}>{v}</li>)}</ul><Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 del informe recibido: {result.rawSha}</Typography></details>
   <Button variant="outlined" sx={{alignSelf:'flex-start'}} onClick={onDownload}>Descargar informe conceptual JSON exacto</Button>
+  {ready&&<PlusRetailConceptExport geometry={l.site_envelope.assumptions} program={l.program} layout={l} layoutBytes={result.bytes} scopeKey={result.rawSha}/>}
  </Stack>;
 }
 export default function PlusRetailLayout({geometry,scenarioEnvelope,sourceStatus,scenarioKey}){

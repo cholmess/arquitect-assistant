@@ -1,12 +1,15 @@
 """Explicit opt-in local Plus scenario evaluator, not connected to market data."""
 import os
 import re
+from threading import Lock
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
-from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,retail_layout_raw,sha
+from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,retail_layout_raw,retail_concept_export_raw,sha
 
 router=APIRouter()
 _HOST=re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?")
+_EXPORT_LOCK=Lock()
 _HEADERS={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}
 
 
@@ -81,6 +84,27 @@ async def screen(request:Request):
 @router.post("/retail-layout")
 async def retail_layout(request:Request):
     return await _calculate(request,retail_layout_raw)
+
+
+def _concept_export_locked(data):
+    if not _EXPORT_LOCK.acquire(blocking=False):
+        raise HTTPException(429,"Ya se está generando un esquema conceptual local.")
+    try:return retail_concept_export_raw(data)
+    finally:_EXPORT_LOCK.release()
+
+
+@router.post("/retail-concept-export")
+async def retail_concept_export(request:Request):
+    data=await _read(request)
+    try:
+        raw=await run_in_threadpool(_concept_export_locked,data)
+    except (ValueError,TypeError,KeyError,OverflowError,RecursionError,UnicodeError):
+        raise HTTPException(422,"No se pudo generar el esquema conceptual con los supuestos declarados.")
+    if not isinstance(raw,bytes) or not 0<len(raw)<=2*1024*1024:
+        raise HTTPException(500,"El esquema conceptual supera sus límites de salida.")
+    return Response(content=raw,media_type="application/zip",headers={**_HEADERS,
+        "X-Plus-Report-SHA256":sha(raw),"X-Plus-Request-SHA256":sha(data),
+        "Content-Disposition":'attachment; filename="edivetra-plus-concepto.zip"'})
 
 
 @router.post("/transit")
