@@ -50,26 +50,32 @@ def main():
     from app.core import large_selected_portal_transport as tr,large_selected_ifc_native as op
     from app.core import large_selected_ifc_views as views
     from app.core.ifc_runtime import local_comparison_group
+    from app.core.large_selected_worker_errors import SelectedOperationFailure
     mode=sys.argv[2]
     payload=sys.stdin.buffer.read(tr.route_total(mode)+5)
     m,parts=tr.unpack(mode,payload);del payload
     tr.precheck(mode,m,parts)
-    with local_comparison_group(cancelled):
-        if mode=="inventory":
-            result=views.inventory(m["parts"]["source"]["name"],parts["source"])
-        elif mode=="selection-transfer":
-            from app.core import large_selected_ifc_selection_transfer as transfer
-            result=transfer.transfer(*(parts[k] for k in tr.PARTS[mode]))
-        elif mode.startswith("template-"):
-            result=template_read(mode,parts)
-        else:
-            args=(m["parts"]["source"]["name"],*(parts[k] for k in tr.BASE))
-            if mode=="plan":result=op.plan(*args)
-            elif mode=="execute":
-                archive,receipt=op.execute_with_receipt(*args,parts["plan"],m["confirmation_sha256"])
-                result=b"".join([struct.pack(">I",len(receipt)),receipt,archive])
-            elif mode=="verify":result=op.verify(*args,parts["plan"],m["confirmation_sha256"],parts["archive"])
-            else:raise ValueError()
+    try:
+        with local_comparison_group(cancelled):
+            if mode=="inventory":
+                result=views.inventory(m["parts"]["source"]["name"],parts["source"])
+            elif mode=="selection-transfer":
+                from app.core import large_selected_ifc_selection_transfer as transfer
+                result=transfer.transfer(*(parts[k] for k in tr.PARTS[mode]))
+            elif mode.startswith("template-"):
+                result=template_read(mode,parts)
+            else:
+                args=(m["parts"]["source"]["name"],*(parts[k] for k in tr.BASE))
+                if mode=="plan":result=op.plan(*args)
+                elif mode=="execute":
+                    archive,receipt=op.execute_with_receipt(*args,parts["plan"],m["confirmation_sha256"])
+                    result=b"".join([struct.pack(">I",len(receipt)),receipt,archive])
+                elif mode=="verify":result=op.verify(*args,parts["plan"],m["confirmation_sha256"],parts["archive"])
+                else:raise ValueError()
+    except SelectedOperationFailure as exc:
+        if cancelled.is_set() or exc.stage!="selected_geometry":raise ValueError()
+        sys.stdout.buffer.write(b"E"+tr.work.canonical({"reason_code":exc.reason_code,"stage":exc.stage}))
+        return
     if cancelled.is_set() or not 0<len(result)<=tr.OUTPUTS[mode]:raise ValueError()
     # The transfer pure model is already the exact response producer.
     if mode!="selection-transfer":tr.check_response(mode,result,m,parts)

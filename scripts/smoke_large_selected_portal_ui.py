@@ -170,6 +170,20 @@ def run():
             page.locator("#prepare").click();wait_result("#plan-section",15)
             assert page.locator("#plan-section").is_hidden() and page.locator("#viewport-diagnostic").is_hidden() and page.locator("#execute").is_disabled() and page.locator("#result-section").is_hidden()
             page.unroute(base+"/plan")
+            # Failure-only machine categories are rendered from a fixed
+            # browser allowlist, never arbitrary response detail or source IDs.
+            for response,expected in [
+                ({"detail":"PRIVATE-SOURCE-ID","reason_code":"wall_timeout","stage":"selected_geometry"},"wall_timeout"),
+                ({"detail":"PRIVATE-SOURCE-ID","reason_code":"signal_exit","stage":"portal_coordinator"},"no se conoce la causa subyacente"),
+                ({"detail":"PRIVATE-SOURCE-ID","reason_code":"memory_error","stage":"portal_coordinator"},"Operación local no verificable."),
+                ({"detail":"PRIVATE-SOURCE-ID","reason_code":"unknown-secret","stage":"selected_geometry"},"Operación local no verificable."),
+            ]:
+                page.route(base+"/plan",lambda route,_request=None,response=response:route.fulfill(status=422,content_type="application/json",body=native.work.canonical(response)))
+                page.locator("#prepare").click();wait_result("#plan-section",15)
+                message=page.locator("#error").inner_text()
+                assert expected in message and "PRIVATE-SOURCE-ID" not in message and "unknown-secret" not in message
+                assert page.locator("#plan-section").is_hidden() and page.locator("#execute").is_disabled()
+                page.unroute(base+"/plan")
             # Exact plan limitations cannot be replaced by a coherent rehash,
             # and the binary transport requires the expected response media type.
             false_scope=copy.deepcopy(plan)

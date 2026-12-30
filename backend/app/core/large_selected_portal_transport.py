@@ -8,6 +8,7 @@ import sys
 from app.core import large_selected_ifc_native as op, drawing_production_work_order as work
 from app.core import large_selected_ifc_views as views, large_selected_ifc_selection_transfer as transfer
 from app.core.ifc_runtime import IFCWorkerError, _capture_worker
+from app.core.large_selected_worker_errors import SelectedOperationFailure, REASONS
 from app.core.cad_revision import proposal_id
 
 SCHEMA = "large-selected-local-inputs/v1"
@@ -341,8 +342,22 @@ def run(mode, raw, parts, cancel_event):
     try:
         reply=_capture_worker(cmd,payload,TRANSFER_WALL if mode=="selection-transfer" else WALL,OUTPUTS[mode]+1,cancel_event=cancel_event,graceful_group=True)
     except IFCWorkerError as exc:
-        raise ValueError("Operación seleccionada local excedió límites o fue interrumpida.") from exc
-    require(bool(reply) and reply[:1]==b"J","Operación seleccionada local no verificable.")
+        raise SelectedOperationFailure(exc.reason_code,"portal_coordinator") from None
+    if isinstance(reply,(bytes,bytearray)) and reply[:1]==b"E":
+        if len(reply)==1:
+            raise ValueError("Operación seleccionada local no verificable.")
+        try:
+            obj=work.decode(bytes(reply[1:]),512)
+            require(work.exact(obj,("reason_code","stage")) and obj["stage"]=="selected_geometry"
+                    and isinstance(obj["reason_code"],str) and obj["reason_code"] in REASONS
+                    and mode in ("plan","execute","verify"),"Invalid selected failure frame.")
+        except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,RecursionError):
+            raise SelectedOperationFailure("invalid_response","portal_coordinator") from None
+        raise SelectedOperationFailure(obj["reason_code"],obj["stage"])
+    if not isinstance(reply,(bytes,bytearray)) or len(reply)<=1 or reply[:1]!=b"J":
+        raise SelectedOperationFailure("invalid_response","portal_coordinator")
     result=bytes(reply[1:])
-    check_response(mode,result,m,parts)
+    try:check_response(mode,result,m,parts)
+    except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,RecursionError):
+        raise SelectedOperationFailure("invalid_response","portal_coordinator") from None
     return result

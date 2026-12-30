@@ -76,6 +76,41 @@ async function responseBytes(response,cap,current,mime){
  try{for(;;){check(current(),'Respuesta obsoleta.');const {done,value}=await reader.read();check(current(),'Respuesta obsoleta.');if(done)break;check(value instanceof Uint8Array);size+=value.byteLength;check(size<=cap&&(declared===null||size<=declared),'Respuesta fuera de límite.');chunks.push(value);}check(size>0&&(declared===null||size===declared)&&current());const raw=new Uint8Array(size);let at=0;for(const b of chunks){raw.set(b,at);at+=b.length;}return raw;}
  finally{try{await reader.cancel();}catch{}reader.releaseLock();}
 }
+const FAILURE_TEXT=Object.freeze({
+ unknown:'El operador local no pudo completar la operación acotada; causa no determinada. No hay resultado verificable.',
+ wall_timeout:'El operador alcanzó su límite de tiempo. Revisa un ámbito explícito menor; no hay resultado verificable.',
+ response_too_large:'La respuesta excedió su límite de bytes. Revisa un ámbito explícito menor; no hay resultado verificable.',
+ nonzero_exit:'El proceso terminó sin éxito; no se conoce la causa subyacente. No hay resultado verificable.',
+ signal_exit:'El proceso terminó por una señal; no se conoce la causa subyacente. No hay resultado verificable.',
+ cpu_limit_signal:'El proceso recibió la señal de límite de CPU (SIGXCPU). Revisa un ámbito explícito menor.',
+ empty_response:'El proceso terminó sin respuesta. No hay resultado verificable.',
+ cancelled:'La operación local fue cancelada. No hay resultado verificable.',
+ transport_failed:'Falló el proceso o canal local. No hay resultado verificable.',
+ worker_rejected:'El operador acotado rechazó o no pudo interpretar el ámbito. Revisa el original y la selección explícita.',
+ source_inventory_changed:'Cambió el inventario exacto de la fuente. Reproduce el inventario actual y declara la selección.',
+ triangle_limit:'Se excedió el límite de triángulos. Revisa un ámbito explícito menor.',
+ segment_limit:'Se excedió el límite de segmentos. Revisa un ámbito explícito menor.',
+ worker_reply_limit:'La prueba del operador excedió su límite de respuesta. Revisa un ámbito explícito menor.',
+ memory_error:'El operador de geometría comunicó un fallo de asignación de memoria. Revisa un ámbito explícito menor.',
+ invalid_response:'La respuesta del operador no es verificable. No se ha generado un resultado válido.'
+});
+const COORDINATOR_FAILURES=new Set(['unknown','wall_timeout','response_too_large','nonzero_exit','signal_exit','cpu_limit_signal','empty_response','cancelled','transport_failed','invalid_response']);
+function operationFailure(raw,status){
+ const generic='Operación local no verificable.';
+ try{
+  const e=JSON.parse(decode(raw));
+  if(e&&typeof e==='object'&&(Object.hasOwn(e,'reason_code')||Object.hasOwn(e,'stage'))){
+   // Only fixed enumerated guidance from the locally known protocol. Never
+   // display arbitrary worker detail, identifiers or unknown category text.
+   if(status!==422||!keys(e,['detail','reason_code','stage'])||typeof e.detail!=='string'||typeof e.reason_code!=='string'||
+      !Object.hasOwn(FAILURE_TEXT,e.reason_code)||!['selected_geometry','portal_coordinator'].includes(e.stage)||
+      (e.stage==='portal_coordinator'&&!COORDINATOR_FAILURES.has(e.reason_code)))return generic;
+   const stage=e.stage==='selected_geometry'?'geometría seleccionada':'coordinador local';
+   return FAILURE_TEXT[e.reason_code]+' ['+stage+' · '+e.reason_code+']';
+  }
+  return typeof e?.detail==='string'?e.detail:generic;
+ }catch{return generic;}
+}
 const input=(name,raw)=>({name,raw,size:raw instanceof Blob?raw.size:raw.byteLength});
 async function post(route,parts,current,signal,confirmation=null){
  const transfer=route==='selection-transfer',totalCap=transfer?4.5*M+20*1024:166*M;
@@ -89,7 +124,7 @@ async function post(route,parts,current,signal,confirmation=null){
  const declared=enc.encode(stable(metadata));check(declared.byteLength+sum<=totalCap&&declared.byteLength<=16*1024&&current());
  const response=await fetch('/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-Large-Selected-Meta-Length':String(declared.byteLength)},body:new Blob([declared,...raws],{type:'application/octet-stream'}),signal,cache:'no-store',credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'});
  const raw=await responseBytes(response,response.ok?(route==='execute'?48*M+128*1024+4:route==='verify'?128*1024:route==='selection-transfer'?4*M:2*M):65536,current,response.ok&&route==='execute'?'application/octet-stream':'application/json');
- if(!response.ok){let message='Operación local no verificable.';try{const e=JSON.parse(decode(raw));if(typeof e.detail==='string')message=e.detail;}catch{}throw Error(message);}
+ if(!response.ok)throw Error(operationFailure(raw,response.status));
  return {raw,identities};
 }
 const sourcePart=()=>input(sourceFile.name,sourceFile),templatePart=()=>input(templateFile.name,templateFile);
