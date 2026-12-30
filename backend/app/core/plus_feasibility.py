@@ -106,6 +106,41 @@ def evaluate_raw(raw:bytes)->bytes:
     if len(result)>MAX_BODY:raise ValueError("Informe experimental fuera del límite.")
     return result
 
+POLYGON_SCHEMA="edivetra-plus-polygon-scenario/v1"
+POLYGON_REPORT="edivetra-plus-polygon-report/v1"
+POLYGON_LIMITATIONS=[
+    "Factibilidad poligonal conceptual experimental a partir de geometría local, restricciones y precios declarados; no se verificó un predio, titularidad, disponibilidad, CIP, planificación territorial u OGUC.",
+    "No usa satélite, mapa, demanda, competencia, tráfico, arriendos ni ventas observadas. Las coordenadas declaradas son referencia y no georreferencian los polígonos.",
+    *LIMITATIONS[2:],
+]
+
+def polygon_scenario_raw(raw:bytes)->bytes:
+    """Separate conceptual polygon scenario, with explicit footprint and no repair."""
+    from app.core.plus_polygon_envelope import evaluate_polygon_envelope
+    request=decode_request(raw)
+    if type(request) is not dict or set(request)!={"schema","site","geometry","financial_scenarios"} or request["schema"]!=POLYGON_SCHEMA:
+        raise ValueError("Esquema de escenario poligonal incorrecto.")
+    site=_site(request["site"])
+    geometry=evaluate_polygon_envelope(request["geometry"])
+    economics=evaluate_economics(geometry["gross_floor_area_m2"] if geometry["status"]=="scenario_ready" else 0,
+                                request["financial_scenarios"])
+    reasons=[]
+    if geometry["status"]!="scenario_ready":reasons.append("geometry_blocked")
+    if not any(r["status"]=="evaluated" for r in economics["scenarios"]):reasons.append("economics_blocked")
+    if site["availability"]=="operator_declared_unavailable":reasons.append("site_declared_unavailable")
+    if site["zoning_status"]=="operator_declared_incompatible":reasons.append("site_declared_incompatible")
+    report={"schema":POLYGON_REPORT,"status":"scenario_blocked" if reasons else "scenario_ready","site":site,
+            "geometry":geometry,"economics":economics,"request_sha256":sha(raw),
+            "site_evidence":{"availability_verified":False,"zoning_verified":False,
+                             "site_geometry_georeferenced":False,"market_data_verified":False},
+            "reasons":reasons,"limitations":POLYGON_LIMITATIONS,
+            "professional_approval":False,"investment_recommendation":False,"zoning_compliance_verified":False}
+    report["report_sha256"]=sha(canonical(report))
+    result=canonical(report)
+    if len(result)>512*1024:raise ValueError("Informe poligonal fuera del límite.")
+    return result
+
+
 def screen_raw(raw:bytes)->bytes:
     request=decode_request(raw)
     if type(request) is not dict or set(request)!={"schema","candidates","criteria"} or request["schema"]!="edivetra-plus-screen-request/v1":

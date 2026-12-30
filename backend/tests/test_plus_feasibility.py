@@ -246,3 +246,52 @@ def test_retail_concept_export_opt_in_exact_zip_and_lock():
     blocked=asyncio.run(_http(True,"POST",path,json={**req,"program":{**program,"unit_count":100}}))
     assert blocked.status_code==422 and "application/zip" not in blocked.headers["content-type"]
     assert api._EXPORT_LOCK.acquire(blocking=False);api._EXPORT_LOCK.release()
+
+
+def polygon_sample():
+    request=sample();request["schema"]="edivetra-plus-polygon-scenario/v1"
+    request["geometry"]={"parcel_vertices_m":[[0,0],[40,0],[40,30],[0,30]],
+        "footprint_vertices_m":[[5,5],[25,5],[25,20],[5,20]],"setback_m":3,
+        "max_coverage_ratio":.5,"max_floor_area_ratio":1,"floors":2,
+        "floor_height_m":3,"max_height_m":6}
+    return request
+
+
+def test_polygon_scenario_exact_report_and_economics():
+    from app.core.plus_feasibility import polygon_scenario_raw
+    req=polygon_sample();raw=canonical(req);result=polygon_scenario_raw(raw)
+    body=assert_report(raw,result);assert result==polygon_scenario_raw(raw)
+    assert body["schema"]=="edivetra-plus-polygon-report/v1"
+    assert body["status"]=="scenario_ready" and body["reasons"]==[]
+    assert body["geometry"]["gross_floor_area_m2"]==600
+    row=body["economics"]["scenarios"][0]
+    assert row["gross_floor_area_m2"]==600 and row["net_leasable_area_m2"]==480
+    assert row["noi_clp_annual"]==41472000
+    assert all(v is False for v in body["site_evidence"].values())
+    assert all(body[k] is False for k in ("professional_approval","investment_recommendation","zoning_compliance_verified"))
+
+
+def test_polygon_scenario_blocks_footprint_and_economics_without_repair():
+    from app.core.plus_feasibility import polygon_scenario_raw
+    req=polygon_sample();req["geometry"]["setback_m"]=10
+    req["site"]["availability"]="operator_declared_unavailable"
+    raw=canonical(req);body=assert_report(raw,polygon_scenario_raw(raw))
+    assert body["status"]=="scenario_blocked"
+    assert body["reasons"]==["geometry_blocked","economics_blocked","site_declared_unavailable"]
+    assert body["geometry"]["polygons"]["accepted_footprint"] is None
+    assert body["economics"]["status"]=="blocked"
+
+
+def test_polygon_route_opt_in_local_exact_and_reject_malformed():
+    from app.core.plus_feasibility import polygon_scenario_raw
+    path="/api/v1/plus-feasibility/polygon-scenario"
+    req=polygon_sample();raw=canonical(req)
+    assert asyncio.run(_http(False,"POST",path,json=req)).status_code==404
+    response=asyncio.run(_http(True,"POST",path,content=raw,headers={"content-type":"application/json"}))
+    assert response.status_code==200 and response.content==polygon_scenario_raw(raw)
+    assert response.headers["x-plus-report-sha256"]==sha(response.content)
+    assert response.headers["cache-control"]=="no-store"
+    assert asyncio.run(_http(True,"POST",path,json=req,peer=("192.0.2.10",23456))).status_code==403
+    assert asyncio.run(_http(True,"POST",path,json=req,headers={"Origin":"https://outside.example"})).status_code==403
+    assert asyncio.run(_http(True,"POST",path,json=sample())).status_code==422
+    assert asyncio.run(_http(True,"POST",path,json={**req,"source_verified":True})).status_code==422

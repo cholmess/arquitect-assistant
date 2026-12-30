@@ -5,7 +5,7 @@ from threading import Lock
 from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
-from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,retail_layout_raw,retail_concept_export_raw,sha
+from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,retail_layout_raw,retail_concept_export_raw,polygon_scenario_raw,sha
 
 router=APIRouter()
 _HOST=re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?")
@@ -74,6 +74,15 @@ async def _calculate(request,function):
 @router.post("/evaluate")
 async def evaluate(request:Request):
     return await _calculate(request,evaluate_raw)
+
+
+@router.post("/polygon-scenario")
+async def polygon_scenario(request:Request):
+    data=await _read(request)
+    try:raw=await run_in_threadpool(polygon_scenario_raw,data)
+    except (ValueError,TypeError,KeyError,OverflowError,RecursionError,UnicodeError):
+        raise HTTPException(422,"Revisa los polígonos locales, supuestos explícitos y límites del escenario.")
+    return _response(raw)
 
 
 @router.post("/screen")

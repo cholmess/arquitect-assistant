@@ -21,6 +21,8 @@ export default function NativeProjectHandoffGuide(){
      <Typography variant="body2" fontWeight={700}>Practica sin archivos de clientes</Typography>
      <Typography variant="body2">Descarga y descomprime localmente los originales sintéticos con su encargo. No incluyen orden, plan, láminas generadas ni confirmación. La descarga no selecciona fuentes, activa el portal, crea requisitos ni autoriza un caso.</Typography>
      <Stack spacing={.75} sx={{mt:.75}} alignItems="flex-start">
+      <Button component="a" size="small" variant="outlined" href="/examples/neutral-stationery/edivetra-papeleria-neutra.zip" download="edivetra-papeleria-neutra.zip">Descargar papelería neutra de borrador (ZIP)</Button>
+      <Typography variant="caption">Si no tienes viñeta de oficina: cuatro DXF originales editables, guía y mapeos propuestos sin confirmar. A3 sólo bloque para el operador dedicado guiado de IFC grande; A3/A2/A1 combinados para el compositor nativo ordinario o CLI compatible. No es papelería aprobada por tu oficina. Revisa y confirma cada selección, no se aplica automáticamente.</Typography>
       <Button component="a" size="small" variant="outlined" href="/examples/native-training/aurora-ordinario-fuentes.zip" download="aurora-ordinario-fuentes.zip">Descargar fuentes sintéticas: dos IFC y viñeta (ZIP)</Button>
       <Button component="a" size="small" variant="outlined" href="/examples/native-training/vistas-mixtas-fuentes.zip" download="vistas-mixtas-fuentes.zip">Descargar fuentes sintéticas: IFC mixto y viñeta (ZIP)</Button>
      </Stack>

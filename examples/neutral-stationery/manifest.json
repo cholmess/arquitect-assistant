@@ -1,0 +1,932 @@
+{
+  "kind": "original_synthetic_blank_stationery",
+  "limitations": [
+    "Explicit neutral source candidate only. No automatic application, final plot, engineering or office approval.",
+    "Field cell rectangles and recommended lengths are design aids, not a validated fit rule for user data."
+  ],
+  "operator_confirmation_performed": false,
+  "plan_performed": false,
+  "professional_approval": false,
+  "schema": "edivetra-neutral-stationery-starter/v1",
+  "source_only": true,
+  "templates": [
+    {
+      "block_name": "EDIVETRA_NEUTRAL_DRAFT",
+      "bytes": 27563,
+      "compatible_route": "combined_native_paper",
+      "field_cells_mm": {
+        "date": [
+          10,
+          20,
+          143.333333,
+          30
+        ],
+        "discipline": [
+          186,
+          30,
+          266,
+          41
+        ],
+        "level": [
+          266,
+          30,
+          410,
+          41
+        ],
+        "office": [
+          10,
+          41,
+          210,
+          53
+        ],
+        "paper": [
+          276.666667,
+          20,
+          410,
+          30
+        ],
+        "prepared_by": [
+          210,
+          41,
+          410,
+          53
+        ],
+        "project_code": [
+          10,
+          10,
+          143.333333,
+          20
+        ],
+        "project_title": [
+          10,
+          65,
+          410,
+          77
+        ],
+        "purpose": [
+          10,
+          30,
+          186,
+          41
+        ],
+        "revision": [
+          276.666667,
+          10,
+          410,
+          20
+        ],
+        "scale": [
+          143.333333,
+          20,
+          276.666667,
+          30
+        ],
+        "sheet_id": [
+          143.333333,
+          10,
+          276.666667,
+          20
+        ],
+        "title": [
+          10,
+          53,
+          410,
+          65
+        ]
+      },
+      "name": "edivetra-neutral-a3.dxf",
+      "paper_mm": [
+        420,
+        297
+      ],
+      "placement_candidate": {
+        "confirm_reserved_area": false,
+        "draft_warning_insert_mm": [
+          16,
+          280
+        ],
+        "paper_reserved_rects_mm": [
+          [
+            7,
+            7,
+            413,
+            9
+          ],
+          [
+            7,
+            288,
+            413,
+            290
+          ],
+          [
+            7,
+            7,
+            9,
+            290
+          ],
+          [
+            411,
+            7,
+            413,
+            290
+          ]
+        ],
+        "reserved_rect_mm": [
+          9,
+          9,
+          411,
+          90
+        ],
+        "schema": "office-sheet-placement-combined/v1",
+        "viewport_rect_mm": [
+          16,
+          96,
+          404,
+          273
+        ]
+      },
+      "professional_approval": false,
+      "recommended_max_chars": {
+        "date": 10,
+        "discipline": 20,
+        "level": 36,
+        "office": 48,
+        "paper": 2,
+        "prepared_by": 48,
+        "project_code": 32,
+        "project_title": 90,
+        "purpose": 44,
+        "revision": 32,
+        "scale": 12,
+        "sheet_id": 32,
+        "title": 95
+      },
+      "selection_candidate": {
+        "confirm_blank_stationery": false,
+        "confirm_discard_xdata": false,
+        "confirm_paper_mm": false,
+        "confirm_standard_font_substitution": false,
+        "declared_paper": "A3",
+        "excluded_paper_handles": [
+          "38"
+        ],
+        "fields": [
+          {
+            "role": "project_title",
+            "tag": "PROJECT_TITLE"
+          },
+          {
+            "role": "title",
+            "tag": "SHEET_TITLE"
+          },
+          {
+            "role": "office",
+            "tag": "OFFICE"
+          },
+          {
+            "role": "prepared_by",
+            "tag": "PREPARED_BY"
+          },
+          {
+            "role": "purpose",
+            "tag": "PURPOSE"
+          },
+          {
+            "role": "discipline",
+            "tag": "DISCIPLINE"
+          },
+          {
+            "role": "level",
+            "tag": "LEVEL"
+          },
+          {
+            "role": "date",
+            "tag": "DATE"
+          },
+          {
+            "role": "scale",
+            "tag": "SCALE"
+          },
+          {
+            "role": "paper",
+            "tag": "PAPER"
+          },
+          {
+            "role": "project_code",
+            "tag": "PROJECT_CODE"
+          },
+          {
+            "role": "sheet_id",
+            "tag": "SHEET_ID"
+          },
+          {
+            "role": "revision",
+            "tag": "REVISION"
+          }
+        ],
+        "insert_handle": "66",
+        "layout": "EDIVETRA_A3",
+        "paper_geometry_handles": [
+          "37"
+        ],
+        "paper_static_text_handles": [],
+        "schema": "office-native-titleblock-combined/v1",
+        "source_sha256": "346353ec19df4b343120ff777b405b1ef655cb4d2188622b228c7551925e1f87",
+        "static_text_handles": [
+          "43",
+          "44",
+          "45",
+          "47",
+          "4A",
+          "4C",
+          "50",
+          "52",
+          "54",
+          "5A",
+          "5C",
+          "5E",
+          "60",
+          "62",
+          "64"
+        ]
+      },
+      "sha256": "346353ec19df4b343120ff777b405b1ef655cb4d2188622b228c7551925e1f87"
+    },
+    {
+      "block_name": "EDIVETRA_NEUTRAL_DRAFT",
+      "bytes": 27581,
+      "compatible_route": "combined_native_paper",
+      "field_cells_mm": {
+        "date": [
+          184,
+          20,
+          317.333333,
+          30
+        ],
+        "discipline": [
+          360,
+          30,
+          440,
+          41
+        ],
+        "level": [
+          440,
+          30,
+          584,
+          41
+        ],
+        "office": [
+          184,
+          41,
+          384,
+          53
+        ],
+        "paper": [
+          450.666667,
+          20,
+          584,
+          30
+        ],
+        "prepared_by": [
+          384,
+          41,
+          584,
+          53
+        ],
+        "project_code": [
+          184,
+          10,
+          317.333333,
+          20
+        ],
+        "project_title": [
+          184,
+          65,
+          584,
+          77
+        ],
+        "purpose": [
+          184,
+          30,
+          360,
+          41
+        ],
+        "revision": [
+          450.666667,
+          10,
+          584,
+          20
+        ],
+        "scale": [
+          317.333333,
+          20,
+          450.666667,
+          30
+        ],
+        "sheet_id": [
+          317.333333,
+          10,
+          450.666667,
+          20
+        ],
+        "title": [
+          184,
+          53,
+          584,
+          65
+        ]
+      },
+      "name": "edivetra-neutral-a2.dxf",
+      "paper_mm": [
+        594,
+        420
+      ],
+      "placement_candidate": {
+        "confirm_reserved_area": false,
+        "draft_warning_insert_mm": [
+          16,
+          403
+        ],
+        "paper_reserved_rects_mm": [
+          [
+            7,
+            7,
+            587,
+            9
+          ],
+          [
+            7,
+            411,
+            587,
+            413
+          ],
+          [
+            7,
+            7,
+            9,
+            413
+          ],
+          [
+            585,
+            7,
+            587,
+            413
+          ]
+        ],
+        "reserved_rect_mm": [
+          183,
+          9,
+          585,
+          90
+        ],
+        "schema": "office-sheet-placement-combined/v1",
+        "viewport_rect_mm": [
+          16,
+          96,
+          578,
+          396
+        ]
+      },
+      "professional_approval": false,
+      "recommended_max_chars": {
+        "date": 10,
+        "discipline": 20,
+        "level": 36,
+        "office": 48,
+        "paper": 2,
+        "prepared_by": 48,
+        "project_code": 32,
+        "project_title": 90,
+        "purpose": 44,
+        "revision": 32,
+        "scale": 12,
+        "sheet_id": 32,
+        "title": 95
+      },
+      "selection_candidate": {
+        "confirm_blank_stationery": false,
+        "confirm_discard_xdata": false,
+        "confirm_paper_mm": false,
+        "confirm_standard_font_substitution": false,
+        "declared_paper": "A2",
+        "excluded_paper_handles": [
+          "38"
+        ],
+        "fields": [
+          {
+            "role": "project_title",
+            "tag": "PROJECT_TITLE"
+          },
+          {
+            "role": "title",
+            "tag": "SHEET_TITLE"
+          },
+          {
+            "role": "office",
+            "tag": "OFFICE"
+          },
+          {
+            "role": "prepared_by",
+            "tag": "PREPARED_BY"
+          },
+          {
+            "role": "purpose",
+            "tag": "PURPOSE"
+          },
+          {
+            "role": "discipline",
+            "tag": "DISCIPLINE"
+          },
+          {
+            "role": "level",
+            "tag": "LEVEL"
+          },
+          {
+            "role": "date",
+            "tag": "DATE"
+          },
+          {
+            "role": "scale",
+            "tag": "SCALE"
+          },
+          {
+            "role": "paper",
+            "tag": "PAPER"
+          },
+          {
+            "role": "project_code",
+            "tag": "PROJECT_CODE"
+          },
+          {
+            "role": "sheet_id",
+            "tag": "SHEET_ID"
+          },
+          {
+            "role": "revision",
+            "tag": "REVISION"
+          }
+        ],
+        "insert_handle": "66",
+        "layout": "EDIVETRA_A2",
+        "paper_geometry_handles": [
+          "37"
+        ],
+        "paper_static_text_handles": [],
+        "schema": "office-native-titleblock-combined/v1",
+        "source_sha256": "09364bd544bbf3c472cceeecf675e6b5624755517c3e1016b22efb1af155ff91",
+        "static_text_handles": [
+          "43",
+          "44",
+          "45",
+          "47",
+          "4A",
+          "4C",
+          "50",
+          "52",
+          "54",
+          "5A",
+          "5C",
+          "5E",
+          "60",
+          "62",
+          "64"
+        ]
+      },
+      "sha256": "09364bd544bbf3c472cceeecf675e6b5624755517c3e1016b22efb1af155ff91"
+    },
+    {
+      "block_name": "EDIVETRA_NEUTRAL_DRAFT",
+      "bytes": 27561,
+      "compatible_route": "combined_native_paper",
+      "field_cells_mm": {
+        "date": [
+          431,
+          20,
+          564.333333,
+          30
+        ],
+        "discipline": [
+          607,
+          30,
+          687,
+          41
+        ],
+        "level": [
+          687,
+          30,
+          831,
+          41
+        ],
+        "office": [
+          431,
+          41,
+          631,
+          53
+        ],
+        "paper": [
+          697.666667,
+          20,
+          831,
+          30
+        ],
+        "prepared_by": [
+          631,
+          41,
+          831,
+          53
+        ],
+        "project_code": [
+          431,
+          10,
+          564.333333,
+          20
+        ],
+        "project_title": [
+          431,
+          65,
+          831,
+          77
+        ],
+        "purpose": [
+          431,
+          30,
+          607,
+          41
+        ],
+        "revision": [
+          697.666667,
+          10,
+          831,
+          20
+        ],
+        "scale": [
+          564.333333,
+          20,
+          697.666667,
+          30
+        ],
+        "sheet_id": [
+          564.333333,
+          10,
+          697.666667,
+          20
+        ],
+        "title": [
+          431,
+          53,
+          831,
+          65
+        ]
+      },
+      "name": "edivetra-neutral-a1.dxf",
+      "paper_mm": [
+        841,
+        594
+      ],
+      "placement_candidate": {
+        "confirm_reserved_area": false,
+        "draft_warning_insert_mm": [
+          16,
+          577
+        ],
+        "paper_reserved_rects_mm": [
+          [
+            7,
+            7,
+            834,
+            9
+          ],
+          [
+            7,
+            585,
+            834,
+            587
+          ],
+          [
+            7,
+            7,
+            9,
+            587
+          ],
+          [
+            832,
+            7,
+            834,
+            587
+          ]
+        ],
+        "reserved_rect_mm": [
+          430,
+          9,
+          832,
+          90
+        ],
+        "schema": "office-sheet-placement-combined/v1",
+        "viewport_rect_mm": [
+          16,
+          96,
+          825,
+          570
+        ]
+      },
+      "professional_approval": false,
+      "recommended_max_chars": {
+        "date": 10,
+        "discipline": 20,
+        "level": 36,
+        "office": 48,
+        "paper": 2,
+        "prepared_by": 48,
+        "project_code": 32,
+        "project_title": 90,
+        "purpose": 44,
+        "revision": 32,
+        "scale": 12,
+        "sheet_id": 32,
+        "title": 95
+      },
+      "selection_candidate": {
+        "confirm_blank_stationery": false,
+        "confirm_discard_xdata": false,
+        "confirm_paper_mm": false,
+        "confirm_standard_font_substitution": false,
+        "declared_paper": "A1",
+        "excluded_paper_handles": [
+          "38"
+        ],
+        "fields": [
+          {
+            "role": "project_title",
+            "tag": "PROJECT_TITLE"
+          },
+          {
+            "role": "title",
+            "tag": "SHEET_TITLE"
+          },
+          {
+            "role": "office",
+            "tag": "OFFICE"
+          },
+          {
+            "role": "prepared_by",
+            "tag": "PREPARED_BY"
+          },
+          {
+            "role": "purpose",
+            "tag": "PURPOSE"
+          },
+          {
+            "role": "discipline",
+            "tag": "DISCIPLINE"
+          },
+          {
+            "role": "level",
+            "tag": "LEVEL"
+          },
+          {
+            "role": "date",
+            "tag": "DATE"
+          },
+          {
+            "role": "scale",
+            "tag": "SCALE"
+          },
+          {
+            "role": "paper",
+            "tag": "PAPER"
+          },
+          {
+            "role": "project_code",
+            "tag": "PROJECT_CODE"
+          },
+          {
+            "role": "sheet_id",
+            "tag": "SHEET_ID"
+          },
+          {
+            "role": "revision",
+            "tag": "REVISION"
+          }
+        ],
+        "insert_handle": "66",
+        "layout": "EDIVETRA_A1",
+        "paper_geometry_handles": [
+          "37"
+        ],
+        "paper_static_text_handles": [],
+        "schema": "office-native-titleblock-combined/v1",
+        "source_sha256": "fff647e4b7f938622d11f6fc097db75b7ddc60717d54c6d83c416d8de2e6f2b9",
+        "static_text_handles": [
+          "43",
+          "44",
+          "45",
+          "47",
+          "4A",
+          "4C",
+          "50",
+          "52",
+          "54",
+          "5A",
+          "5C",
+          "5E",
+          "60",
+          "62",
+          "64"
+        ]
+      },
+      "sha256": "fff647e4b7f938622d11f6fc097db75b7ddc60717d54c6d83c416d8de2e6f2b9"
+    },
+    {
+      "block_name": "EDIVETRA_NEUTRAL_DRAFT",
+      "bytes": 26886,
+      "compatible_route": "block_only",
+      "field_cells_mm": {
+        "date": [
+          10,
+          20,
+          143.333333,
+          30
+        ],
+        "discipline": [
+          186,
+          30,
+          266,
+          41
+        ],
+        "level": [
+          266,
+          30,
+          410,
+          41
+        ],
+        "office": [
+          10,
+          41,
+          210,
+          53
+        ],
+        "prepared_by": [
+          210,
+          41,
+          410,
+          53
+        ],
+        "project_code": [
+          10,
+          10,
+          143.333333,
+          20
+        ],
+        "project_title": [
+          10,
+          65,
+          410,
+          77
+        ],
+        "purpose": [
+          10,
+          30,
+          186,
+          41
+        ],
+        "revision": [
+          276.666667,
+          10,
+          410,
+          20
+        ],
+        "scale": [
+          143.333333,
+          20,
+          276.666667,
+          30
+        ],
+        "sheet_id": [
+          143.333333,
+          10,
+          276.666667,
+          20
+        ],
+        "title": [
+          10,
+          53,
+          410,
+          65
+        ]
+      },
+      "name": "edivetra-neutral-a3-block.dxf",
+      "paper_mm": [
+        420,
+        297
+      ],
+      "placement_candidate": {
+        "confirm_reserved_area": false,
+        "reserved_rect_mm": [
+          9,
+          9,
+          411,
+          90
+        ],
+        "schema": "office-sheet-placement/v1",
+        "viewport_rect_mm": [
+          16,
+          96,
+          404,
+          273
+        ]
+      },
+      "professional_approval": false,
+      "recommended_max_chars": {
+        "date": 10,
+        "discipline": 20,
+        "level": 36,
+        "office": 48,
+        "prepared_by": 48,
+        "project_code": 32,
+        "project_title": 90,
+        "purpose": 44,
+        "revision": 32,
+        "scale": 12,
+        "sheet_id": 32,
+        "title": 95
+      },
+      "selection_candidate": {
+        "confirm_blank_stationery": false,
+        "confirm_paper_mm": false,
+        "fields": [
+          {
+            "role": "project_title",
+            "tag": "PROJECT_TITLE"
+          },
+          {
+            "role": "title",
+            "tag": "SHEET_TITLE"
+          },
+          {
+            "role": "office",
+            "tag": "OFFICE"
+          },
+          {
+            "role": "prepared_by",
+            "tag": "PREPARED_BY"
+          },
+          {
+            "role": "purpose",
+            "tag": "PURPOSE"
+          },
+          {
+            "role": "discipline",
+            "tag": "DISCIPLINE"
+          },
+          {
+            "role": "level",
+            "tag": "LEVEL"
+          },
+          {
+            "role": "date",
+            "tag": "DATE"
+          },
+          {
+            "role": "scale",
+            "tag": "SCALE"
+          },
+          {
+            "role": "project_code",
+            "tag": "PROJECT_CODE"
+          },
+          {
+            "role": "sheet_id",
+            "tag": "SHEET_ID"
+          },
+          {
+            "role": "revision",
+            "tag": "REVISION"
+          }
+        ],
+        "insert_handle": "64",
+        "layout": "EDIVETRA_A3_BLOCK",
+        "schema": "office-native-titleblock/v1",
+        "source_sha256": "c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768",
+        "static_text_handles": [
+          "41",
+          "42",
+          "43",
+          "45",
+          "48",
+          "4A",
+          "4E",
+          "50",
+          "52",
+          "58",
+          "5A",
+          "5C",
+          "5D",
+          "5E",
+          "60",
+          "62"
+        ]
+      },
+      "sha256": "c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768"
+    }
+  ]
+}

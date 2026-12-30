@@ -201,3 +201,19 @@ python scripts/benchmark_drawing_production_work_order.py /path/A.ifc
 This verifies one actual first-issue documentary subset and a small synthetic
 multi-source workflow, not commercial human time savings, full project
 coverage, system design, approval, physical CAD plotting or maximum scale.
+
+### Optional neutral starter download
+
+For an operator without office stationery, the project handoff guide offers
+`/examples/neutral-stationery/edivetra-papeleria-neutra.zip` as a manual download
+of [four original neutral draft-only DXFs](../examples/neutral-stationery/LEEME.md),
+manifest and guide only. No order, approved profile, imported selection, plan
+or drawing output. Choose the A3 block-only variant for the dedicated guided
+large selected-IFC operator; combined A3/A2/A1 for the compatible ordinary or
+CLI native workflow. Review the exact proposed field/region scope before
+confirming anything; this is not office approval or plot certification.
+The ZIP is 132,574 bytes, SHA-256
+`55ba9c6b36584b968757449c4a68ce773831f94eb122c1dc20fb67fe47219e84`.
+`python scripts/check_neutral_stationery_download.py` verifies the original
+and public bytes; append `--check-build` to check an existing SPA build.
+The selected loopback pilot smoke also checks the actual served bytes.

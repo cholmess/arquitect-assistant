@@ -18,7 +18,7 @@ test('native handoff is optional guidance, not an inferred task or a portal acti
   expect(screen.getByText(/descarga la orden de dibujo o candidata mixta/)).toBeTruthy();
   expect(screen.getByText(/No se coteja automáticamente/)).toBeTruthy();
   expect(screen.getByText(/Todavía se requiere revisión humana/)).toBeTruthy();
-  const links=screen.getAllByRole('link');expect(links).toHaveLength(2);
+  const links=screen.getAllByRole('link');expect(links).toHaveLength(3);
   for(const [label,file] of [
    ['Descargar fuentes sintéticas: dos IFC y viñeta (ZIP)','aurora-ordinario-fuentes.zip'],
    ['Descargar fuentes sintéticas: IFC mixto y viñeta (ZIP)','vistas-mixtas-fuentes.zip']
@@ -28,6 +28,10 @@ test('native handoff is optional guidance, not an inferred task or a portal acti
    expect(link.getAttribute('download')).toBe(file);
    expect(link.getAttribute('target')).toBeNull();
   }
+  const starter=screen.getByRole('link',{name:'Descargar papelería neutra de borrador (ZIP)'});
+  expect(starter.getAttribute('href')).toBe('/examples/neutral-stationery/edivetra-papeleria-neutra.zip');
+  expect(starter.getAttribute('download')).toBe('edivetra-papeleria-neutra.zip');expect(starter.getAttribute('target')).toBeNull();
+  expect(screen.getByText(/A3 sólo bloque para el operador dedicado guiado/)).toBeTruthy();
   expect(screen.getByText(/La descarga no selecciona fuentes/)).toBeTruthy();
   expect(screen.getAllByRole('button')).toHaveLength(1);
   expect(fetch).not.toHaveBeenCalled();
