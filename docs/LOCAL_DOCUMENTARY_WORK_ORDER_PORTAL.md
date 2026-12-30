@@ -116,3 +116,56 @@ de JSON de transporte del navegador. El ZIP descargado se reabre con replay
 independiente y se coteja su digest con el recibo. La prueba del lanzador real
 verifica arranque/plan con su límite de memoria y cierre SIGINT; no imprime la
 credencial de la prueba. Ante puerto ya ocupado no aparece enlace de acceso.
+
+## Componer la orden desde configuraciones existentes (opcional)
+
+Si todavía no tienes `orden.json`, abre **Opcional: componer una orden desde
+configuraciones existentes** antes del paso 1. Usa el mismo compositor exacto
+que el CLI; no hay un segundo algoritmo de mapeo ni una herramienta nativa.
+
+- Selecciona el JSON de cierre con las claves exactas `contract,mappings` y el
+  JSON de los siete campos de control de viñeta. No uses informes, previews,
+  perfiles estructurales o recibos como si fueran un contrato actual. La
+  pantalla muestra nombres/roles **ya declarados por esos mapeos**, en el
+  orden de sus claves, no asigna campos ni roles por nombre/extension.
+- Selecciona todos los originales (incluye los tres CSV de registro, pares
+  PDF/DXF y vínculos cambio/lámina). Elige manualmente cuáles PDF/DXF son
+  dibujos de la orden y los nombres de los tres CSV; no se autoeligen. Declara
+  ID nuevo y propósito actual o sintético DEMO. Escribe de nuevo el
+  responsable y referencia actuales exactamente coincidentes con el contrato
+  aportado; no se prellenan ni se hereda aprobación. Declara explícitamente
+  la lista de obligaciones nativas pendientes (también si está vacía), con
+  rol, fuente, referencia y razón. Reconfirma al cambiar alcance/configuración.
+- **Revisar candidata de composición** calcula identidades de bytes y valida
+  que archivos, registro/vínculos y declaración coincidan. Es una vista previa
+  de la orden, no un plan de ejecución. Muestra candidata JSON íntegra y
+  selección exacta, con la huella de confirmación. No analiza originales
+  nativos ni ejecuta trabajadores/documentos. Puedes descargar selección JSON
+  para conservarla junto con ambas configuraciones y los originales.
+- Marca la confirmación de **sólo composición**, luego **Componer orden exacta
+  confirmada**. Se recomputa la candidata desde las mismas declaraciones y
+  fuentes; cualquier diferencia requiere nueva revisión. Descarga la orden
+  JSON (exacto esquema existente) o pulsa expresamente **Seleccionar esta orden
+  y originales para preparar plan**. Esta última acción sólo coloca los bytes
+  confirmados en el paso 1 del portal, aún debes preparar el plan, revisarlo y
+  confirmar la ejecución en una segunda instancia. No se llama automáticamente
+  al plan, escritor ni aprobación. Cambiar declaraciones o archivos invalida
+  candidata, confirmación y orden; si cargaste esa orden en el paso 1, también
+  invalida su plan/consentimiento. El rol nativo pendiente sigue bloqueando el
+  paquete combinado incluso si un CSV independiente es literal.
+
+Composición reutiliza la admisión única y controles de origen/bearer del
+portal. Framing binario exacto: configuración de cierre hasta 512 KiB, gate
+hasta 64 KiB, selección hasta 64 KiB, inventario de transporte nombre/tamaño/SHA
+hasta 32 KiB, fuentes exactas hasta 32 MiB; se coteja el inventario y presupuesto
+antes de leer fuentes. Preview máximo 1 MiB y orden hasta 512 KiB. La entrada no
+se escribe a disco. El CLI conserva sus comprobaciones adicionales de ruta,
+inodo, enlaces y publicación privada y utiliza el mismo núcleo puro de
+composición. La detección de etiquetas DEMO no autentica declaraciones reales.
+
+QA: `PYTHONPATH=backend:backend/tests python -m pytest -q backend/tests/test_documentary_work_order_composer.py backend/tests/test_local_portal_composer.py`;
+`python scripts/smoke_local_portal_composer.py --orion-dir /ruta/autorizada/operator`.
+Se usa LUMEN ficticio real del repositorio para comparar candidata/orden
+exacta con ejecución independiente del compositor puro y luego plan/paquete
+exactos; ORIÓN ficticio local autorizado confirma que un CSV independiente no
+elimina la obligación nativa pendiente. No se publican originales ORIÓN.
