@@ -1,7 +1,10 @@
 import React from 'react';
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {act,render,screen,fireEvent,waitFor} from '@testing-library/react';
 import IssueGate from './IssueGate';
 import {MemoryRouter} from 'react-router-dom';
+import {ReleaseSessionProvider,useReleaseSession} from './ReleaseSession';
+import {createDossier} from './dossierModel';
+import {createHash} from 'crypto';
 
 const baseReport={status:'document_metadata_verified',pdf_identity_policy:'strict-native-literal/v2',counts:{metadata_verified:1,review_required:0,unmapped_pages_layouts:0,unsupported_files:0},sheets:[{expected:{sheet_id:'A101',discipline:'arquitectura',revision:'B'},status:'metadata_verified',issues:[],evidence:{pdf:{filename:'a.pdf',page:1,code:{status:'observed',value:'A101',visibility:'strict_native_literal_glyph_font_paint_raster_checks_not_render_proof'},revision:{status:'observed',value:'B',visibility:'strict_native_literal_glyph_font_paint_raster_checks_not_render_proof'}}}}],unmapped:[],unsupported:[],limitations:['Metadata only']};
 function configure(){
@@ -169,4 +172,92 @@ test('starting a visual edit invalidates old result and blocks request until sec
  fireEvent.click(img,{clientX:10,clientY:10});
  expect(verify.disabled).toBe(true);fireEvent.click(screen.getByRole('button',{name:'Cancelar selección'}));
  expect(verify.disabled).toBe(false);expect(global.fetch).toHaveBeenCalledTimes(2);
+});
+
+test('advanced mode requires explicit new CSV and confirmation, refuses downgrade and clears source/mode state',async()=>{
+ const {TextEncoder}=require('util');const oldEncoder=globalThis.TextEncoder;
+ Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:TextEncoder});
+ try{
+  const verify=configure();
+  const select=(label,option)=>{fireEvent.mouseDown(screen.getByLabelText(label));fireEvent.click(screen.getByRole('option',{name:option}));};
+  select('Política PDF','v3 · Contorno inicial acotado (experimental, explícito)');
+  select('Selector CAD','Bloque literal por lámina (CSV de seis columnas)');
+  expect(screen.queryByLabelText('Nombre exacto de bloque CAD')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Abrir tabla guiada de vínculos'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Descargar configuración de viñeta para agente local'})).toBeNull();
+  expect(verify.disabled).toBe(true);
+  global.fetch=jest.fn(async url=>url.endsWith('/register')?{ok:true,json:async()=>({register_sha256:'a'.repeat(64),sheets:[{sheet_id:'A101',revision:'B',discipline:'arquitectura'}],binding_template_csv:'unused'})}:{ok:true,blob:async()=>new Blob([JSON.stringify(baseReport)])});
+  fireEvent.click(screen.getByRole('button',{name:'Leer códigos esperados'}));await screen.findByText(/1 láminas esperadas/);
+  const input=screen.getByLabelText('Vínculos de páginas y layouts');
+  const csv='sheet_id,pdf_file,pdf_page,dxf_file,dxf_layout,dxf_block\nA101,a.pdf,1,a.dxf,Model,';
+  fireEvent.change(input,{target:{files:[new File([csv+'TITLE*\n'],'bad.csv')]}});
+  await screen.findByText(/declara bloque DXF literal sin comodines/);
+  expect(verify.disabled).toBe(true);
+  fireEvent.change(input,{target:{files:[new File([csv+'OFFICE_01\n'],'good.csv')]}});
+  await screen.findByText(/bloque declarado OFFICE_01/);
+  fireEvent.change(screen.getByLabelText('Tag de código CAD'),{target:{value:'SHEET'}});
+  fireEvent.change(screen.getByLabelText('Tag de revisión CAD'),{target:{value:'REV'}});
+  const confirm=screen.getByRole('checkbox',{name:/Confirmo la tabla explícita/});
+  expect(verify.disabled).toBe(true);fireEvent.click(confirm);expect(verify.disabled).toBe(false);
+  fireEvent.click(verify);
+  await screen.findByText(/El recibo no coincide con la configuración avanzada/);
+  const request=global.fetch.mock.calls[1][1].body;
+  expect(JSON.parse(request.get('config'))).toEqual({pdf_code_box:[.1,.1,.2,.2],pdf_revision_box:[.3,.3,.4,.4],pdf_code_prefix:'SHEET',pdf_revision_prefix:'REV',dxf_selector_policy:'per-sheet-exact/v1',dxf_code_tag:'SHEET',dxf_revision_tag:'REV',pdf_identity_policy:'strict-native-literal-first-outline/v3'});
+  expect(screen.queryByText('Paquete: campos documentales coinciden')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Planos externos PDF DXF'),{target:{files:[new File(['changed'],'a.pdf'),new File(['d'],'a.dxf')]}});
+  expect(screen.queryByText('good.csv')).toBeNull();expect(screen.queryByRole('checkbox',{name:/Confirmo la tabla explícita/})).toBeNull();expect(verify.disabled).toBe(true);
+  select('Política PDF','v2 · Identidad nativa literal estricta (predeterminada)');
+  select('Selector CAD','Bloque global exacto (predeterminado)');
+  expect(screen.getByLabelText('Nombre exacto de bloque CAD')).toBeTruthy();
+  expect(verify.disabled).toBe(true);
+ }finally{Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:oldEncoder});}
+});
+
+test('advanced standalone lifecycle preserves all retained session entries; actual default source edit still invalidates',async()=>{
+ const {TextEncoder}=require('util'),oldEncoder=globalThis.TextEncoder,desc=Object.getOwnPropertyDescriptor(globalThis,'crypto');
+ const sha=v=>createHash('sha256').update(Buffer.from(v)).digest('hex');
+ Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:TextEncoder});
+ Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,b)=>Uint8Array.from(createHash('sha256').update(Buffer.from(b)).digest()).buffer}}});
+ localStorage.clear();
+ try{
+  let session;function Capture(){session=useReleaseSession();return null;}
+  render(<MemoryRouter><ReleaseSessionProvider><Capture/><IssueGate/></ReleaseSessionProvider></MemoryRouter>);
+  const regText='sheet_id,discipline,sheet_revision\nA101,arquitectura,B\n',register=new File([regText],'retained-register.csv'),
+    closure=new File(['zip'],'retained-close.zip'),gate=new File([JSON.stringify({pdf_identity_policy:'strict-native-literal/v2',register_sha256:sha(regText)})],'retained-gate.json'),
+    mapping=new File(['mapping'],'retained-mapping.csv');
+  await act(async()=>{session.startProject(createDossier({id:'pilot',name:'Proyecto QA'},'QA'),{persisted:false});});
+  await act(async()=>{await session.storeClosure(closure,session.capture());});
+  await act(async()=>{await session.storeGate(gate,register,sha(regText),session.capture());});
+  await act(async()=>{await session.storeMapping(mapping,{closure,gate,register},session.capture());});
+  const e=session.state.entries,manifest={schema:'release-case-ledger/v1',status:'human_drawing_review_required',professional_approval:false,gate_pdf_identity_policy:'strict-native-literal/v2',manifest_sha256:'a'.repeat(64),
+   source_bindings:{closure_archive_sha256:e.closure.sha256,gate_json_sha256:e.gate.sha256,current_register_sha256:e.register.sha256,mapping_csv_sha256:e.mapping.sha256}};
+  await act(async()=>{await session.storeLedger({manifest,manifest_json:JSON.stringify(manifest)},{closure,gate,register,mapping},session.capture());});
+  const held=session.state.entries,version=session.state.version;
+  const unchanged=()=>{expect(session.state.entries).toBe(held);expect(session.state.version).toBe(version);};
+  const select=(label,option)=>{fireEvent.mouseDown(screen.getByLabelText(label));fireEvent.click(screen.getByRole('option',{name:option}));};
+  select('Política PDF','v3 · Contorno inicial acotado (experimental, explícito)');unchanged();
+  select('Selector CAD','Bloque literal por lámina (CSV de seis columnas)');unchanged();
+  global.fetch=jest.fn(async url=>url.endsWith('/register')?{ok:true,json:async()=>({register_sha256:sha(regText),sheets:[{sheet_id:'A101',revision:'B',discipline:'arquitectura'}],binding_template_csv:''})}:{ok:false,json:async()=>({detail:'test-only refusal'})});
+  fireEvent.change(screen.getByLabelText('Registro externo de láminas'),{target:{files:[new File([regText],'advanced-register.csv')]}});unchanged();
+  fireEvent.click(screen.getByRole('button',{name:'Leer códigos esperados'}));await screen.findByText(/1 láminas esperadas/);
+  const source=screen.getByLabelText('Planos externos PDF DXF');
+  fireEvent.change(source,{target:{files:[new File(['p'],'a.pdf'),new File(['d'],'a.dxf')]}});unchanged();
+  fireEvent.change(screen.getByLabelText('Vínculos de páginas y layouts'),{target:{files:[new File(['sheet_id,pdf_file,pdf_page,dxf_file,dxf_layout,dxf_block\nA101,a.pdf,1,a.dxf,Model,OFFICE_01\n'],'advanced-bindings.csv')]}});
+  await screen.findByText(/bloque declarado OFFICE_01/);unchanged();
+  for(const [label,value] of [['Caja de código PDF [x0,y0,x1,y1]','[0.1,0.1,0.2,0.2]'],['Caja de revisión PDF [x0,y0,x1,y1]','[0.3,0.3,0.4,0.4]'],['Tag de código CAD','SHEET'],['Tag de revisión CAD','REV']]){
+   fireEvent.change(screen.getByLabelText(label),{target:{value}});unchanged();
+  }
+  fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo la tabla explícita/}));unchanged();
+  fireEvent.click(screen.getByRole('button',{name:'Verificar coherencia de código y revisión'}));await screen.findByText('test-only refusal');unchanged();
+  fireEvent.change(source,{target:{files:[new File(['new'],'a.pdf'),new File(['d'],'a.dxf')]}});unchanged();
+  select('Política PDF','v2 · Identidad nativa literal estricta (predeterminada)');unchanged();
+  select('Selector CAD','Bloque global exacto (predeterminado)');unchanged();
+  expect(screen.queryByText('advanced-register.csv')).toBeNull();
+  expect(screen.queryByText('advanced-bindings.csv')).toBeNull();
+  expect(screen.getByRole('button',{name:'Verificar coherencia de código y revisión'}).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Registro externo de láminas'),{target:{files:[new File([regText],'default-register.csv')]}});
+  expect(session.state.entries).toEqual({closure:held.closure});
+ }finally{
+  Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:oldEncoder});if(desc)Object.defineProperty(globalThis,'crypto',desc);else delete globalThis.crypto;
+ }
 });

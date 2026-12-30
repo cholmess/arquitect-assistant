@@ -15,13 +15,17 @@ export function validateTitleConfig(c){
  req(!c||!Object.prototype.hasOwnProperty.call(c,'pdf_identity_policy'),'El perfil y la interfaz actual sólo admiten política PDF v2 original; no conviertas v3.');
  req(!c||!Object.prototype.hasOwnProperty.call(c,'dxf_selector_policy'),'El perfil y la interfaz actual sólo admiten bloque DXF global; no conviertas selectores por lámina.');
  req(fields(c,keys),'El perfil contiene campos adicionales o no declara los siete campos de viñeta.');
+ validateTitleFields(c);
+ return JSON.parse(canonical(c));
+}
+// Shared field-only validation; policy/shape checks remain the caller's responsibility.
+export function validateTitleFields(c,perSheet=false){
  const a=c.pdf_code_box,b=c.pdf_revision_box;
  req(box(a)&&box(b),'Cajas PDF normalizadas inválidas.');
  req(Math.min(a[2],b[2])<=Math.max(a[0],b[0])||Math.min(a[3],b[3])<=Math.max(a[1],b[1]),'Las cajas de código y revisión PDF no pueden solaparse.');
  req(print(c.pdf_code_prefix,40,true)&&print(c.pdf_revision_prefix,40,true),'Prefijos PDF no admitidos.');
- req(['dxf_block','dxf_code_tag','dxf_revision_tag'].every(k=>print(c[k],80)),'Bloque o tags DXF no admitidos.');
+ req((perSheet?['dxf_code_tag','dxf_revision_tag']:['dxf_block','dxf_code_tag','dxf_revision_tag']).every(k=>print(c[k],80)),'Bloque o tags DXF no admitidos.');
  req(c.dxf_code_tag.toUpperCase().toLowerCase()!==c.dxf_revision_tag.toUpperCase().toLowerCase(),'Los tags CAD de código y revisión deben ser distintos.');
- return JSON.parse(canonical(c));
 }
 export function canExportGateTitleProfile(r){
  return !Object.prototype.hasOwnProperty.call(r?.config||{},'pdf_identity_policy')&&!Object.prototype.hasOwnProperty.call(r?.config||{},'dxf_selector_policy')&&r?.status==='document_metadata_verified'&&r.pdf_identity_policy===GATE_TITLE_POLICY&&Array.isArray(r.sheets)&&r.sheets.length>0&&

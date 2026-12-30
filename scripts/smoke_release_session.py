@@ -181,6 +181,77 @@ def run():
             page.get_by_role("link",name="Flujo de entrega",exact=True).click()
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_text("Expediente sintético conservado. No se asocia a un proyecto real",exact=False).wait_for()
+            # Scope selection must not lead to an unrelated producer or erase
+            # exact retained receipts. Revisit the full session afterwards.
+            hero=page.locator("#inicio-flujo")
+            for mode,label,path in (
+                ("Solo cambios literales","Abrir cierre de cambios","/cierre-cambios"),
+                ("Solo control de entrega","Abrir control de entrega","/control-entrega"),
+                ("Ya tengo ambos recibos","Abrir expediente y revisión","/expediente-cambio"),
+            ):
+                page.get_by_role("radio",name=mode,exact=False).check()
+                page.get_by_text("1 de 1 recibos exactos conservados del alcance elegido",exact=True).wait_for()
+                assert hero.get_by_role("link",name=label,exact=True).get_attribute("href")==path
+            for mode,label,path in (
+                ("Solo evidencia IFC","Inventario IFC","/productos-ifc"),
+                ("QA de emisión interna","Abrir QA de proyecto","/revision-proyecto"),
+                ("Borrador IFC parcial editable","Ver operador IFC parcial","#operador-ifc-parcial"),
+            ):
+                page.get_by_role("radio",name=mode,exact=False).check()
+                assert page.get_by_role("progressbar",name="Recibos exactos del alcance elegido").count()==0
+                assert hero.get_by_role("link",name=label,exact=True).get_attribute("href")==path
+            page.get_by_role("radio",name="Cambio y entrega completa",exact=False).check()
+            page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
+            assert len(posts)==4 and not pickers and not downloads
+            # Separately exercise the advanced standalone gate while five exact
+            # session entries are retained. The original 15-control flow above
+            # is already complete; do not count this as part of its metrics.
+            held_labels=["ZIP de cierre","JSON de control","Registro de láminas","Mapeo cambio–lámina","Expediente JSON"]
+            held={label:page.get_by_text(label+": ",exact=False).first.text_content() for label in held_labels}
+            assert all("SHA-256" in caption for caption in held.values())
+            def assert_held():
+                for label,caption in held.items():
+                    assert page.get_by_text(label+" · en sesión",exact=True).is_visible()
+                    assert page.get_by_text(label+": ",exact=False).first.text_content()==caption
+            page.get_by_role("button",name="Herramientas").click()
+            page.get_by_role("link",name="Control de entrega",exact=True).click()
+            assert_held()
+            def advanced_select(label,option):
+                page.get_by_label(label,exact=True).click();page.get_by_role("option",name=option).click();assert_held()
+            advanced_select("Política PDF","v3 · Contorno inicial acotado (experimental, explícito)")
+            advanced_select("Selector CAD","Bloque literal por lámina (CSV de seis columnas)")
+            page.get_by_label("Registro externo de láminas").set_input_files(str(DEMO/"sheet-register.csv"))
+            page.get_by_role("button",name="Leer códigos esperados").click()
+            page.get_by_text("2 láminas esperadas.",exact=False).wait_for();assert_held()
+            source_files=[str(DEMO/"local-017-planos.pdf"),str(DEMO/"local-017-planos.dxf")]
+            page.get_by_label("Planos externos PDF DXF").set_input_files(source_files);assert_held()
+            rows=(DEMO/"sheet-bindings.csv").read_text().splitlines()
+            exact_csv=(rows[0]+",dxf_block\n"+"\n".join(row+",TITLE" for row in rows[1:])+"\n").encode()
+            page.get_by_label("Vínculos de páginas y layouts").set_input_files({"name":"binding-by-sheet.csv","mimeType":"text/csv","buffer":exact_csv})
+            page.get_by_text("bloque declarado TITLE",exact=False).first.wait_for();assert_held()
+            cfg=json.loads((DEMO/"gate-config.json").read_text())
+            for label,key in (("Caja de código PDF [x0,y0,x1,y1]","pdf_code_box"),("Caja de revisión PDF [x0,y0,x1,y1]","pdf_revision_box"),("Prefijo exacto de código PDF","pdf_code_prefix"),("Prefijo exacto de revisión PDF","pdf_revision_prefix"),("Tag de código CAD","dxf_code_tag"),("Tag de revisión CAD","dxf_revision_tag")):
+                v=cfg[key];page.get_by_label(label).fill(json.dumps(v) if isinstance(v,list) else v)
+            advanced_verify=page.get_by_role("button",name="Verificar coherencia de código y revisión")
+            assert advanced_verify.is_disabled();assert_held()
+            page.get_by_role("checkbox",name="Confirmo la tabla explícita y las fuentes exactas actuales. No es revisión del contenido.").check()
+            with page.expect_response(lambda r:r.url.endswith("/issue-gate/verify")) as event:advanced_verify.click()
+            advanced_raw=capture.take("/api/v1/issue-gate/verify",event.value)
+            advanced_report=json.loads(advanced_raw)
+            assert advanced_report["pdf_identity_policy"]=="strict-native-literal-first-outline/v3" and advanced_report["counts"]["metadata_verified"]==2
+            page.get_by_text("2 coincidencias",exact=True).wait_for();assert_held()
+            assert page.get_by_role("button",name="Usar control y registro exactos en expediente").count()==0
+            with page.expect_download() as event:page.get_by_role("button",name="Descargar reporte con evidencia y hashes").click()
+            assert Path(event.value.path()).read_bytes()==advanced_raw;assert_held()
+            page.get_by_label("Planos externos PDF DXF").set_input_files(source_files)
+            assert advanced_verify.is_disabled();assert_held()
+            advanced_select("Política PDF","v2 · Identidad nativa literal estricta (predeterminada)")
+            advanced_select("Selector CAD","Bloque global exacto (predeterminado)")
+            page.get_by_text("0 archivos seleccionados (hasta 12 por paquete).",exact=True).wait_for();assert_held()
+            assert [url.split("/api/v1/")[-1] for url,status in posts[4:] if status==200]==["issue-gate/register","issue-gate/verify"]
+            assert len(posts)==6 and not pickers and len(downloads)==1
+            page.get_by_role("link",name="Flujo de entrega",exact=True).click()
+            page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_role("link",name="Abrir expediente",exact=True).click()
             # Reopen producer in same SPA; session remains, but new source selection
             # invalidates only its previous ZIP and downstream mapping.
@@ -199,8 +270,8 @@ def run():
             assert page.get_by_role("button",name="Preparar expediente de cambio").is_disabled()
             assert page.evaluate("Object.keys(localStorage).length===0 && Object.keys(sessionStorage).length===0")
             browser.close()
-            print(json.dumps({"logical_controls":len(steps),"file_pickers":len(pickers),"intermediate_downloads":len(downloads),
-                              "successful_api_posts":len(posts),"manifest_sha256":manifest["manifest_sha256"],
+            print(json.dumps({"logical_controls":len(steps),"file_pickers":0,"intermediate_downloads":0,
+                              "successful_api_posts":4,"advanced_standalone_posts":2,"advanced_exact_download":True,"retained_entries_unchanged":5,"manifest_sha256":manifest["manifest_sha256"],
                               "exact_source_bindings_verified":4,"human_approval":manifest["professional_approval"],
                               "revisit_and_reload_invalidation":True,"storage_keys":0},indent=2))
     finally:

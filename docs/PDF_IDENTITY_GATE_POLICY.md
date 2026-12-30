@@ -68,7 +68,7 @@ An updated documentary holdout benchmark will separately measure abstention
 and candidate OCR coverage on exact licensed external sources; no professional
 or commercial generalization follows from this synthetic regression suite.
 
-## Explicit per-sheet native DXF block selections (API/manual CSV)
+## Explicit per-sheet native DXF block selections (standalone control / API)
 
 The existing global selector and five-column CSV remain the default. Their
 valid v2 receipts and exact-source replay are unchanged. Native PDF v2
@@ -97,12 +97,14 @@ configured title tag are inventoried conservatively, not auto-selected.
 No CAD-only metadata observation can pass a sheet lacking independent valid
 PDF fields, and no metadata gate approves technical design or release.
 
-This opt-in initially supports the manual API/CSV path only; guided browser
-binding table, candidate scan and portable title profile/config exports
-remain global-only and explicitly refuse the new mode. A new profile or UI
-must preserve per-sheet selections rather than reduce them to a global name.
+The standalone browser control at `/control-entrega` exposes the opt-in
+per-sheet selector through the exact six-column CSV described above,
+with explicit operator confirmation of the table and current sources. The
+guided binding table, candidate scan, release-session handoff and portable
+title profile/config exports remain global-only. The advanced mode must not
+reduce a per-sheet selector to a global name or promote a result into a session.
 
-## Optional first-outline clearance (manual API, PDF identity v3)
+## Optional first-outline clearance (standalone control / API, PDF identity v3)
 
 The default remains byte-for-byte `strict-native-literal/v2`: omit the
 `pdf_identity_policy` config key. To explicitly select the new narrow

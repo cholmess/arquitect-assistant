@@ -2,6 +2,19 @@
 
 Complementa las [capturas del operador](../operator/README.md), no las sustituye. Los archivos en esta carpeta son **plantillas vacías de ejercicio sintético**, sin clientes, documentos ni tiempos observados. No subir datos de clientes al repositorio. Mantener todo en la ubicación privada explícitamente autorizada por sus titulares.
 
+## 0. Ensayo de orientación: primeros diez minutos (opcional, sintético)
+
+Antes de la cohorte real, invitar por separado a dos coordinadores de oficina que no hayan construido el producto. TI prepara y verifica el entorno local; entregar al operador sólo el [ZIP LUMEN 12](../../../frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip), una sesión de navegador nueva y herramientas ordinarias para leer sus propios documentos. No entregar mapeos, configuraciones, resultados resueltos ni el ejemplo integrado. El facilitador conserva por separado hashes de los ocho originales, el encargo y la verdad predeclarada; no comparte la solución.
+
+- **0–2 min:** orientación desde `/proyectos`; registrar si distingue cartera, ejercicio desde cero y ejemplo integrado.
+- **2–4 min:** identificar el cambio declarado y preparar el proyecto ficticio con el alcance documental acotado.
+- **4–7 min:** iniciar explícitamente la sesión del proyecto, elegir «Solo cambios literales» e identificar los tres roles necesarios.
+- **7–10 min:** intentar la primera verificación nativa; registrar el primer resultado útil o el bloqueo exacto, dudas, ayuda solicitada y operaciones manuales. No dirigir al usuario a una respuesta ni exigir completar en diez minutos.
+
+Detener la observación a los diez minutos aunque no se haya logrado una preparación completa. Si el operador decide seguir, conservar el resultado completo por separado: tres cambios literales objetivo y controles ajenos intactos, dos láminas con metadatos concordantes pero contenido no revisado, originales intactos; si se adjunta el expediente, debe quedar recibido sin revisión/presentación. El evaluador contrasta estas condiciones independientemente, conserva los recibos exactos y registra abandonos. [Ensayos sintéticos anteriores y sus límites](../../../docs/BLIND_OPERATOR_ACCEPTANCE.md).
+
+Registrar tiempo activo, ayuda y fricción únicamente como observación de usabilidad. No insertar este ensayo en una cohorte `real_declared`, no extrapolar ahorro ni interpretar participación, interés o terminación como disposición a pagar. La cohorte real requiere fuentes autorizadas y revisión independiente posterior, con pago verificado por separado.
+
 ## 1. Congelar la secuencia antes de ver resultados
 
 Copiar `enrollment-template.json` a esa ubicación. Definir por adelantado los episodios consecutivos del piloto (al menos cuatro, en al menos dos oficinas independientes). Usar IDs pseudónimos consistentes. `sequence` comienza en 1 y no admite saltos, scopes duplicados ni duplicar una oficina cambiando mayúsculas. Incluir dificultades, negativas y abandonos; no seleccionar sólo los casos que funcionaron. `kind=real_declared` únicamente para una cohorte realmente observada, no para pruebas ciegas internas, datos inventados ni controles plantados. Referenciar el registro de enrolamiento (`enrollment_ref`), declarar `all_consecutive_episodes_declared=true` sólo si corresponde. El programa no autentica estas afirmaciones ni certifica que la secuencia sea completa.
