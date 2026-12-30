@@ -1,0 +1,161 @@
+{
+  "raw": "{\"alignment_verified\":false,\"archive_raw\":{\"bytes\":184249,\"sha256\":\"e85c4ebc3507775d4cfddef3fc9b13832c2a6146b21b5893d9a48f4df4c0aaec\"},\"authorship_authenticated\":false,\"both_original_bundles_reverified\":true,\"comparison_raw\":{\"bytes\":56178,\"sha256\":\"1faffdab0037753fb8c8546c6792a6a87f3bc5e78dd66418f8a2185e4eaf1625\"},\"counts\":{\"blocked_historical_choices\":0,\"planned_members\":6,\"requested_current\":1,\"requested_historical\":2,\"view_pairs\":3},\"current_issue\":false,\"exact_review_archive_bytes_reproduced\":true,\"geometry_outside_selection_compared\":false,\"historical_bytes_are_current_source\":false,\"limitations\":[\"Distinct selected-artifact review package, not current typed native archive, direct IFC reissue, current issue, delivery or submission.\",\"Both original typed source bundles and archives independently verified; supplied receipts must match exactly. Explicit complete view pairing and origin choice for each pair; no automatic reuse, change scope, retirement or omission.\",\"Historical reference only for strict comparable selected emitted endpoint, literal label, presentation and complete ordered context evidence. This is not full sheet/model, excluded geometry, pixel/plot or engineering equivalence.\",\"Each archived DXF/PDF pair is copied byte-for-byte from its separately verified archive and labeled CURRENT or HISTORICAL with its actual source, plan, archive and receipt pins. Historical bytes are not current-source bytes and are never relabeled.\",\"No source bytes are included in this review package. Exact supplied originals are required for independent replay. Self-digests do not authenticate a signer, project, source truth or current legal status.\",\"No approval, inferred geometry, alignment, source substitution, professional issue or technical safety determination. Human documentary review required.\"],\"manifest_raw\":{\"bytes\":12517,\"sha256\":\"028394b20440378707877571829c7a3596466e77046556f965307dde0fce32b3\"},\"members\":[{\"archive_raw\":{\"bytes\":36563,\"sha256\":\"08df1c081494dd2d12d4782fdb39e155417137465057a48128ff2dc3dcac1bc6\"},\"bytes\":45763,\"name\":\"historical/views/AR/A-101.dxf\",\"origin\":\"HISTORICAL\",\"original_member_path\":\"views/AR/A-101.dxf\",\"plan_raw\":{\"bytes\":35526,\"sha256\":\"582daabed6d2f5e362d6c72df0147b8c3bad3c4328c3392e9323183cf2da0487\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"09a588a09c5d27fbd17d23cdf1dd6a3b61fb3ba13c081705283f4b6c7709c19a\"},\"receipt_sha256\":\"78f0b0d2eebc1b853453acd2a3a8b6359ef7efd323e836b8b271b8c2330aec41\",\"sha256\":\"5dc6a6f0cd1e5a78ac4a282e834dd3cd0930957793ca01cf5fc771de650bd97c\",\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"afef4f36f2af9d78bf2959652eafef0b2e8c1da5cc66178ed64c6829807a256b\"}},{\"archive_raw\":{\"bytes\":36563,\"sha256\":\"08df1c081494dd2d12d4782fdb39e155417137465057a48128ff2dc3dcac1bc6\"},\"bytes\":4953,\"name\":\"historical/views/AR/A-101.pdf\",\"origin\":\"HISTORICAL\",\"original_member_path\":\"views/AR/A-101.pdf\",\"plan_raw\":{\"bytes\":35526,\"sha256\":\"582daabed6d2f5e362d6c72df0147b8c3bad3c4328c3392e9323183cf2da0487\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"09a588a09c5d27fbd17d23cdf1dd6a3b61fb3ba13c081705283f4b6c7709c19a\"},\"receipt_sha256\":\"78f0b0d2eebc1b853453acd2a3a8b6359ef7efd323e836b8b271b8c2330aec41\",\"sha256\":\"ffb87d69d490317b16e1d0083a44a9b0fcdc5744c011e11c12ab994b4d6a672c\",\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"afef4f36f2af9d78bf2959652eafef0b2e8c1da5cc66178ed64c6829807a256b\"}},{\"archive_raw\":{\"bytes\":36598,\"sha256\":\"05bd58c30b566b9c795ab861f118820dd5adb1fbf0529994710a6e3bd3b79481\"},\"bytes\":53777,\"name\":\"current/views/EL/E-101.dxf\",\"origin\":\"CURRENT\",\"original_member_path\":\"views/EL/E-101.dxf\",\"plan_raw\":{\"bytes\":35528,\"sha256\":\"62cef21c9196e5f1d8fb79bf2ded7c07732d9a18c3e19b3e2b2de603c42936ef\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"86a1fc3ddecbde25c4da29c47857813837f1bed9e806ce453199036cf93946e3\"},\"receipt_sha256\":\"19e7f2f8f9fd1a020af8c0ff217c048d6af285fa83d43ae324de71a7957bb123\",\"sha256\":\"8a2aea4601a51b4312be0dacaa367be5ade2d0fae44454e3924b1e5d65250753\",\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"76153a56c152f67d40e3ee281560213b31c125c531644fe874a1b692d05d2ad0\"}},{\"archive_raw\":{\"bytes\":36598,\"sha256\":\"05bd58c30b566b9c795ab861f118820dd5adb1fbf0529994710a6e3bd3b79481\"},\"bytes\":6324,\"name\":\"current/views/EL/E-101.pdf\",\"origin\":\"CURRENT\",\"original_member_path\":\"views/EL/E-101.pdf\",\"plan_raw\":{\"bytes\":35528,\"sha256\":\"62cef21c9196e5f1d8fb79bf2ded7c07732d9a18c3e19b3e2b2de603c42936ef\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"86a1fc3ddecbde25c4da29c47857813837f1bed9e806ce453199036cf93946e3\"},\"receipt_sha256\":\"19e7f2f8f9fd1a020af8c0ff217c048d6af285fa83d43ae324de71a7957bb123\",\"sha256\":\"ae27dfb10b8b07d03eb2117e04b86ff078f8d5f3432a688c26fa7e02c8856e47\",\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"76153a56c152f67d40e3ee281560213b31c125c531644fe874a1b692d05d2ad0\"}},{\"archive_raw\":{\"bytes\":36563,\"sha256\":\"08df1c081494dd2d12d4782fdb39e155417137465057a48128ff2dc3dcac1bc6\"},\"bytes\":53653,\"name\":\"historical/views/EQ/Q-101.dxf\",\"origin\":\"HISTORICAL\",\"original_member_path\":\"views/EQ/Q-101.dxf\",\"plan_raw\":{\"bytes\":35526,\"sha256\":\"582daabed6d2f5e362d6c72df0147b8c3bad3c4328c3392e9323183cf2da0487\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"09a588a09c5d27fbd17d23cdf1dd6a3b61fb3ba13c081705283f4b6c7709c19a\"},\"receipt_sha256\":\"78f0b0d2eebc1b853453acd2a3a8b6359ef7efd323e836b8b271b8c2330aec41\",\"sha256\":\"5d6f29b2a4317ecd65a418f12859f4b001c174208aa5184ea1b9cfcf80bbb6b2\",\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"afef4f36f2af9d78bf2959652eafef0b2e8c1da5cc66178ed64c6829807a256b\"}},{\"archive_raw\":{\"bytes\":36563,\"sha256\":\"08df1c081494dd2d12d4782fdb39e155417137465057a48128ff2dc3dcac1bc6\"},\"bytes\":6332,\"name\":\"historical/views/EQ/Q-101.pdf\",\"origin\":\"HISTORICAL\",\"original_member_path\":\"views/EQ/Q-101.pdf\",\"plan_raw\":{\"bytes\":35526,\"sha256\":\"582daabed6d2f5e362d6c72df0147b8c3bad3c4328c3392e9323183cf2da0487\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"09a588a09c5d27fbd17d23cdf1dd6a3b61fb3ba13c081705283f4b6c7709c19a\"},\"receipt_sha256\":\"78f0b0d2eebc1b853453acd2a3a8b6359ef7efd323e836b8b271b8c2330aec41\",\"sha256\":\"62a648a350bfdb740bfb426f8e6881d649830b0f5fa9749ae99d7e833c455794\",\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"afef4f36f2af9d78bf2959652eafef0b2e8c1da5cc66178ed64c6829807a256b\"}}],\"native_reissue_supported\":false,\"origin_bundles\":{\"CURRENT\":{\"archive_raw\":{\"bytes\":36598,\"sha256\":\"05bd58c30b566b9c795ab861f118820dd5adb1fbf0529994710a6e3bd3b79481\"},\"declaration_raw\":{\"bytes\":2696,\"sha256\":\"430686ec2b5c58a18402cd9bb6071c2d91df14aee9736b955fb3397fb8acd18f\"},\"inventory_raw\":{\"bytes\":9833,\"sha256\":\"25cfecee45a77ca8096865938e9d7d2bbe9f17d1a99d8094e351b8ac55c618f6\"},\"manifest_sha256\":\"18f29c4bae6def8869b89d2b79f4aa55e6ac6cc779e944f705b1efd136799e8f\",\"native_template\":{\"bytes\":21115,\"name\":\"demo-patio-paper.dxf\",\"sha256\":\"5318fb5284bd33ef55a9501cdc3b1c2be8b5c0f0e19812fa244c16860eb284b9\"},\"plan_raw\":{\"bytes\":35528,\"sha256\":\"62cef21c9196e5f1d8fb79bf2ded7c07732d9a18c3e19b3e2b2de603c42936ef\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"86a1fc3ddecbde25c4da29c47857813837f1bed9e806ce453199036cf93946e3\"},\"receipt_sha256\":\"19e7f2f8f9fd1a020af8c0ff217c048d6af285fa83d43ae324de71a7957bb123\",\"recipe_raw\":{\"bytes\":5501,\"sha256\":\"a1ffb770e21a98988b0139bf8fb654ce1384f84c9e8bd53fc58929d086f21c7c\"},\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"76153a56c152f67d40e3ee281560213b31c125c531644fe874a1b692d05d2ad0\"},\"source_plan_and_native_artifacts_reverified\":true},\"HISTORICAL\":{\"archive_raw\":{\"bytes\":36563,\"sha256\":\"08df1c081494dd2d12d4782fdb39e155417137465057a48128ff2dc3dcac1bc6\"},\"declaration_raw\":{\"bytes\":2696,\"sha256\":\"cc9f63a6d835ef0960762456d527fc40db5c175af0190ff1b2279c3482f50d14\"},\"inventory_raw\":{\"bytes\":9833,\"sha256\":\"8c423284bc48850952b7d11b430388aead283e4b0653540ed4c5ac1e6061e4c4\"},\"manifest_sha256\":\"f80aa4c75a4ed7174c510211e8c1db7b2bf8407d9d78f7bdbc2a5d7aaa3705e9\",\"native_template\":{\"bytes\":21115,\"name\":\"demo-patio-paper.dxf\",\"sha256\":\"5318fb5284bd33ef55a9501cdc3b1c2be8b5c0f0e19812fa244c16860eb284b9\"},\"plan_raw\":{\"bytes\":35526,\"sha256\":\"582daabed6d2f5e362d6c72df0147b8c3bad3c4328c3392e9323183cf2da0487\"},\"receipt_raw\":{\"bytes\":10641,\"sha256\":\"09a588a09c5d27fbd17d23cdf1dd6a3b61fb3ba13c081705283f4b6c7709c19a\"},\"receipt_sha256\":\"78f0b0d2eebc1b853453acd2a3a8b6359ef7efd323e836b8b271b8c2330aec41\",\"recipe_raw\":{\"bytes\":5499,\"sha256\":\"8be0c411fceb791557706208cbc84ce5f343f342995f316b6db403ec5f6696ea\"},\"source\":{\"bytes\":22367,\"name\":\"demo-patio-floor.ifc\",\"sha256\":\"afef4f36f2af9d78bf2959652eafef0b2e8c1da5cc66178ed64c6829807a256b\"},\"source_plan_and_native_artifacts_reverified\":true}},\"plan_raw\":{\"bytes\":10825,\"sha256\":\"97174c85d27a583d3e32a20f3f94fe944154641f92a5731c00e10e7efa742668\"},\"professional_approval\":false,\"receipt_sha256\":\"07175fe46fafc350ff74c49d4badae3d97c8d0742f775ef4bd9619b147259fae\",\"retirement_performed\":false,\"schema\":\"mixed-native-historical-current-review-receipt/v1\",\"selected_package_member_bytes_reverified\":true,\"source_replaced\":false,\"status\":\"historical_current_documentary_review_reproduced\",\"submission_performed\":false}",
+  "inspection": {
+    "schema": "dossier-receipt-inspection/v1",
+    "file_sha256": "80bce755c8bdc649bf4f249e0355c4e837d8329b7fa4cfe976b18b8f42f7c55b",
+    "bytes": 9094,
+    "kind": "mixed_historical_current_review",
+    "label": "Recibo de revisión histórica/actual · artefactos seleccionados",
+    "declared_status": "historical_current_documentary_review_reproduced",
+    "embedded_digest": {
+      "field": "receipt_sha256",
+      "sha256": "07175fe46fafc350ff74c49d4badae3d97c8d0742f775ef4bd9619b147259fae"
+    },
+    "metrics": [
+      {
+        "label": "Pares de vistas declarados",
+        "value": 3
+      },
+      {
+        "label": "Pares CURRENT declarados",
+        "value": 1
+      },
+      {
+        "label": "Pares HISTORICAL declarados",
+        "value": 2
+      },
+      {
+        "label": "Miembros DXF/PDF declarados",
+        "value": 6
+      }
+    ],
+    "references": [
+      {
+        "label": "ZIP de revisión declarado",
+        "sha256": "e85c4ebc3507775d4cfddef3fc9b13832c2a6146b21b5893d9a48f4df4c0aaec"
+      },
+      {
+        "label": "Plan de revisión declarado",
+        "sha256": "97174c85d27a583d3e32a20f3f94fe944154641f92a5731c00e10e7efa742668"
+      },
+      {
+        "label": "Manifiesto de revisión declarado",
+        "sha256": "028394b20440378707877571829c7a3596466e77046556f965307dde0fce32b3"
+      },
+      {
+        "label": "Comparación declarada",
+        "sha256": "1faffdab0037753fb8c8546c6792a6a87f3bc5e78dd66418f8a2185e4eaf1625"
+      },
+      {
+        "label": "CURRENT · IFC fuente",
+        "sha256": "76153a56c152f67d40e3ee281560213b31c125c531644fe874a1b692d05d2ad0"
+      },
+      {
+        "label": "CURRENT · Plantilla nativa",
+        "sha256": "5318fb5284bd33ef55a9501cdc3b1c2be8b5c0f0e19812fa244c16860eb284b9"
+      },
+      {
+        "label": "CURRENT · Inventario",
+        "sha256": "25cfecee45a77ca8096865938e9d7d2bbe9f17d1a99d8094e351b8ac55c618f6"
+      },
+      {
+        "label": "CURRENT · Declaración",
+        "sha256": "430686ec2b5c58a18402cd9bb6071c2d91df14aee9736b955fb3397fb8acd18f"
+      },
+      {
+        "label": "CURRENT · Receta",
+        "sha256": "a1ffb770e21a98988b0139bf8fb654ce1384f84c9e8bd53fc58929d086f21c7c"
+      },
+      {
+        "label": "CURRENT · Plan nativo",
+        "sha256": "62cef21c9196e5f1d8fb79bf2ded7c07732d9a18c3e19b3e2b2de603c42936ef"
+      },
+      {
+        "label": "CURRENT · ZIP nativo",
+        "sha256": "05bd58c30b566b9c795ab861f118820dd5adb1fbf0529994710a6e3bd3b79481"
+      },
+      {
+        "label": "CURRENT · Recibo nativo crudo",
+        "sha256": "86a1fc3ddecbde25c4da29c47857813837f1bed9e806ce453199036cf93946e3"
+      },
+      {
+        "label": "CURRENT · Recibo nativo interno",
+        "sha256": "19e7f2f8f9fd1a020af8c0ff217c048d6af285fa83d43ae324de71a7957bb123"
+      },
+      {
+        "label": "CURRENT · Manifiesto nativo",
+        "sha256": "18f29c4bae6def8869b89d2b79f4aa55e6ac6cc779e944f705b1efd136799e8f"
+      },
+      {
+        "label": "HISTORICAL · IFC fuente",
+        "sha256": "afef4f36f2af9d78bf2959652eafef0b2e8c1da5cc66178ed64c6829807a256b"
+      },
+      {
+        "label": "HISTORICAL · Plantilla nativa",
+        "sha256": "5318fb5284bd33ef55a9501cdc3b1c2be8b5c0f0e19812fa244c16860eb284b9"
+      },
+      {
+        "label": "HISTORICAL · Inventario",
+        "sha256": "8c423284bc48850952b7d11b430388aead283e4b0653540ed4c5ac1e6061e4c4"
+      },
+      {
+        "label": "HISTORICAL · Declaración",
+        "sha256": "cc9f63a6d835ef0960762456d527fc40db5c175af0190ff1b2279c3482f50d14"
+      },
+      {
+        "label": "HISTORICAL · Receta",
+        "sha256": "8be0c411fceb791557706208cbc84ce5f343f342995f316b6db403ec5f6696ea"
+      },
+      {
+        "label": "HISTORICAL · Plan nativo",
+        "sha256": "582daabed6d2f5e362d6c72df0147b8c3bad3c4328c3392e9323183cf2da0487"
+      },
+      {
+        "label": "HISTORICAL · ZIP nativo",
+        "sha256": "08df1c081494dd2d12d4782fdb39e155417137465057a48128ff2dc3dcac1bc6"
+      },
+      {
+        "label": "HISTORICAL · Recibo nativo crudo",
+        "sha256": "09a588a09c5d27fbd17d23cdf1dd6a3b61fb3ba13c081705283f4b6c7709c19a"
+      },
+      {
+        "label": "HISTORICAL · Recibo nativo interno",
+        "sha256": "78f0b0d2eebc1b853453acd2a3a8b6359ef7efd323e836b8b271b8c2330aec41"
+      },
+      {
+        "label": "HISTORICAL · Manifiesto nativo",
+        "sha256": "f80aa4c75a4ed7174c510211e8c1db7b2bf8407d9d78f7bdbc2a5d7aaa3705e9"
+      },
+      {
+        "label": "historical/views/AR/A-101.dxf",
+        "sha256": "5dc6a6f0cd1e5a78ac4a282e834dd3cd0930957793ca01cf5fc771de650bd97c"
+      },
+      {
+        "label": "historical/views/AR/A-101.pdf",
+        "sha256": "ffb87d69d490317b16e1d0083a44a9b0fcdc5744c011e11c12ab994b4d6a672c"
+      },
+      {
+        "label": "current/views/EL/E-101.dxf",
+        "sha256": "8a2aea4601a51b4312be0dacaa367be5ade2d0fae44454e3924b1e5d65250753"
+      },
+      {
+        "label": "current/views/EL/E-101.pdf",
+        "sha256": "ae27dfb10b8b07d03eb2117e04b86ff078f8d5f3432a688c26fa7e02c8856e47"
+      },
+      {
+        "label": "historical/views/EQ/Q-101.dxf",
+        "sha256": "5d6f29b2a4317ecd65a418f12859f4b001c174208aa5184ea1b9cfcf80bbb6b2"
+      },
+      {
+        "label": "historical/views/EQ/Q-101.pdf",
+        "sha256": "62a648a350bfdb740bfb426f8e6881d649830b0f5fa9749ae99d7e833c455794"
+      }
+    ],
+    "scope": "Paquete seleccionado de revisión histórica/actual, no emisión actual ni reemisión nativa. Los miembros HISTORICAL no son bytes de fuente actual. Sólo se inspeccionó el JSON y su estructura; no se recibieron ni releyeron las fuentes, los dos ZIP nativos, la comparación, el plan, los recibos de origen ni el ZIP de revisión. Las reproducciones y elecciones de origen son declaraciones previas; no se verifica elegibilidad histórica, geometría, cobertura, vigencia, revisión del proyecto, autoría, diseño o aprobación. Adjuntar conserva únicamente evidencia recibida.",
+    "receipt_integrity": "self_digest_and_declared_structure_consistent",
+    "source_artifact_bytes_reread": false,
+    "current_project_revision_verified": false,
+    "authorship_authenticated": false,
+    "professional_approval": false
+  }
+}

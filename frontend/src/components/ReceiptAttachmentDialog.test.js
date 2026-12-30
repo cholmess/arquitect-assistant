@@ -516,3 +516,25 @@ test('same-revision changed requirement meaning cannot reuse prior imported delt
  const {rerender}=render(<ReceiptAttachmentDialog item={initial} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);await inspectImportedDestination();fireEvent.click(importedDestinationCheckbox());expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(false);
  rerender(<ReceiptAttachmentDialog item={{...initial,description:'Otro alcance'}} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);expect(importedDestinationCheckbox().checked).toBe(false);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
 });
+
+const mixedHistoricalFixture=require('./__fixtures__/mixed-historical-current-review-receipt.json');
+test('actual mixed historical/current review receipt requires fresh explicit destination and received only',async()=>{
+ const {raw,inspection}=mixedHistoricalFixture,attach=jest.fn(),notify=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));
+ render(<ReceiptAttachmentDialog item={item} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach} onNativeReceived={notify}/>);
+ select(raw,'review-receipt.json');fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de revisión histórica/actual · artefactos seleccionados');
+ expect(screen.getByText(/Los miembros HISTORICAL no equivalen a bytes actuales/)).toBeTruthy();expect(importedDestinationCheckbox().checked).toBe(false);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+ fireEvent.click(importedDestinationCheckbox());fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0]).toMatchObject({sha256:SHA(raw),revision:'A'});expect(typeof attach.mock.calls[0][2]).toBe('function');expect(notify.mock.calls[0][1]).toBe('mixed_historical_current_review');
+});
+test.each([r=>{r.metrics[1].value++;},r=>{r.references[4].sha256='a'.repeat(64);},r=>{r.scope='Emisión actual verificada';},r=>{r.professional_approval=true;},r=>{r.kind='native_drawing_draft';}])('mixed historical review forged response cannot attach',async mutate=>{
+ const {raw,inspection}=mixedHistoricalFixture,r=JSON.parse(JSON.stringify(inspection));mutate(r);const attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>r}));render(<ReceiptAttachmentDialog item={item} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+test.each([p=>{p.current_issue=true;},p=>{p.historical_bytes_are_current_source=true;},p=>{p.archive_raw.bytes++;},p=>{p.members[0].source.sha256='0'.repeat(64);},p=>{p.counts.requested_historical++;}])('mixed historical receipt coherently rehashed false declaration cannot attach',async mutate=>{
+ const p=JSON.parse(mixedHistoricalFixture.raw),r=JSON.parse(JSON.stringify(mixedHistoricalFixture.inspection));mutate(p);delete p.receipt_sha256;p.receipt_sha256=SHA(canonical(p));const raw=canonical(p);r.file_sha256=SHA(raw);r.bytes=new TextEncoder().encode(raw).length;r.embedded_digest.sha256=p.receipt_sha256;
+ const attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>r}));render(<ReceiptAttachmentDialog item={item} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide/);expect(attach).not.toHaveBeenCalled();
+});
+test('mixed historical review destination revision change revokes checked acknowledgement',async()=>{
+ const {raw,inspection}=mixedHistoricalFixture,attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));
+ const view=render(<ReceiptAttachmentDialog item={item} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de revisión histórica/actual · artefactos seleccionados');fireEvent.click(importedDestinationCheckbox());expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(false);
+ view.rerender(<ReceiptAttachmentDialog item={{...item,revision:'C'}} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});

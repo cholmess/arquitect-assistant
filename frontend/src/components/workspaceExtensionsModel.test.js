@@ -167,3 +167,10 @@ test('imported delta receipt exact raw metadata replays identically in V1 and V2
  expect(result.evidence).toEqual([meta,currentMeta]);expect(result.status).toBe('received');expect(result.applicabilityDecision).toBeNull();expect(result.review).toBeNull();expect(result.submission).toBeNull();expect(result.evidence[0].revision).toBe('R-user-chosen');expect(result.evidence[1].revision).toBe('C');
  expect(JSON.stringify(final2.body)).not.toContain('imported-draft-order-delta-receipt/v1');
 });
+
+test('mixed historical review receipt exact metadata V1/V2 replay never promotes scope or approval',async()=>{
+ const {raw,inspection}=require('./__fixtures__/mixed-historical-current-review-receipt.json');let d=createDossier({id:'mixed-historical-review-test',template:'bounded_change'}),i=d.items.find(x=>x.applicability==='conditional');
+ d=editItem(d,i.id,{...Object.fromEntries(editable.map(k=>[k,i[k]])),revision:'R-chosen',owner:'Ana'},'Ana','Revisión declarada');const w=saveProject(emptyWorkspace(),d),v2=optInWorkspaceV2(w,{acknowledged:true});
+ const meta=await evidenceMetadata(new File([raw],'review-receipt.json',{type:'application/json'}),'R-chosen');expect(meta.sha256).toBe(inspection.file_sha256);const next=attachEvidence(d,i.id,meta,'Ana'),nextW=saveProject(w,next),nextV2=await updateWorkspaceV2Base(v2,nextW);
+ const old=await importWorkspaceVersioned(JSON.stringify(await exportWorkspace(nextW))),latest=await importWorkspaceVersioned(await exportWorkspaceV2(nextV2),{enableV2:true});expect(old.workspace).toEqual(latest.body.workspace);const result=latest.body.workspace.projects[0].items.find(x=>x.id===i.id);expect(result.status).toBe('received');expect(result.applicabilityDecision).toBeNull();expect(result.review).toBeNull();expect(result.submission).toBeNull();expect(result.evidence).toEqual([meta]);expect(JSON.stringify(latest.body)).not.toContain('mixed-native-historical-current-review-receipt/v1');
+});

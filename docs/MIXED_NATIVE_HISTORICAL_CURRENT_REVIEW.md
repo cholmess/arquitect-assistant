@@ -204,3 +204,25 @@ export 9.10s and independent verify 8.99s produced exactly the earlier core
 plan, package and receipt bytes. Changed EL historical plan blocked (9.45s);
 attempted export refused, stale receipt request and missing read permission
 produced no output. All 18 named original inputs remained byte-identical.
+## Manual project receipt handoff (received only)
+
+Keep the exact review ZIP, review receipt JSON, comparison, confirmed review plan,
+original typed bundles, native ZIPs and origin receipts in your authorized local
+folder. In an existing project checklist choose the intended requirement and
+revision, then **Inspeccionar recibo JSON** and select only the exact
+`mixed-native-historical-current-review-receipt/v1` JSON (not the review ZIP or
+an origin native receipt). The receipt inspector checks the exact canonical raw
+self-digest, declared scope, original pin consistency, the paired CURRENT and
+HISTORICAL member list, counts, and possible stored ZIP length. It does **not**
+open any source, archive, native artifact, comparison or plan, independently
+verify historical eligibility, or authenticate source or project revision.
+
+The selected target is not encoded or authenticated by that receipt. Explicitly
+check **Declaro que este recibo corresponde al proyecto, requisito y revisión
+elegidos** after contrasting your files, then choose **Adjuntar como recibido**.
+A changed selection, project, requirement or revision needs a fresh declaration.
+The dossier retains only receipt file metadata and exact SHA-256 and adds a
+received-evidence event. It does not mark applicability, review, approval or
+submission automatically. V1 and local V2 share this received-only behavior;
+no historical member is relabeled as actual current source bytes, and no full
+current issue is claimed.
