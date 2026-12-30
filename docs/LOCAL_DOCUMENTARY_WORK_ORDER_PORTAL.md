@@ -169,3 +169,43 @@ Se usa LUMEN ficticio real del repositorio para comparar candidata/orden
 exacta con ejecución independiente del compositor puro y luego plan/paquete
 exactos; ORIÓN ficticio local autorizado confirma que un CSV independiente no
 elimina la obligación nativa pendiente. No se publican originales ORIÓN.
+
+## Entregar al proyecto existente sin conectar el portal
+
+El operador local no inicia una sesión remota ni se conecta a un proyecto.
+Al terminar una ejecución comprobada, conserva el ZIP y el **recibo de
+orden documental exacto** (ambos descargados por decisión explícita). En la
+cartera de proyectos normal, abre el proyecto y requisito/revisión al que
+corresponden. Elige **Inspeccionar recibo JSON → Verificar paquete del
+agente (ZIP + recibo)** y selecciona manualmente esos dos archivos.
+
+La pantalla valida la estructura/digest del recibo de ejecución y su SHA de
+ZIP, reproduce realmente el paquete por la ruta de replay ya existente de la
+aplicación (42 MiB; la selección del recibo de hasta 64 KiB se coteja en el
+navegador) y compara las huellas de expediente/replay y los conteos pendientes.
+El navegador verifica independientemente todos los miembros exactos del ZIP
+contra la respuesta de replay. No se envían orden, plan, ni fuentes originales
+PDF/DXF del control; el ZIP de cierre anidado puede incluir el DXF fuente de
+atributos que ya contenía el cierre. No se infiere autenticidad, vigencia,
+identidad de quien ejecutó, relación al requisito ni revisión de contenido.
+Las huellas de orden, plan y confirmación siguen siendo declaraciones del
+recibo sin los originales necesarios para reejecutarlos. Una declaración
+coherente de esas huellas podría ser inventada: este paso no la autentica.
+
+Si coincide, declara expresamente que corresponde al requisito y revisión
+seleccionados y pulsa **Adjuntar recibo del agente como recibido**. Se conserva
+únicamente el nombre, tamaño, revisión y SHA del recibo exacto en el requisito
+como **recibido sin revisar**; guarda el ZIP y recibo originales aparte. Puedes
+descargar también la constancia JSON de replay real o adjuntar el ZIP mediante
+la acción general de evidencia si tu expediente lo requiere. No se adjunta
+nada automáticamente, no modifica otros requisitos, sesión de entrega,
+aplicabilidad, revisión, aprobación o presentación. Cambiar cualquiera de
+los archivos o salir del requisito invalida la verificación pendiente.
+
+Este flujo reutiliza las rutas normales de la aplicación; no añade endpoint,
+proxy, enlace con el proceso del portal ni arranque por defecto. Sólo selecciona
+archivos que tengas autorizado compartir con la aplicación donde abrirás el
+proyecto. QA actual: `python scripts/smoke_agent_dossier_handoff.py` después de
+compilar frontend. Usa salida real del runner ficticio LUMEN, replay de ZIP
+real, recibo/hashes rehasheados contradictorios, respuesta stale en vuelo,
+cambio de archivo homónimo, confirmación manual y adjunto recibido sin revisión.
