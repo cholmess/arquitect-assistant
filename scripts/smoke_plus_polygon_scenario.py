@@ -83,7 +83,7 @@ def run():
             # from the synthetic example, with all source and inputs entered.
             for label,value in {"Uso previsto":"strip_center","Disponibilidad declarada":"unknown",
                                 "Estado declarado de uso / normativa":"unknown"}.items():
-                panel.get_by_label(label,exact=True).select_option(value)
+                panel.get_by_label(label).select_option(value)
             for label,value in {
                 "Nombre del escenario poligonal":"Polígono declarado de prueba",
                 "Origen y vigencia de los datos":"Datos ficticios declarados únicamente para probar el flujo local, sin predio real",
@@ -99,7 +99,7 @@ def run():
                 "Costos indirectos / obra directa (%) · poligonal 1":"12",
                 "Contingencia / obra + indirectos (%) · poligonal 1":"8",
                 "Gastos operativos / renta efectiva (%) · poligonal 1":"18",
-            }.items():panel.get_by_label(label,exact=True).fill(value)
+            }.items():panel.get_by_label(label).fill(value)
             declared=verify(True,3);assert declared["site"]["source_status"]=="operator_declared"
             raster.wait_for();assert raster.get_by_label("Seleccionar una imagen autorizada").count()==0
             raster.get_by_role("checkbox").check()
