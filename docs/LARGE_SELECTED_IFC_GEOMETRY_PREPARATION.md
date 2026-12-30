@@ -352,3 +352,45 @@ storey orientation even while preserving world endpoints, changed frame,
 typed role, authored membership, class, selection and original source
 identity. No real source pair is automatically matched or inferred from the
 experimental larger-model geometry evidence.
+
+### Explicit local comparison CLI
+
+For a trusted local Linux operator, the read-only comparator also has a
+separate report-only command. All thirteen inputs are explicit file paths,
+never paths taken from JSON. The operator must explicitly authorize reading
+them; prior/current source, inventory, declaration, template, recipe and
+plan must be separate regular single-link files, even when a common
+stationery or other input has identical bytes in both directories. Use
+separate exact-byte copies rather than hardlinks or aliases. No source IFC
+is edited or split.
+
+```sh
+timeout -k 2s 300s python scripts/large_selected_ifc_native_revision.py \
+  --authorize-original-read \
+  --prior-source anterior/actual.ifc --prior-inventory anterior/inventory.json \
+  --prior-declaration anterior/declaration.json --prior-template anterior/office.dxf \
+  --prior-recipe anterior/recipe.json --prior-plan anterior/plan.json \
+  --current-source vigente/actual.ifc --current-inventory vigente/inventory.json \
+  --current-declaration vigente/declaration.json --current-template vigente/office.dxf \
+  --current-recipe vigente/recipe.json --current-plan vigente/plan.json \
+  --pairing pares.json --output registro-seleccion.json
+```
+
+The command preflights all exact individual limits and 240 MiB aggregate
+file sizes before any original byte read; it pins directories, refuses
+duplicate paths/inodes, symlinks, hardlinks, FIFOs and sparse oversized
+files, validates the opened file against its preflight identity before
+reading, then rechecks every original path and directory. All plan and pair
+identities are revalidated from captured bytes. Only the new private report
+file is atomically published, exclusively (no overwrite). It does not
+produce or reissue any native artifacts. A forced outer timeout during
+publication may leave a private staging `.drawing-order-*` entry, not a
+valid final report; use the status and exact output filename to assess the
+operation. The process-level CPU/AS limits and worker caps remain in force.
+The outer timeout is additional wall protection, not a capacity guarantee.
+
+Actual synthetic CLI, path/FD and permission/stale-input regression:
+```sh
+cd backend
+python -m pytest -q tests/test_large_selected_ifc_native_revision_cli.py
+```
