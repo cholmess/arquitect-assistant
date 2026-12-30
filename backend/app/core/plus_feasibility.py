@@ -5,6 +5,7 @@ import io
 from pathlib import Path
 import json
 import math
+import re
 import unicodedata
 
 from app.core.plus_site_envelope import evaluate_envelope
@@ -159,3 +160,22 @@ def transit_raw(raw:bytes)->bytes:
         raise ValueError("Esquema de referencia territorial incorrecto.")
     return canonical({"schema":"edivetra-plus-transit-report/v1","request_sha256":sha(raw),
                       "reference":distances_to_sample(request["latitude"],request["longitude"])})
+
+
+def retail_layout_raw(raw:bytes)->bytes:
+    """A separately chosen bounded row layout, not architectural/technical design."""
+    from app.core.plus_retail_layout import evaluate_retail_layout
+    request=decode_request(raw)
+    if (type(request) is not dict or set(request)!={"schema","source_status","parent_scenario_sha256","geometry","program"}
+            or request["schema"]!="edivetra-plus-retail-layout-request/v1"
+            or request["source_status"] not in ("synthetic","operator_declared")
+            or type(request["parent_scenario_sha256"]) is not str
+            or re.fullmatch(r"[a-f0-9]{64}",request["parent_scenario_sha256"]) is None):
+        raise ValueError("Esquema de distribución conceptual incorrecto.")
+    # The parent SHA and source status are explicit declarations only. We
+    # independently recompute this geometry; no previous report was supplied
+    # or authenticated, and no real site or source material was verified.
+    return canonical({"schema":"edivetra-plus-retail-layout-report/v1","request_sha256":sha(raw),
+                      "source_status":request["source_status"],"parent_scenario_sha256":request["parent_scenario_sha256"],
+                      "source_verified":False,"parent_scenario_verified":False,
+                      "layout":evaluate_retail_layout(request["geometry"],request["program"])})

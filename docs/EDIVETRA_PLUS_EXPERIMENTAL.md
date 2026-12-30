@@ -17,6 +17,13 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   ocupación, renta por m², inversión, NOI anual, yield on cost simple
   y umbral de ocupación opcional. No se estima tasa de ocupación, ventas,
   demanda, deuda/impuestos, precio de salida ni IRR. No es consejo de inversión.
+- Programa rectangular de una fila de recintos idénticos, banda peatonal y
+  rectángulo de estacionamiento opcional declarados explícitamente dentro/fuera
+  de la huella según corresponda. El encaje se comprueba en malla de 1 mm; si
+  no cabe se bloquea, sin optimizar, redimensionar ni generar diseño técnico.
+  No determina plazas, accesibilidad, seguridad, áreas útiles ni requisitos
+  normativos. Retiene origen y huella declarada del escenario padre, no los
+  autentica.
 - Filtro explícito de hasta 30 terrenos **declarados** con disponibilidad,
   superficie, precio y condición urbanística opcionales. No sugiere
   ubicaciones reales, no ordena por atractivo ni trata lo desconocido
@@ -56,6 +63,8 @@ Los escenarios son declaraciones y no autentican la fuente.
 con huellas raw y de la solicitud; `POST /screen` sólo filtra hechos
 declarados; `GET /context` sólo expone la muestra pública atribuida. `POST /transit`
 expone la referencia cartográfica fija; fuera del rectángulo se abstiene.
+`POST /retail-layout` vuelve a evaluar los supuestos geométricos y comprueba
+el programa explícito; no valida la identidad del escenario padre.
 Descargar el JSON y conservar las fuentes/estimaciones en el sistema
 autorizado de la oficina. Convertir un escenario en un nuevo proyecto es
 otra decisión explícita de la persona: propone el nombre en el formulario

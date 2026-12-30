@@ -3,7 +3,7 @@ import os
 import re
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
-from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,sha
+from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,retail_layout_raw,sha
 
 router=APIRouter()
 _HOST=re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?")
@@ -76,6 +76,11 @@ async def evaluate(request:Request):
 @router.post("/screen")
 async def screen(request:Request):
     return await _calculate(request,screen_raw)
+
+
+@router.post("/retail-layout")
+async def retail_layout(request:Request):
+    return await _calculate(request,retail_layout_raw)
 
 
 @router.post("/transit")

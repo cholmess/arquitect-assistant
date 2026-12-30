@@ -131,6 +131,21 @@ def run():
                 result=page.get_by_role("region",name="Resultado del escenario")
                 result.get_by_role("img",name="Rectángulos conceptuales de terreno, retiros y huella, sin georreferenciación").wait_for()
                 result.get_by_role("img",name="Volumen rectangular conceptual de 2 pisos y 8 metros de altura").wait_for()
+                program=page.get_by_role("region",name="Programa rectangular retail experimental")
+                program.get_by_role("button",name="Cargar programa ficticio de ejemplo").click()
+                with page.expect_response(lambda r:r.url.endswith("/api/v1/plus-feasibility/retail-layout")) as layout_event:
+                    program.get_by_role("button",name="Evaluar programa declarado").click()
+                layout_response=layout_event.value
+                layout_raw=layout_response.body();layout=json.loads(layout_raw)
+                assert layout_response.status==200 and layout["layout"]["status"]=="layout_ready"
+                assert layout["source_status"]=="synthetic" and layout["parent_scenario_sha256"]==digest
+                assert layout["parent_scenario_verified"] is False and layout["source_verified"] is False
+                view=program.get_by_role("region",name="Resultado del programa conceptual")
+                try:view.get_by_role("img",name="Esquema rectangular: 4 recintos idénticos, una banda peatonal, y un rectángulo de estacionamiento declarado; no diseño arquitectónico").wait_for(timeout=8000)
+                except Exception:
+                    print("Retail program state:",program.inner_text());raise
+                with page.expect_download() as ld:view.get_by_role("button",name="Descargar informe conceptual JSON exacto").click()
+                assert Path(ld.value.path()).read_bytes()==layout_raw
                 with page.expect_download() as dl:result.get_by_role("button",name="Descargar informe JSON exacto").click()
                 assert Path(dl.value.path()).read_bytes()==raw
                 reference=page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])
@@ -171,13 +186,13 @@ def run():
             v2=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",V2))
             assert len(v2["workspace"]["projects"])==2
             assert all("cookie" not in h and "referer" not in h for _,h,_ in requests),requests
-            assert len(requests)==7 and not external and not errors,(requests,external,errors)
+            assert len(requests)==9 and not external and not errors,(requests,external,errors)
             page.set_viewport_size({"width":390,"height":844})
             page.get_by_role("link",name="Plus experimental").click()
             page.get_by_role("heading",name="Hipótesis de terreno y viabilidad inicial").wait_for()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             browser.close()
-            print("PASS real Plus main API + browser: context/candidate/transit, two exact reports and manual v1/v2 missing-only projects, no cookies/referrer/external requests; mobile.")
+            print("PASS real Plus main API + browser: context/candidate/transit, two exact reports and explicit retail layouts and manual v1/v2 missing-only projects, no cookies/referrer/external requests; mobile.")
     finally:
         server.should_exit=True;worker.join(10);sock.close()
         assert not worker.is_alive()

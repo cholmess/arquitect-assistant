@@ -6,6 +6,7 @@ import {sha256Bytes} from './dossierModel';
 import PlusCandidateScreen from './PlusCandidateScreen';
 import PlusTransitReference from './PlusTransitReference';
 import PlusHistoricalAerial from './PlusHistoricalAerial';
+import PlusRetailLayout from './PlusRetailLayout';
 import './PlusFeasibility.css';
 
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
@@ -243,5 +244,6 @@ export default function PlusFeasibility(){
    </Stack>
   </Box>
   {resultCurrent&&<Results result={result} onDownload={download} onPrepare={prepare}/>}
+  {resultCurrent&&result.report.status==='scenario_ready'&&<PlusRetailLayout geometry={result.report.geometry.assumptions} scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}
  </Stack>;
 }
