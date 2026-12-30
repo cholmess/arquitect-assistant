@@ -17,6 +17,11 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   ocupación, renta por m², inversión, NOI anual, yield on cost simple
   y umbral de ocupación opcional. No se estima tasa de ocupación, ventas,
   demanda, deuda/impuestos, precio de salida ni IRR. No es consejo de inversión.
+  Se pueden congelar explícitamente hasta seis alternativas evaluadas de
+  distintos escenarios en una comparación local, con supuestos y huellas
+  exactos; conserva el orden, separa ficticios de declarados, no clasifica
+  sitios ni sugiere compra. Retirar una lista CSV elimina únicamente sus
+  alternativas derivadas aún en la memoria de la página. No guarda datos.
 - Programa rectangular de una fila de recintos idénticos, banda peatonal y
   rectángulo de estacionamiento opcional declarados explícitamente dentro/fuera
   de la huella según corresponda. El encaje se comprueba en malla de 1 mm; si
