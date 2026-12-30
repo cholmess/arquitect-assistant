@@ -103,7 +103,7 @@ def generate_dxf(elements,extent,level,disc,scale,paper_size='A3',labels=(),over
     paper.page_setup(size=(pw,ph),margins=(0,0,0,0) if native else (5,5,5,5),units='mm')
     if native:
         from app.core.office_sheet_composition import DRAFT
-        paper.add_text(DRAFT,dxfattribs={'insert':(15,ph-10),'height':2.5})
+        paper.add_text(DRAFT,dxfattribs={'insert':native['content_signature_component'].get('draft_warning_insert_mm',(15,ph-10)),'height':2.5})
     else:paper.add_lwpolyline([(5,5),(pw-5,5),(pw-5,ph-5),(5,ph-5)],close=True)
     if sheet_meta and not native:
         for (value,size),y in zip(fitted_header(sheet_meta,scale,pw,PT),(ph-14,ph-21,ph-28,ph-35)):
@@ -200,8 +200,12 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
             raise ValueError('Viñeta nativa requiere registro de oficina y generación completa inicial; no reemisión.')
         from app.core.office_sheet_composition import prepare_compiler_template
         native_validated=prepare_compiler_template(native_template_blob,native_spec,PAPERS[config.get('paper','A3')])
+        if native_validated[1]["template"]["schema"]=="office-native-titleblock-combined/v1" and config.get("paper")!=native_validated[1]["template"]["declared_paper"]:
+            raise ValueError("Papelería combinada requiere formato de papel explícito igual a plantilla.")
     overlay=None
     if overlay_spec is not None:
+        if native_validated and native_validated[1]["template"]["schema"]=="office-native-titleblock-combined/v1":
+            raise ValueError("Papelería combinada sólo en compilador IFC nativo directo sin overlay.")
         from app.core.draft_contract import spec_to_ir
         overlay=spec_to_ir(overlay_spec,require_architecture=False)
         actual={name:sha(blob) for name,blob in files}
@@ -304,6 +308,11 @@ def compile_plans(files,config,overlay_spec=None,confirmed_overlay_sha256=None,*
                     from app.core.native_pdf_vectors import verify
                     from app.core.cad_base import read_document
                     pdf_emission=verify(pdf,read_document(dxf),native['content_signature_component'],PAPERS[paper])
+                    if native["preview"]["template"]["schema"]=="office-native-titleblock-combined/v1":
+                        from app.core.native_first_source_evidence import assert_pdf_stationery
+                        assert_pdf_stationery(pdf,{"level":level,"extent_m":extent,"warnings":warnings,"source_models":reports},
+                                              {"discipline":disc,"sheet_metadata":sheet_meta,"segments":sum(len(e["segments"]) for e in elements)},native,config)
+
                 paths={f'{prefix}/{disc}.dxf':dxf,f'{prefix}/{disc}.pdf':pdf}
                 files_out.extend(paths.items())
             sheets.append({'level':level['level'],'discipline':disc,'content_sha256':signature,'file_prefix':prefix,'files':{k:sha(v) for k,v in paths.items()},'segments':sum(len(e['segments']) for e in elements),'element_count':len(elements),'room_labels':len(placed),'overlay_operation_ids':[r['id'] for r in ops],**({'sheet_metadata':sheet_meta} if sheet_meta else {}),**({'native_titleblock':native_audit or {'content_signature_component':native['content_signature_component']}} if native else {}),**({'native_model_sha256':native_model_sha256} if native_model_sha256 else {}),**({'native_pdf_emission':pdf_emission} if pdf_emission else {})})

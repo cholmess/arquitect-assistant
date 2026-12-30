@@ -17,6 +17,7 @@ from app.core.cad_revision import sha, proposal_id
 
 SCHEMA = "office-native-titleblock/v1"
 FLAT_SCHEMA = "office-native-titleblock-flat/v1"
+COMBINED_SCHEMA = "office-native-titleblock-combined/v1"
 MAX_CANDIDATES = 300
 MAX_ENTITIES = 1500
 MAX_VERTICES = 10000
@@ -259,6 +260,11 @@ def catalog(blob):
 
 def preview(blob, request):
     if isinstance(request,dict) and request.get("schema")==FLAT_SCHEMA:return _preview_flat(blob,request)
+    if isinstance(request,dict) and request.get("schema")==COMBINED_SCHEMA:return _preview_combined(blob,request)
+    return _preview_block(blob,request)
+
+
+def _preview_block(blob,request,*,combined=False):
     required={"schema","source_sha256","layout","insert_handle","static_text_handles","fields",
               "confirm_blank_stationery","confirm_paper_mm"}
     if (not isinstance(request,dict) or set(request)!=required or request["schema"]!=SCHEMA
@@ -277,7 +283,7 @@ def preview(blob, request):
     for f in fs:
         if (not isinstance(f,dict) or set(f)!={"tag","role","value"}
                 or not isinstance(f["tag"],str) or not TAG.fullmatch(f["tag"])
-                or not isinstance(f["role"],str) or f["role"] not in ROLES
+                or not isinstance(f["role"],str) or f["role"] not in (ROLES|{"paper"} if combined else ROLES)
                 or f["tag"].upper() in fields or f["role"] in roles or APPROVAL.search(f["tag"])):
             _fail("Vinculación de campo desconocida, repetida o de aprobación/firma.")
         value=_plain_text(f["value"])
@@ -337,7 +343,7 @@ def preview(blob, request):
         records.append(rec)
     if used_labels!=labels or used_tags!=set(fields) or vertices>MAX_VERTICES:
         _fail("Etiqueta seleccionada no localizada o complejidad de geometría excesiva.")
-    if not any(r["kind"] in {"LINE","LWPOLYLINE","CIRCLE","ARC"} for r in records):
+    if not combined and not any(r["kind"] in {"LINE","LWPOLYLINE","CIRCLE","ARC"} for r in records):
         _fail("No hay geometría nativa de viñeta seleccionada.")
     # Bound all base-relative coordinates in paper space, not just INSERT position.
     def inside(pt):
@@ -355,6 +361,101 @@ def preview(blob, request):
     result={"status":"office_titleblock_review_required","source_sha256":sha(blob),"template":ir,
         "selected_geometry":sum(r["kind"] not in {"TEXT","ATTDEF"} for r in records),
         "selected_labels":len(labels),"selected_fields":len(fields),"limitations":LIMITATIONS}
+    result["confirmation_sha256"]=proposal_id(result)
+    return result
+
+
+
+def _preview_combined(blob,request):
+    """Explicitly reconstruct one editable INSERT and selected direct paper
+    geometry in the same destination block without changing paper coordinates.
+
+    Source paper records remain identified and exact; no other paper entities,
+    guides, viewports or unselected source objects enter the new block.
+    """
+    keys={"schema","source_sha256","layout","insert_handle","static_text_handles","fields",
+          "confirm_blank_stationery","confirm_paper_mm","paper_geometry_handles","paper_static_text_handles","excluded_paper_handles",
+          "confirm_standard_font_substitution","confirm_discard_xdata","declared_paper"}
+    if (set(request)!=keys or request["schema"]!=COMBINED_SCHEMA or
+            not isinstance(request["confirm_standard_font_substitution"],bool) or not isinstance(request["confirm_discard_xdata"],bool)):
+        _fail("Selección combinada explícita de bloque y geometría de papel requerida.")
+    from app.core.plan_compiler import PAPERS
+    paper=request["declared_paper"]
+    if not isinstance(paper,str) or paper not in PAPERS:_fail("Formato de papel explícito A3/A2/A1 requerido.")
+    def handles(value):
+        if not isinstance(value,list) or len(value)>MAX_ENTITIES or any(not isinstance(h,str) or not HANDLE.fullmatch(h) for h in value):
+            _fail("Selección de handles de papel inválida.")
+        result={h.upper() for h in value}
+        if len(result)!=len(value):_fail("Handle de papel repetido.")
+        return result
+    geom=handles(request["paper_geometry_handles"]);labels=handles(request["paper_static_text_handles"]);excluded=handles(request["excluded_paper_handles"])
+    if not geom or geom&labels or (geom|labels)&excluded:_fail("Selecciona geometría, etiquetas y exclusiones de papel distintas.")
+    inherited={k:request[k] for k in ("source_sha256","layout","insert_handle","static_text_handles","fields","confirm_blank_stationery","confirm_paper_mm")}
+    inherited["schema"]=SCHEMA
+    result=_preview_block(blob,inherited,combined=True)
+    ir=result["template"];wh=ir["paper_mm"]
+    if wh!=list(PAPERS[paper]):_fail("Formato de papel declarado no coincide con plantilla exacta.")
+    if any(r["kind"]=="ATTDEF" and r["role"]=="paper" and r["value"]!=paper for r in ir["entities"]):
+        _fail("Campo papel difiere del formato declarado y observado.")
+    # Re-read same input in this isolated parsing job for direct paper entities.
+    doc=read_document(blob);layout=doc.layouts.get(ir["layout"])
+    ins=next(i for i in layout.query("INSERT") if i.dxf.handle==ir["insert_handle"])
+    block=doc.blocks.get(ins.dxf.name)
+    if len(layout)>MAX_ENTITIES:_fail("Layout combinado excede límite de inventario.")
+    direct={e.dxf.handle.upper():e for e in layout if e.dxftype() in SUPPORTED-{"ATTDEF"}}
+    if set(direct)!=geom|labels|excluded:
+        _fail("Declara selección o exclusión explícita de cada entidad directa de papel admitida.")
+    excluded_rows=[{"handle":e.dxf.handle,"kind":e.dxftype(),"layer":e.dxf.layer} for h,e in direct.items() if h in excluded]
+    other=[{"handle":e.dxf.handle,"kind":e.dxftype(),"layer":e.dxf.layer} for e in layout
+           if e.dxf.handle.upper() not in direct and e.dxf.handle!=ins.dxf.handle]
+    old_values={e.dxf.text.strip().casefold() for e in [*block.query("ATTDEF"),*ins.attribs] if e.dxf.text.strip()}
+    base,origin=ir["block_base"],ir["insertion_mm"]
+    def local(pt):return [round(pt[i]-origin[i]+base[i],9) for i in range(2)]
+    paper_records=[];used=set()
+    for e in layout:
+        h=e.dxf.handle.upper()
+        if h not in geom|labels:continue
+        kind=e.dxftype()
+        if (h in geom and kind not in {"LINE","LWPOLYLINE","CIRCLE","ARC"}) or (h in labels and kind!="TEXT"):
+            _fail("Handle de papel no corresponde a geometría/etiqueta admitida.")
+        # Direct paper entities have no INSERT parent. BYBLOCK resolves
+        # differently outside a block (default layout color/lineweight or
+        # continuous pattern); do not reinterpret it as BYLAYER on relocation.
+        if e.dxf.get("color",256)==0 or str(e.dxf.get("linetype","BYLAYER")).upper()=="BYBLOCK" or e.dxf.get("lineweight",-1)==-2:
+            _fail("Papelería directa con estilo BYBLOCK no reproducible al trasladar a bloque combinado.")
+        rec=_record(doc,e,None,allow_font_substitution=request["confirm_standard_font_substitution"],
+                    allow_source_xdata=request["confirm_discard_xdata"])
+        if kind=="TEXT" and rec["text"].casefold() in old_values:
+            _fail("Etiqueta de papel coincide con valor anterior de atributo.")
+        pts=[rec[k] for k in ("start","end","insert","align_point") if k in rec]+rec.get("points",[])
+        if "center" in rec:
+            c=rec["center"];rad=rec["radius"];pts += [[c[0]-rad,c[1]-rad],[c[0]+rad,c[1]+rad]]
+        if not all(0<=pt[0]<=wh[0] and 0<=pt[1]<=wh[1] for pt in pts):
+            _fail("Geometría de papel seleccionada fuera de formato.")
+        original={k:rec[k] for k in ("start","end","insert","align_point","center","points") if k in rec}
+        for k in ("start","end","insert","align_point","center"):
+            if k in rec:rec[k]=local(rec[k])
+        if "points" in rec:rec["points"]=[local(p) for p in rec["points"]]
+        rec.update(source_handle=e.dxf.handle,source_scope="paper",source_paper_geometry=original)
+        if kind=="TEXT":
+            style=doc.styles.get(e.dxf.style).dxf
+            if e.dxf.style.casefold()!="standard" or str(style.font).lower() not in ("txt","txt.shx",""):
+                rec["source_style"]=e.dxf.style
+        if e.xdata:rec["source_xdata_discarded"]=True
+        paper_records.append(rec);used.add(h)
+    if used!=geom|labels:_fail("Handle de papel no localizado en layout seleccionado.")
+    records=ir["entities"]+paper_records
+    vertices=sum(len(r.get("points",[])) for r in records)
+    if len(records)>MAX_ENTITIES or vertices>MAX_VERTICES:_fail("Papelería combinada excede límites.")
+    ir.update(schema=COMBINED_SCHEMA,declared_paper=paper,entities=records,
+              selected_paper_geometry_count=len(geom),selected_paper_label_count=len(labels),
+              excluded_paper_entities=excluded_rows,unselected_unsupported_layout_entities=other,
+              paper_font_substitutions=sum("source_style" in r for r in paper_records),
+              paper_discarded_entity_xdata=sum(r.get("source_xdata_discarded",False) for r in paper_records))
+    result.pop("confirmation_sha256")
+    result.update(selected_geometry=result["selected_geometry"]+len(geom),
+                  selected_labels=result["selected_labels"]+len(labels),
+                  limitations=[*LIMITATIONS,"Modo combinado explícito: se reconstruye el bloque editable junto con las entidades de papel elegidas en coordenadas exactas del layout. No se trasladan viewports, guías no imprimibles, otros objetos o valores anteriores. Las entidades de papel seleccionadas quedan dentro del bloque editable de destino; fuente sin cambios."])
     result["confirmation_sha256"]=proposal_id(result)
     return result
 
@@ -402,6 +503,8 @@ def append_titleblock(doc, paper, validated_preview):
 
 
 def export(blob, request, confirmed):
+    if isinstance(request,dict) and request.get("schema")==COMBINED_SCHEMA:
+        _fail("Papelería combinada requiere áreas explícitas del compilador IFC nativo directo.")
     result=preview(blob,request)
     if not isinstance(confirmed,str) or confirmed!=result["confirmation_sha256"]:
         _fail("La propuesta de viñeta ha cambiado; vuelve a confirmar.")
@@ -434,7 +537,7 @@ def export(blob, request, confirmed):
         if rec["kind"]=="ATTDEF":
             rec.update(role=next(r["role"] for r in ir["entities"] if r.get("tag")==rec["tag"]),value=expected_values[rec["tag"]])
         reread.append(rec)
-    expected=[{k:v for k,v in r.items() if k not in ("source_handle","source_style","source_xdata_discarded")} for r in ir["entities"]]
+    expected=[{k:v for k,v in r.items() if k not in ("source_handle","source_style","source_xdata_discarded","source_scope","source_paper_geometry")} for r in ir["entities"]]
     if reread!=expected or _point(b.block.dxf.base_point)!=ir["block_base"] or _paper(layout)!=wh:
         _fail("No se pudo verificar geometría de viñeta reconstruida.")
     result["verification"]={"native_entities":len(reread),"editable_attributes":len(actual.attribs),
