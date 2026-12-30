@@ -52,3 +52,13 @@ def test_browser_fixture_matches_actual_raw_api_response():
     from pathlib import Path
     f=json.loads((Path(__file__).resolve().parents[2]/'frontend/src/components/fixtures/importedChangeOrder.json').read_text())
     r=send(f['baseline'].encode(),f['order'].encode());assert r.status_code==200 and r.text==f['response'] and r.headers['x-order-review-sha256']==f['sha256']
+
+
+def test_actual_import_aggregate_admission_boundary_and_overcap():
+    from app.core.upload_admission import MIB,ROUTE_LIMITS
+    path='/api/v1/plan-compiler/order/import-preview'
+    assert ROUTE_LIMITS[path]==3*MIB
+    with TestClient(app) as c:
+        for length,statuses in ((3*MIB+1,(413,)),(3*MIB,(400,422))):
+            r=c.post(path,headers={'Content-Length':str(length),'Content-Type':'multipart/form-data; boundary=pilot'},content=b'')
+            assert r.status_code in statuses,(length,r.status_code,r.text)

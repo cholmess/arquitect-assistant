@@ -48,6 +48,7 @@ def built_spa():
 # at one byte over its documented aggregate ingress ceiling, headers only.
 LIMIT_PROBES={
     '/api/v1/plan-compiler/native-reissue/preview':192,
+    '/api/v1/plan-compiler/order/import-preview':3,
     '/api/v1/office-mapping-profile/candidate':20,
     '/api/v1/office-mapping-profile/apply':20,
     '/api/v1/office-format-triage/inspect':2,
@@ -589,7 +590,8 @@ async def smoke(use_proxy=False):
         for path in ('/api/v1/release-ledger/document-review-template','/api/v1/release-ledger/document-review-build',
                      '/api/v1/release-ledger/review-archive-replay','/api/v1/release-ledger/review-package','/api/v1/release-ledger/build',
                      '/api/v1/office-format-triage/mapping-candidates',
-                     '/api/v1/office-format-triage/manual-instruction','/api/v1/office-format-triage/manual-observation'):
+                     '/api/v1/office-format-triage/manual-instruction','/api/v1/office-format-triage/manual-observation',
+                     '/api/v1/plan-compiler/order/import-preview'):
             mib=LIMIT_PROBES[path]
             if use_proxy:boundaries[path]=proxy_accepts_declared_boundary(path,mib)
             else:

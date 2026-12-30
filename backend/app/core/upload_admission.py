@@ -22,6 +22,7 @@ ROUTE_LIMITS = {
     '/api/v1/coordination': 54*MIB,
     '/api/v1/cad-revision': 72*MIB,
     '/api/v1/plan-compiler': 68*MIB,
+    '/api/v1/plan-compiler/order/import-preview': 3*MIB,
     # Native stationery adds up to 15 MiB; repeated native reissue takes
     # previous 48 MiB ZIP + two independently bounded 60 MiB IFC versions +
     # 15 MiB stationery + 2 MiB manifest and multipart overhead.

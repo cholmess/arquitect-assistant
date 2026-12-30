@@ -233,6 +233,7 @@ jobs:
         if: matrix.group == 'coordination-ifc'
         run: |
           python scripts/smoke_coordination.py
+          python scripts/smoke_imported_change_order.py
           python scripts/smoke_ifc_products.py
           python scripts/smoke_ifc_product_delta.py
           python scripts/smoke_ifc_closure_verification.py
