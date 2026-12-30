@@ -44,7 +44,8 @@ OBJECTS=[
 ]
 
 
-def make_ifc():
+def make_ifc(revision="A"):
+    if revision not in ("A","B"):raise ValueError("Explicit synthetic revision A or B required.")
     import ifcopenshell
     import ifcopenshell.api
     import numpy as np
@@ -75,7 +76,11 @@ def make_ifc():
     for n,(x,y,l,w,a) in enumerate(WALLS,1):solid("AR","IfcWall",f"DEMO-W{n:02}",x,y,l,w,a,0,2.8)
     # Authored electricity-themed decorative square icons on the demonstration
     # plane; no cables, routing, elevation assessment or installation meaning.
-    for tag,x,y,l,w in MARKERS:solid("EL","IfcLightFixture",tag,x,y,l,w,0,.1,.07)
+    for tag,x,y,l,w in MARKERS:
+        # Revision B is independently authored by this fixture generator,
+        # not a mutation or auto-reissue of prior source/native output.
+        if revision=="B" and tag=="DEMO-L03":x+=1.0
+        solid("EL","IfcLightFixture",tag,x,y,l,w,0,.1,.07)
     for tag,x,y,l,w in OBJECTS:solid("EQ","IfcFurnishingElement",tag,x,y,l,w,0,.1,.6)
     for rel in f.by_type("IfcRelContainedInSpatialStructure"):
         rel.RelatedElements=sorted(rel.RelatedElements,key=lambda e:e.id())
@@ -125,8 +130,8 @@ def make_template():
     finally:ezdxf.options.write_fixed_meta_data_for_testing=old
 
 
-def files():
-    source,storey,rows=make_ifc();template,request,placement=make_template()
+def files(revision="A"):
+    source,storey,rows=make_ifc(revision);template,request,placement=make_template()
     specs=[("AR","architecture-cut","arquitectura","A-101","PLANTA FICTICIA"),("EL","decorative-electrical-markers","electricidad","E-101","MARCADORES FICTICIOS"),
            ("EQ","decorative-furnishing-objects","otra","Q-101","OBJETOS FICTICIOS")]
     choices=[]
@@ -135,7 +140,7 @@ def files():
               "mode":"section" if vid=="AR" else "projection","plane_z":1.2,"band_bottom":0,
               "band_top":3 if vid=="AR" else 1.2,"selected_occurrences":[r["occurrence"] for r in rows[vid]],
               "context_view_ids":[] if vid=="AR" else ["AR"],
-              "sheet":{"level":"NIVEL 1","discipline":palette,"sheet_id":sid,"title":title,"revision":"DEMO-R0","date":"2000-01-01","prepared_by":"Synthetic operator"},
+              "sheet":{"level":"NIVEL 1","discipline":palette,"sheet_id":sid,"title":title,"revision":"DEMO-R1" if revision=="B" and vid=="EL" else "DEMO-R0","date":"2000-01-01","prepared_by":"Synthetic operator"},
               "literal_tag_labels":[{"occurrence":r["occurrence"],"tag":r["literal_tag"],
                                      "placement":{"mode":"bbox_center_offset","offset_m":[-.3,.65]},"height_m":.12}
                                      for r in rows[vid]] if vid!="AR" else []}
@@ -168,16 +173,19 @@ láminas, recibos ni aprobación. Usar el flujo nativo existente y revisar
 el plan exacto antes de otra confirmación explícita. Siempre conservar
 el aviso FICTICIO / NO CONSTRUIR y BORRADOR DOCUMENTAL.
 """
+    if revision=="B":
+        index["synthetic_revision"]="B"
+        brief+="\n**Revisión B:** nueva fuente ficticia creada independientemente, marcador DEMO-L03 desplazado +1 m en X; EL declara revisión DEMO-R1. Los demás sólidos, IDs, fuentes de marco y decisiones de lámina se mantienen. No implica autorización de reemisión ni copia anterior.\n"
     return {MODEL:source,TEMPLATE:template,"SOURCE-INDEX.json":work.canonical(index),"LEEME.md":brief.encode("utf-8")}
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--out",required=True,type=Path)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--out",required=True,type=Path);p.add_argument("--revision",choices=("A","B"),default="A")
     a=p.parse_args()
     try:
         import os
         check=destination(a.out,work.require);os.close(check)
-        write_new_private_dir(a.out,files())
+        write_new_private_dir(a.out,files(a.revision))
     except (ValueError,OSError,TypeError,KeyError) as exc:p.exit(1,"Demo generation refused: "+str(exc)[:240]+"\n")
     print("Original fictional inputs only; no plan, native drafts, confirmation or approval.")
 
