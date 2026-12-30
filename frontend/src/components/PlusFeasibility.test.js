@@ -1,6 +1,6 @@
 import React from 'react';
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
-import {MemoryRouter,Routes,Route,useLocation} from 'react-router-dom';
+import {MemoryRouter,Routes,Route,useLocation,Link} from 'react-router-dom';
 import {createHash} from 'crypto';
 import {TextDecoder as NodeDecoder,TextEncoder as NodeEncoder} from 'util';
 import fs from 'fs';
@@ -22,7 +22,7 @@ function response(text,header=SHA(text)){
  return {ok:true,status:200,headers:{get:k=>k.toLowerCase()==='x-plus-report-sha256'?header:k.toLowerCase()==='content-length'?String(bytes.byteLength):k.toLowerCase()==='content-type'?'application/json':null},body:{getReader:()=>({read:async()=>done?{done:true}:(done=true,{done:false,value:bytes}),cancel:async()=>{},releaseLock:()=>{}})}};
 }
 function Destination(){const loc=useLocation();return <pre data-testid="destination">{JSON.stringify(loc.state)}</pre>;}
-function setup(){return render(<MemoryRouter initialEntries={['/plus']}><Routes><Route path="/plus" element={<PlusFeasibility/>}/><Route path="/proyectos" element={<Destination/>}/></Routes></MemoryRouter>);}
+function setup(){return render(<MemoryRouter initialEntries={['/plus']}><Link to="/proyectos">Cartera</Link><Link to="/plus">Volver a Plus</Link><Routes><Route path="/plus" element={<PlusFeasibility/>}/><Route path="/proyectos" element={<Destination/>}/></Routes></MemoryRouter>);}
 const demo=()=>fireEvent.click(screen.getByRole('button',{name:'Cargar ejemplo ficticio'}));
 const evaluate=()=>fireEvent.click(screen.getByRole('button',{name:'Evaluar supuestos declarados'}));
 beforeAll(()=>{
@@ -31,7 +31,7 @@ beforeAll(()=>{
  Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,bytes)=>Uint8Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()).buffer}}});
 });
 beforeEach(()=>{global.fetch=jest.fn();});
-afterEach(()=>jest.restoreAllMocks());
+afterEach(()=>{jest.restoreAllMocks();window.history.replaceState(null,'','/');});
 
 test('real fictional request has exact backend raw hash, and valid negative reference coordinates remain explicit',async()=>{
  const f=fictionalPlusForm(),request=plusRequest(f);
@@ -194,4 +194,56 @@ test('new evaluation of the same bytes never inherits download or acknowledgment
  evaluate();result=await screen.findByRole('region',{name:'Resultado del escenario'});
  expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(true);
  expect(within(result).getByRole('checkbox',{name:/Confirmo que guardé el JSON exacto/}).checked).toBe(false);
+});
+
+test('global Cartera navigation cancels without losing exact current report, then accepted exit clears it on return',async()=>{
+ window.history.replaceState(null,'','/plus');
+ const confirm=jest.spyOn(window,'confirm').mockReturnValue(false);
+ global.fetch=jest.fn(async()=>response(raw('ready')));setup();demo();evaluate();
+ const result=await screen.findByRole('region',{name:'Resultado del escenario'});
+ const unload=new Event('beforeunload',{cancelable:true});window.dispatchEvent(unload);expect(unload.defaultPrevented).toBe(true);
+ fireEvent.click(screen.getByRole('link',{name:'Cartera'}),{button:0,detail:0});
+ expect(confirm).toHaveBeenCalledTimes(1);expect(screen.queryByTestId('destination')).toBeNull();
+ expect(screen.getByLabelText(/Nombre del escenario/).value).toBe('Strip center ficticio');
+ Object.defineProperty(URL,'createObjectURL',{configurable:true,value:jest.fn(()=> 'blob:plus-test')});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:jest.fn()});
+ jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ fireEvent.click(within(result).getByRole('button',{name:'Descargar informe JSON exacto'}));
+ expect(Buffer.from(await readFile(URL.createObjectURL.mock.calls[0][0])).toString('utf8')).toBe(raw('ready'));
+ // A download request alone is not acknowledgment.
+ confirm.mockReturnValue(true);fireEvent.click(screen.getByRole('link',{name:'Cartera'}));
+ expect(confirm).toHaveBeenCalledTimes(2);expect(screen.getByTestId('destination')).toBeTruthy();
+ fireEvent.click(screen.getByRole('link',{name:'Volver a Plus'}));
+ expect(screen.getByLabelText(/Nombre del escenario/).value).toBe('');expect(screen.queryByRole('region',{name:'Resultado del escenario'})).toBeNull();
+});
+test('frozen-only comparison survives resetting scenario and still warns; mutation revokes previous acknowledgment',async()=>{
+ window.history.replaceState(null,'','/plus');const confirm=jest.spyOn(window,'confirm').mockReturnValue(false);
+ global.fetch=jest.fn(async()=>response(raw('ready')));setup();demo();evaluate();
+ const result=await screen.findByRole('region',{name:'Resultado del escenario'});
+ Object.defineProperty(URL,'createObjectURL',{configurable:true,value:jest.fn(()=> 'blob:plus-test')});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:jest.fn()});
+ jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ fireEvent.click(within(result).getByRole('button',{name:'Descargar informe JSON exacto'}));
+ const ack=within(result).getByRole('checkbox',{name:/Confirmo que guardé el JSON exacto/});fireEvent.click(ack);expect(ack.checked).toBe(true);
+ let unload=new Event('beforeunload',{cancelable:true});window.dispatchEvent(unload);expect(unload.defaultPrevented).toBe(false);
+ fireEvent.change(screen.getByLabelText('Alternativa del informe actual'),{target:{value:'0'}});
+ fireEvent.click(screen.getByRole('button',{name:'Agregar alternativa congelada'}));
+ await screen.findByRole('table',{name:/Comparación congelada: Ejemplos ficticios/});
+ await waitFor(()=>expect(ack.checked).toBe(false));
+ expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Nuevo escenario vacío'}));
+ expect(screen.getByLabelText(/Nombre del escenario/).value).toBe('');
+ fireEvent.click(screen.getByRole('link',{name:'Cartera'}));
+ expect(confirm).toHaveBeenCalledTimes(1);expect(screen.getByRole('table',{name:/Comparación congelada: Ejemplos ficticios/})).toBeTruthy();
+ confirm.mockReturnValue(true);fireEvent.click(screen.getByRole('link',{name:'Cartera'}));fireEvent.click(screen.getByRole('link',{name:'Volver a Plus'}));
+ expect(screen.queryByRole('table',{name:/Comparación congelada: Ejemplos ficticios/})).toBeNull();
+});
+test('empty and explicitly acknowledged scenario have no global link warning, contextual Prepare remains separate',async()=>{
+ window.history.replaceState(null,'','/plus');const confirm=jest.spyOn(window,'confirm').mockReturnValue(false);
+ global.fetch=jest.fn(async()=>response(raw('ready')));setup();
+ fireEvent.click(screen.getByRole('link',{name:'Cartera'}));expect(confirm).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('link',{name:'Volver a Plus'}));demo();evaluate();
+ const result=await screen.findByRole('region',{name:'Resultado del escenario'});
+ Object.defineProperty(URL,'createObjectURL',{configurable:true,value:jest.fn(()=> 'blob:plus-test')});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:jest.fn()});
+ jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ fireEvent.click(within(result).getByRole('button',{name:'Descargar informe JSON exacto'}));fireEvent.click(within(result).getByRole('checkbox',{name:/Confirmo que guardé el JSON exacto/}));
+ fireEvent.click(screen.getByRole('link',{name:'Cartera'}));expect(confirm).not.toHaveBeenCalled();expect(screen.getByTestId('destination').textContent).toBe('null');
 });

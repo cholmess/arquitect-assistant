@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Divider,Paper,Stack,TextField,Typography} from '@mui/material';
 import {MAX_FROZEN_SCENARIOS,selectableRows,freezeScenario,addFrozenScenario,withdrawFrozenScenarios} from './plusScenarioComparisonModel';
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:2});
@@ -29,10 +29,13 @@ function Group({label,entries,onRemove}){
   </Box>
  </Stack>;
 }
-export default function PlusScenarioComparison({currentResult=null,csvImportId=null,withdrawal=null}){
+export default function PlusScenarioComparison({currentResult=null,csvImportId=null,withdrawal=null,onFrozenChange}){
  const [entries,setEntries]=useState([]),[selection,setSelection]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const live=useRef({currentResult,csvImportId,withdrawal}),stored=useRef([]),chosen=useRef(''),version=useRef(0),pending=useRef(null),lastWithdrawal=useRef(null),mounted=useRef(true);
  live.current={currentResult,csvImportId,withdrawal};
+ // Every actual list mutation revokes any earlier exit acknowledgment, even
+ // if an alternative is later replaced by another at the same count.
+ useLayoutEffect(()=>{onFrozenChange?.(entries.length);},[entries,onFrozenChange]);
  const resetSelection=useCallback(()=>{version.current++;pending.current=null;chosen.current='';setSelection('');setBusy(false);setError('');},[]);
  useEffect(()=>{resetSelection();},[currentResult,csvImportId,resetSelection]); // Old report choice never survives a new result.
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;version.current++;pending.current=null;stored.current=[];};},[]);

@@ -162,6 +162,30 @@ def run():
             assert summary["schema"]=="edivetra-plus-frozen-comparison-summary/v1" and summary["professional_approval"] is False
             assert len(summary["rows"])==2 and [e["rowIndex"] for e in summary["rows"]]==[0,1]
             assert all(e["sourceStatus"]=="synthetic" and len(e["rawSha"])==64 and "bytes" not in e for e in summary["rows"])
+            # Global navbar must not silently discard an exact report or frozen alternatives.
+            current=page.get_by_role("region",name="Resultado del escenario")
+            with page.expect_download() as before_dl:current.get_by_role("button",name="Descargar informe JSON exacto").click()
+            before_report=Path(before_dl.value.path()).read_bytes()
+            assert before_report==frozen_raw
+            before_storage=page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])
+            dialogs=[]
+            def cancel_exit(d):dialogs.append(d.message);d.dismiss()
+            page.once("dialog",cancel_exit)
+            page.get_by_role("link",name="Cartera",exact=True).press("Enter")
+            assert dialogs and "sólo existen en memoria" in dialogs[-1]
+            assert page.url.endswith("/plus") and comparison.get_by_text("2 de 6 alternativas.",exact=False).count()==1
+            with page.expect_download() as after_dl:current.get_by_role("button",name="Descargar informe JSON exacto").click()
+            assert Path(after_dl.value.path()).read_bytes()==before_report
+            assert page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])==before_storage
+            def accept_exit(d):dialogs.append(d.message);d.accept()
+            page.once("dialog",accept_exit)
+            page.get_by_role("link",name="Cartera",exact=True).click()
+            page.wait_for_url("**/proyectos")
+            assert len(dialogs)==2 and page.evaluate("([a,b])=>[localStorage.getItem(a),localStorage.getItem(b)]",[V1,V2])==before_storage
+            page.get_by_role("link",name="Plus experimental").click()
+            page.get_by_label("Nombre del escenario").wait_for()
+            assert page.get_by_label("Nombre del escenario").input_value()=="" and comparison.get_by_text("0 de 6 alternativas.",exact=False).count()==1
+            assert current.count()==0 and len(requests)==7
             # Fictitious scenario on actual Python evaluator, exact download, manual project only.
             def evaluate_project(name=None):
                 page.get_by_role("button",name="Cargar ejemplo ficticio").click()

@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {Alert,Box,Button,Checkbox,Chip,Divider,FormControlLabel,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {emptyPlusForm,fictionalPlusForm,emptyFinancial,SITE_CHOICES,plusRequest,readPlusResponse} from './plusFeasibilityModel';
@@ -10,6 +10,7 @@ import PlusRetailLayout from './PlusRetailLayout';
 import PlusRasterContext from './PlusRasterContext';
 import PlusScenarioComparison from './PlusScenarioComparison';
 import PlusPolygonScenario from './PlusPolygonScenario';
+import {hasTransientPlusDraft,usePlusLossGuard} from './plusNavigationGuard';
 import './PlusFeasibility.css';
 
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
@@ -152,7 +153,8 @@ function Results({result,onDownload,onPrepare,downloadRequested,acknowledged,onA
 export default function PlusFeasibility(){
  const navigate=useNavigate();
  const [form,setForm]=useState(()=>emptyPlusForm()),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[result,setResult]=useState(null),[withdrawalEvent,setWithdrawalEvent]=useState(null);
- const [candidateFacts,setCandidateFacts]=useState(null),[downloadRequestedFor,setDownloadRequestedFor]=useState(null),[acknowledged,setAcknowledged]=useState(false);
+ const [candidateFacts,setCandidateFacts]=useState(null),[downloadRequestedFor,setDownloadRequestedFor]=useState(null),[acknowledged,setAcknowledged]=useState(false),[frozenCount,setFrozenCount]=useState(0);
+ const frozenChanged=useCallback(count=>{setFrozenCount(count);setAcknowledged(false);},[]);
  const epoch=useRef(0),abort=useRef(null),mounted=useRef(true),loading=useRef(false),csvScope=useRef(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;abort.current?.abort();};},[]);
  function invalidate(){epoch.current++;abort.current?.abort();abort.current=null;loading.current=false;setBusy(false);setResult(null);setDownloadRequestedFor(null);setAcknowledged(false);setError('');setNotice('');}
@@ -201,6 +203,9 @@ export default function PlusFeasibility(){
  }
  const source=form.site.source_status;
  const resultCurrent=!!result&&result.epoch===epoch.current&&!busy;
+ const lossAcknowledged=resultCurrent&&downloadRequestedFor===result&&acknowledged;
+ const warnLoss=hasTransientPlusDraft(form,resultCurrent?result:null,frozenCount)&&!lossAcknowledged;
+ usePlusLossGuard(warnLoss);
  function download(){
   if(!resultCurrent)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-escenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setDownloadRequestedFor(result);setAcknowledged(false);
  }
@@ -217,6 +222,7 @@ export default function PlusFeasibility(){
    <Typography variant="caption">El ejemplo reemplaza los campos actuales con valores inventados. No representa un terreno real ni precios de mercado.</Typography>
   </Stack></Paper>
   <Alert severity="warning">Piloto independiente del flujo de producción de planos. No descubre terrenos ni consulta mapas en vivo, precios, demanda, ventas, CIP o normativa. La imagen aérea histórica de referencia no corresponde a candidatos ni acredita condiciones actuales. La comparación usa solo candidatos declarados; las muestras censal y de nodos de Metro son referencias independientes y limitadas. No valida disponibilidad, rentabilidad, cumplimiento ni factibilidad profesional. Los datos son explícitos; no se guardan en el navegador ni se consultan servicios externos desde este formulario.</Alert>
+  {warnLoss&&<Alert severity="warning">El escenario rectangular, su informe y las comparaciones congeladas sólo existen en memoria. Los enlaces internos que salen de Plus avisan antes de abandonar estos datos; el navegador puede advertir al recargar o cerrar. El historial o las navegaciones programáticas pueden perderlos sin aviso. Guarda por separado los informes JSON exactos; el resumen de comparación no los contiene.</Alert>}
   <PlusCandidateScreen onChoose={chooseSite} onWithdrawImported={withdrawImported} onCandidateChanged={id=>setCandidateFacts(prev=>id===null||prev?.id===id?null:prev)}/>
   <Paper component="section" variant="outlined" sx={{p:{xs:1.5,sm:2}}}><PlusHistoricalAerial/></Paper>
   <PlusPolygonScenario/>
@@ -267,7 +273,7 @@ export default function PlusFeasibility(){
    </Stack>
   </Box>
   {resultCurrent&&<Results result={result} onDownload={download} onPrepare={prepare} downloadRequested={downloadRequestedFor===result} acknowledged={acknowledged} onAcknowledge={setAcknowledged}/>}
-  <PlusScenarioComparison currentResult={resultCurrent?result:null} csvImportId={csvScope.current} withdrawal={withdrawalEvent}/>
+  <PlusScenarioComparison currentResult={resultCurrent?result:null} csvImportId={csvScope.current} withdrawal={withdrawalEvent} onFrozenChange={frozenChanged}/>
   {resultCurrent&&result.report.status==='scenario_ready'&&<PlusRetailLayout geometry={result.report.geometry.assumptions} scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}
   {resultCurrent&&result.report.status==='scenario_ready'&&result.report.site.source_status==='operator_declared'&&<PlusRasterContext scenarioEnvelope={result.report.geometry} sourceStatus={result.report.site.source_status} scenarioKey={result.rawSha}/>}
  </Stack>;
