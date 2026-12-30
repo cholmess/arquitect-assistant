@@ -1,8 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
-import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Divider,FormControl,FormControlLabel,LinearProgress,Paper,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
+import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Divider,FormControl,FormControlLabel,LinearProgress,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
 import {Link} from 'react-router-dom';
 import NativePartialOperatorGuide from './NativePartialOperatorGuide';
+import './ReleaseCase.css';
 
 // Handoffs are explicit transient session choices or manual downloads/uploads.
 // Preparation marks never approve or submit a step.
@@ -53,20 +54,20 @@ const ASSET_GROUPS=[
 ];
 function StageCard({id,index,marked,onMark,full,sessionLinked=null}){
   const stage=TOOLS[id], isHuman=id==='human';
-  return <Paper component="section" aria-label={stage.title} variant="outlined" sx={{p:{xs:2,sm:2.5},borderColor:isHuman?'warning.main':'divider'}}>
+  return <Box component="section" aria-label={stage.title} className={'release-case-stage'+(isHuman?' release-case-stage-human':'')}>
     <Stack spacing={1.5}>
       <Stack direction="row" alignItems="flex-start" spacing={1.5}>
-        <Box aria-hidden="true" sx={{minWidth:34,height:34,borderRadius:1.5,bgcolor:isHuman?'#fff0d7':'#e9f0f7',color:isHuman?'#8a5100':'#173b60',display:'grid',placeItems:'center',fontWeight:700}}>{index+1}</Box>
+        <Box aria-hidden="true" className="release-case-stage-number">{String(index+1).padStart(2,'0')}</Box>
         <Box sx={{flex:1}}>
           <Typography component="h3" variant="h6">{id==='ifc'&&!full?'Evidencia IFC':stage.title}</Typography>
           <Typography color="text.secondary" variant="body2">{stage.description}</Typography>
         </Box>
       </Stack>
-      <Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'minmax(0,1fr) minmax(0,1fr)'},gap:1.5}}>
-        <Box sx={{p:1.5,bgcolor:'#f6f8fb',borderRadius:1}}><Typography variant="overline" color="text.secondary">Necesitas</Typography><Typography variant="body2">{stage.input}</Typography></Box>
-        <Box sx={{p:1.5,bgcolor:'#f0f6fb',borderRadius:1}}><Typography variant="overline" color="text.secondary">Resultado que guardas</Typography><Typography variant="body2">{stage.output}</Typography></Box>
+      <Box className="release-case-stage-spec">
+        <Box><Typography variant="overline" color="text.secondary">Necesitas</Typography><Typography variant="body2">{stage.input}</Typography></Box>
+        <Box><Typography variant="overline" color="text.secondary">Resultado que guardas</Typography><Typography variant="body2">{stage.output}</Typography></Box>
       </Box>
-      <Typography color="text.secondary" variant="body2"><strong>Alcance:</strong> {stage.boundary}</Typography>
+      <Typography className="release-case-boundary" color="text.secondary" variant="body2"><strong>Alcance:</strong> {stage.boundary}</Typography>
       <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={1}>
         {stage.actions.map(([label,path],i)=><Button key={path} component={Link} to={path} variant={i===0&&!isHuman?'contained':'outlined'} sx={{alignSelf:{sm:'flex-start'}}}>{label}</Button>)}
       </Stack>
@@ -77,7 +78,7 @@ function StageCard({id,index,marked,onMark,full,sessionLinked=null}){
       </Box>}
       {isHuman&&<Chip color="warning" label="Contenido: revisión humana pendiente" sx={{alignSelf:'flex-start',maxWidth:'100%'}}/>}
     </Stack>
-  </Paper>;
+  </Box>;
 }
 export default function ReleaseCase(){
   const release=useReleaseSession();const [demoBusy,setDemoBusy]=useState(false),[demoError,setDemoError]=useState('');
@@ -112,46 +113,48 @@ export default function ReleaseCase(){
   }[mode]||[...fullNextSession,fullNextLabel];
   const selectedLinked=selected.required.filter(id=>linked[id]).length;
   const showLedgerContext=mode==='full'||mode==='ledger';
-  return <Stack spacing={{xs:1.5,sm:2}}>
-    <Paper id="inicio-flujo" sx={{p:{xs:2,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}>
-      <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
-      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>{nativeMode?'De un IFC a un borrador parcial revisable':'De una decisión declarada a un expediente revisable'}</Typography>
-      <Typography sx={{color:'#c7d8e9',maxWidth:780}}>{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza registros y verifica la entrega con evidencia.'}</Typography>
+  return <Box className="release-case">
+    <Box component="header" id="inicio-flujo" className="release-case-hero">
+      <Typography variant="overline" className="release-case-kicker">Flujo de trabajo · control documental</Typography>
+      <Typography component="h1" variant="h4" className="release-case-title" gutterBottom>{nativeMode?'De un IFC a un borrador parcial revisable':'De una decisión declarada a un expediente revisable'}</Typography>
+      <Typography color="text.secondary">{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza registros y verifica la entrega con evidencia.'}</Typography>
       {activeSession&&!needsDemoInputs&&!nativeMode&&<Box sx={{mt:2}} aria-live="polite">
-        <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · {mode==='full'?'siguiente paso':'alcance elegido'}</Typography>
+        <Typography color="text.secondary" variant="caption">Sesión: {activeSession.name} · {mode==='full'?'siguiente paso':'alcance elegido'}</Typography>
         <Typography fontWeight={700}>{scopeNext[2]}</Typography>
       </Box>}
-      {!activeSession&&release&&<Typography variant="caption" display="block" sx={{color:'#c7d8e9',mt:.5}}>Sin sesión de entrega. Archivos en memoria, sólo por elección explícita.</Typography>}
-      {firstDemo&&<Typography sx={{color:'#c7d8e9',mt:1}} variant="body2">Ejemplo con archivos ficticios, sin datos propios ni proyecto.</Typography>}
+      {!activeSession&&release&&<Typography variant="caption" display="block" color="text.secondary" sx={{mt:.5}}>Sin sesión de entrega. Archivos en memoria, sólo por elección explícita.</Typography>}
+      {firstDemo&&<Typography color="text.secondary" sx={{mt:1}} variant="body2">Ejemplo con archivos ficticios, sin datos propios ni proyecto.</Typography>}
       <Stack direction={{xs:'column',sm:'row'}} spacing={.75} sx={{mt:1.5}}>
-        {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
-        {activeSession&&!needsDemoInputs&&!nativeMode&&<Button ref={nextActionRef} component={Link} to={scopeNext[1]} variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>{scopeNext[0]}</Button>}
-        {nativeMode&&<Button component="a" href="#operador-ifc-parcial" variant="contained" sx={{bgcolor:'#e4effb',color:'#15395c','&:hover':{bgcolor:'#c8e1f5'}}}>Ver operador IFC parcial</Button>}
+        {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} >{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
+        {activeSession&&!needsDemoInputs&&!nativeMode&&<Button ref={nextActionRef} component={Link} to={scopeNext[1]} variant="contained" >{scopeNext[0]}</Button>}
+        {nativeMode&&<Button component="a" href="#operador-ifc-parcial" variant="contained" >Ver operador IFC parcial</Button>}
         {!activeSession&&<Button component={Link} to="/proyectos" variant="outlined" color="inherit">Trabajar con mi proyecto</Button>}
       </Stack>
       <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession&&mode==='full'?'Ver todos los pasos':'Elegir flujo'}</Button>{!nativeMode&&<Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button>}</Stack>
-      {!activeSession&&!nativeMode&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" sx={{color:'#c7d8e9'}}>Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
+      {!activeSession&&!nativeMode&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" color="text.secondary">Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
       {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
       {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
-      {activeSession?.kind==='demo'&&current?.demoInputs&&!nativeMode&&<Typography variant="body2" sx={{mt:1,color:'#c7d8e9'}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
-    </Paper>
+      {activeSession?.kind==='demo'&&current?.demoInputs&&!nativeMode&&<Typography variant="body2" color="text.secondary" sx={{mt:1}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
+    </Box>
     {activeSession&&<ReleaseSessionBanner/>}
     {nativeMode&&activeSession&&<Alert severity="info">El operador IFC parcial es independiente de esta sesión de cierre documental; no consume ni conserva sus tres recibos.</Alert>}
-    <Alert severity="warning">{nativeMode?"Sólo originales autorizados y ocurrencias explícitas. La producción parcial no demuestra integridad de una planta ni sustituye la revisión humana.":"Sólo cambios autorizados. Metadatos no prueban contenido: revisión humana pendiente. No es aprobación profesional."}</Alert>
-    <Paper component="section" id="elegir-flujo" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
-      <Typography component="h2" variant="h6">¿Qué necesitas hacer hoy?</Typography>
+    <Alert className="release-case-rule" severity="warning">{nativeMode?"Sólo originales autorizados y ocurrencias explícitas. La producción parcial no demuestra integridad de una planta ni sustituye la revisión humana.":"Sólo cambios autorizados. Metadatos no prueban contenido: revisión humana pendiente. No es aprobación profesional."}</Alert>
+    <Box className="release-case-layout">
+    <Box component="aside" id="elegir-flujo" className="release-case-scopes">
+      <Typography component="h2" variant="overline" className="release-case-kicker">¿Qué necesitas hacer hoy?</Typography>
       <Typography color="text.secondary" variant="body2" sx={{mb:1.5}}>Selecciona solo el alcance que corresponde a tu trabajo.</Typography>
       <FormControl fullWidth>
         <RadioGroup aria-label="Flujo de trabajo" name="release-case-mode" value={mode} onChange={e=>setMode(e.target.value)}
-          sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))',md:'repeat(3,minmax(0,1fr))'},gap:1}}>
-          {MODES.map(m=><Paper key={m.id} variant="outlined" sx={{borderColor:m.id===mode?'primary.main':'divider',bgcolor:m.id===mode?'#f0f6fb':'background.paper'}}>
-            <FormControlLabel value={m.id} control={<Radio />} sx={{m:0,p:.8,alignItems:'flex-start',width:'100%'}}
-              label={<Box sx={{py:.9,pr:1}}><Typography fontWeight={600}>{m.name}</Typography><Typography variant="body2" color="text.secondary">{m.description}</Typography></Box>}/>
-          </Paper>)}
+          className="release-case-scope-list">
+          {MODES.map(m=><Box key={m.id} className={'release-case-scope'+(m.id===mode?' release-case-scope-selected':'')}>
+            <FormControlLabel value={m.id} control={<Radio />} sx={{m:0,alignItems:'flex-start',width:'100%'}}
+              label={<Box sx={{py:1.25,pr:1}}><Typography className="release-case-scope-name" fontWeight={600}>{m.name}</Typography><Typography variant="body2" color="text.secondary">{m.description}</Typography></Box>}/>
+          </Box>)}
         </RadioGroup>
       </FormControl>
-    </Paper>
-    <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.2}>
+    </Box>
+    <Box className="release-case-workspace">
+    <Box component="section" className="release-case-progress"><Stack spacing={1.2}>
       <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} justifyContent="space-between" spacing={1}>
         <Typography component="h2" variant="h6">{selected.name}</Typography>
         {!activeSession&&total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
@@ -173,17 +176,20 @@ export default function ReleaseCase(){
         <Typography variant="body2" color="text.secondary">{next?'Siguiente archivo por preparar: '+TOOLS[next].title+'.':'Los archivos están marcados como preparados. Verifica sus estados en las herramientas; la revisión profesional sigue pendiente.'}</Typography>
         <Typography variant="caption" color="text.secondary">Las marcas existen solo mientras esta vista está abierta; no validan archivos, no se guardan en el navegador y no significan aprobación.</Typography>
       </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
-    </Stack></Paper>
+    </Stack></Box>
     {selected.steps.map((id,index)=>id==='native'?<NativePartialOperatorGuide key={id} project={activeSession?.kind==='project'?{name:activeSession.name}:null} showReturnLink/>:<StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} sessionLinked={activeSession?!!linked[id]:null}/>)}
-    {!nativeMode&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
+    {!nativeMode&&<Box component="section" className="release-case-references"><Stack spacing={1}>
+      <Typography component="h2" variant="overline" className="release-case-kicker">Verificaciones complementarias</Typography>
       <Typography variant="subtitle1" fontWeight={700}>¿El cambio proviene de un IFC?</Typography>
       <Typography variant="body2" color="text.secondary">Si conservaste el borrador IFC, vuelve a cargar ambas fuentes y el ZIP de cierre para reproducir sus hechos y comprobar las copias emitidas, incluidos atributos DXF declarados. No sustituye la revisión profesional.</Typography>
       <Button component={Link} to="/verificar-cierre-ifc" variant="outlined" sx={{alignSelf:'flex-start'}}>Reverificar origen IFC y copias</Button>
       <Typography variant="subtitle1" fontWeight={700}>¿Reemitiste las láminas PDF?</Typography>
       <Typography variant="body2" color="text.secondary">Vincula un campo de cambio a una caja explícita de una página y contrasta texto nativo con la versión aprobada. Si la evidencia gráfica es ambigua u oculta, queda revisión humana. No se valida el resto del plano.</Typography>
       <Button component={Link} to="/verificacion-campos-pdf" variant="outlined" sx={{alignSelf:'flex-start'}}>Contrastar campos de PDF</Button>
-    </Stack></Paper>}
-    {!nativeMode&&<Paper component="section" id="demo-sintetica" variant="outlined" sx={{p:{xs:2,sm:2.5},scrollMarginTop:12}}>
+    </Stack></Box>}
+    </Box>
+    </Box>
+    {!nativeMode&&<Box component="section" id="demo-sintetica" className="release-case-demo">
       <Stack spacing={1.5}>
         <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
         <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
@@ -222,6 +228,6 @@ export default function ReleaseCase(){
           </Stack></AccordionDetails>
         </Accordion>
       </Stack>
-    </Paper>}
-  </Stack>;
+    </Box>}
+  </Box>;
 }

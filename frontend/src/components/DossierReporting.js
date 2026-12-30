@@ -31,8 +31,8 @@ function Metrics({summary:s}){
     <Box><Stack direction="row" justifyContent="space-between"><Typography variant="subtitle2">Progreso documental requerido</Typography><Typography fontWeight={700}>{progressText(s)}</Typography></Stack>
     {s.progress!==null?<LinearProgress variant="determinate" value={s.progress} aria-label="Progreso documental requerido" sx={{height:8,borderRadius:4,mt:1}}/>:
       <Typography variant="caption" color="text.secondary">No hay requerimientos activos; no se calcula porcentaje.</Typography>}</Box>
-    <Box sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,1fr)',md:'repeat(4,1fr)'},gap:1}}>
-      {metrics.map(([label,n])=><Box key={label} sx={{border:'1px solid',borderColor:'divider',p:1.2,borderRadius:1}}><Typography fontWeight={700} variant="h5">{n}</Typography><Typography variant="caption">{label}</Typography></Box>)}
+    <Box className="studio-metric-register">
+      {metrics.map(([label,n])=><Box key={label} className="studio-metric-cell"><Typography className="studio-metric-value">{n}</Typography><Typography variant="caption">{label}</Typography></Box>)}
     </Box>
     <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow>{['Fecha declarada','Plan requeridos','Evidencia vigente','Revisión vigente','Entrega registrada'].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead><TableBody>
       {[['Hasta corte',s.dueThroughCutoff],['Hasta horizonte',s.dueThroughHorizon]].map(([label,c])=><TableRow key={label}><TableCell>{label}</TableCell><TableCell>{c.planned}</TableCell><TableCell>{c.present}</TableCell><TableCell>{c.reviewed}</TableCell><TableCell>{c.submitted}</TableCell></TableRow>)}

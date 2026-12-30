@@ -9,7 +9,7 @@ export default function ProjectDeliveryPlan({dossier,readOnly=false,onFocusItem}
  const release=useReleaseSession(),plan=deriveWorkPlan(dossier,localCivilDate(),release?.current(),{readOnly});
  if(!plan)return null;
  const {next,summary}=plan;
- return <Paper component="section" aria-label="Plan de trabajo del cambio" variant="outlined" sx={{p:1.5,borderColor:'primary.main'}}>
+ return <Paper component="section" aria-label="Plan de trabajo del cambio" variant="outlined" className="studio-plan">
   <Stack spacing={1}>
    <Typography component="h2" variant="h6">Plan de trabajo · cambio documental</Typography>
    <Typography variant="body2">Objetivo: reunir evidencia revisable de un único cambio autorizado. Plan sugerido por la plantilla elegida y sus estados vigentes, no por inferencia de documentos.</Typography>
@@ -19,7 +19,7 @@ export default function ProjectDeliveryPlan({dossier,readOnly=false,onFocusItem}
     <Chip size="small" label={plan.inSession?plan.entriesCount+' archivos en memoria de esta sesión':'Sin sesión vigente de este proyecto'}/>
    </Stack>
    {(plan.archived||plan.readOnly)?<Alert severity="warning">Proyecto archivado o edición no disponible ahora. No se propone ejecutar acciones desde este plan.</Alert>:
-    next?<Box sx={{p:1.2,bgcolor:'#f0f6fb',borderRadius:1}}>
+    next?<Box className="studio-plan-next">
       <Typography variant="overline" color="text.secondary">Siguiente acción sugerida · {next.action.kind==='item'?'humana':'herramienta verificable'}</Typography>
       <Typography fontWeight={700}>{next.itemTitle||next.title}</Typography>
       <Typography variant="body2">{next.status}. {next.reason}</Typography>

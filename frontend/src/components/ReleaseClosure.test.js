@@ -1,5 +1,6 @@
+import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import ReleaseClosure,{commonUnitCandidates,validCanonicalToken,validClosureLiteral} from './ReleaseClosure';
 
 const reviewed = {
@@ -36,6 +37,14 @@ test('synthetic onboarding requires approval; sends exact role mappings and requ
   expect(checkButton().disabled).toBe(false);
   fireEvent.click(checkButton());
   await screen.findByText('1 cambios propuestos');
+  expect(screen.getByRole('list', { name: 'Etapas del cierre' }).querySelector('[aria-current="step"]')).toHaveTextContent('Revisión');
+  const entry = screen.getByText('FX-01 · modelo · Cuadro de equipos / artefactos').closest('.closure-entry');
+  expect(within(entry).getByText('Autorizado')).toBeVisible();
+  expect(within(entry).getByText('MX-200 (texto)')).toBeVisible();
+  expect(within(entry).getByText('Observado en fuente')).toBeVisible();
+  expect(within(entry).getByText('MX-100 (texto)')).toBeVisible();
+  expect(within(entry).getByText('demo-cuadro.csv · Registro 2 · Modelo')).toBeVisible();
+
   const form = global.fetch.mock.calls[0][1].body;
   expect(form.getAll('files').map(f => f.name)).toEqual(['demo-cuadro.csv', 'demo-presupuesto.csv', 'demo-especificaciones.csv']);
   expect(JSON.parse(form.get('contract')).approved).toBe(true);

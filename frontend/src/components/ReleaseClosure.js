@@ -1,3 +1,4 @@
+import './ReleaseClosure.css';
 import {hasUnsubmittedClosureDraft,useUnsubmittedClosureGuard} from './closureDraftGuard';
 import {verifyGeneratedClosure} from './closureArchiveSource';
 import {closureConfigBytes,downloadConfig} from './agentConfigExport';
@@ -13,7 +14,7 @@ import {parseReleaseJSON} from './releaseConfigJSON';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox,
-  Chip, Dialog, DialogContent, DialogTitle, DialogActions, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField,
+  Dialog, DialogContent, DialogTitle, DialogActions, FormControlLabel, LinearProgress, MenuItem, Paper, Stack, TextField,
   Typography
 } from '@mui/material';
 
@@ -431,19 +432,24 @@ export default function ReleaseClosure() {
     }catch(e){if(epoch===sourceEpoch.current)setError(e.message);}finally{setBusy('');}
   }
 
-  return <Stack spacing={3}>
-    <Box sx={{ p: { xs: 2, sm: 4 }, borderRadius: 3, bgcolor: '#102b47', color: 'white' }}>
-      <Typography variant="overline" sx={{ letterSpacing: 2 }}>Integridad de emisiones · Especialidades</Typography>
-      <Typography variant="h4" gutterBottom>Cierra un cambio en todos sus registros</Typography>
-      <Typography sx={{ color: '#c7d8e9', maxWidth: 760 }}>
+  return <Stack className="closure-workbench" spacing={3}>
+    <Box component="header" className="closure-title">
+      <Typography component="p" className="closure-kicker">Integridad de emisiones / Especialidades</Typography>
+      <Typography component="h1" variant="h4">Cierra un cambio en todos sus registros</Typography>
+      <Typography className="closure-intro">
         Aplica un cambio literal previamente autorizado a registros independientes. Revisa cada dependencia y genera copias verificadas sin alterar las fuentes ni decidir equivalencias técnicas.
       </Typography>
+      <ol className="closure-index" aria-label="Etapas del cierre">
+        <li aria-current={!contract.approved?'step':undefined}><span>01</span> Decisión autorizada <small>{contract.approved?'Declarada':'Pendiente'}</small></li>
+        <li aria-current={contract.approved&&!result?'step':undefined}><span>02</span> Fuentes y mapeos <small>{roles.length?roles.filter(r=>artifacts[r].file).length+'/'+roles.length+' fuentes':'Por definir'}</small></li>
+        <li aria-current={result?'step':undefined}><span>03</span> Revisión <small>{result?(blocked?'Bloqueada':'Disponible'):'Sin verificar'}</small></li>
+      </ol>
     </Box>
     <ReleaseSessionBanner/>
     {unsubmittedDraft&&<Alert severity="warning">Borrador manual no enviado: estos campos y selecciones no se guardan. Salir, usar el historial o recargar puede perderlos. Los enlaces de navegación internos avisan antes de salir; no se conservan originales ni valores automáticamente.</Alert>}
     <Alert severity="info">Alcance: CSV UTF-8, celdas escalares XLSX y tablas directas EETT DOCX verificables, un archivo por rol. Fórmulas, revisiones, protecciones o dependencias no verificadas producen instrucciones manuales. No se infiere texto libre. DXF nativo: solo atributos de equipo literales declarados, visibles por flags y capa; no modifica geometría, modelos ni PDF, no efectúa cálculos ni certifica aprobación profesional.</Alert>
-    <Paper variant="outlined" sx={{p:2}}><Stack spacing={1}>
-      <Typography variant="h6">Opcional · reutiliza el mapeo de tu oficina</Typography>
+    <Paper className="closure-office-profile" variant="outlined" sx={{p:2}}><Stack spacing={1}>
+      <Typography component="h2" variant="subtitle1">Opcional · reutiliza el mapeo de tu oficina</Typography>
       <Typography variant="body2">Si es tu primer cierre, pasa directamente al paso 1. Si ya tienes un cierre verificado de la misma plantilla, puedes reutilizar sus campos; o inspeccionar una fuente en solo lectura. Aplicar una propuesta reemplaza los mapeos y borra el contrato, la aprobación y la revisión actuales.</Typography>
       <Button variant="outlined" disabled={!!busy} onClick={()=>setProfileOpen(true)}>Abrir perfil reutilizable de oficina</Button>
       {profileBinding&&<Alert severity={profileBinding.stale?'warning':'info'}>
@@ -456,8 +462,8 @@ export default function ReleaseClosure() {
       <DialogContent><OfficeMappingProfile disabled={!!busy} sessionClosure={release?.state.entries.closure} onApplyMappings={applyProfileMappings}/></DialogContent>
       <DialogActions><Button onClick={closeProfile}>Cerrar y continuar con el contrato</Button></DialogActions>
     </Dialog>
-    <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
-      <Typography variant="h6">1. Declara el cambio aprobado</Typography>
+    <Paper component="section" className="closure-stage" variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+      <Typography component="h2" variant="h6" className="closure-stage-title">1. Declara el cambio aprobado</Typography>
       <Typography color="text.secondary">Declara los identificadores y valores exactos de la decisión autorizada y todos los registros que deben reflejarla. Si el cambio es técnico, requiere autorización del profesional competente; un cambio sólo documental requiere autorización del responsable de esa documentación. No reemplaza ninguna aprobación técnica exigible.</Typography>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
         <TextField fullWidth label="Responsable que autorizó el cambio" error={!!contract.approved_by&&!validClosureLiteral(contract.approved_by)} helperText={contract.approved_by&&!validClosureLiteral(contract.approved_by)?literalHint:"Identidad declarada, no autenticada; usa el responsable competente del alcance."} value={contract.approved_by} disabled={!!busy}
@@ -465,7 +471,7 @@ export default function ReleaseClosure() {
         <TextField fullWidth label="Referencia de aprobación" error={!!contract.approval_ref&&!validClosureLiteral(contract.approval_ref)} helperText={contract.approval_ref&&!validClosureLiteral(contract.approval_ref)?literalHint:"Decisión o instrucción autorizada que define los valores y roles exactos."} value={contract.approval_ref} disabled={!!busy}
           onChange={e => changeContract({ approval_ref: e.target.value })} />
       </Stack>
-      {contract.changes.map((ch, i) => <Paper key={i} variant="outlined" sx={{ p: 2 }}><Stack spacing={1.5}>
+      {contract.changes.map((ch, i) => <Paper key={i} className="closure-change" variant="outlined" sx={{ p: 2 }}><Stack spacing={1.5}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography variant="subtitle1">Cambio {i + 1}</Typography>
           {contract.changes.length > 1 && <Button disabled={!!busy} color="error"
@@ -475,20 +481,20 @@ export default function ReleaseClosure() {
           <TextField fullWidth label={'ID de equipo ' + (i + 1)} error={!!ch.id&&!validCanonicalToken(ch.id)} helperText={ch.id&&!validCanonicalToken(ch.id)?'ID inválido. '+tokenHint:'Identificador canónico literal, por ejemplo EQ-04.'} value={ch.id} disabled={!!busy} onChange={e => editChange(i, { id: e.target.value })} />
           <TextField fullWidth label={'Campo ' + (i + 1)} error={!!ch.field&&!validCanonicalToken(ch.field)} helperText={ch.field&&!validCanonicalToken(ch.field)?'Campo canónico inválido. '+tokenHint+' Escríbelo explícitamente; no se transforma.':'Identificador canónico, por ejemplo referencia_catalogo; el nombre real de columna se elige en el mapeo.'} value={ch.field} disabled={!!busy} onChange={e => editChange(i, { field: e.target.value })} />
         </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-          <TextField fullWidth label={'Valor anterior ' + (i + 1)} error={!!ch.old&&!validClosureLiteral(ch.old)} helperText={ch.old&&!validClosureLiteral(ch.old)?literalHint:undefined} value={ch.old} disabled={!!busy} onChange={e => editChange(i, { old: e.target.value })} />
-          <TextField fullWidth label={'Valor aprobado ' + (i + 1)} error={!!ch.new&&!validClosureLiteral(ch.new)} helperText={ch.new&&!validClosureLiteral(ch.new)?literalHint:undefined} value={ch.new} disabled={!!busy} onChange={e => editChange(i, { new: e.target.value })} />
+        <Stack className="closure-values" direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <TextField className="closure-before" fullWidth label={'Valor anterior ' + (i + 1)} error={!!ch.old&&!validClosureLiteral(ch.old)} helperText={ch.old&&!validClosureLiteral(ch.old)?literalHint:undefined} value={ch.old} disabled={!!busy} onChange={e => editChange(i, { old: e.target.value })} />
+          <TextField className="closure-after" fullWidth label={'Valor aprobado ' + (i + 1)} error={!!ch.new&&!validClosureLiteral(ch.new)} helperText={ch.new&&!validClosureLiteral(ch.new)?literalHint:undefined} value={ch.new} disabled={!!busy} onChange={e => editChange(i, { new: e.target.value })} />
           <TextField fullWidth label={'Unidad ' + (i + 1)} error={!!ch.unit&&!validClosureLiteral(ch.unit)} helperText={ch.unit&&!validClosureLiteral(ch.unit)?literalHint:undefined} value={ch.unit} disabled={!!busy} onChange={e => editChange(i, { unit: e.target.value })} />
         </Stack>
         <Typography variant="subtitle2">Roles afectados</Typography>
-        {Object.entries(ROLES).map(([role, label]) => <FormControlLabel key={role} label={label}
+        <Box className="closure-roles">{Object.entries(ROLES).map(([role, label]) => <FormControlLabel key={role} label={label}
           control={<Checkbox disabled={!!busy} checked={ch.required_roles.includes(role)} onChange={e => editChange(i, {
             required_roles: e.target.checked ? [...ch.required_roles, role] : ch.required_roles.filter(r => r !== role)
-          })}/>} />)}
+          })}/>} />)}</Box>
       </Stack></Paper>)}
       {!distinctChanges(contract.changes)&&<Alert severity="warning">No repitas un mismo ID y campo canónico en más de un cambio.</Alert>}
       <Button disabled={!!busy || contract.changes.length >= 100} onClick={() => changeContract({ changes: [...contract.changes, emptyChange()] })}>Añadir cambio</Button>
-      <FormControlLabel label="Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada)."
+      <FormControlLabel className="closure-approval" label="Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada)."
         control={<Checkbox checked={contract.approved} disabled={!!busy}
           onChange={e => { setContract(c => ({ ...c, approved: e.target.checked })); clear(); }} />}/>
       <DecisionSourceBinding contract={contract} disabled={!!busy}/>
@@ -503,14 +509,16 @@ export default function ReleaseClosure() {
           </Stack>
         </Stack></AccordionDetails>
       </Accordion>
+      <Box className="closure-examples"><Typography component="h3" className="closure-kicker">Práctica · archivos sintéticos</Typography><Box className="closure-example-actions">
       <Button variant="outlined" disabled={!!busy} onClick={() => loadImport(exampleJSON, true)}>Cargar ejemplo sintético completo</Button>
       <Button variant="outlined" disabled={!!busy} onClick={()=>loadOfficeDemo(false)}>Cargar ejemplo Office: DOCX + XLSX + CSV</Button>
       <Button variant="outlined" disabled={!!busy} onClick={()=>loadOfficeDemo(true)}>Cargar ejemplo Office + DXF nativo</Button>
       {release?.state.demoInputs&&<Button variant="contained" disabled={!!busy} onClick={loadSessionDemo}>Cargar fuentes del ejemplo de esta sesión</Button>}
+      </Box></Box>
       {demo && <Alert severity="warning">Modo ejemplo sintético. No son datos de proyecto ni evidencia de un resultado de producción.</Alert>}
     </Stack></Paper>
-    <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
-      <Typography variant="h6">2. Carga y mapea cada registro</Typography>
+    <Paper component="section" className="closure-stage" variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+      <Typography component="h2" variant="h6" className="closure-stage-title">2. Carga y mapea cada registro</Typography>
       <Typography color="text.secondary">Usa la guía de cada archivo para elegir encabezados o tags, o escribe las etiquetas exactas si ya las conoces. No se infieren mapeos.</Typography>
       <Typography variant="body2" color="text.secondary">Ejemplo: campo del contrato «modelo» → columna local «Descripción»; ID FX-01 → alias local P-01. Si no hay columna de unidad y corresponde al registro, declara la unidad exacta del contrato («texto»). Es sólo un ejemplo de mapeo, no una aprobación.</Typography>
       {commonUnitCandidates(contract.changes,artifacts).map(c=><Box key={c.field}>
@@ -526,8 +534,8 @@ export default function ReleaseClosure() {
         const candidateEmpty=!a.id_column&&required[role].every(f=>!(a.fields[f]?.value_column));
         let preflightMapping=null;try{const m=mappingForRole(role,a);if((m.id_tag||m.id_column)?.trim()&&required[role].every(f=>{const b=m.fields[f];return (b?.value_column||b?.attribute_tag)?.trim()&&(b?.unit_column||b?.unit_tag||b?.fixed_unit)?.trim();})&&(role==='native_dxf'?m.layout.trim()&&m.block.trim():!isXlsx(a)||m.worksheet.trim()))preflightMapping=m;}catch{}
         const preflightTargets=contract.changes.filter(ch=>ch.required_roles.includes(role)).map(ch=>({id:ch.id,field:ch.field}));
-        return <Paper key={role} variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
-          <Typography variant="subtitle1">{ROLES[role]}</Typography>
+        return <Paper key={role} className="closure-source" variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+          <Box className="closure-source-head"><Typography component="h3" variant="subtitle1">{ROLES[role]}</Typography><span className="closure-source-state" data-present={!!a.file}>{a.file?"Fuente seleccionada":"Fuente pendiente"}</span></Box>
           {role==='boq'&&<Typography variant="caption" color="text.secondary">Incluye presupuesto, cubicación o registro tabular de cotización/orden del proveedor si cumple el rol declarado por el contrato.</Typography>}
           <Button variant="outlined" component="label" disabled={!!busy}>{role==='native_dxf'?'Cargar DXF de equipo':'Cargar CSV, XLSX o DOCX'}
             <input hidden type="file" accept={role==='native_dxf'?'.dxf':'.csv,.xlsx,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} aria-label={'Archivo ' + ROLES[role]}
@@ -602,22 +610,27 @@ export default function ReleaseClosure() {
     </Stack></Paper>
     {busy && <Box><LinearProgress/><Typography variant="caption">{busy === 'demo' ? 'Cargando los archivos sintéticos Office…' : busy === 'preview' ? 'Leyendo las fuentes y verificando cada dependencia…' : 'Verificando y generando las copias…'}</Typography></Box>}
     {error && <Alert severity="error">{error}</Alert>}
-    {result && <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
-      <Typography variant="h6">3. Revisa la cobertura y confirma</Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-        <Chip label={result.proposals.length + ' cambios propuestos'} color="primary" />
-        <Chip label={result.coverage.filter(c => c.status === 'already_current').length + ' ya coinciden'} color="success" />
-        <Chip label={result.blockers.length + ' bloqueos'} color={blocked ? 'error' : 'default'} />
-      </Stack>
+    {result && <Paper component="section" className="closure-stage closure-review" variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+      <Typography component="h2" variant="h6" className="closure-stage-title">3. Revisa la cobertura y confirma</Typography>
+      <Box className="closure-statline" aria-label="Resumen de cobertura">
+        <span data-state="proposed">{result.proposals.length + ' cambios propuestos'}</span>
+        <span data-state="already_current">{result.coverage.filter(c => c.status === 'already_current').length + ' ya coinciden'}</span>
+        <span data-state={blocked?'blocked':'neutral'}>{result.blockers.length + ' bloqueos'}</span>
+      </Box>
       {blocked && <Alert severity="error">Emisión bloqueada. Resuelve todos los problemas y verifica nuevamente; no se genera un cierre parcial.</Alert>}
-      <Box sx={{ maxHeight: 500, overflowY: 'auto' }}>
-        {result.coverage.map((c, i) => <Paper key={i} variant="outlined" sx={{ p: 1.5, mb: 1 }}><Stack spacing={0.5}>
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+      <Box className="closure-coverage" sx={{ maxHeight: 500, overflowY: 'auto' }}>
+        {result.coverage.map((c, i) => <Paper key={i} className="closure-entry" variant="outlined" sx={{ p: 1.5, mb: 1 }}><Stack spacing={0.5}>
+          <Stack className="closure-entry-head" direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
             <Typography variant="subtitle2">{c.canonical_id} · {c.field} · {ROLES[c.role]}</Typography>
-            <Chip size="small" label={STATUS[c.status] || c.status} color={c.status === 'proposed' ? 'primary' : c.status === 'already_current' ? 'success' : 'error'} />
+            <span className="closure-status" data-state={c.status}>{STATUS[c.status] || c.status}</span>
           </Stack>
-          <Typography variant="body2">{c.old} → {c.new} ({c.unit}) · Observado: {c.observed ?? 'No verificable'}{c.observed_unit ? ' (' + c.observed_unit + ')' : ''}</Typography>
-          <Typography variant="caption">{c.file || 'Archivo ausente'}{c.format==='dxf'&&c.attribute_handle?' · Layout '+c.layout+' · INSERT '+c.insert_handle+' · ATTRIB '+c.attribute_tag+' ('+c.attribute_handle+')':c.cell_reference ? ' · ' + (c.worksheet ? c.worksheet + '!' : '') + c.cell_reference : c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
+          <Box className="closure-comparison">
+            <Box className="closure-comparison-before"><Typography component="span" variant="caption">Anterior</Typography><Typography variant="body1">{c.old}</Typography></Box>
+            <span className="closure-arrow" aria-hidden="true">→</span>
+            <Box className="closure-comparison-after"><Typography component="span" variant="caption">Autorizado</Typography><Typography variant="body1">{c.new} ({c.unit})</Typography></Box>
+            <Box className="closure-comparison-observed"><Typography component="span" variant="caption">Observado en fuente</Typography><Typography variant="body2">{c.observed ?? 'No verificable'}{c.observed_unit ? ' (' + c.observed_unit + ')' : ''}</Typography></Box>
+          </Box>
+          <Typography className="closure-provenance" variant="caption">{c.file || 'Archivo ausente'}{c.format==='dxf'&&c.attribute_handle?' · Layout '+c.layout+' · INSERT '+c.insert_handle+' · ATTRIB '+c.attribute_tag+' ('+c.attribute_handle+')':c.cell_reference ? ' · ' + (c.worksheet ? c.worksheet + '!' : '') + c.cell_reference : c.record ? ' · Registro ' + c.record + ' · ' + c.column : ''}{c.local_id ? ' · ID local ' + c.local_id : ''}</Typography>
           {c.cell_reason && <Typography variant="caption" color="warning.main">{c.cell_reason}</Typography>}
           {c.proposal_id && hashLabel('Propuesta SHA-256', c.proposal_id)}
         </Stack></Paper>)}
@@ -641,7 +654,7 @@ export default function ReleaseClosure() {
       <Button variant="outlined" disabled={!!busy} onClick={downloadReview}>Descargar informe de revisión e instrucciones</Button>
       <Button variant="outlined" disabled={blocked||!!busy||!configCurrent()} onClick={saveAgentConfig}>Descargar configuración de cierre para agente local</Button>
       <Typography variant="caption">Sólo contrato y mapeos exactos de la revisión vigente, sin originales ni confirmación de ejecución. En el portal local opcional selecciona nuevamente los originales, declara responsable y referencia actuales, revisa roles y confirma orden y plan por separado. La autorización declarada no es firma ni identidad autenticada.</Typography>
-      <FormControlLabel label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
+      <FormControlLabel className="closure-approval" label="Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta."
         control={<Checkbox checked={confirmed} disabled={blocked || !!busy} onChange={e => {setConfirmed(e.target.checked);if(!e.target.checked){sourceEpoch.current++;release?.invalidate('closure');setExported(null);setHandoff(false);setDownloaded(false);}}} />}/>
       {handoffAllowed&&<Alert severity="info">Para continuar con el expediente de esta sesión, conserva explícitamente el ZIP exacto. Descargar solamente una copia no la conserva en la sesión y no adjunta ni aprueba ningún requisito.</Alert>}
       {handoffAllowed&&<Button variant="contained" disabled={blocked||!confirmed||!!busy} onClick={()=>exported?sendExport(true):run('export','both')}>Descargar y conservar ZIP exacto en esta sesión</Button>}

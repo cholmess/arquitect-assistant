@@ -1,3 +1,5 @@
+import StudioProjectRow from './StudioProjectRow';
+import StudioWorkspaceHeader from './StudioWorkspaceHeader';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
@@ -14,8 +16,8 @@ import ExampleProjectOnboarding from './ExampleProjectOnboarding';
 import WorkspaceImportButton from './WorkspaceImportButton';
 import ServerWorkspaceV2Sync from './ServerWorkspaceV2Sync';
 import {saveRemoteFromLocal,assertLocalRemoteBasis} from './workspaceV2RemoteModel';
-import {deriveProject,localCivilDate} from './dossierReportModel';
-import {LOCAL_KEY,SCHEMA,TEMPLATES,editProject,setProjectArchived,saveProject,selectProject,exportWorkspace,importEnvelope,readFile} from './dossierModel';
+import {localCivilDate} from './dossierReportModel';
+import {LOCAL_KEY,SCHEMA,editProject,setProjectArchived,saveProject,selectProject,exportWorkspace,importEnvelope,readFile} from './dossierModel';
 import {V2_LOCAL_KEY,appendWorkspaceExtension,updateWorkspaceV2Base,deleteWorkspaceV2Project,assertWorkspaceV2Forward,importWorkspaceVersioned,exportWorkspaceV2,MAX_V2_BYTES} from './workspaceExtensionsModel';
 import {readLocalV2,saveLocalV2,hasWorkspaceLock,rawRecoveryBackup} from './workspaceV2Storage';
 
@@ -155,12 +157,8 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
  const w=snapshot.body.workspace,selected=w.projects.find(d=>d.project.id===(viewOverride===undefined?w.selectedId:viewOverride)),derived=selected?snapshot.derived.find(x=>x.project.id===selected.project.id&&x.project.createdAt===selected.project.createdAt):null;
  const active=w.projects.filter(d=>!d.project.archivedAt),inactive=w.projects.filter(d=>d.project.archivedAt);
  function projectCard(d){
-  const s=deriveProject(d,localCivilDate()).summary,ext=snapshot.derived.find(x=>x.project.id===d.project.id);
-  return <Paper component="section" aria-label={d.project.name} key={key(d)} variant="outlined" sx={{p:2,minWidth:0}}><Stack spacing={1}>
-   <Typography variant="h6" sx={{overflowWrap:'anywhere'}}>{d.project.name}</Typography><Typography variant="body2" color="text.secondary">{d.project.code||'Sin código'} · {TEMPLATES[d.project.template].label}</Typography>
-   <Typography variant="body2">{s.reviewed}/{s.required} revisados documentales · {s.blockers} bloqueos · {ext?'Historial de extensiones guardado':'Sin extensiones declaradas'}</Typography>
-   <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}><Button variant="contained" disabled={busy} onClick={()=>run(()=>open(d.project.id))}>Abrir proyecto</Button>{!d.project.archivedAt&&<Button disabled={blocked} onClick={()=>setEditing(d.project)}>Editar</Button>}<Button disabled={blocked} onClick={()=>setLife({kind:d.project.archivedAt?'restore':'archive',d})}>{d.project.archivedAt?'Restaurar':'Archivar'}</Button><Button color="error" disabled={blocked} onClick={()=>setLife({kind:'delete',d})}>Eliminar</Button></Stack>
-  </Stack></Paper>;
+  const ext=snapshot.derived.find(x=>x.project.id===d.project.id);
+  return <StudioProjectRow key={key(d)} d={d} openDisabled={busy} mutationDisabled={blocked} onOpen={()=>run(()=>open(d.project.id))} onEdit={()=>setEditing(d.project)} onLife={kind=>setLife({kind,d})} extra={ext?'Historial de extensiones guardado':'Sin extensiones declaradas'}/>;
  }
  async function lifeAction(typed,declared){
   const target=life.d;
@@ -169,12 +167,14 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   setActor(declared);setTab('checklist');
  }
  return <Stack spacing={selected?2.5:{xs:w.projects.length?1.5:.75,sm:2.5}}>
-  <Paper sx={{p:{xs:selected?2.5:w.projects.length?2:1.25,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}><Typography variant="overline" sx={{color:'#c7d8e9'}}>{selected?'Cartera v2 local · historial durable':'Edivetra · Producción y control documental · Cartera v2 local'}</Typography><Typography component="h1" variant="h4" sx={selected?undefined:{fontSize:{xs:"1.5rem",sm:"2.125rem"},lineHeight:{xs:1.25,sm:1.235}}}>{selected?selected.project.name:'Proyectos y expedientes'}</Typography><Typography sx={{color:'#c7d8e9',my:{xs:!selected&&!w.projects.length ? .5:1,sm:1}}}>{selected?'Checklist, dependencias e hitos en un historial local.':'Prepara borradores, actualiza registros y verifica entregas con evidencia, responsables y pendientes claros. La revisión profesional sigue a cargo del equipo.'}</Typography>
-   <Stack direction={{xs:'column',sm:'row'}} spacing={1}>{selected&&<Button variant="outlined" color="inherit" disabled={busy} onClick={()=>run(()=>open(null))}>Volver a cartera</Button>}{selected&&!selected.project.archivedAt&&release&&<Button variant="outlined" color="inherit" disabled={blocked||viewOverride!==undefined} onClick={()=>{try{const current=source.current;if(!current||current.body.workspace.projects.find(p=>p.project.id===current.body.workspace.selectedId)!==selected)throw new Error('El proyecto activo cambió.');release.startProject(selected,{mode:'v2',raw:current.raw,persisted:true,conflict:conflictRef.current});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}<Button variant="contained" disabled={blocked} onClick={()=>setEditing({})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar cartera o proyecto JSON" disabled={blocked} onFile={intake}/>{selected&&<Button component={Link} to="/caso-entrega" variant="outlined" color="inherit">Flujo de entrega</Button>}</Stack>
-  </Paper>
+  <StudioWorkspaceHeader selected={selected} mode="v2">
+   {selected&&<Button variant="text" disabled={busy} onClick={()=>run(()=>open(null))}>Volver a cartera</Button>}
+   {selected&&!selected.project.archivedAt&&release&&<Button variant="contained" disabled={blocked||viewOverride!==undefined} onClick={()=>{try{const current=source.current;if(!current||current.body.workspace.projects.find(p=>p.project.id===current.body.workspace.selectedId)!==selected)throw new Error('El proyecto activo cambió.');release.startProject(selected,{mode:'v2',raw:current.raw,persisted:true,conflict:conflictRef.current});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}
+   <Button variant={selected?'text':'contained'} disabled={blocked} onClick={()=>setEditing({})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar cartera o proyecto JSON" disabled={blocked} onFile={intake}/>{selected&&<Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button>}
+  </StudioWorkspaceHeader>
   <PlusProjectDraftBanner draft={plusDraft} disabled={blocked} onPrepare={()=>{setEditing({plusDraft});onDismissPlus();}} onDismiss={onDismissPlus}/>
   <Stack spacing={1} component="section" aria-label="Estado de guardado">
-   <Stack direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={1}>
+   <Stack className="studio-save-strip" direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={0}>
     <Chip size="small" color={conflict?'error':'info'} label={conflict?'Conflicto: sólo lectura':'Guardado local v2 · no servidor'}/>
     <Typography variant="caption" color="text.secondary">4 MB de metadatos locales, sin archivos fuente ni respaldo remoto automático. Evita equipos compartidos.</Typography>
     <Button size="small" component="a" href="#configuracion-cartera">Configuración y copias locales</Button>
@@ -183,27 +183,27 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
    {legacyChanged&&<Alert severity="warning">Otra pestaña cambió la copia histórica v1. No se incorporó a v2 ni se sobrescribió; compara o exporta por separado.</Alert>}
    {busy&&<LinearProgress aria-label="Guardando cartera v2"/>}{error&&<Alert severity="error">{error}</Alert>}
   </Stack>
-  {!selected?<Stack spacing={w.projects.length?2:{xs:.5,sm:1}}><Typography component="h2" variant={w.projects.length?'h5':'subtitle1'} fontWeight={700}>Cartera de proyectos</Typography>
-   {!w.projects.length&&<Typography color="text.secondary" variant="body2">Aún no hay proyectos</Typography>}
-   {!!active.length&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'minmax(0,1fr)',sm:'repeat(2,minmax(0,1fr))'},gap:1.5}}>{active.map(projectCard)}</Box>}
+  {!selected?<Stack spacing={w.projects.length?2:{xs:.5,sm:1}}><Box className="studio-list-header"><Typography component="h2">Cartera de proyectos</Typography>{!!w.projects.length&&<Typography className="studio-kicker">{active.length+(active.length===1?' activo':' activos')} / {inactive.length+(inactive.length===1?' archivado':' archivados')}</Typography>}</Box>
+   {!w.projects.length&&<Typography className="studio-empty" variant="body2">Aún no hay proyectos</Typography>}
+   {!!active.length&&<Box className="studio-project-list">{active.map(projectCard)}</Box>}
    {w.projects.length>0&&<WorkspaceV2Readiness snapshot={snapshot} onNavigate={navigateReadiness} busy={busy} conflict={conflict}/>}
    <ExampleProjectOnboarding workspace={w} today={localCivilDate()} compact={!w.projects.length} disabled={blocked} onCommit={async(next,expected)=>{if(source.current?.body.workspace!==expected)throw new Error('La cartera cambió.');await applyBase(()=>next);setTab('checklist');}}/>
    <TextField label="Tu nombre declarado" value={actor} onChange={e=>setActor(e.target.value)} sx={{maxWidth:380}}/>
    {PortfolioReporting&&w.projects.length>0&&<PortfolioReporting dossiers={w.projects} onSelectProject={id=>run(()=>open(id))} onSelectApplicability={openApplicability}/>}
    {!!inactive.length&&<><Button onClick={()=>setArchived(!archived)}>{archived?'Ocultar':'Mostrar'} proyectos archivados</Button>{archived&&inactive.map(projectCard)}</>}
   </Stack>:<Stack spacing={2}>
-   <Paper variant="outlined" sx={{p:1.5}}><Typography>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button disabled={blocked} onClick={()=>setEditing(selected.project)}>Editar proyecto</Button>}<Button disabled={blocked} onClick={()=>setLife({kind:selected.project.archivedAt?'restore':'archive',d:selected})}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button color="error" disabled={blocked} onClick={()=>setLife({kind:'delete',d:selected})}>Eliminar</Button></Stack></Paper>
+   <Paper variant="outlined" className="studio-aperture"><Typography>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button disabled={blocked} onClick={()=>setEditing(selected.project)}>Editar proyecto</Button>}<Button disabled={blocked} onClick={()=>setLife({kind:selected.project.archivedAt?'restore':'archive',d:selected})}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button color="error" disabled={blocked} onClick={()=>setLife({kind:'delete',d:selected})}>Eliminar</Button></Stack></Paper>
    <ProjectDeliveryPlan dossier={selected} readOnly={blocked||viewOverride!==undefined} onFocusItem={id=>{
     if(source.current?.body.workspace.projects.find(d=>key(d)===key(selected))!==selected||source.current.body.workspace.selectedId!==selected.project.id||viewOverride!==undefined)return;
     setFocusAction({kind:'workplan',key:key(selected),id});setTab('checklist');
    }}/>
-   <Stack direction={{xs:'column',sm:'row'}} flexWrap="wrap" useFlexGap spacing={1}>{[['checklist','Checklist y evidencias'],...(ProjectReporting?[['report','Tablero, calendario e informes']]:[]),['dependencies','Dependencias'],['milestones','Hitos contractuales']].map(([id,label])=><Button key={id} disabled={busy} variant={tab===id?'contained':'outlined'} onClick={()=>{setFocusAction(null);setTab(id);}}>{label}</Button>)}</Stack>
+   <Stack className="studio-workspace-tabs" direction="row" flexWrap="wrap" useFlexGap spacing={0}>{[['checklist','Checklist y evidencias'],...(ProjectReporting?[['report','Tablero, calendario e informes']]:[]),['dependencies','Dependencias'],['milestones','Hitos contractuales']].map(([id,label])=><Button key={id} disabled={busy} variant={tab===id?'contained':'outlined'} onClick={()=>{setFocusAction(null);setTab(id);}}>{label}</Button>)}</Stack>
    {tab==='checklist'&&<DossierDashboard key={key(selected)+'|'+generation} dossier={selected} initialApplicabilityFilter={focusAction?.kind==='applicability'&&focusAction.projectKey===key(selected)} initialWorkPlanFocus={focusAction?.kind==='workplan'&&focusAction.key===key(selected)?focusAction:null} onChange={editDossier} actor={actor} onActorChange={setActor} readOnly={blocked||!!selected.project.archivedAt} scopeReadOnly={conflict||!lockAvailable||viewOverride!==undefined||!!selected.project.archivedAt}/>}
    {tab==='report'&&<><WorkspaceV2Readiness snapshot={snapshot} scopeProjectId={selected.project.id} onNavigate={navigateReadiness} busy={busy} conflict={conflict}/>{ProjectReporting&&<ProjectReporting dossier={selected} onOpenApplicability={()=>openApplicability(selected.project.id,selected.project.createdAt)}/>}</>}
    {tab==='dependencies'&&<DossierDependencies key={key(selected)+'|'+generation} dossier={selected} initialGraph={derived?.graph||null} durable externalBusy={blocked} focusItemId={focusAction} onGraphChange={(_graph,journal)=>extension(selected,journal,'graph')}/>}
    {tab==='milestones'&&<ContractMilestones key={key(selected)+'|'+generation} dossier={selected} initialRegister={derived?.milestones||null} durable externalBusy={blocked} focusMilestoneId={focusAction} cursorFreshness={derived?.milestoneFreshness||[]} onRegisterChange={(_register,journal)=>extension(selected,journal,'milestones')}/>}
   </Stack>}
-  <Paper id="configuracion-cartera" tabIndex={-1} component="section" aria-label="Configuración y copias locales" variant="outlined" sx={{p:1.5,scrollMarginTop:12}}><Stack spacing={1}>
+  <Paper id="configuracion-cartera" tabIndex={-1} component="section" aria-label="Configuración y copias locales" variant="outlined" className="studio-storage-settings"><Stack spacing={1}>
    <Typography component="h2" variant="h6">Configuración y copias locales</Typography>
    <Alert severity="info">La v1 permanece como copia histórica independiente. No se escribe en ella. No hay sincronización automática ni trabajo colaborativo. Si habilitaste guardado manual remoto, esa copia es independiente; eliminar aquí no la elimina. Exporta la cartera completa y conserva los archivos fuente aparte.</Alert>
    <Stack direction={{xs:'column',sm:'row'}} useFlexGap flexWrap="wrap" spacing={1}>
