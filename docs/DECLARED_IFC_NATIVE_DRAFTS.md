@@ -7,6 +7,8 @@ archive has schema `declared-ifc-native-draft/v1` and distinct paths;
 legacy native reissue must reject it. No route, default activation, source
 rewrite or invented source aliases.
 
+**Start with an original synthetic exercise:** [mixed-native training generator and walkthrough](MIXED_NATIVE_TRAINING.md) creates separate unconfirmed inputs, without source/customer files or prepared draft/receipt.
+
 ## Operator inputs
 
 1. Inventory the single unchanged IFC using the existing

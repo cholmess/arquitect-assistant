@@ -1,6 +1,8 @@
-# Arquitect Assistant — control documental de proyectos
+# Edivetra
 
-Workspace de preparación y revisión de expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas.
+**The AI production agent for architecture**
+
+Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
@@ -9,6 +11,8 @@ Workspace de preparación y revisión de expedientes técnicos: registra entrega
 **Prueba de oficina desde cero:** [descarga LUMEN 12 (ZIP, ocho archivos ficticios)](frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip) o descárgala desde `/caso-entrega`. Es un ejercicio sin configuraciones, mapeos, vínculos ni resultados preparados; incluye documentos de trabajo ficticios, registro de emisión y una decisión documental expresamente inventada. No usa datos reales ni inicia una sesión, no acredita aprobación profesional, seguridad, productividad o ahorro comercial.
 
 El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
+
+**Práctica de planos desde IFC:** [genera un ejercicio ficticio de dos vistas y papelería DXF](docs/MIXED_NATIVE_TRAINING.md). Fuentes originales sintéticas, Tags explícitos, pasos separados de revisión y confirmación; no requiere archivos de clientes ni incluye planos preparados.
 
 **Demostración técnica del operador documental:** [guion y preparación reproducible de 90 segundos](docs/DEMO_DOCUMENTARY_AGENT_90S.md), con fuentes ficticias LUMEN, plan bloqueado y confirmación exacta; no es una medición de rendimiento.
 
@@ -265,6 +269,8 @@ seguridad, infraestructura y límites.
 MIT License - ver archivo LICENSE
 
 ## 📞 Soporte
+
+Referencias heredadas del módulo original Arquitect Assistant; no son nuevos dominios ni canales de soporte de la marca Edivetra.
 
 - 📧 Email: soporte@arquitect-assistant.cl
 - 📖 Documentación: docs.arquitect-assistant.cl

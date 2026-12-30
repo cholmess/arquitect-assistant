@@ -17,7 +17,7 @@ export default function ExampleProjectOnboarding({workspace,today,onCommit,disab
   }catch(e){setError(e.message);}
   finally{running.current=false;setBusy(false);}
  }
- return <Paper variant="outlined" sx={{p:compact?1.5:2}}><Stack spacing={compact?.8:1.2}>
+ return <Paper variant="outlined" sx={{p:compact?{xs:1,sm:1.5}:2}}><Stack spacing={compact?{xs:.5,sm:.8}:1.2}>
   <Typography component="h3" variant="h6">Prueba con una entrega ficticia</Typography>
   <Typography color="text.secondary" variant="body2">{compact?"Actualiza registros y verifica títulos de planos. Sin proyecto ni datos propios en el flujo guiado.":"Usa un ejemplo de planos sanitarios, equipos, presupuesto y especificaciones técnicas. No es un proyecto real ni un permiso."}</Typography>
   <Button component={Link} to="/caso-entrega" variant="outlined" sx={{alignSelf:{xs:compact?'stretch':'flex-start',sm:'flex-start'}}}>Probar flujo guiado</Button>

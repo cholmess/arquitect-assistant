@@ -1,0 +1,203 @@
+"""Actual public source-only form guided composition and separate typed draft."""
+import copy,hashlib,json,os,secrets,socket,struct,sys,threading,time
+from pathlib import Path
+import uvicorn
+from playwright.sync_api import sync_playwright,expect
+ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'backend'),str(ROOT/'backend/tests')]
+from app.local_work_order_portal import create_app
+from app.core import mixed_native_composer as composer,declared_ifc_native as native
+from app.core.cad_revision import proposal_id
+from generate_mixed_native_training import files as public_training
+from smoke_exact_response import ControlledResponse
+
+def run():
+    generated=public_training(False);source=generated['training-mixed.ifc'];template=generated['training-paper.dxf'];idx=json.loads(generated['SOURCE-INDEX.json'])
+    sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];token=secrets.token_urlsafe(32);base=f'http://127.0.0.1:{port}'
+    app=create_app(hashlib.sha256(token.encode()).hexdigest(),port=port)
+    inv_control=ControlledResponse(app,'/mixed-inventory');review_control=ControlledResponse(inv_control,'/mixed-compose-preview');compose_control=ControlledResponse(review_control,'/mixed-compose');plan_control=ControlledResponse(compose_control,'/mixed-drawing-plan');exec_control=ControlledResponse(plan_control,'/mixed-drawing-execute')
+    server=uvicorn.Server(uvicorn.Config(exec_control,proxy_headers=False,access_log=False,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    try:
+        for _ in range(150):
+            if server.started:break
+            time.sleep(.05)
+        assert server.started
+        with sync_playwright() as p:
+            opts={'headless':True}
+            if os.getenv('CHROMIUM_PATH'):opts['executable_path']=os.environ['CHROMIUM_PATH']
+            b=p.chromium.launch(**opts);page=b.new_page(accept_downloads=True,viewport={'width':390,'height':844});page.set_default_timeout(30000);urls=[]
+            page.on('request',lambda r:urls.append(r.url));page.goto(base+'/#'+token);page.locator('#mixed-compose-panel > summary').press('Space')
+            btn=lambda title:page.get_by_role('button',name=title,exact=True)
+            def dl(label):
+                with page.expect_download() as e:btn(label).click()
+                return e.value.path().read_bytes()
+            def upload(id,name,data):page.locator('#'+id).set_input_files({'name':name,'mimeType':'application/octet-stream','buffer':data})
+            def wait(selector):
+                try:page.locator(selector).wait_for(timeout=25000)
+                except Exception:
+                    print('MC ERROR',page.locator('#mc-error').inner_text(),'MIXED ERROR',page.locator('#mixed-error').inner_text(),flush=True);raise
+            upload('mc-source','training-mixed.ifc',source);upload('mc-template','training-paper.dxf',template)
+            page.locator('#mc-tags').select_option('yes');ticket=inv_control.arm();btn('Leer inventario mixto exacto').click();wait('#mc-observed')
+            first_inventory=ticket.exact();assert json.loads(first_inventory)['status']=='explicit_choices_required'
+            # A source catalogue can be coherently resealed but still
+            # contradict its own global exact/unique authored Tag claims.
+            original=json.loads(first_inventory)
+            def duplicate_tag(x):
+                rows=[r for r in x['tag_catalogue']['rows'] if r['status']=='explicit_choice_required']
+                assert len(rows)>=2;rows[1]['tag']=rows[0]['tag'].lower();rows[1]['tag_utf8_sha256']=native.sha(rows[1]['tag'].encode())
+            def floating_count(x):
+                next(r for r in x['tag_catalogue']['rows'] if r['status']=='explicit_choice_required')['global_exact_occurrences']=1.0
+            def mismatched_identity(x):
+                rows=[r for r in x['tag_catalogue']['rows'] if r['status']=='explicit_choice_required']
+                rows[0]['guid']=rows[1]['guid']
+            def reseal_source(x):
+                src=x['source_inventory'];src.pop('inventory_sha256');src['inventory_sha256']=proposal_id(src);x['source_inventory_raw']=native.work.ident(native.work.canonical(src))
+            def floor_identity_collision(x):
+                src=x['source_inventory'];old=src['storeys'][0]['step_id'];new=src['nonopening_elements'][0]['step_id']
+                src['storeys'][0]['step_id']=new
+                for m in src['nonopening_elements']:
+                    if m['storey'] and m['storey']['step_id']==old:m['storey']['step_id']=new
+                reseal_source(x)
+            def relation_identity_collision(x):
+                src=x['source_inventory'];m=next(m for m in src['nonopening_elements'] if m['membership']=='unique_direct_storey')
+                m['containment_relationship']['step_id']=m['step_id'];reseal_source(x)
+            fake_inv={'raw':first_inventory}
+            def inv_route(route):route.fulfill(status=200,content_type='application/json',body=fake_inv['raw'])
+            page.route('**/mixed-inventory',inv_route)
+            for mutation in (duplicate_tag,floating_count,mismatched_identity,floor_identity_collision,relation_identity_collision):
+                corrupt=copy.deepcopy(original);mutation(corrupt);cat=corrupt['tag_catalogue'];cat.pop('catalog_sha256');cat['catalog_sha256']=proposal_id(cat)
+                corrupt.pop('inventory_sha256');corrupt['inventory_sha256']=proposal_id(corrupt);fake_inv['raw']=native.work.canonical(corrupt)
+                btn('Leer inventario mixto exacto').click();expect(page.locator('#mc-operation')).to_be_empty(timeout=30000)
+                expect(page.locator('#mc-error')).not_to_be_empty();expect(page.locator('#mc-observed')).to_be_hidden()
+            fake_inv['raw']=first_inventory;btn('Leer inventario mixto exacto').click();wait('#mc-observed');page.unroute('**/mixed-inventory',inv_route)
+            page.locator('#mc-mode').select_option('combined');page.locator('#mc-layout').select_option(idx['paper_layout'])
+            for layer in idx['paper_layers']:page.locator('#mc-layers input[value="'+layer+'"]').check()
+            ticket=inv_control.arm();btn('Leer entidades del alcance de papel').click();wait('#mc-decisions')
+            inventory=dl('Descargar inventario mixto JSON');assert inventory==ticket.exact()
+            inv=json.loads(inventory);assert inv['include_tag_catalog'] is True and inv['source_inventory']['source']['sha256']==native.sha(source)
+            project=page.locator('#mc-project')
+            for k,value in [('ID de receta','SYNTHETIC-TRAINING'),('Referencia de marco SI','Synthetic local SI metre axes, unchanged'),('Código de proyecto','TRAIN-01'),('Título del proyecto','Synthetic learning'),('Oficina','Training office'),('Propósito documental','DEMO ONLY')]:project.get_by_label(k,exact=True).fill(value)
+            project.get_by_label('Declaro marco SI común sin transformar coordenadas').check();project.get_by_label('Formato de papel').select_option('A3');project.get_by_label('Escala 1:n').select_option('50')
+            for j,(vid,role,mode,palette,sheet,selected) in enumerate([('AR','architecture-cut','section','arquitectura','TRAIN-A01',[idx['wall']]),('EQ','equipment-projection','projection','otra','TRAIN-E01',idx['equipment'])]):
+                btn('Añadir vista explícita').click();v=page.locator('#mc-views > fieldset').nth(j)
+                for k,value in [('ID de vista',vid),('Rol declarado (descripción corta)',role),('Plano Z (m)','1.2'),('Banda inferior (m)','0'),('Banda superior (m)','3' if j==0 else '1.2'),('Alias de nivel de lámina','Training Level'),('Código de lámina',sheet),('Título de lámina','Training wall cut' if j==0 else 'Training objects projection'),('Revisión de lámina','DEMO-R0'),('Fecha de lámina','2000-01-01'),('Preparado por','Training operator')]:v.get_by_label(k,exact=True).fill(value)
+                v.get_by_label('Nivel exacto STEP/GUID').select_option(str(idx['storey']['step_id']));v.get_by_label('Tipo de vista').select_option(mode)
+                for x in selected:v.locator('input[type=checkbox][value="'+str(x['step_id'])+'"]').check()
+                v.get_by_label('Rol de presentación (no clasifica IFC)').select_option(palette)
+                v.get_by_label('Contexto explícito').select_option('none' if j==0 else 'some')
+                if j:v.locator('input[type=checkbox][value="AR"]').check()
+                v.get_by_label('Etiquetas en esta vista').select_option('none' if j==0 else 'some')
+                if j:
+                    for i,x in enumerate(selected):
+                        tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
+                        tag.get_by_label('Incluir este Tag literal').check();tag.get_by_label('Modo de colocación').select_option('bbox_center_offset');tag.get_by_label('X (m)',exact=True).fill('0.15');tag.get_by_label('Y (m)',exact=True).fill('0.65');tag.get_by_label('Altura de texto (m)').fill('0.12')
+            t=page.locator('#mc-template-form');req=idx['template_request_choices'];plac=idx['placement_choices']
+            t.get_by_label('Lámina de muestra para valores de viñeta').select_option('TRAIN-A01');t.get_by_label('INSERT de bloque observado').select_option(req['insert_handle'])
+            for handle in req['static_text_handles']:t.locator('input[type=checkbox][value="'+handle+'"]').check()
+            for field in req['fields']:
+                record=next(x for x in inv['template']['catalog']['candidates'] if x['insert_handle']==req['insert_handle'])
+                tag=next(x for x in record['field_tags'] if x['tag']==field['tag']);t.get_by_label(tag['tag']+' · '+tag['handle'],exact=True).select_option(field['role'])
+            for group,decision in [('paper_geometry_handles','geometry'),('paper_static_text_handles','static'),('excluded_paper_handles','exclude')]:
+                for handle in req[group]:t.get_by_label('Decisión '+handle,exact=True).select_option(decision)
+            t.get_by_label('Confirmo que la selección es papelería documental neutra, no aprobada').check();t.get_by_label('Confirmo papel en milímetros sin transformación').check()
+            suffix=['X mínima / X','Y mínima / Y','X máxima','Y máxima']
+            def rectangle(prefix,value):
+                for s,x in zip(suffix,value):t.get_by_label(prefix+' '+s,exact=True).fill(str(x))
+            rectangle('Área reservada de viñeta (mm)',plac['reserved_rect_mm']);rectangle('Viewport de modelo (mm)',plac['viewport_rect_mm'])
+            for j,region in enumerate(plac['paper_reserved_rects_mm']):
+                t.get_by_role('button',name='Agregar región reservada').click();rectangle('Región '+str(j+1)+' (mm)',region)
+            rectangle('Inserción del aviso borrador (mm)',plac['draft_warning_insert_mm']);t.get_by_label('Confirmo áreas reservadas y viewport declarados').check()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            # Progressive disclosure is presentation-only. Collapsing
+            # preserves the exact decisions; missing hidden input reopens and
+            # focuses its group rather than pretending readiness.
+            ar=page.locator('#mc-views > fieldset').nth(0);eqv=page.locator('#mc-views > fieldset').nth(1)
+            ar_group=ar.locator('.mc-group').first;eq_group=eqv.locator('.mc-group').first
+            ar_group.locator('summary').press('Space');assert not ar_group.evaluate('e=>e.open')
+            expect(ar_group.locator('summary')).to_contain_text('AR · 1 ocurrencia')
+            ar_group.locator('summary').press('Enter');assert ar_group.evaluate('e=>e.open')
+            expect(ar.locator('input[type=checkbox][value="'+str(idx['wall']['step_id'])+'"]')).to_be_checked()
+            ar.get_by_label('Título de lámina',exact=True).fill('');ar_group.locator('summary').press('Space')
+            expect(ar_group.locator('summary')).to_contain_text('decisiones pendientes')
+            before=len([url for url in urls if url.endswith('/mixed-compose-preview')]);btn('Revisar candidata de vistas mixtas').click()
+            expect(page.locator('#mc-error')).to_contain_text('Título de lámina');assert ar_group.evaluate('e=>e.open')
+            expect(ar.get_by_label('Título de lámina',exact=True)).to_be_focused()
+            assert len([url for url in urls if url.endswith('/mixed-compose-preview')])==before
+            ar.get_by_label('Título de lámina',exact=True).fill('Training wall cut')
+            ar.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();assert not ar_group.evaluate('e=>e.open')
+            expect(ar_group.locator('summary')).to_be_focused()
+            eqv.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();expect(eq_group.locator('summary')).to_contain_text('EQ · 2 ocurrencias')
+            project.get_by_role('button',name='Contraer proyecto y marco',exact=True).click()
+            for title in ('Contraer selección de papelería','Contraer regiones y viewport','Contraer opciones y confirmaciones'):t.get_by_role('button',name=title,exact=True).click()
+            assert page.locator('#mc-form .mc-group[open]').count()==0
+            expect(t.locator('summary').last).to_contain_text('3/3 declaraciones explícitas')
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            if os.getenv('MIXED_FORM_SCREENSHOT'):page.screenshot(path=os.environ['MIXED_FORM_SCREENSHOT'],full_page=True)
+            ticket=review_control.arm();btn('Revisar candidata de vistas mixtas').click();wait('#mc-review-section')
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            review=dl('Descargar revisión de composición');choices=dl('Descargar decisiones exactas')
+            assert review==ticket.exact()==composer.compose('training-mixed.ifc',source,'training-paper.dxf',template,inventory,choices)
+            r=json.loads(review);assert r['status']=='composition_review_required' and r['label_geometry_placement_verified'] is False and r['professional_approval'] is False
+            assert [l['tag'] for l in r['candidate']['recipe']['literal_tag_labels']['labels']]==['DEMO-E01','DEMO-E02']
+            expect(page.locator('#mc-compose')).to_be_disabled()
+            fake={'raw':review}
+            def transport(route):route.fulfill(status=200,content_type='application/json',body=fake['raw'])
+            page.route('**/mixed-compose-preview',transport)
+            for fn in [lambda x:x['candidate']['recipe']['literal_tag_labels']['labels'][0].update(tag='INVENTED'),
+                       lambda x:x['candidate']['recipe']['view_bindings'][1].update(context_view_ids=[]),
+                       lambda x:x['candidate']['recipe']['native_titleblock']['request']['fields'][0].update(value='WRONG'),
+                       lambda x:x['candidate']['recipe'].update(professional_approval=True)]:
+                changed=copy.deepcopy(r);fn(changed);q=changed['review'];q['candidate_identities']=composer._ids(changed['candidate']);changed['required_composition_confirmation_sha256']=composer._confirmation(q);fake['raw']=native.work.canonical(changed)
+                btn('Revisar candidata de vistas mixtas').click();expect(page.locator('#mc-error')).not_to_be_empty();expect(page.locator('#mc-review-section')).to_be_hidden();expect(page.locator('#mc-compose')).to_be_disabled()
+            fake['raw']=review;btn('Revisar candidata de vistas mixtas').click();wait('#mc-review-section');page.unroute('**/mixed-compose-preview',transport)
+            # Advanced exact raw fallback explicitly loaded. No consent
+            # inherited; exact same candidate must reproduce.
+            page.locator('#mc-confirm').check()
+            page.get_by_text('Editor avanzado de decisiones JSON (opcional)',exact=True).click()
+            incomplete=native.work.canonical({'schema':'mixed-native-composer-choices/v1','inventory_sha256':inv['inventory_sha256']})
+            upload('mc-choices-file','decisiones.json',incomplete);expect(page.locator('#mc-choices')).to_have_value(incomplete.decode())
+            btn('Revisar candidata de vistas mixtas').click();expect(page.locator('#mc-diagnostics')).to_contain_text('frame_declaration');expect(page.locator('#mc-review-section')).to_be_hidden();expect(page.locator('#mc-compose')).to_be_disabled()
+            upload('mc-choices-file','decisiones.json',choices)
+            expect(page.locator('#mc-review-section')).to_be_hidden();expect(page.locator('#mc-confirm')).not_to_be_checked()
+            expect(page.locator('#mc-advanced')).to_be_checked()
+            ticket=review_control.arm();btn('Revisar candidata de vistas mixtas').click();wait('#mc-review-section');assert ticket.exact()==review
+            expected_bundle=composer.compose('training-mixed.ifc',source,'training-paper.dxf',template,inventory,choices,r['required_composition_confirmation_sha256'])
+            forged=json.loads(expected_bundle);forged['candidate']['recipe']['view_bindings'][1]['context_view_ids']=[];forged.pop('bundle_sha256');forged['bundle_sha256']=proposal_id(forged)
+            def forged_bundle(route):route.fulfill(status=200,content_type='application/json',body=native.work.canonical(forged))
+            page.route('**/mixed-compose',forged_bundle);page.locator('#mc-confirm').check();btn('Componer candidata exacta confirmada').click();expect(page.locator('#mc-error')).not_to_be_empty();expect(page.locator('#mc-result')).to_be_hidden()
+            page.unroute('**/mixed-compose',forged_bundle);ticket=review_control.arm();btn('Revisar candidata de vistas mixtas').click();wait('#mc-review-section');assert ticket.exact()==review
+            page.locator('#mc-confirm').check();ticket=compose_control.arm();btn('Componer candidata exacta confirmada').click();wait('#mc-result');bundle=dl('Descargar candidata mixta JSON')
+            assert bundle==ticket.exact()==composer.compose('training-mixed.ifc',source,'training-paper.dxf',template,inventory,choices,r['required_composition_confirmation_sha256'])
+            inv_raw,decl_raw,recipe_raw=composer.bundle_inputs(bundle)
+            btn('Seleccionar candidata y fuentes para el plan de vistas').click();page.get_by_text('Cinco archivos exactos seleccionados',exact=False).wait_for();expect(page.locator('#mixed-plan-section')).to_be_hidden();expect(page.locator('#mixed-execute')).to_be_disabled()
+            # Replacing only an identical source/template must not detach
+            # the four still-composer-derived selections from their origin.
+            # Manual and composer handoffs are separate scopes.
+            upload('mixed-template','training-paper.dxf',template)
+            expect(page.locator('#mixed-prepare')).to_be_disabled();expect(page.locator('#mixed-source-status')).to_be_empty()
+            page.locator('#mixed-compose-panel > summary').click();btn('Seleccionar candidata y fuentes para el plan de vistas').click()
+            page.get_by_text('Cinco archivos exactos seleccionados',exact=False).wait_for();expect(page.locator('#mixed-prepare')).to_be_enabled()
+            ticket=plan_control.arm();btn('Preparar plan de vistas de sólo lectura').click();wait('#mixed-plan-section');plan=dl('Descargar plan de vistas JSON exacto')
+            assert plan==ticket.exact()==native.plan('training-mixed.ifc',source,inv_raw,decl_raw,template,recipe_raw)
+            p_report=json.loads(plan);assert p_report['status']=='ready_for_exact_native_draft_confirmation';expect(page.locator('#mixed-execute')).to_be_disabled()
+            page.locator('#mixed-confirm').check();ticket=exec_control.arm();btn('Generar borradores de vistas confirmados').click();wait('#mixed-result-section');archive=dl('Descargar borradores de vistas ZIP');receipt=dl('Descargar recibo de vistas JSON exacto')
+            wire=ticket.exact();n=struct.unpack('>I',wire[:4])[0];assert receipt==wire[4:4+n] and archive==wire[4+n:] and receipt==native.verify('training-mixed.ifc',source,inv_raw,decl_raw,template,recipe_raw,plan,p_report['confirmation_sha256'],archive)
+            assert json.loads(receipt)['counts']=={'verified_sheets':2,'verified_artifacts':4,'source_tagged_segments':24,'verified_literal_tag_labels':2}
+            page.locator('#mixed-compose-panel > summary').click();page.locator('#mc-choices').fill(choices.decode()+' ')
+            expect(page.locator('#mc-result')).to_be_hidden();expect(page.locator('#mixed-plan-section')).to_be_hidden();expect(page.locator('#mixed-result-section')).to_be_hidden();expect(page.locator('#mixed-prepare')).to_be_disabled()
+            # A rehashed inventory false authority cannot become an input.
+            forged=json.loads(first_inventory);forged['professional_approval']=True;forged.pop('inventory_sha256');forged['inventory_sha256']=proposal_id(forged)
+            def inventory_route(route):route.fulfill(status=200,content_type='application/json',body=native.work.canonical(forged))
+            page.route('**/mixed-inventory',inventory_route);btn('Leer inventario mixto exacto').click();expect(page.locator('#mc-error')).not_to_be_empty();expect(page.locator('#mc-observed')).to_be_hidden();page.unroute('**/mixed-inventory',inventory_route)
+            # Hold a successful real inventory across same-name source edit.
+            held=inv_control.arm(hold=True)
+            with page.expect_response(lambda x:x.url==base+'/mixed-inventory') as ev:btn('Leer inventario mixto exacto').click()
+            assert ev.value.status==200
+            try:upload('mc-source','training-mixed.ifc',b'X'+source[1:]);expect(page.locator('#mc-observed')).to_be_hidden()
+            finally:held.release.set()
+            assert held.exact()==first_inventory
+            expect(page.locator('#mc-decisions')).to_be_hidden()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0') and all(x.startswith(base+'/') for x in urls) and token not in '\n'.join(urls)
+            b.close()
+        print('PASS guided public synthetic form-only scope→exact candidate→separate typed plan/consent→2 sheets/24 lines/2 literal Tags; advanced exact fallback and missing-decision diagnostics, 11 rehashed attacks, stale held response and partial manual/composer handoff isolated, explicit keyboard collapse and missing-hidden-field focus, no storage/external/approval.')
+    finally:server.should_exit=True;thread.join(timeout=5)
+if __name__=='__main__':run()

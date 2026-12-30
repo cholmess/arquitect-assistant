@@ -345,6 +345,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_mixed_drawing_portal.py')==1
     assert 'python scripts/smoke_local_labelled_mixed_drawing_portal.py' in match[1]
     assert text.count('python scripts/smoke_local_labelled_mixed_drawing_portal.py')==1
+    assert 'python scripts/smoke_guided_mixed_composer_portal.py' in match[1]
+    assert text.count('python scripts/smoke_guided_mixed_composer_portal.py')==1
     for script in ('smoke_local_portal_composer.py','smoke_local_portal_composer_adversarial.py'):
         assert f'python scripts/{script}' in match[1]
         assert text.count(f'python scripts/{script}')==1
@@ -371,6 +373,10 @@ def test_applicability_workspace_actions_remain_required():
     assert text.count('python scripts/smoke_agent_dossier_handoff.py')==1
     assert 'python scripts/smoke_agent_config_export.py' in step
     assert text.count('python scripts/smoke_agent_config_export.py')==1
+    assert 'python scripts/smoke_edivetra_brand.py' in step
+    assert text.count('python scripts/smoke_edivetra_brand.py')==1
+    assert 'python scripts/smoke_local_source_readiness.py' in step
+    assert text.count('python scripts/smoke_local_source_readiness.py')==1
 
 
 def test_role_target_read_only_smoke_remains_required():
