@@ -17,7 +17,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  const MODE={block:'office-native-titleblock/v1',flat:'office-native-titleblock-flat/v1',combined:'office-native-titleblock-combined/v1'};
  const COLORS={arquitectura:[.15,.15,.15],estructura:[.8,.1,.1],electricidad:[.8,.45,0],alcantarillado:[.1,.2,.8],agua_potable:[0,.5,.7],hvac:[.1,.5,.1],residuos:[.6,.1,.6],aguas_lluvias:[.1,.4,.6],incendios:[.8,.1,.1],otra:[.3,.3,.3]};
  const ROLES=['project_code','project_title','office','sheet_id','title','revision','date','prepared_by','discipline','level','scale','purpose'];
- let source=null,template=null,base=null,inventory=null,preview=null,bundle=null,epoch=0,abort=null,busy=false,views=[],uid=0,templateControls=null,project=null,profileBusy=false,pendingProfile=null;
+ let source=null,template=null,base=null,inventory=null,preview=null,bundle=null,epoch=0,abort=null,busy=false,views=[],uid=0,templateControls=null,project=null,profileBusy=false,pendingProfile=null,readinessPins=null,manualGrantRequired=false;
  const profiles=window.nativeStationeryProfile({dParse,hash,enc});
  const need=(v,m='Decisiones, catálogo o evidencia no coinciden con la selección exacta.')=>check(v,m),keys=(o,s)=>dKeys(o,s.split(' ')),eq=dEq,unique=a=>new Set(a).size===a.length;
  const tokenId=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(x),recipeId=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(x),sheetId=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]{1,48}$/.test(x)&&!['.','..'].includes(x);
@@ -28,8 +28,9 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  const canon=x=>Array.isArray(x)?'['+x.map(canon).join(',')+']':x!==null&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}':JSON.stringify(x);
  const fields=m=>'{'+[...m.keys()].sort().map(k=>JSON.stringify(k)+':'+m.get(k)).join(',')+'}',arr=a=>'['+a.join(',')+']',raw=x=>enc.encode(JSON.stringify(x)),pin=async x=>({bytes:x.byteLength,sha256:await hash(x)}),shaText=x=>hash(enc.encode(x));
  const files=()=>[source,template],pickedLayers=()=>[...$('mc-layers').querySelectorAll('input:checked')].map(x=>x.value),mode=()=>$('mc-mode').value;
+ function manualAllowed(){return !manualGrantRequired||$('mc-manual-permission').checked;}
  function refresh(){
-  const lock=!access||busy||profileBusy||otherBusy();$('mc-read').disabled=lock||!source||!template||!$('mc-tags').value;
+  const lock=!access||busy||profileBusy||otherBusy();$('mc-read').disabled=lock||!source||!template||!$('mc-tags').value||!manualAllowed();
   $('mc-read-paper').disabled=lock||!base||!['flat','combined'].includes(mode())||!$('mc-layout').value||!pickedLayers().length||pickedLayers().length>8||mode()==='flat'&&pickedLayers().length!==1;
   $('mc-export-current').disabled=lock||!inventory||!mode();
   $('mc-preview').disabled=lock||!inventory||inventory.report.status!=='explicit_choices_required'||!mode();
@@ -86,7 +87,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   $('mc-inventory-status').textContent='Inventario '+r.report.status+' · '+i.storeys.length+' niveles · '+i.nonopening_elements.length+' ocurrencias · '+(r.report.include_tag_catalog?(r.report.tag_catalogue?.rows.filter(x=>x.status==='explicit_choice_required').length||0)+' Tags elegibles sin seleccionar':'sin consultar Tags')+' · SHA '+r.report.inventory_sha256+(r.report.blockers.length?' · '+r.report.blockers.map(x=>x.reason).join(' | '):'');
   if(first){base=r;$('mc-mode').value='';$('mc-paper-scope').hidden=true;setOptions($('mc-layout'),(r.report.template.catalog?.flat_layouts||[]).map(x=>x.layout));$('mc-layers').replaceChildren();}else if(r.report.status==='explicit_choices_required')makeForm();
  }
- async function selectedPins(fs,v){need(fs.every((f,i)=>f&&f.size>0&&f.size<=(i===0?16:15)*M&&recipeId(f.name)&&f.name.toLowerCase().endsWith(i===0?'.ifc':'.dxf'))&&fs.reduce((n,f)=>n+f.size,0)<=32*M,'Originales IFC/DXF fuera de límites.');const ids=[];for(const f of fs){const b=await f.arrayBuffer();need(v===epoch&&b.byteLength===f.size,'Selección cambió.');ids.push({name:f.name,...await pin(b)});}need(ids[0].sha256!==ids[1].sha256&&ids[0].name.toLowerCase()!==ids[1].name.toLowerCase());return ids;}
+ async function selectedPins(fs,v){need(fs.every((f,i)=>f&&f.size>0&&f.size<=(i===0?16:15)*M&&recipeId(f.name)&&f.name.toLowerCase().endsWith(i===0?'.ifc':'.dxf'))&&fs.reduce((n,f)=>n+f.size,0)<=32*M,'Originales IFC/DXF fuera de límites.');const ids=[];for(const f of fs){need(v===epoch,'Selección cambió.');const b=await f.arrayBuffer();need(v===epoch&&b.byteLength===f.size,'Selección cambió.');ids.push({name:f.name,...await pin(b)});}need(v===epoch&&ids[0].sha256!==ids[1].sha256&&ids[0].name.toLowerCase()!==ids[1].name.toLowerCase());need(!readinessPins||eq(ids,readinessPins),'Originales distintos del diagnóstico; repite diagnóstico o selecciona manualmente ambos originales.');return ids;}
  async function post(path,a,b,fs,confirm,signal){const inv=path==='mixed-inventory',h={'Authorization':'Bearer '+token,'Content-Type':'application/octet-stream',[inv?'X-Mixed-Compose-Spec-Length':'X-Mixed-Compose-Inventory-Length']:String(a.byteLength),[inv?'X-Mixed-Compose-Pins-Length':'X-Mixed-Compose-Choices-Length']:String(b.byteLength)};if(confirm)h['X-Confirmation-SHA256']=confirm;
   const resp=await fetch('/'+path,{method:'POST',headers:h,body:new Blob([a,b,...fs],{type:'application/octet-stream'}),signal,cache:'no-store',credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'});const bytes=await readBounded(resp,resp.ok?MAX:65536,signal);if(!resp.ok){let m='Composición mixta no verificable.';try{m=JSON.parse(decode(bytes)).detail||m;}catch{}throw Error(m);}return bytes;
  }
@@ -110,7 +111,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   return {raw:bytes,text:decode(bytes),parsed,report:r,ids,sourceRaw,members,floors,tagrows};
  }
  async function inventoryRun(scoped=false){
-  if(!access||busy||profileBusy||otherBusy())return;const v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearReview();resetDecisions();$('mc-error').textContent='';$('mc-operation').textContent='Leyendo inventario exacto, sin geometría ni selección automática…';if(!scoped){base=inventory=null;$('mc-observed').hidden=true;}refresh();
+  if(!access||busy||profileBusy||otherBusy()||!manualAllowed())return;const v=++epoch,c=new AbortController();abort=c;busy=true;setBusy(true);clearReview();resetDecisions();$('mc-error').textContent='';$('mc-operation').textContent='Leyendo inventario exacto, sin geometría ni selección automática…';if(!scoped){base=inventory=null;$('mc-observed').hidden=true;}refresh();
   try{const fs=files(),ids=await selectedPins(fs,v),sel=scoped?{layout:$('mc-layout').value,layers:pickedLayers()}:null,spec={source:ids[0].name,template:ids[1].name,include_tag_catalog:$('mc-tags').value==='yes',flat_selection:sel&&mode()==='flat'?{layout:sel.layout,layer:sel.layers[0]}:null,combined_selection:sel&&mode()==='combined'?sel:null};
    const bytes=await post('mixed-inventory',raw(spec),raw(ids),fs,null,c.signal),r=await validateInventory(bytes,ids,spec);if(v!==epoch)return;showInventory(r,!scoped);
   }catch(e){if(v===epoch&&!c.signal.aborted)$('mc-error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;$('mc-operation').textContent='';setBusy(false);refresh();}}
@@ -357,7 +358,11 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  $('mc-profile-import').addEventListener('input',e=>e.stopPropagation());
  $('mc-profile-import').addEventListener('change',e=>{e.stopPropagation();const f=e.target.files[0];e.target.value='';profileImport(f);});
  $('mc-profile-apply').addEventListener('click',profileApply);
- $('mc-source').addEventListener('change',e=>{source=e.target.files[0]||null;e.target.value='';fullReset();});$('mc-template').addEventListener('change',e=>{template=e.target.files[0]||null;e.target.value='';fullReset();});$('mc-tags').addEventListener('change',fullReset);
+ function clearReadiness(){if(!readinessPins)return false;readinessPins=null;manualGrantRequired=true;$('mc-manual-permission-label').hidden=false;$('mc-manual-permission').checked=false;source=template=null;$('mc-readiness-origin').textContent='Transferencia revocada. Repite el diagnóstico o selecciona una nueva pareja completa y declara permiso.';$('mc-tags').value='';fullReset();return true;}
+ function manualSourceChanged(){if(clearReadiness())manualGrantRequired=true;$('mc-readiness-origin').textContent='';if(manualGrantRequired){$('mc-manual-permission-label').hidden=false;$('mc-manual-permission').checked=false;}}
+ $('mc-manual-permission').addEventListener('change',()=>{fullReset();});
+ function receiveReadiness(fs,ids){if(!access||busy||profileBusy||otherBusy())return false;manualGrantRequired=false;$('mc-manual-permission-label').hidden=true;$('mc-manual-permission').checked=false;readinessPins=ids;[source,template]=fs;$('mc-source').value='';$('mc-template').value='';$('mc-tags').value='';fullReset();$('mc-readiness-origin').textContent='Selección del diagnóstico, sin inventariar: '+ids.map(x=>x.name+' · '+x.bytes+' bytes · SHA-256 '+x.sha256).join(' | ');$('mixed-compose-panel').open=true;return true;}
+ $('mc-source').addEventListener('change',e=>{const chosen=e.target.files[0]||null;manualSourceChanged();source=chosen;e.target.value='';fullReset();});$('mc-template').addEventListener('change',e=>{const chosen=e.target.files[0]||null;manualSourceChanged();template=chosen;e.target.value='';fullReset();});$('mc-tags').addEventListener('change',fullReset);
  $('mc-read').addEventListener('click',()=>inventoryRun());$('mc-read-paper').addEventListener('click',()=>inventoryRun(true));
  $('mc-mode').addEventListener('change',()=>{$('mc-paper-scope').hidden=!['combined','flat'].includes(mode());$('mc-layout').value='';renderLayers();modeReset();});
  $('mc-layout').addEventListener('change',()=>{renderLayers();modeReset();});$('mc-layers').addEventListener('change',modeReset);
@@ -370,5 +375,5 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  $('mc-preview').addEventListener('click',()=>composeRun());$('mc-confirm').addEventListener('change',refresh);$('mc-compose').addEventListener('click',()=>composeRun(true));
  $('mc-download-inventory').addEventListener('click',()=>download(inventory?.raw,'inventario-mixto.json','application/json'));$('mc-download-choices').addEventListener('click',()=>download(preview?.choiceBytes,'decisiones-mixtas.json','application/json'));$('mc-download-review').addEventListener('click',()=>download(preview?enc.encode(preview.text):null,'revision-composicion-mixta.json','application/json'));$('mc-download-bundle').addEventListener('click',()=>download(bundle?.raw,'candidata-mixta.json','application/json'));
  $('mc-use-bundle').addEventListener('click',()=>{if(bundle&&!busy&&!profileBusy&&!otherBusy()){useCandidate(bundle.parts,bundle.files);$('mixed-compose-panel').open=false;}});
- refresh();return {refresh};
+ refresh();return {refresh,receiveReadiness,clearReadiness};
 };
