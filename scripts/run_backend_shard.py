@@ -24,11 +24,17 @@ MOVED_TO_A=frozenset({
     'tests/test_native_reissue.py',
     'tests/test_specialty_candidate_bridge.py',
 })
+# Hosted runs 52642200966, 52643545063 and 52644748817:
+# A/B pytest seconds 403.61/265.71, 295.08/223.01, 430.15/221.45.
+# Move the newly added drawing composer as one whole module to B.
+MOVED_TO_B=frozenset({
+    'tests/test_drawing_order_composer.py',
+})
 
 
 def shard_for(nodeid):
     module=nodeid.split('::',1)[0]
-    return 0 if module<=CUT_AFTER or module in MOVED_TO_A else 1
+    return 0 if module not in MOVED_TO_B and (module<=CUT_AFTER or module in MOVED_TO_A) else 1
 
 
 def partition(nodeids):

@@ -13,16 +13,20 @@ def test_whole_module_complement_and_order_independent_full_collection_digest():
     nodeids=['tests/test_anchor.py::test_a[a]', 'tests/test_issue_archive_safety.py::test_b',
              'tests/test_office.py::test_c', 'tests/test_office.py::test_c[1]', 'future/test_any.py::test_new',
              'tests/test_native_reissue.py::test_a', 'tests/test_native_reissue.py::test_b[1]',
-             'tests/test_specialty_candidate_bridge.py::test_a', 'tests/test_specialty_candidate_bridge.py::test_b[1]']
+             'tests/test_specialty_candidate_bridge.py::test_a', 'tests/test_specialty_candidate_bridge.py::test_b[1]',
+             'tests/test_drawing_order_composer.py::test_a', 'tests/test_drawing_order_composer.py::test_b[1]']
     digest,groups=runner.partition(nodeids)
     assert len(digest)==64 and set(groups[0]).isdisjoint(groups[1])
     assert set(groups[0])|set(groups[1])==set(nodeids)
     assert len({runner.shard_for(n) for n in nodeids if 'test_office' in n})==1
     assert runner.MOVED_TO_A=={'tests/test_native_reissue.py','tests/test_specialty_candidate_bridge.py'}
     assert all(runner.shard_for(n)==0 for n in nodeids if n.split('::')[0] in runner.MOVED_TO_A)
+    assert runner.MOVED_TO_B=={'tests/test_drawing_order_composer.py'}
+    assert runner.MOVED_TO_A.isdisjoint(runner.MOVED_TO_B)
+    assert all(runner.shard_for(n)==1 for n in nodeids if n.split('::')[0] in runner.MOVED_TO_B)
     assert all(runner.shard_for(n)==1 for n in nodeids if 'test_office' in n)
     assert all(runner.shard_for(n)==(0 if n.split('::')[0]<=runner.CUT_AFTER else 1)
-               for n in nodeids if n.split('::')[0] not in runner.MOVED_TO_A)
+               for n in nodeids if n.split('::')[0] not in runner.MOVED_TO_A|runner.MOVED_TO_B)
     assert runner.partition(list(reversed(nodeids)))[0]==digest
     with pytest.raises(ValueError):runner.partition(nodeids+[nodeids[0]])
     with pytest.raises(ValueError):runner.partition([])

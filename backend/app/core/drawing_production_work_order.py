@@ -297,13 +297,19 @@ def verify_output(output,p,order,models,template,preview,plan_raw):
     return data
 
 
-def execute(raw,files,plan_raw,confirmation):
+def execute_with_receipt(raw,files,plan_raw,confirmation):
     cache={}
     p,order,models,template,preview=confirmed(raw,files,plan_raw,confirmation,cache)
     output=compiler.compile_plans(models,order["compiler_manifest"],geometry_cache=cache,native_template_blob=template)
-    # Publish no package if independent native artifact check fails.
-    verify_output(output,p,order,models,template,preview,plan_raw)
-    return output
+    # Publish no package if independent native artifact check fails; return
+    # its actual receipt, not a second expensive verification/replay.
+    receipt=verify_output(output,p,order,models,template,preview,plan_raw)
+    return output,receipt
+
+
+def execute(raw,files,plan_raw,confirmation):
+    # Keep the CLI/test caller's original bytes-only contract.
+    return execute_with_receipt(raw,files,plan_raw,confirmation)[0]
 
 
 def verify(raw,files,plan_raw,confirmation,output):

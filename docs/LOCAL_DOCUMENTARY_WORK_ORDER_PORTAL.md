@@ -209,3 +209,81 @@ proyecto. QA actual: `python scripts/smoke_agent_dossier_handoff.py` después de
 compilar frontend. Usa salida real del runner ficticio LUMEN, replay de ZIP
 real, recibo/hashes rehasheados contradictorios, respuesta stale en vuelo,
 cambio de archivo homónimo, confirmación manual y adjunto recibido sin revisión.
+
+## Modo separado: primera producción nativa desde IFC
+
+En el mismo lanzamiento explícito, despliega **Primera producción de planos
+desde IFC nativo · modo separado**. Esta versión no compone órdenes de dibujo
+ni reutiliza la autorización de un cierre documental. Carga una orden
+existente `drawing-production-work-order/v1` preparada por el operador según
+[DRAWING_PRODUCTION_WORK_ORDER](DRAWING_PRODUCTION_WORK_ORDER.md) y todos los
+IFC más la plantilla DXF exactos. El navegador verifica los nombres, tamaños
+y SHA-256; el servidor los vuelve a comprobar antes de procesar. La entrada
+total se limita a 32 MiB, incluso si el CLI admite más. Usa bytes JSON
+canónicos de Python para los números (la interfaz no los redondea ni
+reescribe).
+
+1. **Preparar plan de dibujo de sólo lectura:** muestra identidad declarada
+   de niveles, corte/banda, láminas, omisiones y advertencias. Lee el JSON
+   completo; un plano bloqueado jamás habilita una generación parcial.
+2. Confirma explícitamente el **plan exacto** y genera los borradores
+   DXF/PDF. El coordinador reproduce los pasos mediante los trabajadores
+   nativos ya limitados y devuelve el ZIP junto con el mismo recibo de
+   verificación generado durante la ejecución. No se vuelve a ejecutar
+   el verificador sólo para devolver ese recibo. El ZIP de dibujo del
+   portal se limita a 32 MiB; si excede ese tamaño no se publica resultado
+   y corresponde trabajar con el CLI dentro de sus propios límites.
+3. Descarga explícitamente el ZIP, plan y recibo. El navegador comprueba
+   digest canónico exacto (incluye números Python sin coerción), orden,
+   archivo de plan, fuentes, láminas/firmas, conteos y bytes exactos del
+   ZIP; **no relee geometría ni sustituye la comprobación CAD/PDF**. Para
+   comprobar la salida de forma independiente, usa
+   `python scripts/drawing_production_work_order.py verify orden.json ./fuentes --plan plan-dibujo.json --confirm SHA_PLAN --artifact borradores-dibujo.zip --output recibo-reverificado.json`
+   con los originales y confirmación exactos.
+
+No se verifica completitud geométrica, alineación, diseño, apariencia de
+impresión, píxeles, normativa, firma ni aprobación profesional. El alcance
+sigue siendo borrador para revisión; no emite, presenta ni cambia estado de
+proyecto. No se crean archivos de usuario en el servidor. El portal conserva
+los límites existentes por trabajador y el límite de memoria del
+coordinador; no promete duración global, carga máxima ni rendimiento.
+Los puntos `/drawing-plan` y `/drawing-execute` existen sólo en este
+servidor local; comparten autenticación, origen, enmarcado binario,
+admisión única y retención hasta terminar el envío/cancelación con la
+composición y el cierre documental existentes. La UI no guarda fuentes,
+plan, credencial ni recibos en almacenamiento del navegador.
+
+### Lectura independiente del ZIP de dibujo en navegador
+
+Antes de mostrar o descargar un resultado de dibujo, el navegador verifica
+el directorio ZIP y miembros locales exactos (sin rutas ajenas, duplicados,
+datos ocultos ni expansión fuera de límites), CRC, huellas SHA-256 de todos
+los PDF/DXF y manifiesto, el registro de láminas regenerado, el alcance
+exacto del plan/recibo, los digests de los informes de fuente y los campos
+de viñeta y emisiones declaradas. No abre IFC/DXF/PDF para verificar su
+contenido ni reemplaza la verificación nativa del trabajador. Si el
+navegador no admite descompresión DEFLATE acotada o no puede preservar
+la representación numérica exacta de Python, no ofrece el ZIP: usa el
+operador CLI con la misma confirmación, no una validación más débil.
+El smoke de portal reutiliza un borrador sintético genuino y rechaza
+respuestas rehasheadas (ZIP no válido, hash de miembro falso, registro
+alterado/ausente, ruta extra y declaraciones de alcance contradictorias);
+la cuenta numérica no puede redondearse para aceptar una métrica falsa.
+
+### Holdout licenciado real en launcher local
+
+Repetición secuencial de OpeningDesign Aalseth A, **CC BY-SA 4.0**, equipo
+completo del proyecto, [atribución](https://github.com/OpeningDesign/Aalseth_Residence/blob/master/README.md)
+y [revisión de fuente](https://github.com/OpeningDesign/Aalseth_Residence/tree/b39c36248d0c167eaf014ea25ca3af12ad074e17).
+Con el launcher explícito local limitado a 3 GiB y Chromium móvil 390×844,
+seleccionamos el IFC exacto de 16.368.508 bytes y viñeta ficticia. Plan
+27,41 s; ejecución y recibo 33,92 s; replay independiente posterior
+28,67 s, con el launcher cerrado. Una lámina, dos artefactos y 3.417
+ocurrencias nativas verificadas; ZIP 149.009 B, recibo 2.643 B. Recibo
+descargado idéntico al de la comprobación independiente, fuente exacta sin
+cambios, sin almacenamiento en navegador ni envío externo. Sólo un corte
+architectónico explícito, no cobertura completa ni aprobación. Tiempos
+de máquina local, no ahorro humano. Resultado agregado sin originales ni
+artefactos: `scripts/benchmark_results/drawing_portal_licensed.json`.
+Para repetir con la fuente licenciada exacta, Playwright y Chromium:
+`python scripts/benchmark_drawing_portal_licensed.py /ruta/A.ifc`.
