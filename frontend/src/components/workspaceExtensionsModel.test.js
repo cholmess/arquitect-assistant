@@ -156,4 +156,14 @@ test('imported delta receipt exact raw metadata replays identically in V1 and V2
  expect(old.workspace).toEqual(latest.body.workspace);const attached=latest.body.workspace.projects[0].items.find(x=>x.id===i.id);
  expect(attached.status).toBe('received');expect(attached.applicabilityDecision).toBeNull();expect(attached.review).toBeNull();expect(attached.submission).toBeNull();expect(attached.evidence).toEqual([meta]);expect(latest.body.workspace.projects[0].history.at(-1).type).toBe('evidence_attached');
  expect(JSON.stringify(latest.body)).not.toContain('imported-draft-order-delta-receipt/v1');
+ // A changed revision never migrates the old evidence; a new explicit
+ // attachment after destination acknowledgement remains metadata-only.
+ const moved=editItem(next,i.id,{...Object.fromEntries(editable.map(k=>[k,attached[k]])),revision:'C'},'Ana','Nueva revisión elegida');
+ expect(()=>attachEvidence(moved,i.id,meta,'Ana')).toThrow(/Revisión cambió/);
+ const currentMeta=await evidenceMetadata(new File([raw],'recibo-delta-orden-importada.json',{type:'application/json'}),'C');
+ const again=attachEvidence(moved,i.id,currentMeta,'Ana'),againW=saveProject(nextW,again),againV2=await updateWorkspaceV2Base(nextV2,againW);
+ const final1=await importWorkspaceVersioned(JSON.stringify(await exportWorkspace(againW))),final2=await importWorkspaceVersioned(await exportWorkspaceV2(againV2),{enableV2:true});
+ expect(final2.body.workspace).toEqual(final1.workspace);const result=final2.body.workspace.projects[0].items.find(x=>x.id===i.id);
+ expect(result.evidence).toEqual([meta,currentMeta]);expect(result.status).toBe('received');expect(result.applicabilityDecision).toBeNull();expect(result.review).toBeNull();expect(result.submission).toBeNull();expect(result.evidence[0].revision).toBe('R-user-chosen');expect(result.evidence[1].revision).toBe('C');
+ expect(JSON.stringify(final2.body)).not.toContain('imported-draft-order-delta-receipt/v1');
 });

@@ -170,7 +170,8 @@ The existing controlled-instruction workflow remains separate. The generated exa
 **Inspeccionar recibo JSON** workflow. Keep the receipt, ZIP, baseline, order and
 preview in the authorized local folder. Return to the intended project, choose
 the correct requirement and revision, inspect the receipt and explicitly select
-**Adjuntar como recibido**. The receipt does not embed a project revision or
+**Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos**
+for that exact destination, then **Adjuntar como recibido**. The receipt does not embed a project revision or
 prove this association; the project retains only file metadata and raw SHA.
 No ZIP or source is reread by the receipt inspector, and no applicability,
 review, approval or submission is recorded automatically.

@@ -113,6 +113,11 @@ def run():
                 before=stored();old=record(before,pid)
                 d,result=inspect_raw(page,raw,name);actual_report(raw,result);show(d,raw)
                 assert stored()==before  # no hidden attachment/status mutation
+                if raw==imported:
+                    expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+                    acknowledgement=d.get_by_role("checkbox",name="Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos")
+                    expect(acknowledgement).not_to_be_checked();acknowledgement.check()
+                    expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()
                 d.get_by_role("button",name="Adjuntar como recibido").click()
                 page.get_by_role("region",name=REQUIREMENT).get_by_text("Recibido · sin revisar",exact=True).wait_for()
                 region=page.get_by_role("region",name=REQUIREMENT)
@@ -169,7 +174,10 @@ def run():
             revise(page,"R2");baseline=stored()
             expect(page.get_by_text("Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)).to_have_count(0)
             assert record(baseline,pid)["revision"]=="R2"
-            d,result=inspect_raw(page,second,"stale-revision.json");actual_report(second,result);show(d)
+            d,result=inspect_raw(page,imported,"stale-revision.json");actual_report(imported,result);show(d,imported)
+            acknowledgement=d.get_by_role("checkbox",name="Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos")
+            expect(acknowledgement).not_to_be_checked();expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+            expect(d.get_by_text("Revisión elegida: R2",exact=False)).to_be_visible();acknowledgement.check()
             expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()
             peer=context.new_page();peer.goto(url)
             peer.get_by_role("region",name=REQUIREMENT).wait_for(timeout=15000)

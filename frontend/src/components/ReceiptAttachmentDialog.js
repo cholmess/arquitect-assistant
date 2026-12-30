@@ -1,7 +1,7 @@
 import {finishMutation} from './awaitMutation';
 import AgentDossierHandoffDialog from './AgentDossierHandoffDialog';
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,Typography} from '@mui/material';
+import {Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControlLabel,LinearProgress,Paper,Stack,Typography} from '@mui/material';
 import {evidenceMetadata,readFile,sha256Bytes} from './dossierModel';
 import {parseReleaseJSON} from './releaseConfigJSON';
 import {bindNativeDraftDeclaration,NATIVE_KIND,NATIVE_STATUS} from './nativeDraftReceiptBinding';
@@ -204,10 +204,19 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
  const [agentMode,setAgentMode]=useState(false);
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
  const [source,setSource]=useState(null),[attaching,setAttaching]=useState(false),[attachedOriginal,setAttachedOriginal]=useState(null);
+ const [destinationAcknowledgement,setDestinationAcknowledgement]=useState(null),acknowledgementRef=useRef(null);
+ const nonempty=v=>typeof v==='string'&&v.trim().length>0;
+ const destinationReady=nonempty(project?.id)&&nonempty(project?.createdAt)&&nonempty(project?.name)&&nonempty(item.id)&&nonempty(item.title)&&nonempty(item.revision);
+ const destinationKey=destinationReady?JSON.stringify([project.id,project.createdAt,project.name,project.code||'',project.template,item.id,item.title,item.revision,item.description,item.role,item.discipline,item.phase,item.owner,item.applicability,item.required]):null;
+ const destinationRef=useRef(destinationKey);destinationRef.current=destinationKey;
+ function clearDestinationAcknowledgement(){acknowledgementRef.current=null;setDestinationAcknowledgement(null);}
+ function destinationMatches(chosen,ack=acknowledgementRef.current){return chosen?.report.kind!==IMPORTED_DELTA_KIND||!!ack&&!!destinationRef.current&&ack.key===destinationRef.current&&chosen.scope.destination===destinationRef.current&&ack.version===chosen.version&&ack.sha256===chosen.meta.sha256;}
+
  const epoch=useRef(0),controller=useRef(null),mounted=useRef(true),selectedScope=useRef(null);
  const liveScope=useRef(null);
  liveScope.current={id:item.id,revision:item.revision,current:projectScopeCurrent,readOnly:projectReadOnly};
  const scopeStale=!projectScopeCurrent();
+ useEffect(()=>{acknowledgementRef.current=null;setDestinationAcknowledgement(null);},[destinationKey,projectReadOnly,scopeStale]);
  function sameScope(expected,forAttachment=false){
   const current=liveScope.current;
   return !!expected&&mounted.current&&current.id===expected.id&&current.revision===expected.revision&&current.current()&&(!forAttachment||!current.readOnly);
@@ -215,19 +224,20 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;controller.current?.abort();};},[]);
  useEffect(()=>{
   if(!attaching&&!attachedOriginal&&(scopeStale||file&&selectedScope.current&&!sameScope(selectedScope.current))){
-   epoch.current++;controller.current?.abort();selectedScope.current=null;setFile(null);setSource(null);setVerified(null);setBusy(false);setError(STALE_REQUIREMENT);
+   epoch.current++;controller.current?.abort();clearDestinationAcknowledgement();selectedScope.current=null;setFile(null);setSource(null);setVerified(null);setBusy(false);setError(STALE_REQUIREMENT);
   }else if(source&&!source.isCurrent()&&!attaching){
-   epoch.current++;controller.current?.abort();setFile(null);setSource(null);setVerified(null);setBusy(false);setError('La sesión, proyecto o requisito cambió. Vuelve a seleccionar el recibo.');
+   epoch.current++;controller.current?.abort();clearDestinationAcknowledgement();setFile(null);setSource(null);setVerified(null);setBusy(false);setError('La sesión, proyecto o requisito cambió. Vuelve a seleccionar el recibo.');
   }
   if(attachedOriginal&&!attachedOriginal.scopeCurrent())setAttachedOriginal(null);
  },[sessionReceipt,source,attachedOriginal,attaching,file,item.id,item.revision,projectScopeCurrent,scopeStale]);
  function choose(f,candidate=null){
   if(!liveScope.current.current()){setError(STALE_REQUIREMENT);return;}
-  epoch.current++;controller.current?.abort();selectedScope.current=f?{id:item.id,revision:item.revision}:null;setFile(f);setSource(candidate);setVerified(null);setError('');setBusy(false);
+  epoch.current++;controller.current?.abort();clearDestinationAcknowledgement();selectedScope.current=f?{id:item.id,revision:item.revision,destination:destinationKey}:null;setFile(f);setSource(candidate);setVerified(null);setError('');setBusy(false);
  }
- function close(){if(attaching)return;epoch.current++;controller.current?.abort();setVerified(null);setFile(null);setSource(null);setAttachedOriginal(null);onClose();}
+ function close(){if(attaching)return;epoch.current++;controller.current?.abort();clearDestinationAcknowledgement();setVerified(null);setFile(null);setSource(null);setAttachedOriginal(null);onClose();}
  async function run(selected=file,candidate=source){
   const version=++epoch.current;
+  clearDestinationAcknowledgement();
   if(!selected)return;
   const scope=selectedScope.current;
   if(!sameScope(scope)){setError(STALE_REQUIREMENT);setVerified(null);return;}
@@ -245,7 +255,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
    validateResponse(body,meta);
    await bindSelectedDeclaration(body,selected);
    if(!mounted.current||version!==epoch.current)return;
-   if(!sameScope(scope)||meta.revision!==scope.revision)throw new Error(STALE_REQUIREMENT);
+   if(!sameScope(scope)||meta.revision!==scope.revision||body.kind===IMPORTED_DELTA_KIND&&scope.destination!==destinationRef.current)throw new Error(STALE_REQUIREMENT);
    if(candidate&&(!candidate.isCurrent()||meta.sha256!==candidate.sha256||body.kind!=='release_ledger'||
      body.embedded_digest.sha256!==candidate.manifestSha256||body.declared_status!==candidate.declaredStatus))
     throw new Error('El expediente de esta sesión cambió o su recibo no coincide. No se adjuntó.');
@@ -260,7 +270,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
  function attach(){
   if(!verified||verified.version!==epoch.current||attaching)return;
   const chosen=verified;
-  const guard=()=>chosen.version===epoch.current&&sameScope(chosen.scope,true);
+  const guard=()=>chosen.version===epoch.current&&sameScope(chosen.scope,true)&&destinationMatches(chosen);
   if(!guard()){setVerified(null);setError(STALE_REQUIREMENT);return;}
   return finishMutation(()=>{
    if(!guard()||chosen.source&&!chosen.source.isCurrent())throw new Error('La sesión, proyecto o requisito cambió. No se adjuntó.');
@@ -281,13 +291,20 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
   const u=URL.createObjectURL(attachedOriginal.file),a=document.createElement('a');a.href=u;a.download=attachedOriginal.file.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
  }
  const r=verified?.report;
+ const acknowledgementCurrent=!!verified&&verified.version===epoch.current&&destinationMatches(verified,destinationAcknowledgement);
+ function acknowledgeDestination(checked){
+  clearDestinationAcknowledgement();
+  if(!checked||!verified||r?.kind!==IMPORTED_DELTA_KIND||!destinationKey||verified.scope.destination!==destinationKey||verified.version!==epoch.current||!sameScope(verified.scope,true)||attaching)return;
+  const ack={key:destinationKey,version:verified.version,sha256:verified.meta.sha256};acknowledgementRef.current=ack;setDestinationAcknowledgement(ack);
+ }
+
  if(agentMode)return <AgentDossierHandoffDialog item={item} onClose={close} onBack={()=>setAgentMode(false)} onAttach={(meta,guard)=>onAttach(meta,null,guard)} scopeCurrent={projectScopeCurrent} projectReadOnly={projectReadOnly}/>;
  return <Dialog open onClose={attaching?undefined:close} fullWidth maxWidth="sm">
   <DialogTitle>Inspeccionar y adjuntar recibo</DialogTitle>
   <DialogContent><Stack spacing={1.5} sx={{pt:1}}>
    {project&&<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>Destino elegido: {project.name}{project.code?' · '+project.code:''}</Typography>}
    <Typography fontWeight={700} sx={{overflowWrap:'anywhere'}}>{item.title} · REV {item.revision}</Typography>
-   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, recibo de borrador nativo IFC, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
+   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, recibo de borrador nativo IFC o delta de orden importada, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
    {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={scopeStale||busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
    {!attachedOriginal&&<Button variant="outlined" disabled={attaching||scopeStale} onClick={()=>{choose(null);setAgentMode(true);}}>Verificar paquete del agente (ZIP + recibo)</Button>}
@@ -304,6 +321,12 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
     </Box>
     <Typography variant="body2">{r.scope}</Typography>
     {r.kind===IMPORTED_DELTA_KIND?<Alert severity="warning">Comprueba que el delta corresponde al proyecto, requisito y revisión elegidos. El recibo no contiene una revisión del proyecto ni verifica esa relación o los bytes de láminas previas. Conserva junto al recibo exacto el ZIP delta, el contrato base, la orden JSON y la vista previa exactos. Adjuntar sólo registra evidencia recibida.</Alert>:isNativeDraftKind(r.kind)&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
+    {r.kind===IMPORTED_DELTA_KIND&&<Paper variant="outlined" sx={{p:1.25}}><Stack spacing={.75}>
+     <Typography fontWeight={700} variant="body2">Declaración explícita del destino</Typography>
+     {destinationReady?<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>Proyecto: {project.name}{project.code?' · '+project.code:''} · Requisito: {item.title} · Revisión elegida: {item.revision}</Typography>:<Alert severity="warning">Selecciona un proyecto identificado, requisito y revisión esperada explícita antes de adjuntar.</Alert>}
+     <Typography variant="caption">El recibo no contiene una relación verificada con este proyecto o revisión. Confirma tú que corresponde a este destino después de contrastar los archivos exactos; sólo es tu declaración, no una verificación ni aprobación.</Typography>
+     <FormControlLabel control={<Checkbox checked={acknowledgementCurrent} disabled={!destinationReady||busy||attaching||!sameScope(verified?.scope,true)||verified?.scope.destination!==destinationKey} onChange={e=>acknowledgeDestination(e.target.checked)}/>} label="Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos"/>
+    </Stack></Paper>}
     {r.kind===SELECTED_NATIVE_KIND&&<Alert severity="warning">Alcance parcial de ocurrencias seleccionadas: no equivale a planta, sistema ni especialidad completa. Antes de revisar, contrasta selección, omisiones y prueba geométrica con el IFC exacto y el encargo; este recibo no contiene esos conteos.</Alert>}
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 del archivo seleccionado: {r.file_sha256}</Typography>
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Hash interno del recibo ({r.embedded_digest.field}): {r.embedded_digest.sha256}</Typography>
@@ -311,6 +334,6 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
     <Alert severity="warning">Adjuntar registra evidencia recibida de esta revisión, no revisada ni presentada. El resultado de inspección es temporal; el dossier conserva sólo nombre, revisión, tamaño y SHA-256 del archivo (guarda el recibo original).</Alert>
    </Stack></Paper>}
   </Stack></DialogContent>
-  <DialogActions><Button disabled={attaching} onClick={close}>{attachedOriginal?'Cerrar':'Cancelar'}</Button>{!attachedOriginal&&<Button variant="contained" disabled={!verified||busy||attaching||!sameScope(verified?.scope,true)||!!(verified?.source&&!verified.source.isCurrent())} onClick={attach}>Adjuntar como recibido</Button>}</DialogActions>
+  <DialogActions><Button disabled={attaching} onClick={close}>{attachedOriginal?'Cerrar':'Cancelar'}</Button>{!attachedOriginal&&<Button variant="contained" disabled={!verified||busy||attaching||!sameScope(verified?.scope,true)||!acknowledgementCurrent||!!(verified?.source&&!verified.source.isCurrent())} onClick={attach}>Adjuntar como recibido</Button>}</DialogActions>
  </Dialog>;
 }
