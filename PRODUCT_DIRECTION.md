@@ -362,3 +362,22 @@ revisiones consecutivas de dos oficinas, y una continuación pagada.
 Un prototipo de transferencia de selección por ancestría estricta fue
 técnicamente viable, pero en este caso de clases completas el filtro y lote
 existentes requieren menos controles; no se monta sin evidencia adicional.
+
+Una tercera revisión ficticia C→D reutilizó exactamente el paquete anterior
+de C y verificó nuevamente las tres copias de oficina, las dos vistas
+seleccionadas, el cambio de etiqueta y el registro de comparación. El
+examinador independiente confirmó los originales intactos, el desplazamiento
+de la única ocurrencia marcada según el IFC de autor, el resto de líneas y
+etiquetas seleccionadas sin cambio observado, y las seis evidencias B/C
+históricas más tres nuevas evidencias D recibidas en el mismo requisito.
+Tras incorporar la aplicación explícita de un desplazamiento relativo común
+a etiquetas elegidas y el traspaso en memoria de las entradas vigentes al
+lote de comparación, el recorrido de repetición pasó de 191 a 179 controles
+(-6,3%); preparación nativa 116→106 y comparación 16→14. Es una métrica de
+interacción simulada y no un tiempo productivo humano.
+El operador eligió en D un ID canónico local de registro distinto del GUID
+usado antes: el texto y los alias declarados son correctos, pero el recibo
+no establece continuidad canónica automática entre cambios sucesivos.
+Es una limitación observable, no una relación que deba inferirse o rellenarse
+retrospectivamente. El marco SI y los límites del plano requieren confirmación
+vigente, incluso si se reutiliza el perfil de papelería.
