@@ -260,3 +260,95 @@ completo ni entrada de reemisión histórica. Aquí se valida sólo el JSON
 canónico y su estructura; no se releen los originales o los artefactos ni se
 verifica la correspondencia real con el proyecto o la revisión. El expediente
 conserva exclusivamente los metadatos de evidencia recibida y SHA del archivo.
+
+## Read-only two-plan selected revision register
+
+This is **not** drawing reissue, archive comparison, or an assessment of all
+geometry. The separate pure core
+`large_selected_ifc_native_revision.compare(prior, current, pairing_raw)`
+returns bounded canonical report bytes only. Each side is a dictionary with
+exact six original byte inputs `source`, `inventory`, `declaration`,
+`template`, `recipe`, `plan`, plus original `source_name` and
+`template_name`. Use authorized regular local sources and existing operator
+path/FD guards to capture input bytes; the core itself takes no paths and
+writes no files. The 240 MiB aggregate cap does not relax any individual
+existing IFC, inventory, declaration, template, recipe or plan limit.
+Independent selected-native plan replays run sequentially; no native drawing
+writer, archive verifier, reissue or automatic publication is invoked.
+
+The pairing is a new explicit JSON declaration, not inferred from matching
+sheet codes, levels, GUIDs, filename or project names:
+
+```json
+{
+  "schema":"large-selected-ifc-native-plan-pair/v1",
+  "prior_plan":{"bytes":123,"sha256":"<raw prior exact plan SHA>"},
+  "current_plan":{"bytes":456,"sha256":"<raw current exact plan SHA>"},
+  "prior_view_id":"AR","current_view_id":"AR",
+  "common_frame_reference":"<same explicit frame reference from both exact declarations>",
+  "confirm_same_project_frame_no_transform":true
+}
+```
+
+Both plans must reproduce byte for byte against their original selected IFC
+and office inputs; the plan semantic confirmation hash is used only as a
+reproduction witness, not a claim of execution permission. An exact blocked
+native plan may replay, but the register then abstains from selected endpoint
+comparison. Two independently isolated metadata-only source placement
+witnesses (96 MiB source cap, 45 s CPU, 50 s wall, 3 GiB AS, 128 KiB reply,
+shared kernel admission) check lexical STEP population, source hash, explicit
+unit, exact unique selected storey GUID/STEP and its composed local placement.
+No mesh evaluation in that witness; if missing, nonupright, contradictory or
+unverified, abstain.
+
+For comparable scope the declared common frame text, same storey GUID,
+observed SI origin and upright XY rotation (±180° equivalent), IFC schema,
+unit semantic evidence (ignore only documented local STEP references),
+declared/palette roles, section/projection mode, plane and band must agree.
+STEP IDs remain source-local. This is a limited scope guard, **not**
+georegistration/authenticated frame or independent alignment. Even identical
+storey observations do not warrant automatic comparison of two sources for
+which the operator has not declared the same frame.
+
+Selected row outcomes:
+- Same globally unique GUID and class in comparable authored membership,
+  both emitted: compare only exact existing endpoint multiset digest and
+  multiplicity, producing `same_observed_selected_endpoints` or
+  `changed_observed_selected_endpoints`. For space descendants, exact
+  authored space and aggregation GUID/class path (ignoring source-local
+  STEP IDs) must remain the same; direct/space scope or class change
+  abstains at that row. Containment relationship GUID changes are separately
+  reported for otherwise comparable membership.
+- Both selected but omitted on either side: record omission reason and
+  transition, never compare endpoints or claim unchanged geometry. A
+  single-side selection reports observed other-side inventory class,
+  ambiguity or absence, never creation/deletion. Changed class or membership
+  status also never claims geometry change.
+- Whole scope abstains if frame, role, plane, band, unit, storey or orientation
+  differs or cannot be verified, even if known world endpoints happened to
+  be identical.
+
+The report separately records original/plan hashes, exact replay status,
+scope/witness evidence, both selected preparation counts, selected row status
+counts and actual endpoint comparison count, unselected population/reason
+counts and exact unselected-ledger digest, and presentation/metadata
+differences. Unselected geometry is **never** compared. Same selected
+endpoint sets do not prove unchanged object geometry, model, PDF/DXF,
+safety, design or approval. Report maximum 8 MiB. No automatic real source
+pairing or capacity claim.
+
+Reproducible synthetic boundary and negative validation:
+```sh
+cd backend
+python -m pytest -q tests/test_large_selected_ifc_native_revision.py
+```
+Two original authored synthetic revisions padded with harmless trailing
+whitespace exceed the ordinary 16 MiB source limit. Their explicit selected
+wall/fixture scope includes a moved occurrence, an unchanged occurrence,
+an omission-to-emission transition and a representation-free selected
+omission. Another authored occurrence is moved outside the selected scope
+and is not compared. Independent tests use actual sources with changed
+storey orientation even while preserving world endpoints, changed frame,
+typed role, authored membership, class, selection and original source
+identity. No real source pair is automatically matched or inferred from the
+experimental larger-model geometry evidence.
