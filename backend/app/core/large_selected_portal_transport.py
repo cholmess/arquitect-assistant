@@ -1,5 +1,6 @@
 """Private binary framing for one explicitly selected large native operation."""
 import os
+import math
 from pathlib import Path
 import struct
 import sys
@@ -235,7 +236,9 @@ def _check_plan(raw,m,parts):
         require(proof["status"]=="ready_for_selected_native_preparation" and obj["status"]=="ready_for_exact_selected_native_confirmation"
                 and obj["blockers"]==[] and isinstance(obj["sheets"],list) and len(obj["sheets"])==1,"Estado de plan contradictorio.")
         sh=obj["sheets"][0]
-        require(sh["view_id"]==v["view_id"] and sh["palette_role"]==v["palette_role"]
+        require(work.exact(sh,("view_id","palette_role","sheet_metadata","storey","primary_view","extent_m","segments",
+                              "element_occurrences","native_component","native_model_sha256","source_tagged_endpoint_sha256","paths"))
+                and sh["view_id"]==v["view_id"] and sh["palette_role"]==v["palette_role"]
                 and work.canonical(sh["sheet_metadata"])==work.canonical(meta)
                 and sh["storey"]==v["storey"] and work.canonical(sh["primary_view"])==work.canonical(v)
                 and type(sh["segments"]) is int and sh["segments"]==segments
@@ -243,6 +246,28 @@ def _check_plan(raw,m,parts):
                 and sh["paths"]==op.native.sheet_paths(v["view_id"],meta["sheet_id"])
                 and all(work.digest(sh[k]) for k in ("source_tagged_endpoint_sha256","native_model_sha256")),
                 "Lámina seleccionada contradice plan/declaración.")
+        ex=sh["extent_m"];component=sh["native_component"];spec=recipe["native_titleblock"];placement=spec["placement"]
+        require(isinstance(ex,list) and len(ex)==4 and all(type(x) in (int,float) and math.isfinite(x) and abs(x)<=1e7 for x in ex)
+                and ex[0]<=ex[2] and ex[1]<=ex[3] and (ex[0]<ex[2] or ex[1]<ex[3]),"Extensión de lámina incoherente.")
+        extra=tuple(k for k in ("paper_reserved_rects_mm","draft_warning_insert_mm") if k in placement)
+        roles={f["role"] for f in spec["request"]["fields"]}
+        values={role:(f"1:{recipe['scale']}" if role=="scale" else recipe["paper"] if role=="paper" else meta[role]) for role in roles}
+        def same_numeric_geometry(a,b):
+            if isinstance(a,list) and isinstance(b,list):
+                return len(a)==len(b) and all(same_numeric_geometry(x,y) for x,y in zip(a,b))
+            return type(a) in (int,float) and type(b) in (int,float) and math.isfinite(a) and math.isfinite(b) and a==b
+        require(work.exact(component,("schema","source_sha256","template_geometry_sha256","reserved_rect_mm","viewport_rect_mm",
+                                     "scale","values","template_request_sha256","template_confirmation_sha256","view_center_m",*extra))
+                and component["schema"]==placement["schema"] and component["source_sha256"]==p["template"]["sha256"]
+                and work.digest(component["template_geometry_sha256"]) and type(component["scale"]) is int and component["scale"]==recipe["scale"]
+                and work.canonical(component["values"])==work.canonical(values)
+                and component["template_request_sha256"]==proposal_id(spec["request"])
+                and component["template_confirmation_sha256"]==spec["confirmation_sha256"]
+                and all(same_numeric_geometry(component[k],placement[k]) for k in ("reserved_rect_mm","viewport_rect_mm",*extra))
+                and same_numeric_geometry(component["view_center_m"],[(ex[0]+ex[2])/2,(ex[1]+ex[3])/2]),"Componente de lámina contradice papelería declarada.")
+        rect=component["viewport_rect_mm"]
+        require((ex[2]-ex[0])*1000/recipe["scale"]<=rect[2]-rect[0]-1 and
+                (ex[3]-ex[1])*1000/recipe["scale"]<=rect[3]-rect[1]-1,"Extensión no cabe en viewport declarado.")
     else:
         require(proof["status"]=="blocked" and obj["status"]=="blocked" and obj["sheets"]==[]
                 and obj["blockers"]==[{"view_id":v["view_id"],"reason":"no_selected_geometry_emitted"}],
@@ -263,10 +288,16 @@ def check_response(mode, raw, m, parts):
         require(obj.get("schema")==views.INVENTORY and obj.get("status")=="explicit_occurrence_selection_required"
                 and obj.get("source")==p["source"] and obj.get("geometry_evaluated") is False
                 and obj.get("professional_approval") is False and obj.get("selection_inferred") is False
+                and obj.get("limitations")==views.LIMITATIONS
                 and obj.get("inventory_sha256")==proposal_id({k:v for k,v in obj.items() if k!="inventory_sha256"}),
                 "Inventario no corresponde a fuente exacta.")
     elif mode.startswith("template-"):
-        require(obj.get("source_sha256")==p["template"]["sha256"],"Catálogo/revisión de plantilla no corresponde a fuente.")
+        from app.core.office_titleblock import LIMITATIONS,COMBINED_SCHEMA
+        limitations=LIMITATIONS
+        if mode=="template-preview" and work.decode(parts["request"],CAPS["request"][1]).get("schema")==COMBINED_SCHEMA:
+            limitations=[*LIMITATIONS,"Modo combinado explícito: se reconstruye el bloque editable junto con las entidades de papel elegidas en coordenadas exactas del layout. No se trasladan viewports, guías no imprimibles, otros objetos o valores anteriores. Las entidades de papel seleccionadas quedan dentro del bloque editable de destino; fuente sin cambios."]
+        require(obj.get("source_sha256")==p["template"]["sha256"] and obj.get("limitations")==limitations,
+                "Catálogo/revisión de plantilla no corresponde a fuente.")
         if mode=="template-preview":
             require(obj.get("status")=="office_titleblock_review_required" and obj.get("confirmation_sha256")==proposal_id(
                     {k:v for k,v in obj.items() if k!="confirmation_sha256"}),

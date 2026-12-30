@@ -86,6 +86,16 @@ async def test_actual_oversize_selected_native_roundtrip(fixture,monkeypatch):
         forged=work.canonical(forged)
         planmeta,_=tr.pins("plan",frame("plan",parts)[0].split(parts["source"],1)[0])
         with pytest.raises(ValueError):tr.check_response("plan",forged,planmeta,parts)
+        for mutate in [
+            lambda obj:obj.update(limitations=["Whole level verified"]),
+            lambda obj:obj["sheets"][0].update(extent_m=[3,1,0,0]),
+            lambda obj:obj["sheets"][0].update(professional_approval=True),
+            lambda obj:obj["sheets"][0]["native_component"].update(viewport_rect_mm=[0,0,1,1]),
+            lambda obj:obj["sheets"][0]["native_component"].update(view_center_m=[1e6,1e6]),
+        ]:
+            bad=json.loads(raw);mutate(bad)
+            bad["confirmation_sha256"]=proposal_id({k:v for k,v in bad.items() if k!="confirmation_sha256"})
+            with pytest.raises(ValueError):tr.check_response("plan",work.canonical(bad),planmeta,parts)
         def forbidden(*_a,**_kw):pytest.fail("Stale original/confirmation reached coordinator")
         monkeypatch.setattr(tr,"_capture_worker",forbidden)
         for stale,token in [({**parts,"source":parts["source"]+b" "},confirm),(parts,"0"*64)]:

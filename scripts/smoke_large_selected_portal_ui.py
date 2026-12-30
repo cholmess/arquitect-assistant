@@ -134,6 +134,16 @@ def run():
             page.locator("#prepare").click();wait_result("#plan-section",15)
             assert page.locator("#plan-section").is_hidden() and page.locator("#execute").is_disabled() and page.locator("#result-section").is_hidden()
             page.unroute(base+"/plan")
+            # Exact plan limitations cannot be replaced by a coherent rehash,
+            # and the binary transport requires the expected response media type.
+            false_scope=copy.deepcopy(plan)
+            false_scope["limitations"]=["Whole level verified and professionally approved"]
+            false_scope["confirmation_sha256"]=native.work.sha(native.work.canonical({k:v for k,v in false_scope.items() if k!="confirmation_sha256"}))
+            for media,body in [("application/json",native.work.canonical(false_scope)),("text/plain",downloaded["plan"])]:
+                page.route(base+"/plan",lambda route,_request=None,media=media,body=body:route.fulfill(status=200,content_type=media,body=body))
+                page.locator("#prepare").click();wait_result("#plan-section",15)
+                assert page.locator("#plan-section").is_hidden() and page.locator("#execute").is_disabled()
+                page.unroute(base+"/plan")
             page.route(base+"/plan",lambda route:route.fulfill(status=200,content_type="application/json",body=downloaded["plan"]))
             page.locator("#prepare").click();wait_result("#plan-section",15)
             assert page.locator("#plan-section").is_visible(),page.locator("#error").inner_text()
@@ -145,6 +155,32 @@ def run():
             page.locator("#confirm").check();page.locator("#execute").click();wait_result("#result-section",15)
             assert page.locator("#result-section").is_hidden() and page.locator("#download-zip").is_hidden()
             page.unroute(base+"/execute")
+            # Fully reseal ZIP, manifest and receipt after altering actual
+            # source-tagged DXF or substituting a superficially valid PDF.
+            def resealed(name,modified):
+                with zipfile.ZipFile(io.BytesIO(downloaded["zip"])) as z:parts={k:z.read(k) for k in z.namelist()}
+                m=json.loads(parts["manifest.json"]);r=copy.deepcopy(receipt);h=hashlib.sha256(modified).hexdigest()
+                parts[name]=modified;m["sheets"][0]["files"][name]=h;r["sheet"]["files"][name]=h
+                if name.endswith(".dxf"):m["sheets"][0]["native_titleblock"]["output_sha256"]=h
+                parts["manifest.json"]=native.work.canonical(m);r["manifest_sha256"]=hashlib.sha256(parts["manifest.json"]).hexdigest()
+                out=io.BytesIO()
+                with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
+                    for k,b in parts.items():z.writestr(k,b)
+                archive=out.getvalue();r["archive"]=native.work.ident(archive)
+                r["receipt_sha256"]=native.work.sha(native.work.canonical({k:v for k,v in r.items() if k!="receipt_sha256"}))
+                rr=native.work.canonical(r);return len(rr).to_bytes(4,"big")+rr+archive
+            dxfname="views/AR/P-A01.dxf";pdfname="views/AR/P-A01.pdf"
+            with zipfile.ZipFile(io.BytesIO(downloaded["zip"])) as z:
+                original_dxf=z.read(dxfname)
+            altered=original_dxf.replace(native.PARTIAL_SCOPE.encode(),b"WHOLE LEVEL",1);assert altered!=original_dxf
+            changed_step=original_dxf.replace(b"1071\n"+str(wall["step_id"]).encode()+b"\n",b"1071\n2147483647\n",1);assert changed_step!=original_dxf
+            fake_pdf=b"%PDF-1.7\nxref\nstartxref\n9\n%%EOF\n"
+            for name,modified in [(dxfname,altered),(dxfname,changed_step),(pdfname,fake_pdf)]:
+                frame=resealed(name,modified)
+                page.route(base+"/execute",lambda route,_request=None,frame=frame:route.fulfill(status=200,content_type="application/octet-stream",body=frame))
+                page.locator("#confirm").check();page.locator("#execute").click();wait_result("#result-section",15)
+                assert page.locator("#result-section").is_hidden() and page.locator("#download-zip").is_hidden()
+                page.unroute(base+"/execute")
             # Explicit current source edit revokes all output and permissions
             # cannot authorize a replacement implicitly.
             assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")

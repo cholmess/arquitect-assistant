@@ -63,11 +63,14 @@ function run(message,fn){
  const current=()=>epoch===v&&!c.signal.aborted&&permission&&access;
  Promise.resolve().then(()=>fn(current,c.signal)).catch(e=>{if(current())$('error').textContent=e.message||'Operación local no verificable.';}).finally(()=>{if(current()){busy=false;controller=null;$('operation').textContent='';controls();}});
 }
-async function responseBytes(response,cap,current){
- const length=response.headers.get('content-length');check(!length||(/^\d+$/.test(length)&&Number(length)<=cap),'Respuesta fuera de límite.');
+async function responseBytes(response,cap,current,mime){
+ const length=response.headers.get('content-length'),declared=length===null?null:Number(length);
+ if(!(current()&&response.headers.get('content-type')===mime&&(declared===null||(/^[1-9]\d*$/.test(length)&&Number.isSafeInteger(declared)&&declared>0&&declared<=cap)))){
+  try{await response.body?.cancel?.();}catch{}throw Error('Encuadre de respuesta local no verificable.');
+ }
  check(response.body?.getReader,'Navegador sin lectura acotada.');const reader=response.body.getReader(),chunks=[];let size=0;
- try{for(;;){check(current(),'Respuesta obsoleta.');const {done,value}=await reader.read();if(done)break;size+=value.byteLength;check(size<=cap,'Respuesta fuera de límite.');chunks.push(value);}check(size>0&&current());const raw=new Uint8Array(size);let at=0;for(const b of chunks){raw.set(b,at);at+=b.length;}return raw;}
- finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+ try{for(;;){check(current(),'Respuesta obsoleta.');const {done,value}=await reader.read();check(current(),'Respuesta obsoleta.');if(done)break;check(value instanceof Uint8Array);size+=value.byteLength;check(size<=cap&&(declared===null||size<=declared),'Respuesta fuera de límite.');chunks.push(value);}check(size>0&&(declared===null||size===declared)&&current());const raw=new Uint8Array(size);let at=0;for(const b of chunks){raw.set(b,at);at+=b.length;}return raw;}
+ finally{try{await reader.cancel();}catch{}reader.releaseLock();}
 }
 const input=(name,raw)=>({name,raw,size:raw instanceof Blob?raw.size:raw.byteLength});
 async function post(route,parts,current,signal,confirmation=null){
@@ -80,7 +83,7 @@ async function post(route,parts,current,signal,confirmation=null){
  const metadata={schema:'large-selected-local-inputs/v1',parts:identities};if(confirmation!==null)metadata.confirmation_sha256=confirmation;
  const declared=enc.encode(stable(metadata));check(declared.byteLength+sum<=166*M&&current());
  const response=await fetch('/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-Large-Selected-Meta-Length':String(declared.byteLength)},body:new Blob([declared,...raws],{type:'application/octet-stream'}),signal,cache:'no-store',credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'});
- const raw=await responseBytes(response,response.ok?(route==='execute'?48*M+128*1024+4:2*M):65536,current);
+ const raw=await responseBytes(response,response.ok?(route==='execute'?48*M+128*1024+4:route==='verify'?128*1024:2*M):65536,current,response.ok&&route==='execute'?'application/octet-stream':'application/json');
  if(!response.ok){let message='Operación local no verificable.';try{const e=JSON.parse(decode(raw));if(typeof e.detail==='string')message=e.detail;}catch{}throw Error(message);}
  return {raw,identities};
 }
@@ -91,7 +94,7 @@ function storeyRef(r){return keys(r,['step_id','guid'])&&step(r.step_id)&&guid(r
 const unitOK=u=>u?.status==='explicit'&&typeof u.metres_per_unit==='number'&&Number.isFinite(u.metres_per_unit)&&u.metres_per_unit>0&&step(u.assignment_step_id)&&step(u.unit_step_id)&&(u.ifc_class==='IfcSIUnit'||u.ifc_class==='IfcConversionBasedUnit'&&Array.isArray(u.conversion_chain)&&u.conversion_chain.length===2&&u.conversion_chain[1].ifc_class==='IfcSIUnit');
 async function validateInventory(raw,pin){
  const p=parse(raw),r=p.value;
- check(keys(r,['schema','status','source','ifc_schema','source_step_entities','unit_evidence','membership_worklist_sha256','storeys','spaces','nonopening_elements','counts','geometry_evaluated','selection_inferred','professional_approval','limitations','inventory_sha256'])&&r.schema==='large-selected-ifc-occurrence-inventory/v1'&&r.status==='explicit_occurrence_selection_required'&&eq(r.source,pin)&&typeof r.ifc_schema==='string'&&step(r.source_step_entities)&&unitOK(r.unit_evidence)&&hex(r.membership_worklist_sha256)&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>r[k]===false)&&Array.isArray(r.limitations)&&await self(p,'inventory_sha256'),'Inventario de fuente exacta no verificable.');
+ check(keys(r,['schema','status','source','ifc_schema','source_step_entities','unit_evidence','membership_worklist_sha256','storeys','spaces','nonopening_elements','counts','geometry_evaluated','selection_inferred','professional_approval','limitations','inventory_sha256'])&&r.schema==='large-selected-ifc-occurrence-inventory/v1'&&r.status==='explicit_occurrence_selection_required'&&eq(r.source,pin)&&typeof r.ifc_schema==='string'&&step(r.source_step_entities)&&unitOK(r.unit_evidence)&&hex(r.membership_worklist_sha256)&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>r[k]===false)&&eq(r.limitations,VIEW_LIMITATIONS)&&await self(p,'inventory_sha256'),'Inventario de fuente exacta no verificable.');
  check(Array.isArray(r.storeys)&&r.storeys.length<=10000&&Array.isArray(r.spaces)&&r.spaces.length<=10000&&Array.isArray(r.nonopening_elements)&&r.nonopening_elements.length>=1&&r.nonopening_elements.length<=10000&&keys(r.counts,['nonopening_elements','opening_elements_excluded','membership'])&&r.counts.nonopening_elements===r.nonopening_elements.length&&int(r.counts.opening_elements_excluded)&&r.counts.nonopening_elements+r.counts.opening_elements_excluded<=r.source_step_entities);
  const storeys=new Map(),spaces=new Map(),rows=new Map(),rootIDs=new Map(),countBy={};
  function seenRoot(x,unique){check(step(x.step_id)&&!rootIDs.has(x.step_id));rootIDs.set(x.step_id,{guid:x.guid,unique});}
@@ -118,7 +121,7 @@ async function validateInventory(raw,pin){
 }
 function validateCatalog(raw,pin){
  const p=parse(raw),r=p.value;
- check(keys(r,['source_sha256','schema','flat_schema','candidates','flat_layouts','limitations'])&&r.schema==='office-native-titleblock/v1'&&r.flat_schema==='office-native-titleblock-flat/v1'&&r.source_sha256===pin.sha256&&Array.isArray(r.candidates)&&r.candidates.length<=300&&Array.isArray(r.flat_layouts)&&Array.isArray(r.limitations));
+ check(keys(r,['source_sha256','schema','flat_schema','candidates','flat_layouts','limitations'])&&r.schema==='office-native-titleblock/v1'&&r.flat_schema==='office-native-titleblock-flat/v1'&&r.source_sha256===pin.sha256&&Array.isArray(r.candidates)&&r.candidates.length<=300&&Array.isArray(r.flat_layouts)&&eq(r.limitations,TEMPLATE_LIMITATIONS));
  const choices=[];for(const c of r.candidates){
   check(typeof c.candidate_flat_block==='boolean'&&text(c.layout,160)&&handle(c.insert_handle)&&text(c.block_name,160));
   if(!c.candidate_flat_block)continue;
@@ -201,7 +204,7 @@ function decisions(){
 }
 async function validatePreview(raw,d,pin){
  const p=parse(raw),r=p.value,t=r.template,q=d.request;
- check(keys(r,['status','source_sha256','template','selected_geometry','selected_labels','selected_fields','limitations','confirmation_sha256'])&&r.status==='office_titleblock_review_required'&&r.source_sha256===pin.sha256&&await self(p,'confirmation_sha256')&&Array.isArray(r.limitations));
+ check(keys(r,['status','source_sha256','template','selected_geometry','selected_labels','selected_fields','limitations','confirmation_sha256'])&&r.status==='office_titleblock_review_required'&&r.source_sha256===pin.sha256&&await self(p,'confirmation_sha256')&&eq(r.limitations,TEMPLATE_LIMITATIONS));
  check(keys(t,['schema','source_sha256','layout','insert_handle','source_block','paper_mm','block_base','insertion_mm','entities','omitted_unselected_text','omitted_unbound_fields'])&&t.schema===q.schema&&t.source_sha256===pin.sha256&&t.layout===q.layout&&t.insert_handle===q.insert_handle&&eq(t.paper_mm,PAPERS[d.paper])&&tuple(t.block_base,2)&&tuple(t.insertion_mm,2)&&Array.isArray(t.entities)&&t.entities.length>0&&t.entities.length<=1500&&int(t.omitted_unselected_text)&&int(t.omitted_unbound_fields));
  const fs=t.entities.filter(e=>e.kind==='ATTDEF'),ls=t.entities.filter(e=>e.kind==='TEXT'),gs=t.entities.filter(e=>!['ATTDEF','TEXT'].includes(e.kind));
  const byRole=new Map(q.fields.map(f=>[f.role,f])),labels=new Set(q.static_text_handles);
@@ -221,6 +224,7 @@ $('template-preview').addEventListener('click',()=>{
 $('preview-confirm').addEventListener('change',()=>{if(busy){invalidate();return;}clearPlan();controls();});
 const proofKeys=['schema','status','source','inventory_raw','inventory_sha256','declaration_raw','frame_declaration','view','source_step_entities','unit_evidence','worker_result_sha256','counts','selected','selected_space_ancestry','unselected','source_inventory_reproduced','geometry_requested_only_selected','drawing_written','professional_approval','design_inferred','alignment_verified','limitations','proof_sha256'];
 const planKeys=['schema','status','recipe_id','recipe_raw','source','inventory_raw','declaration_raw','native_template','paper','scale','native_titleblock','geometry_proof','geometry_proof_raw','sheets','blockers','professional_approval','design_inferred','alignment_verified','drawing_written','limitations','confirmation_sha256'];
+const VIEW_LIMITATIONS=["Local experimental selected-occurrence geometry preparation only; neither ordinary native source-view plan nor a large full-storey draft.","Exact unchanged IFC text and lexical STEP population, explicit unit and authored containment: unique direct storey or unique explicit IfcSpace aggregate ancestry. No inferred room or system membership.","One declared view, no context or source duplication. Native iterator receives only selected represented occurrences. Internal kernel dependencies may still be evaluated; no complete level or excluded geometry coverage.","Source coordinates in SI metres; section or clipped projection only, not whole-object geometry, visibility, installation design, quantities, alignment or professional authority.","No native DXF/PDF/office stationery, archive, reissue, signing, approval or submission. Any native generation needs a separate verified workflow and explicit confirmation."],PLAN_LIMITATIONS=["Separate local experimental native first draft of one exact explicitly selected authored IFC view. Not whole-level, system, room coverage, or ordinary native reissue input.","Original source, inventory, exact selection/frame declaration and plan are independently replayed for each execution and verification. Native kernel iterator is requested only for selected represented occurrences; internal dependencies may still be evaluated.","Selected omissions and all nonselected identities are evidence, not geometry comparison or technical judgment. No automatic context, source transforms, installation design, quantities, safety, supervision or professional approval.","Actual editable DXF source SHA/GUID/STEP/class and endpoint multiset, reviewed office template, paper and viewport, and actual PDF endpoint/stationery proof. Not CAD plot/pixel equivalence or writer byte reproduction.","Partial scope visibly stated in the explicit purpose field. No source rewriting, authority, alignment, issue, submission, signature or historical reissue compatibility."],TEMPLATE_LIMITATIONS=["Un INSERT plano o entidades de papel seleccionadas explícitamente en layout milimétrico 1:1, sin márgenes/desplazamiento ni rotación; no se importa el dibujo fuente ni sus configuraciones de impresión.","Subset nativo: líneas, polilíneas rectas sin ancho, círculos, arcos, TEXT y ATTDEF seleccionados. Solo estilo Standard/txt, o sustitución de fuente explícitamente confirmada para entidades planas; sin MTEXT, HATCH, logos raster, XREF, bloques anidados o dinámicos.","Los valores de atributos/campos fuente nunca se trasladan; se construyen atributos editables exclusivamente de las vinculaciones declaradas. XDATA de entidades planas solo se descarta con confirmación explícita, sin transportar datos ocultos.","Fidelidad de coordenadas del subset y relectura verificadas; no se verifica ajuste de texto en celdas, apariencia, fuentes/CTB, impresión CAD, DWG, normativa o firma profesional.","El usuario debe confirmar que la geometría es papelería neutra autorizada y revisar visualmente la salida en su CAD. No contiene firmas ni aprobación generada."];
 const falseFlags=['professional_approval','design_inferred','alignment_verified','drawing_written'];
 const OMIT=['no_representation','unsupported_geometry','outside_declared_cut_or_band','coplanar_or_no_section','no_extracted_segments','kernel_no_output'];
 async function validateProof(raw,s,inv){
@@ -241,7 +245,7 @@ async function validateProof(raw,s,inv){
 }
 async function validatePlan(raw,s,inv){
  const p=parse(raw),r=p.value,b=s.recipe,d=s.declaration;
- check(keys(r,planKeys)&&r.schema==='large-selected-ifc-native-plan/v1'&&r.recipe_id===b.recipe_id&&eq(r.recipe_raw,s.recipeIdent)&&eq(r.source,b.source)&&eq(r.inventory_raw,b.inventory_raw)&&eq(r.declaration_raw,b.declaration_raw)&&eq(r.native_template,b.native_template)&&r.paper===b.paper&&r.scale===b.scale&&eq(r.native_titleblock,b.native_titleblock)&&falseFlags.every(k=>r[k]===false)&&Array.isArray(r.limitations)&&await self(p,'confirmation_sha256'));
+ check(keys(r,planKeys)&&r.schema==='large-selected-ifc-native-plan/v1'&&r.recipe_id===b.recipe_id&&eq(r.recipe_raw,s.recipeIdent)&&eq(r.source,b.source)&&eq(r.inventory_raw,b.inventory_raw)&&eq(r.declaration_raw,b.declaration_raw)&&eq(r.native_template,b.native_template)&&r.paper===b.paper&&r.scale===b.scale&&eq(r.native_titleblock,b.native_titleblock)&&falseFlags.every(k=>r[k]===false)&&eq(r.limitations,PLAN_LIMITATIONS)&&await self(p,'confirmation_sha256'));
  const g=await validateProof(p.fields.get('geometry_proof'),s,inv),proof=g.value;
  check(eq(r.geometry_proof_raw,await ident(enc.encode(g.text)))&&Array.isArray(r.sheets)&&Array.isArray(r.blockers));
  const ready=proof.counts.emitted>0;
@@ -284,7 +288,53 @@ async function inflate(b,size,method,current){
  try{for(;;){check(current());const {done,value}=await reader.read();if(done)break;check(pos+value.byteLength<=size);out.set(value,pos);pos+=value.byteLength;}check(pos===size);return out;}
  finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-async function zipManifest(zip,expected,current){
+// Narrow generated native member checks, not a general CAD/PDF parser,
+// rendering, endpoint or source authentication. Native source replay and
+// actual artifact semantics remain with the isolated local backend.
+function selectedDxf(bytes,plan){
+ const text=decode(bytes),lines=text.split(/\r?\n/);if(lines.at(-1)==='')lines.pop();
+ check(lines.length%2===0&&lines.length<=2600000&&!text.includes('\0'));
+ const rows=new Map(plan.geometry_proof.selected.filter(r=>r.result==='emitted').map(r=>[r.step_id,{row:r,n:0}]));
+ const sh=plan.sheets[0],purpose=plan.native_titleblock.request.fields.find(f=>f.role==='purpose');
+ check(purpose&&purpose.value===PARTIAL);
+ let section=null,cur=null,inside=false,sections=0,modelCount=0,partialCount=0,unitCount=0,unitValue=null,owner=null;const handles=new Set();
+ function flush(){
+  if(!cur)return;const [kind,...e]=cur;cur=null;
+  if(inside&&section==='ENTITIES'){
+   check(kind[1]==='LINE','Miembro DXF parcial contiene entidades de espacio modelo no declaradas.');
+   const expected=[5,330,100,8,100,10,20,30,11,21,31,1001,1000,1000,1071];
+   check(eq(e.map(x=>x[0]),expected)&&handle(e[0][1])&&!handles.has(e[0][1])&&handle(e[1][1])&&e[2][1]==='AcDbEntity'&&e[4][1]==='AcDbLine');
+   handles.add(e[0][1]);if(owner===null)owner=e[1][1];check(owner===e[1][1]);
+   const nums=e.slice(5,11).map(x=>{check(/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(x[1]));return Number(x[1]);});
+   check(nums.every(Number.isFinite)&&nums[2]===0&&nums[5]===0&&(nums[0]!==nums[3]||nums[1]!==nums[4]));
+   const stepId=Number(e[14][1]),x=rows.get(stepId);check(step(stepId)&&String(stepId)===e[14][1]&&x&&e[11][1]==='ARQUITECT'&&e[12][1]===plan.source.sha256&&e[13][1]===x.row.guid&&e[3][1]===sh.palette_role+'_'+x.row.type.toUpperCase(),'Trazos DXF no coinciden con identidades seleccionadas.');
+   x.n++;modelCount++;check(x.n<=x.row.segment_count&&modelCount<=sh.segments);
+  }
+  if(kind[1]==='ATTRIB'&&e.some(x=>x[0]===2&&x[1].toUpperCase()===purpose.tag.toUpperCase())){
+   if(e.some(x=>x[0]===1&&x[1]===PARTIAL)){check(e.filter(x=>x[0]===1).length===1&&e.filter(x=>x[0]===2).length===1);partialCount++;}
+  }
+ }
+ for(let i=0;i<lines.length;i+=2){const code=lines[i],val=lines[i+1];check(/^ *\d{1,4}$/.test(code));const n=Number(code);
+  if(unitValue==='next'){check(n===70&&val==='6');unitCount++;unitValue=null;}
+  if(n===9&&val==='$INSUNITS'){check(section==='HEADER'||section===null);unitValue='next';}
+  if(n===0){
+   flush();if(val==='SECTION'){check(i+3<lines.length&&Number(lines[i+2])===2);section=lines[i+3];inside=true;if(section==='ENTITIES')sections++;}
+   else if(val==='ENDSEC'){inside=false;section=null;}
+   else if((inside&&section==='ENTITIES')||val==='ATTRIB')cur=[[n,val]];
+  }else if(cur){check(cur.length<256);cur.push([n,val]);}
+ }
+ flush();check(sections===1&&modelCount===sh.segments&&partialCount===1&&unitCount===1&&unitValue===null&&[...rows.values()].every(x=>x.n===x.row.segment_count),'Inventario literal DXF de selección parcial no coincide.');
+}
+function selectedPdfEnvelope(bytes){
+ const tail=ascii(bytes.subarray(Math.max(0,bytes.length-512))),e=/startxref\s+([0-9]{1,10})\s+%%EOF[ \r\n]*$/.exec(tail),at=e?Number(e[1]):-1;
+ check(/^%PDF-1\.[0-7]\r?\n/.test(ascii(bytes.subarray(0,12)))&&at>0&&at<bytes.length-20&&bytes.length-at<=1024*1024);
+ const xref=ascii(bytes.subarray(at)),lines=xref.split(/\r?\n/),h=/^0 ([1-9]\d{0,5})$/.exec(lines[1]||'');check(lines[0]==='xref'&&h);
+ const n=Number(h[1]);check(n>=4&&n<=30000&&/^0000000000 \d{5} f $/.test(lines[2]||''));
+ let prev=0;
+ for(let i=1;i<n;i++){const m=/^(\d{10}) (\d{5}) n $/.exec(lines[2+i]||'');check(m);const off=Number(m[1]),start=String(i)+' '+Number(m[2])+' obj';check(off>prev&&off<at&&ascii(bytes.subarray(off,off+start.length))===start);prev=off;}
+ check(lines[2+n]===''&&lines[3+n]==='trailer'&&xref.includes('/Size '+n)&&/\/Root \d+ 0 R/.test(xref)&&!/(?:\/Prev|\/Encrypt|\/XRefStm)\b/.test(xref));
+}
+async function zipManifest(zip,expected,current,plan){
  check(zip.byteLength>22&&zip.byteLength<=48*M);const v=new DataView(zip.buffer,zip.byteOffset,zip.byteLength),u16=i=>v.getUint16(i,true),u32=i=>v.getUint32(i,true),end=zip.byteLength-22;
  check(u32(end)===0x06054b50&&u16(end+4)===0&&u16(end+6)===0&&u16(end+8)===3&&u16(end+10)===3&&u16(end+20)===0);
  const dir=u32(end+16);check(dir>0&&dir+u32(end+12)===end);let at=dir,total=0,cursor=0;const records=[];
@@ -298,8 +348,8 @@ async function zipManifest(zip,expected,current){
   const start=pos+30+n;check(current()&&pos===cursor&&pos+30<=dir&&start+compressed<=dir&&u32(pos)===0x04034b50&&u16(pos+6)===0&&u16(pos+8)===method&&u32(pos+14)===checksum&&u32(pos+18)===compressed&&u32(pos+22)===size&&u16(pos+26)===n&&u16(pos+28)===0&&ascii(zip.subarray(pos+30,start))===name);
   const bytes=await inflate(zip.subarray(start,start+compressed),size,method,current);check(crc(bytes)===checksum&&await sha(bytes)===expected[name]&&current());
   if(name==='manifest.json')manifest=parse(bytes);
-  else if(name.endsWith('.pdf')){check(/^%PDF-1\.[0-7]\r?\n/.test(ascii(bytes.subarray(0,12))));const e=/startxref\s+([0-9]{1,10})\s+%%EOF[ \r\n]*$/.exec(ascii(bytes.subarray(Math.max(0,bytes.length-512))));const x=e?Number(e[1]):-1;check(x>0&&x+4<bytes.length&&ascii(bytes.subarray(x,x+4))==='xref');}
-  else check(/^[ \t]*0\r?\nSECTION\r?\n[ \t]*2\r?\nHEADER\r?\n/.test(ascii(bytes.subarray(0,64)))&&/\r?\n[ \t]*0\r?\nEOF[ \t\r\n]*$/.test(ascii(bytes.subarray(Math.max(0,bytes.length-64)))));
+  else if(name.endsWith('.pdf'))selectedPdfEnvelope(bytes);
+  else selectedDxf(bytes,plan);
   cursor=start+compressed;
  }
  check(cursor===dir&&manifest);return manifest;
@@ -311,7 +361,7 @@ async function validateResult(raw,p,current){
  const derived={schema:'large-selected-ifc-native-receipt/v1',status:'received_documentary_review_required',source:plan.source,native_template:plan.native_template,recipe_raw:plan.recipe_raw,inventory_raw:plan.inventory_raw,declaration_raw:plan.declaration_raw,plan_raw:p.rawIdent,archive:await ident(zip),confirmation_sha256:plan.confirmation_sha256,geometry_proof_raw:plan.geometry_proof_raw,geometry_proof_sha256:plan.geometry_proof.proof_sha256,partial_scope:PARTIAL,source_tagged_endpoints_rechecked:true,native_artifacts_semantically_rechecked:true,source_plan_reproduced:true,pre_titleblock_source_dxf_hash_reproduced:false,archive_bytes_reproduced:false,professional_approval:false,authorship_authenticated:false,alignment_verified:false,design_inferred:false,legacy_reissue_compatible:false,submission_performed:false,limitations:plan.limitations};
  check(keys(r,[...Object.keys(derived),'manifest_sha256','sheet','counts','receipt_sha256'])&&Object.entries(derived).every(([k,x])=>eq(r[k],x))&&await self(pr,'receipt_sha256')&&hex(r.manifest_sha256)&&eq(r.counts,{verified_sheets:1,verified_artifacts:2,source_tagged_segments:sh.segments}));
  const rs=r.sheet;check(keys(rs,['view_id','sheet_id','segments','source_tagged_endpoint_sha256','files','native_pdf_emission'])&&rs.view_id===sh.view_id&&rs.sheet_id===sh.sheet_metadata.sheet_id&&rs.segments===sh.segments&&rs.source_tagged_endpoint_sha256===sh.source_tagged_endpoint_sha256&&keys(rs.files,sh.paths)&&Object.values(rs.files).every(hex)&&pdfMarker(rs.native_pdf_emission,sh.segments));
- const m=await zipManifest(zip,{...rs.files,'manifest.json':r.manifest_sha256},current),mv=m.value;
+ const m=await zipManifest(zip,{...rs.files,'manifest.json':r.manifest_sha256},current,plan),mv=m.value;
  const header={schema:'large-selected-ifc-native-draft/v1',status:'received_documentary_review_required',recipe_raw:plan.recipe_raw,plan_raw:p.rawIdent,confirmation_sha256:plan.confirmation_sha256,source:plan.source,inventory_raw:plan.inventory_raw,declaration_raw:plan.declaration_raw,native_template:plan.native_template,geometry_proof:plan.geometry_proof,geometry_proof_raw:plan.geometry_proof_raw,paper:plan.paper,scale:plan.scale,partial_scope:PARTIAL,professional_approval:false,design_inferred:false,alignment_verified:false,legacy_reissue_compatible:false,limitations:plan.limitations};
  check(keys(mv,[...Object.keys(header),'sheets'])&&Object.entries(header).every(([k,x])=>eq(mv[k],x))&&m.fields.get('geometry_proof')===p.fields.get('geometry_proof')&&Array.isArray(mv.sheets)&&mv.sheets.length===1);
  const ms=mv.sheets[0],audit=ms.native_titleblock;
