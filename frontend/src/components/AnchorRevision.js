@@ -49,7 +49,7 @@ export default function AnchorRevision(){
       <Alert severity={proposal.can_export?'warning':'error'}>{proposal.can_export?'Se conserva la emisión anterior de láminas no afectadas; sus metadatos y huellas siguen siendo los de la fuente anterior.':'No se permite emitir mientras existan selecciones o colocaciones no resueltas.'}</Alert>
       <FormControlLabel control={<Checkbox checked={confirm} disabled={busy||!proposal.can_export} onChange={e=>setConfirm(e.target.checked)}/>} label="Confirmo los cambios documentales propuestos y conservaré las láminas anteriores no afectadas."/>
       <Button variant="contained" disabled={!confirm||!proposal.can_export||busy} onClick={()=>run('export')}>Exportar reemisión revisada</Button>
-      <Button component={Link} to="/emision">Siguiente: ensamblar emisión completa IFC</Button>
+      <Button component={Link} to="/emision">Siguiente: ensamblar paquete IFC para revisión</Button>
     </Stack></Paper>}
   </Stack>;
 }

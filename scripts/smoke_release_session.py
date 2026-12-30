@@ -200,7 +200,7 @@ def run():
                 page.get_by_role("radio",name=mode,exact=False).check()
                 assert page.get_by_role("progressbar",name="Recibos exactos del alcance elegido").count()==0
                 assert hero.get_by_role("link",name=label,exact=True).get_attribute("href")==path
-            page.get_by_role("radio",name="Cambio y entrega completa",exact=False).check()
+            page.get_by_role("radio",name="Cambio y expediente de revisión",exact=False).check()
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             assert len(posts)==4 and not pickers and not downloads
             # Separately exercise the advanced standalone gate while five exact

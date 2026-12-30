@@ -63,6 +63,7 @@ def run():
                 page.goto(base+"/");page.get_by_role("heading",name="Una decisión. Tres registros actualizados.").wait_for()
                 assert page.locator("input,form,script").count()==0
                 assert page.get_by_text("DEMO ESTÁTICA · DATOS FICTICIOS",exact=True).is_visible()
+                assert page.get_by_text("Borradores DXF/PDF de geometría ya definida en el IFC, generados y comparados sin modificar los originales.",exact=True).is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 assert page.evaluate("Array.from(document.images).every(i=>i.complete&&i.naturalWidth>0)")
                 assert page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0

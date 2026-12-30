@@ -17,14 +17,14 @@ export default function IssueAssembly(){
   }
   const labels={copied_unchanged:'Conservar exacta',included_delta:'Incluir nueva versión',retired_review_required:'Retiro a revisar'};
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Ensamblar emisión documental completa</Typography><Typography color="text.secondary">Une una emisión previa con su delta de reemisión anclada IFC. No redibuja ni sustituye archivos del usuario.</Typography></Box>
+    <Box><Typography variant="h4">Ensamblar paquete documental para revisión</Typography><Typography color="text.secondary">Une una emisión previa con su delta de reemisión anclada IFC. No redibuja ni sustituye archivos del usuario.</Typography></Box>
     <Alert severity="info">Conserva la emisión previa. Las láminas sin cambios se copian byte por byte, con su procedencia histórica; las nuevas o actualizadas se toman del delta verificado.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button variant="outlined" component="label" disabled={busy}>Emisión previa (ZIP)<input type="file" hidden accept=".zip" aria-label="ZIP de emisión previa" onChange={e=>{setPrevious(e.target.files[0]);reset();}}/></Button>
       {previous&&<Typography>{previous.name}</Typography>}
       <Button variant="outlined" component="label" disabled={busy}>Delta de reemisión (ZIP)<input type="file" hidden accept=".zip" aria-label="ZIP delta de reemisión" onChange={e=>{setDelta(e.target.files[0]);reset();}}/></Button>
       {delta&&<Typography>{delta.name}</Typography>}
-      <Button variant="contained" disabled={!previous||!delta||busy} onClick={()=>run('preview')}>Verificar y preparar emisión</Button>
+      <Button variant="contained" disabled={!previous||!delta||busy} onClick={()=>run('preview')}>Verificar inventario y preparar paquete</Button>
     </Stack></Paper>
     {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
     {review&&<Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
@@ -37,7 +37,7 @@ export default function IssueAssembly(){
       {review.actions.some(a=>a.action==='retired_review_required')&&<Alert severity="warning">Las láminas retiradas no se incluyen en el paquete activo. Conserva el archivo anterior y revisa su retiro explícitamente.</Alert>}
       <Alert severity="warning">{review.limitations.join(' ')}</Alert>
       <FormControlLabel control={<Checkbox checked={confirm} disabled={busy} onChange={e=>setConfirm(e.target.checked)}/>} label="Confirmo el inventario documental y conservaré el historial; no es una aprobación profesional."/>
-      <Button variant="contained" disabled={!confirm||busy} onClick={()=>run('export')}>Exportar emisión completa verificada</Button>
+      <Button variant="contained" disabled={!confirm||busy} onClick={()=>run('export')}>Exportar paquete documental cotejado</Button>
     </Stack></Paper>}
   </Stack>;
 }

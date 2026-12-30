@@ -33,7 +33,7 @@ const TOOLS={
     actions:[['Abrir QA de proyecto','/revision-proyecto'],['Preparar proyecto','/proyecto']]},
 };
 const MODES=[
-  {id:'full',name:'Cambio y entrega completa',description:'De evidencia opcional a expediente y QA humana.',steps:['ifc','closure','gate','ledger','human'],required:['closure','gate','ledger']},
+  {id:'full',name:'Cambio y expediente de revisión',description:'De evidencia opcional a expediente y revisión humana pendiente.',steps:['ifc','closure','gate','ledger','human'],required:['closure','gate','ledger']},
   {id:'ifc',name:'Solo evidencia IFC',description:'Inventario o diferencias entre versiones; no genera planos.',steps:['ifc'],required:[]},
   {id:'native',name:'Borrador IFC parcial editable',description:'Genera DXF/PDF de ocurrencias seleccionadas en el operador local dedicado.',steps:['native'],required:[]},
   {id:'closure',name:'Solo cambios literales',description:'Actualizar CSV/XLSX/DOCX y atributos DXF existentes; no geometría.',steps:['closure'],required:['closure']},
@@ -115,7 +115,7 @@ export default function ReleaseCase(){
   return <Stack spacing={{xs:1.5,sm:2}}>
     <Paper id="inicio-flujo" sx={{p:{xs:2,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}>
       <Typography variant="overline" sx={{letterSpacing:1.2,color:'#c7d8e9'}}>Flujo de trabajo · control documental</Typography>
-      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>{nativeMode?'De un IFC a un borrador parcial revisable':'De un cambio aprobado a una entrega revisable'}</Typography>
+      <Typography component="h1" variant="h4" gutterBottom sx={{maxWidth:760,fontSize:{xs:'1.45rem',sm:'2.125rem'},lineHeight:1.2}}>{nativeMode?'De un IFC a un borrador parcial revisable':'De una decisión declarada a un expediente revisable'}</Typography>
       <Typography sx={{color:'#c7d8e9',maxWidth:780}}>{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza registros y verifica la entrega con evidencia.'}</Typography>
       {activeSession&&!needsDemoInputs&&!nativeMode&&<Box sx={{mt:2}} aria-live="polite">
         <Typography sx={{color:'#c7d8e9'}} variant="caption">Sesión: {activeSession.name} · {mode==='full'?'siguiente paso':'alcance elegido'}</Typography>

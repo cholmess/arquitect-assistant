@@ -317,11 +317,11 @@ def run():
             navigate_tool(page,'Emisión completa')
             page.get_by_label('ZIP de emisión previa').set_input_files(anchored_download.value.path())
             page.get_by_label('ZIP delta de reemisión').set_input_files(revision_download.value.path())
-            page.get_by_role('button',name='Verificar y preparar emisión').click()
+            page.get_by_role('button',name='Verificar inventario y preparar paquete').click()
             page.get_by_text('2 láminas activas (par DXF/PDF por lámina)',exact=True).wait_for(timeout=15000)
             page.get_by_role('checkbox',name='Confirmo el inventario documental y conservaré el historial; no es una aprobación profesional.').check()
             with page.expect_download() as complete_download:
-                page.get_by_role('button',name='Exportar emisión completa verificada').click()
+                page.get_by_role('button',name='Exportar paquete documental cotejado').click()
             with zipfile.ZipFile(complete_download.value.path()) as z,zipfile.ZipFile(anchored_download.value.path()) as old:
                 assert z.read('planos/electricidad.dxf')==old.read('planos/electricidad.dxf')
                 assert json.loads(z.read('assembly-review.json'))['active_sheets']==2
@@ -336,7 +336,7 @@ def run():
             page.get_by_text('2 Conservar',exact=True).wait_for(timeout=30000)
             page.get_by_role('checkbox',name='Confirmo el impacto y el paquete documental; conservaré la emisión anterior y revisaré profesionalmente.').check()
             with page.expect_download(timeout=30000) as integrated_download:
-                page.get_by_role('button',name='Generar emisión completa del proyecto').click()
+                page.get_by_role('button',name='Generar paquete de revisión del alcance declarado').click()
             with zipfile.ZipFile(integrated_download.value.path()) as z,zipfile.ZipFile(anchored_download.value.path()) as old:
                 assert z.read('planos/arquitectura.pdf')==old.read('planos/arquitectura.pdf')
                 assert json.loads(z.read('reissue-recipe.json'))['source_file']=='anchor-rev.ifc'
