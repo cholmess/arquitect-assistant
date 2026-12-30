@@ -106,3 +106,51 @@ def test_nested_original_and_comparison_aggregate_preflight_before_any_read(tmp_
     # Total 9 fits full 10, but comparison family 6 exceeds 5.
     with pytest.raises(ValueError,match="family exceeds"):
         module.capture_unique(paths,{k:3 for k in paths},10,op.require,aggregate_groups=((("source","prior"),5),))
+
+
+def test_request_composer_exact_order_and_raw_pins_without_verification(tmp_path):
+    # Intentionally opaque bytes: request performs no archive/receipt replay.
+    paths={key:tmp_path/(key+".bin") for key in ("prior-archive","prior-receipt","current-archive","current-receipt")}
+    for key,p in paths.items():p.write_bytes(key.encode())
+    pairs=[{"prior_view_id":"A","current_view_id":"A2"},{"prior_view_id":"E","current_view_id":"E2"}]
+    pair={"schema":op.revision.PAIRING,"prior_plan":{"bytes":1,"sha256":"0"*64},"current_plan":{"bytes":2,"sha256":"1"*64},
+          "confirm_same_project_frame_no_transform":True,"view_pairs":pairs}
+    paths["pairing"]=tmp_path/"pairing.json";paths["pairing"].write_bytes(op.work.canonical(pair))
+    original=fingerprints(paths);out=tmp_path/"request.json"
+    args=("--origin","A","A2","HISTORICAL","--origin","E","E2","CURRENT")
+    r=command("request",paths,out,*args)
+    assert r.returncode==0,r.stderr
+    assert "not verified" in r.stdout.decode()
+    assert json.loads(out.read_bytes())=={"schema":op.REQUEST,
+      **{k.replace("-","_")+"_raw":op.work.ident(p.read_bytes()) for k,p in paths.items()},
+      "decisions":[{**pairs[0],"origin":"HISTORICAL"},{**pairs[1],"origin":"CURRENT"}]}
+    assert out.stat().st_mode&0o777==0o600
+    before=out.read_bytes()
+    assert command("request",paths,out,*args).returncode!=0 and out.read_bytes()==before
+    for i,bad in enumerate((args[:4],args[4:]+args[:4],args+args[:4],
+                            ("--origin","A","E2","CURRENT","--origin","E","E2","CURRENT"),
+                            ("--origin","A","A2","REUSE","--origin","E","E2","CURRENT"))):
+        target=tmp_path/f"bad-{i}.json"
+        assert command("request",paths,target,*bad).returncode!=0 and not target.exists()
+    denied=tmp_path/"denied.json"
+    assert command("request",paths,denied,*args,authorized=False).returncode!=0 and not denied.exists()
+    assert fingerprints(paths)==original
+    assert not list(tmp_path.rglob(".drawing-order-*"))
+
+
+def test_request_rejects_duplicate_pair_alias_and_malformed_pin(tmp_path):
+    paths={key:tmp_path/key for key in ("prior-archive","prior-receipt","current-archive","current-receipt","pairing")}
+    for k,p in paths.items():p.write_bytes(k.encode())
+    pair={"schema":op.revision.PAIRING,"prior_plan":{"bytes":1,"sha256":"0"*64},"current_plan":{"bytes":2,"sha256":"1"*64},
+          "confirm_same_project_frame_no_transform":True,"view_pairs":[{"prior_view_id":"A","current_view_id":"B"}]}
+    args=("--origin","A","B","CURRENT")
+    for i,mutant in enumerate(({**pair,"view_pairs":pair["view_pairs"]*2},{**pair,"prior_plan":{"bytes":True,"sha256":"0"*64}},
+                               {**pair,"confirm_same_project_frame_no_transform":False})):
+        paths["pairing"].write_bytes(op.work.canonical(mutant))
+        target=tmp_path/f"invalid-{i}.json"
+        assert command("request",paths,target,*args).returncode!=0 and not target.exists()
+    paths["pairing"].write_bytes(op.work.canonical(pair))
+    target=tmp_path/"aliased.json"
+    assert command("request",{**paths,"current-archive":paths["prior-archive"]},target,*args).returncode!=0 and not target.exists()
+    with paths["current-archive"].open("wb") as f:f.truncate(op.native.MAX_ARCHIVE+1)
+    assert command("request",paths,target,*args).returncode!=0 and not target.exists()

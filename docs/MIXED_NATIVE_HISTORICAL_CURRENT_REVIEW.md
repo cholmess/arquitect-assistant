@@ -118,7 +118,31 @@ No file locations are taken from JSON. Each command needs current explicit
 
 Example with the exact synthetic A/B bundle directory layout produced by
 `verify_office_floor_revision.py` and a separately authored request file
-containing explicit origin choices:
+containing explicit origin choices. The optional `request` command creates
+that exact v1 JSON without requiring hand-authored hashes. It reads only
+the five explicitly named pairing/archive/receipt files, enforces their
+individual and combined bounds, and requires one explicit origin for
+every pair in the supplied pairing order. Nothing is selected by default.
+This is raw pinning and pairing syntax/order validation only: no source,
+archive, receipt, pairing coverage, eligibility, signer or approval
+verification. The separate plan performs the independent original replay.
+Use the actual downloaded pairing bytes, not a manually reconstructed copy.
+
+```bash
+ROOT=/trusted/new-AB-QA
+timeout -k 5s 900s python scripts/mixed_historical_current_review.py request \
+  --pairing "$ROOT/pairing.json" \
+  --prior-archive "$ROOT/prior/native-demo.zip" \
+  --prior-receipt "$ROOT/prior/native-demo-receipt.json" \
+  --current-archive "$ROOT/current/native-demo.zip" \
+  --current-receipt "$ROOT/current/native-demo-receipt.json" \
+  --origin AR AR HISTORICAL --origin EL EL CURRENT --origin EQ EQ HISTORICAL \
+  --authorize-original-read --output /trusted/explicit-request.json
+```
+
+The origins above are only the explicit fictional example, not advice for
+real projects. Inspect the unconfirmed request before using it in a
+separate plan command:
 
 ```bash
 ROOT=/trusted/new-AB-QA

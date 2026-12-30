@@ -16,6 +16,14 @@ BUNDLE_KEYS=("source","inventory","declaration","template","recipe","plan","arch
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="mode",required=True)
+    p=sub.add_parser("request",help="Compose exact raw-pinned origin choices only; no source or native verification.")
+    for side in ("prior","current"):
+        for key in ("archive","receipt"):p.add_argument(f"--{side}-{key}",type=Path,required=True)
+    p.add_argument("--pairing",type=Path,required=True)
+    p.add_argument("--origin",action="append",nargs=3,required=True,metavar=("PRIOR_VIEW","CURRENT_VIEW","ORIGIN"),
+                   help="One explicit ordered pair and CURRENT or HISTORICAL; repeat for every pair.")
+    p.add_argument("--authorize-original-read",action="store_true",required=True)
+    p.add_argument("--output",type=Path,required=True,help="New private unconfirmed request path; no overwrite.")
     for mode in ("plan","export","verify"):
         p=sub.add_parser(mode)
         for side in ("prior","current"):
@@ -38,10 +46,33 @@ def main():
     from app.core import mixed_historical_current_review as op
     out=None;published=False
     try:
-        if a.mode!="plan":op.require(op.work.digest(a.confirm),"Exact confirmation digest required.")
+        if a.mode in ("export","verify"):op.require(op.work.digest(a.confirm),"Exact confirmation digest required.")
         # Check destination before reading any file. Existing trusted capture
         # refuses symlinks/hardlink aliases and rechecks path/FD signatures.
         out=destination(a.output,op.require)
+        if a.mode=="request":
+            op.require(1<=len(a.origin)<=op.native.views.MAX_VIEWS
+                       and all(op.native.views.TOKEN.fullmatch(x) and op.native.views.TOKEN.fullmatch(y)
+                               and origin in op.ORIGINS for x,y,origin in a.origin),
+                       "Explicit bounded origin choices required.")
+            paths={f"{side}_{k}":getattr(a,f"{side}_{k}") for side in ("prior","current") for k in ("archive","receipt")}
+            paths["pairing"]=a.pairing
+            caps={f"{side}_{k}":cap for side in ("prior","current") for k,cap in
+                  (("archive",op.native.MAX_ARCHIVE),("receipt",op.native.MAX_RECEIPT))}
+            caps["pairing"]=op.revision.MAX_PAIRING
+            data=capture_unique(paths,caps,sum(caps.values()),op.require)
+            pairing=op.revision.pairing_inputs(data["pairing"])
+            decisions=[{"prior_view_id":x,"current_view_id":y,"origin":origin} for x,y,origin in a.origin]
+            op.require(len(decisions)==len(pairing["view_pairs"]) and
+                       all({k:d[k] for k in ("prior_view_id","current_view_id")}==v
+                           for d,v in zip(decisions,pairing["view_pairs"])),
+                       "Each ordered supplied pair requires exactly one explicit origin.")
+            result=op.work.canonical({"schema":op.REQUEST,
+                       **{k+"_raw":op.work.ident(v) for k,v in data.items()},"decisions":decisions})
+            op.require(len(result)<=op.MAX_REQUEST,"Composed request exceeds local bound.")
+            publish(a.output,out,result,op.require);published=True
+            print("Unconfirmed origin request only. Source, native archives, receipts and pairing coverage not verified; run separate plan.")
+            return 0
         paths={f"{side}_{k}":getattr(a,f"{side}_{k}") for side in ("prior","current") for k in BUNDLE_KEYS}
         inputs={**op.revision.CAPS,"archive":op.native.MAX_ARCHIVE,"receipt":op.native.MAX_RECEIPT}
         caps={f"{side}_{k}":inputs[k] for side in ("prior","current") for k in BUNDLE_KEYS}
