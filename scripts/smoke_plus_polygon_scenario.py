@@ -130,7 +130,7 @@ def run():
             assert raster.count()==0 and len(requests)==3 and page.evaluate("()=>JSON.stringify(localStorage)")==storage
             assert panel.evaluate("r=>r.scrollWidth<=r.clientWidth+1") and not external and not errors,(external,errors)
             browser.close()
-        print("PASS: actual optional Plus polygon SVG + raw canonical download, invalid polygon and blocked proposal, source reset, mobile, no external/storage")
+        print("PASS: actual optional Plus polygon SVG + raw canonical download, invalid polygon and blocked proposal, source reset, authorized local polygon raster with exact vertices and concavity refusal, mobile, no external/storage")
     finally:server.should_exit=True;worker.join(timeout=10);sock.close()
 
 
