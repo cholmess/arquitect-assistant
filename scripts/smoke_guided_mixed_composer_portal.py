@@ -206,12 +206,12 @@ def run(bulk_only=False):
             # focuses its group rather than pretending readiness.
             ar=page.locator('#mc-views > fieldset').nth(0);eqv=page.locator('#mc-views > fieldset').nth(1)
             ar_group=ar.locator('.mc-group').first;eq_group=eqv.locator('.mc-group').first
-            ar_group.locator('summary').press('Space');assert not ar_group.evaluate('e=>e.open')
-            expect(ar_group.locator('summary')).to_contain_text('AR · 1 ocurrencia')
-            ar_group.locator('summary').press('Enter');assert ar_group.evaluate('e=>e.open')
+            ar_group.locator(':scope > summary').press('Space');assert not ar_group.evaluate('e=>e.open')
+            expect(ar_group.locator(':scope > summary')).to_contain_text('AR · 1 ocurrencia')
+            ar_group.locator(':scope > summary').press('Enter');assert ar_group.evaluate('e=>e.open')
             expect(ar.locator('input[type=checkbox][value="'+str(idx['wall']['step_id'])+'"]')).to_be_checked()
-            ar.get_by_label('Título de lámina',exact=True).fill('');ar_group.locator('summary').press('Space')
-            expect(ar_group.locator('summary')).to_contain_text('decisiones pendientes')
+            ar.get_by_label('Título de lámina',exact=True).fill('');ar_group.locator(':scope > summary').press('Space')
+            expect(ar_group.locator(':scope > summary')).to_contain_text('decisiones pendientes')
             before=len([url for url in urls if url.endswith('/mixed-compose-preview')]);btn('Revisar candidata de vistas mixtas').click()
             expect(page.locator('#mc-error')).to_contain_text('Título de lámina');assert ar_group.evaluate('e=>e.open')
             expect(ar.get_by_label('Título de lámina',exact=True)).to_be_focused()
@@ -223,8 +223,8 @@ def run(bulk_only=False):
             expect(role_input).to_be_focused();assert len([url for url in urls if url.endswith('/mixed-compose-preview')])==before
             role_input.fill('architecture-cut')
             ar.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();assert not ar_group.evaluate('e=>e.open')
-            expect(ar_group.locator('summary')).to_be_focused()
-            eqv.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();expect(eq_group.locator('summary')).to_contain_text('EQ · 2 ocurrencias')
+            expect(ar_group.locator(':scope > summary')).to_be_focused()
+            eqv.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();expect(eq_group.locator(':scope > summary')).to_contain_text('EQ · 2 ocurrencias')
             project.get_by_role('button',name='Contraer proyecto y marco',exact=True).click()
             for title in ('Contraer selección de papelería','Contraer regiones y viewport','Contraer opciones y confirmaciones'):t.get_by_role('button',name=title,exact=True).click()
             assert page.locator('#mc-form .mc-group[open]').count()==0
@@ -240,7 +240,7 @@ def run(bulk_only=False):
             expect(page.locator('#mc-compose')).to_be_disabled()
             # Filter navigation changes display only; exact composition review
             # survives until the explicitly selected occurrence changes.
-            ar_group.locator('summary').press('Enter')
+            ar_group.locator(':scope > summary').press('Enter')
             f=ar.get_by_label('Filtrar ocurrencias visibles por STEP, GUID o clase (no selecciona)',exact=True)
             prior_posts=len([u for u in urls if u.endswith('/mixed-compose-preview')])
             f.fill('NO-SUCH-ROW');expect(page.locator('#mc-review-section')).to_be_visible()
