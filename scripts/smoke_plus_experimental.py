@@ -14,11 +14,15 @@ from playwright.sync_api import sync_playwright
 import uvicorn
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from smoke_exact_response import ExactResponseCapture
 
 ROOT=Path(__file__).resolve().parents[1]
 BUILD=ROOT/"frontend/build"
 V1="arquitect-assistant:project-workspace:v1"
 V2="arquitect-assistant:project-workspace:v2"
+EVALUATE="/api/v1/plus-feasibility/evaluate"
+LAYOUT="/api/v1/plus-feasibility/retail-layout"
+CONCEPT="/api/v1/plus-feasibility/retail-concept-export"
 
 
 def run():
@@ -31,7 +35,8 @@ def run():
     app.mount("/",StaticFiles(directory=BUILD),name="smoke-spa")
     sock=socket.socket();sock.bind(("127.0.0.1",0));sock.listen(128)
     base=f"http://127.0.0.1:{sock.getsockname()[1]}"
-    server=uvicorn.Server(uvicorn.Config(app,log_level="error",proxy_headers=False,access_log=False))
+    capture=ExactResponseCapture(app,EVALUATE,LAYOUT,CONCEPT,max_bytes=2*1024*1024)
+    server=uvicorn.Server(uvicorn.Config(capture,log_level="error",proxy_headers=False,access_log=False))
     worker=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);worker.start()
     try:
         for _ in range(200):
@@ -125,13 +130,19 @@ def run():
             comparison=page.get_by_role("region",name="Comparación de escenarios congelados")
             assert comparison.get_by_text("0 de 6 alternativas.",exact=False).count()==1
             page.get_by_role("button",name="Cargar ejemplo ficticio").click()
-            page.get_by_role("button",name="Evaluar supuestos declarados").click()
+            with page.expect_response(lambda r:r.url.endswith(EVALUATE) and r.request.method=="POST") as frozen_response:
+                page.get_by_role("button",name="Evaluar supuestos declarados").click()
+            frozen_raw=capture.take(EVALUATE,frozen_response.value)
+            assert hashlib.sha256(frozen_raw).hexdigest()==frozen_response.value.headers["x-plus-report-sha256"]
             page.get_by_role("region",name="Resultado del escenario").wait_for()
             comparison.get_by_label("Alternativa del informe actual").select_option("0")
             comparison.get_by_role("button",name="Agregar alternativa congelada").click()
             comparison.get_by_text("1 de 6 alternativas.",exact=False).wait_for()
             page.get_by_label("Nombre del escenario").fill("Segundo ejemplo de comparación ficticio")
-            page.get_by_role("button",name="Evaluar supuestos declarados").click()
+            with page.expect_response(lambda r:r.url.endswith(EVALUATE) and r.request.method=="POST") as frozen_response:
+                page.get_by_role("button",name="Evaluar supuestos declarados").click()
+            frozen_raw=capture.take(EVALUATE,frozen_response.value)
+            assert hashlib.sha256(frozen_raw).hexdigest()==frozen_response.value.headers["x-plus-report-sha256"]
             page.get_by_role("region",name="Resultado del escenario").wait_for()
             comparison.get_by_label("Alternativa del informe actual").select_option("1")
             comparison.get_by_role("button",name="Agregar alternativa congelada").click()
@@ -143,9 +154,9 @@ def run():
             def evaluate_project(name=None):
                 page.get_by_role("button",name="Cargar ejemplo ficticio").click()
                 if name:page.get_by_label("Nombre del escenario").fill(name)
-                with page.expect_response(lambda r:r.url.endswith("/api/v1/plus-feasibility/evaluate")) as event:
+                with page.expect_response(lambda r:r.url.endswith(EVALUATE) and r.request.method=="POST") as event:
                     page.get_by_role("button",name="Evaluar supuestos declarados").click()
-                response=event.value;raw=response.body();report=json.loads(raw);digest=hashlib.sha256(raw).hexdigest()
+                response=event.value;raw=capture.take(EVALUATE,response);report=json.loads(raw);digest=hashlib.sha256(raw).hexdigest()
                 assert response.status==200 and digest==response.headers["x-plus-report-sha256"]
                 assert report["status"]=="scenario_ready" and report["professional_approval"] is False
                 result=page.get_by_role("region",name="Resultado del escenario")
@@ -153,10 +164,11 @@ def run():
                 result.get_by_role("img",name="Volumen rectangular conceptual de 2 pisos y 8 metros de altura").wait_for()
                 program=page.get_by_role("region",name="Programa rectangular retail experimental")
                 program.get_by_role("button",name="Cargar programa ficticio de ejemplo").click()
-                with page.expect_response(lambda r:r.url.endswith("/api/v1/plus-feasibility/retail-layout")) as layout_event:
+                with page.expect_response(lambda r:r.url.endswith(LAYOUT) and r.request.method=="POST") as layout_event:
                     program.get_by_role("button",name="Evaluar programa declarado").click()
                 layout_response=layout_event.value
-                layout_raw=layout_response.body();layout=json.loads(layout_raw)
+                layout_raw=capture.take(LAYOUT,layout_response);layout=json.loads(layout_raw)
+                assert hashlib.sha256(layout_raw).hexdigest()==layout_response.headers["x-plus-report-sha256"]
                 assert layout_response.status==200 and layout["layout"]["status"]=="layout_ready"
                 assert layout["source_status"]=="synthetic" and layout["parent_scenario_sha256"]==digest
                 assert layout["parent_scenario_verified"] is False and layout["source_verified"] is False
@@ -166,9 +178,9 @@ def run():
                 assert Path(ld.value.path()).read_bytes()==layout_raw
                 native=view.get_by_role("region",name="Exportación conceptual editable")
                 assert native.get_by_role("button",name="Descargar ZIP conceptual exacto").count()==0
-                with page.expect_response(lambda r:r.url.endswith("/api/v1/plus-feasibility/retail-concept-export")) as zip_event:
+                with page.expect_response(lambda r:r.url.endswith(CONCEPT) and r.request.method=="POST") as zip_event:
                     native.get_by_role("button",name="Generar ZIP del esquema vigente").click()
-                zip_response=zip_event.value;archive=zip_response.body()
+                zip_response=zip_event.value;archive=capture.take(CONCEPT,zip_response)
                 assert zip_response.status==200
                 assert hashlib.sha256(archive).hexdigest()==zip_response.headers["x-plus-report-sha256"]
                 with page.expect_download() as native_dl:native.get_by_role("button",name="Descargar ZIP conceptual exacto").click(timeout=15000)
