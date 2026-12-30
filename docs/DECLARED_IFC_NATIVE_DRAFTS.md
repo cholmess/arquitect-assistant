@@ -364,3 +364,80 @@ IFC Tag/geometry reread, or PDF content/visibility verification. It cannot
 establish drawing semantics, infer equipment identity, or prove that labels are
 appropriate for a professional drawing. Exact independent CLI verification
 remains available and the labelled output is not a historical reissue package.
+
+## Alternative after a disjoint ordinary overlay is blocked
+
+An ordinary multi-source plan can refuse the combined package with
+`empty_or_disjoint_extent_no_overlay` even when both source geometries are
+legitimate: sparse authored architecture and specialty geometry may have
+disjoint XY bounding rectangles. Do **not** change the source, declare a
+false alignment, adjust the extents to obtain an overlap, or interpret this
+guard as proof that the sources are misaligned.
+
+If the office explicitly accepts a **different delivery scope**, this existing
+single-IFC typed workflow can prepare each source as its own standalone draft.
+It does not resolve the blocked ordinary overlay or fulfill a request for
+architecture context on a specialty sheet. Use separate current source
+inventories and source-local exact GUID/STEP selections, view declarations,
+recipes, template reviews and plan confirmations. Each recipe has exactly one
+view binding and `context_view_ids: []`. Keep the original paper, scale and
+current sheet metadata; review the explicit frame and presentation
+declarations for each new order. The standalone view independently centers
+its own extent, so even equal scale does not establish a shared paper-space
+origin. Never use the two sheets for visual alignment or coordinated clearance
+without a separately verified method.
+
+For an architecture section use its explicitly declared cut and band. For
+standalone specialty projection the declared reference plane **must equal
+the upper projection band**; if the ordinary plan used a lower cut, this is a
+different presentation and requires an explicit new operator decision. No
+automatic use of an upper plane, inferred occurrence scope or silent inherited
+confirmation. Run the inventory, plan, execute and verify commands above for
+each original, to separate fresh output paths. The two ZIPs and exact
+received-only receipts remain independent; do not label them a combined
+package. No geometry design, approval, submission, detection of
+interferences, or whole-building/system coverage is established.
+
+### Synthetic evidence
+
+An independent fictional office exercise (Brisa) originally requested one
+ordinary architecture/sanitary pair with architecture context. It remained
+blocked: architecture extent `[0,0,6.5,0.2]` m and sanitary extent
+`[1.5,0.5,4,0.6]` m are disjoint in Y. The previously downloaded blocked
+plan was neither updated nor replaced. A separate engineering experiment on
+the exact unchanged two original IFCs and original stationery (same synthetic
+brief, current individual sheet IDs/revisions and declared frame reference)
+used a standalone architecture section at 1.20 m and a **newly explicit**
+standalone sanitary projection reference plane at 3.00 m, each band 0–3 m.
+Both original sources were separately inventoried and the actual CLI
+`plan → execute → verify` ran for each:
+
+| Independent sheet | Revision | Source-tagged DXF lines / independently verified PDF endpoints | View center (m) |
+| --- | --- | ---: | --- |
+| B-301 architecture | V04 | 8 | [3.25, 0.1] |
+| SB-302 sanitary, no context | V05 | 4 | [2.75, 0.55] |
+
+There were two distinct three-member archives (manifest, DXF, PDF), two
+separate received-only documentary-review receipts, and zero context views.
+Independent DXF readers checked every line's exact original source SHA,
+GUID, STEP and declared class palette, and editable sheet ID/revision/scale
+fields; PDF readers checked current visible title values and the draft warning.
+CLI verification independently replayed the source-bound geometry and
+paper artifacts. The original sources, template and prior blocked plan
+remained byte-identical. Raw synthetic office inputs and produced files are
+not published here. This validates a **different, independently scoped**
+delivery path, not the original blind combined brief, real-office acceptance,
+technical design, coordinated drawings or labor savings.
+
+The reproducible public regression uses different, newly generated
+disjoint neutral wall/pipe solids with separate source bytes and explicit
+selections, not the frozen operator's input:
+
+```sh
+PYTHONPATH=backend python -m pytest -q backend/tests/test_disjoint_standalone_native.py
+```
+
+It exercises actual CLI inventory, separate confirmed plan, generation,
+verification, native source tags, current title metadata, PDF text,
+nonoverlapping source extents, independent view centers and unchanged
+originals. It produces no runtime changes or automatic fallback policy.

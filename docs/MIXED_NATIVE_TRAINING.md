@@ -1,5 +1,7 @@
 # Mixed native drafts — original synthetic onboarding
 
+For two separate ordinary IFC sources and a guided paper/template selection, use the [ordinary synthetic exercise](ORDINARY_NATIVE_TRAINING.md).
+
 Try the labelled workflow on a tiny original public training generator before
 using any authorized office input. This is **not a customer project, an example
 of installation design, a permit drawing, or professional approval**. It creates

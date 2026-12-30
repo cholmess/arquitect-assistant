@@ -1,0 +1,261 @@
+'use strict';
+// Compare only independently replayed first-draft plans; no file or pair is
+// selected automatically, no execution, publication or project attachment.
+window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,readBounded,download,dParse,dKeys,dEq,stable,otherBusy,setBusy})=>{
+ const M=1024*1024,CAP=32*M,REPORT=8*M,KEYS=['source','inventory','declaration','template','recipe','plan'],SIDES=['prior','current'];
+ const limits={source:16*M,inventory:2*M,declaration:512*1024,template:15*M,recipe:512*1024,plan:2*M};
+ const LIMITS=[
+ "Two exact typed native first-draft plans independently replayed against original source, inventory, declaration, template and recipe. No archive or emitted artifact inspected, generated, reused, retired or assembled.",
+ "Pairing and common project frame are explicit human declarations, not authenticated identity, independent orientation/georegistration, alignment or intent. No coordinate transformations, matching by names/locations or engineering inference.",
+ "Independently re-read the selected original storeys' bounded local placement chains: observed SI origin, upright XY and rotation only. Changed or unverified/nonupright placements abstain; equality of this limited witness is not source frame or georegistration verification.",
+ "Only exact globally unique authored occurrence GUID and identical IFC class within comparable explicitly paired direct-storey scopes may match; STEP IDs are source-local evidence, not cross-revision identity.",
+ "Endpoint hashes compare only emitted 2D selected native projection/section segments; omission never means geometry unchanged. Excluded identities/counts do not prove omitted geometry, visual fidelity, model equality or full-level coverage.",
+ "Labels, context, presentation, titleblock and revision declarations are reported separately from endpoint comparison. Equal selected endpoints do not imply unchanged DXF/PDF bytes, appearance, sheet contents or technical design.",
+ "A new current typed draft must be separately produced and professionally reviewed; no authorization, professional approval, native reissue compatibility, issuance or submission."
+ ];
+ const schema='mixed-native-plan-revision-register/v1',flags=['geometry_outside_selection_compared','model_unchanged_verified','sheet_bytes_unchanged_verified','rendered_equivalence_verified','alignment_verified','source_replaced','drawing_written','archive_reissue_supported','professional_approval','authorship_authenticated','submission_performed'];
+ const title={source:'IFC original',inventory:'Inventario JSON exacto',declaration:'Declaración de vistas JSON',template:'Plantilla DXF original',recipe:'Receta JSON exacta',plan:'Plan JSON exacto'};
+ const id=p=>({bytes:p.bytes,sha256:p.sha256}),eq=dEq,keys=(v,k)=>dKeys(v,k.split(' ')),tokenId=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(v);
+ const need=(x,m='El informe no coincide con los planes, pares y originales exactos.')=>check(x,m);
+ const step=x=>Number.isSafeInteger(x)&&x>0&&x<=2147483647,guid=x=>typeof x==='string'&&/^[0-3][A-Za-z0-9_$]{21}(?![\s\S])/.test(x),uniq=a=>new Set(a).size===a.length;
+ const canonicalFields=m=>'{'+[...m.keys()].sort().map(k=>JSON.stringify(k)+':'+m.get(k)).join(',')+'}';
+ function splitArray(text){
+  need(typeof text==='string'&&text.startsWith('[')&&text.endsWith(']'));if(text==='[]')return [];
+  const out=[];let depth=0,quoted=false,escaped=false,start=1;
+  for(let i=1;i<text.length-1;i++){const c=text[i];if(quoted){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;}else if(c==='"')quoted=true;else if(c==='{'||c==='[')depth++;else if(c==='}'||c===']')depth--;else if(c===','&&depth===0){out.push(text.slice(start,i));start=i+1;}}
+  out.push(text.slice(start,-1));return out;
+ }
+ async function unitSemantics(parsed){
+  const local=['assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id'];
+  const remove=raw=>{const f=new Map(dParse(raw,true).fields);for(const k of local)f.delete(k);return f;};
+  const f=remove(parsed.fields.get('unit_evidence'));
+  if(f.has('conversion_chain')){const chain=splitArray(f.get('conversion_chain'));need(chain.length>=1&&chain.length<=12);f.set('conversion_chain','['+chain.map(x=>canonicalFields(remove(x))).join(',')+']');}
+  return hash(enc.encode(canonicalFields(f)));
+ }
+ let files={prior:{},current:{}},state=null,result=null,revision=0,busy=false,abort=null;
+ function input(s,k){return $('mr-'+s+'-'+k);}
+ function refresh(){
+  const selects=[...$('mr-pairs').querySelectorAll('select')],values=selects.map(x=>x.value).filter(Boolean),unique=new Set(values);
+  $('mr-compare').disabled=!access||!state||busy||otherBusy()||!$('mr-frame').checked||!values.length||unique.size!==values.length;
+  $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
+  $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();
+ }
+ function invalidate(clearPairs=true){
+  revision++;abort?.abort();abort=null;busy=false;setBusy(false);result=null;$('mr-result').hidden=true;$('mr-error').textContent='';$('mr-operation').textContent='';
+  if(clearPairs){state=null;$('mr-pairs').replaceChildren();$('mr-frame').checked=false;$('mr-pins').textContent='';}
+  refresh();
+ }
+ function addInputs(){
+  for(const s of SIDES)for(const k of KEYS){
+   const l=document.createElement('label'),i=document.createElement('input');l.textContent=title[k]+' ';i.type='file';i.id='mr-'+s+'-'+k;i.accept=k==='source'?'.ifc':k==='template'?'.dxf':'.json,application/json';l.append(i);$('mr-'+s).append(l);
+   i.addEventListener('change',()=>{files[s][k]=i.files[0]||null;invalidate();void readSelection();});
+  }
+ }
+ async function readSelection(){
+  const now=revision,chosen={prior:{...files.prior},current:{...files.current}};
+  if(!access||!SIDES.every(s=>KEYS.every(k=>chosen[s][k])))return;
+  try{
+   const pins={},plans={},invs={};let total=0;
+   for(const s of SIDES){pins[s]={};
+    for(const k of KEYS){const f=chosen[s][k],ext=k==='source'?'.ifc':k==='template'?'.dxf':'.json';
+     need(f&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=limits[k]&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(f.name)&&f.name.toLowerCase().endsWith(ext),'Original o nombre fuera de límites.');
+     total+=f.size;}
+   }
+   need(total<CAP,'Los doce archivos y sus declaraciones deben caber en 32 MiB; usa CLI si corresponde.');
+   for(const s of SIDES)for(const k of KEYS){
+    const f=chosen[s][k],raw=await f.arrayBuffer();if(now!==revision)return;
+    need(raw.byteLength===f.size,'Original cambió durante lectura.');pins[s][k]={name:f.name,bytes:f.size,sha256:await hash(raw)};if(now!==revision)return;
+    if(k==='plan')plans[s]=dParse(decode(raw),true);
+    if(k==='inventory')invs[s]=dParse(decode(raw),true);
+   }
+   for(const s of SIDES){
+    const p=plans[s].value,inv=invs[s].value,ps=p.sheets,proof=p.geometry_proof;
+    need(['declared-ifc-native-plan/v1','declared-ifc-native-literal-tags-plan/v1'].includes(p.schema)&&p.status==='ready_for_exact_native_draft_confirmation'&&Array.isArray(p.blockers)&&!p.blockers.length&&hex(p.confirmation_sha256)&&await hash(enc.encode(plans[s].without('confirmation_sha256')))===p.confirmation_sha256
+     &&eq(p.source,pins[s].source)&&eq(p.native_template,pins[s].template)&&['inventory','declaration','recipe'].every(k=>eq(p[k+'_raw'],id(pins[s][k])))&&eq(inv.source,p.source),'Plan no corresponde a sus cinco originales exactos.');
+    need(inv.schema==='declared-ifc-source-view-inventory/v1'&&hex(inv.inventory_sha256)&&await hash(enc.encode(invs[s].without('inventory_sha256')))===inv.inventory_sha256
+      &&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>inv[k]===false)&&Array.isArray(inv.storeys)&&inv.storeys.length<=100&&Array.isArray(inv.nonopening_elements)&&inv.nonopening_elements.length<=3500
+      &&uniq(inv.storeys.map(x=>x.step_id))&&uniq(inv.nonopening_elements.map(x=>x.step_id))
+      &&['professional_approval','design_inferred','alignment_verified','drawing_written'].every(k=>p[k]===false),'Inventario o plan declara identidad/autoridad contradictoria.');
+    const gp=dParse(plans[s].fields.get('geometry_proof'),true);
+    need(eq(proof.source,p.source)&&eq(proof.source_inventory_raw,p.inventory_raw)&&eq(proof.declaration_raw,p.declaration_raw)
+      &&['selection_inferred','drawing_written','professional_approval','alignment_verified'].every(k=>proof[k]===false)&&proof.source_identities_rechecked===true
+      &&hex(proof.proof_sha256)&&await hash(enc.encode(gp.without('proof_sha256')))===proof.proof_sha256
+     &&Array.isArray(ps)&&ps.length>=1&&ps.length<=8&&ps.every(x=>tokenId(x.view_id))&&new Set(ps.map(x=>x.view_id.toLowerCase())).size===ps.length
+     &&Array.isArray(proof.views)&&proof.views.length===ps.length&&new Set(proof.views.map(v=>v.view.view_id)).size===ps.length&&ps.every(x=>proof.views.some(v=>v.view.view_id===x.view_id)),'Inventario de vistas del plan no verificable.');
+    const members=new Map(inv.nonopening_elements.map(x=>[x.step_id,x])),guidCounts=new Map();
+    for(const m of inv.nonopening_elements)guidCounts.set(m.guid,(guidCounts.get(m.guid)||0)+1);
+    for(const v of proof.views){
+      need(Array.isArray(v.selected)&&v.selected.length<=3500&&uniq(v.selected.map(x=>x.guid))&&uniq(v.selected.map(x=>x.step_id))&&v.selected.every(x=>{
+        const m=members.get(x.step_id);return step(x.step_id)&&guid(x.guid)&&guidCounts.get(x.guid)===1&&m?.identity_unique===true&&m.guid===x.guid&&m.type===x.type;
+      }),'Ocurrencias seleccionadas duplicadas o contradicen inventario exacto.');
+      const ls=ps.find(x=>x.view_id===v.view.view_id).literal_tag_labels||[];
+      need(Array.isArray(ls)&&ls.length<=100&&uniq(ls.map(x=>x.occurrence.guid))&&ls.every(l=>v.selected.some(x=>x.result==='emitted'&&x.guid===l.occurrence.guid&&x.type===l.occurrence.type&&x.step_id===l.occurrence.step_id)),'Etiquetas no reproducen ocurrencias seleccionadas.');
+    }
+   }
+   if(now!==revision)return;
+   state={chosen,pins,plans,invs,total};
+   $('mr-pins').textContent=SIDES.map(s=>(s==='prior'?'Anterior':'Vigente')+'\n'+KEYS.map(k=>title[k]+': '+pins[s][k].name+' · '+pins[s][k].bytes+' bytes · SHA-256 '+pins[s][k].sha256).join('\n')).join('\n\n');
+   for(const a of plans.prior.value.sheets){
+    const l=document.createElement('label'),select=document.createElement('select');l.textContent='Vista anterior '+a.view_id+' → ';
+    const empty=document.createElement('option');empty.value='';empty.textContent='Sin par declarado';select.append(empty);
+    for(const b of plans.current.value.sheets){const op=document.createElement('option');op.value=b.view_id;op.textContent='Vista vigente '+b.view_id;select.append(op);}
+    select.dataset.prior=a.view_id;select.addEventListener('change',()=>invalidate(false));l.append(select);$('mr-pairs').append(l);
+   }
+   refresh();
+  }catch(e){if(now===revision){state=null;$('mr-error').textContent=e.message;refresh();}}
+ }
+ const sideData=(s,k)=>s.plans[k].value;
+ function view(p,id){return p.geometry_proof.views.find(v=>v.view.view_id===id);}
+ function sheet(p,id){return p.sheets.find(v=>v.view_id===id);}
+ function selected(row){return Object.fromEntries(['guid','type','step_id','result','segment_count','containment_relationship','endpoint_multiset_sha256','coplanar_faces_skipped','reason'].filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));}
+ const rowKey=r=>r.guid+'|'+r.type;
+ function otherInventory(inv,guid,kind){
+  const rows=inv.nonopening_elements.filter(r=>r.guid===guid);
+  if(!rows.length)return {status:'guid_not_observed_in_nonopening_inventory'};
+  if(rows.length!==1||rows[0].identity_unique!==true)return {status:'ambiguous_guid_no_match'};
+  const r=rows[0];return {status:r.type===kind?'unique_same_class_not_selected':'guid_observed_different_class_no_match',...Object.fromEntries(['guid','type','step_id','membership','storey'].map(k=>[k,r[k]]))};
+ }
+ function expectedStatus(a,b){
+  if(!a)return ['current_selection_only',false];if(!b)return ['prior_selection_only',false];
+  if(a.result==='emitted'&&b.result==='emitted')return [a.endpoint_multiset_sha256===b.endpoint_multiset_sha256&&a.segment_count===b.segment_count?'same_observed_selected_endpoints':'changed_observed_selected_endpoints',true];
+  return [a.result==='omitted'&&b.result==='emitted'?'omission_to_emitted':a.result==='emitted'&&b.result==='omitted'?'emitted_to_omission':a.reason!==b.reason?'both_omitted_reason_changed':'both_omitted_same_reason',false];
+ }
+ function scopeKnown(r,p,v,inv){
+  const hits=inv.storeys.filter(x=>x.guid===v.storey.guid),storey=hits.length===1&&hits[0].step_id===v.storey.step_id&&hits[0].eligible_explicit_direct_storey===true?hits[0]:null;
+  const origin=storey&&Array.isArray(storey.placement_origin_m)&&storey.placement_origin_m.length===3&&storey.placement_origin_m.every(Number.isFinite)?storey.placement_origin_m:null;
+  need(keys(r,'frame_declaration storey storey_origin_m storey_placement_witness ifc_schema unit_evidence_sha256 unit_semantics_sha256 declared_role mode plane_z band_bottom band_top')
+   &&eq(r.frame_declaration,p.geometry_proof.frame_declaration)&&eq(r.storey,v.storey)&&eq(r.storey_origin_m,origin)&&r.ifc_schema===inv.ifc_schema
+   &&hex(r.unit_evidence_sha256)&&hex(r.unit_semantics_sha256)&&['declared_role','mode','plane_z','band_bottom','band_top'].every(k=>eq(r[k],v[k])));
+  const w=r.storey_placement_witness;
+  need(w===null||keys(w,'status origin_m upright_xy rotation_deg chain')&&w.status==='explicit_local_chain'&&eq(w.origin_m,r.storey_origin_m)&&typeof w.upright_xy==='boolean'&&(w.upright_xy?Number.isFinite(w.rotation_deg)&&Math.abs(w.rotation_deg)<=180:w.rotation_deg===null)&&Array.isArray(w.chain)&&w.chain.length>=1&&w.chain.length<=64
+    &&w.chain.every(c=>keys(c,'local_placement_step_id relative_placement_step_id location_step_id ref_direction_step_id axis_step_id ifc_default_axes')
+      &&['local_placement_step_id','relative_placement_step_id','location_step_id'].every(k=>step(c[k]))
+      &&['ref_direction_step_id','axis_step_id'].every(k=>c[k]===null||step(c[k]))&&typeof c.ifc_default_axes==='boolean')
+    &&uniq(w.chain.map(c=>c.local_placement_step_id))&&origin!==null,'Cadena de ubicación de nivel contradictoria.');
+ }
+ function scopeReasons(a,b){
+  const out=[];if(!eq(a.frame_declaration,b.frame_declaration))out.push('different_explicit_frame_declaration');
+  if(a.storey.guid!==b.storey.guid)out.push('different_authored_storey_guid');
+  if(a.storey_origin_m===null||b.storey_origin_m===null)out.push('storey_origin_unverified');else if(!a.storey_origin_m.every((x,i)=>x===b.storey_origin_m[i]))out.push('different_observed_storey_origin');
+  const pa=a.storey_placement_witness,pb=b.storey_placement_witness;
+  if(!pa||!pb||pa.upright_xy!==true||pb.upright_xy!==true)out.push('storey_orientation_unverified');
+  else if(pa.rotation_deg!==pb.rotation_deg&&Math.abs(pa.rotation_deg-pb.rotation_deg)!==360)out.push('different_observed_storey_orientation');
+  for(const k of ['ifc_schema','unit_semantics_sha256','declared_role','mode','plane_z','band_bottom','band_top'])if(a[k]!==b[k])out.push('different_'+k);
+  return out;
+ }
+ async function presentationState(parsed,s){
+  const p=parsed.value,i=p.sheets.findIndex(x=>x.view_id===s.view_id),sr=dParse(parsed.sheetReports.get(i),true);
+  const titleHash=await hash(enc.encode(parsed.fields.get('native_titleblock')));
+  const v={paper:p.paper,scale:p.scale,palette_role:s.palette_role,sheet_metadata:s.sheet_metadata,template:p.native_template,titleblock_spec_sha256:titleHash,extent_m:s.extent_m,native_component:s.native_component,planned_paths:s.paths};
+  const lex={paper:parsed.fields.get('paper'),scale:parsed.fields.get('scale'),palette_role:sr.fields.get('palette_role'),sheet_metadata:sr.fields.get('sheet_metadata'),template:parsed.fields.get('native_template'),titleblock_spec_sha256:JSON.stringify(titleHash),extent_m:sr.fields.get('extent_m'),native_component:sr.fields.get('native_component'),planned_paths:sr.fields.get('paths')};
+  return {v,lex,sr};
+ }
+ function changedFields(a,b){const x=dParse(a,true).fields,y=dParse(b,true).fields;return [...new Set([...x.keys(),...y.keys()])].sort().filter(k=>x.get(k)!==y.get(k));}
+ function labels(s,sr){
+  return new Map((s.literal_tag_labels||[]).map((l,i)=>{
+   const p=dParse(sr.labelReports.get(i),true);
+   return [rowKey(l.occurrence),{value:{occurrence:l.occurrence,...Object.fromEntries(['tag','tag_utf8_sha256','placement','emitted_bbox_m','anchor_m','height_m'].map(k=>[k,l[k]]))},lex:p.fields}];
+  }));
+ }
+ function expectedLabel(a,b){
+  if(!a&&!b)return null;if(!a)return {status:'current_label_declaration_only',prior:null,current:b.value};if(!b)return {status:'prior_label_declaration_only',prior:a.value,current:null};
+  const changed=['tag','tag_utf8_sha256','placement','emitted_bbox_m','anchor_m','height_m'].filter(k=>a.lex.get(k)!==b.lex.get(k));
+  return {status:changed.length?'label_evidence_differs':'same_observed_label_evidence',changed_fields:changed,prior:a.value,current:b.value};
+ }
+ async function validateReport(raw,s,pairing,pairID){
+  const parsed=dParse(decode(raw),true),r=parsed.value;
+  need(dKeys(r,['schema','status','pairing_raw','pairing_declared_same_project_frame_no_transform','prior','current','view_pairs','unpaired_prior_view_ids','unpaired_current_view_ids','counts','current_draft_separate_generation_and_review_required',...flags,'limitations','report_sha256'])
+   &&r.schema===schema&&r.status==='explicit_selected_revision_evidence_review_required'&&eq(r.pairing_raw,pairID)&&r.pairing_declared_same_project_frame_no_transform===true&&r.current_draft_separate_generation_and_review_required===true&&flags.every(k=>r[k]===false)
+   &&hex(r.report_sha256)&&await hash(enc.encode(parsed.without('report_sha256')))===r.report_sha256);
+  // Scope disclaimer cannot be replaced with authority, geometry or approval claims.
+  need(eq(r.limitations,LIMITS));
+  for(const k of SIDES){
+   const p=sideData(s,k),pin=s.pins[k];
+   const expected=Object.fromEntries(KEYS.map(f=>[f,['source','template'].includes(f)?pin[f]:id(pin[f])]));
+   Object.assign(expected,{plan_schema:p.schema,plan_confirmation_sha256:p.confirmation_sha256,geometry_proof_sha256:p.geometry_proof.proof_sha256,exact_plan_reproduced:true});
+   const {storey_placement_witness_sha256:w,...rest}=r[k];need(eq(rest,expected)&&(w===null||hex(w)));
+  }
+  const map=new Map(pairing.view_pairs.map(p=>[p.prior_view_id,p.current_view_id])),reverse=new Map(pairing.view_pairs.map(p=>[p.current_view_id,p.prior_view_id]));
+  need(Array.isArray(r.view_pairs)&&r.view_pairs.length===pairing.view_pairs.length);
+  const prior=sideData(s,'prior'),current=sideData(s,'current'),pi=s.invs.prior.value,ci=s.invs.current.value;
+  const derivedUnit={},unitHash={},witnessRecords={prior:new Map(),current:new Map()},rowRaw=splitArray(parsed.fields.get('view_pairs'));
+  for(const k of SIDES){unitHash[k]=await hash(enc.encode(s.invs[k].fields.get('unit_evidence')));derivedUnit[k]=await unitSemantics(s.invs[k]);}
+  for(const [i,row] of r.view_pairs.entries()){
+   const p=pairing.view_pairs[i],va=view(prior,p.prior_view_id),vb=view(current,p.current_view_id),sa=sheet(prior,p.prior_view_id),sb=sheet(current,p.current_view_id);
+   need(keys(row,'prior_view_id current_view_id scope_status scope_abstention_reasons prior_scope current_scope prior_counts current_counts prior_excluded_identity_sha256 current_excluded_identity_sha256 excluded_geometry_compared presentation prior_label_count current_label_count prior_context_view_ids current_context_view_ids selected_comparison_performed selected_rows selected_status_counts context_comparison')&&row.prior_view_id===p.prior_view_id&&row.current_view_id===p.current_view_id
+    &&row.excluded_geometry_compared===false&&eq(row.prior_counts,va.counts)&&eq(row.current_counts,vb.counts)&&row.prior_excluded_identity_sha256===va.excluded_identity_sha256&&row.current_excluded_identity_sha256===vb.excluded_identity_sha256
+    &&eq(row.prior_context_view_ids,sa.context_view_ids)&&eq(row.current_context_view_ids,sb.context_view_ids)&&row.prior_label_count===(sa.literal_tag_labels||[]).length&&row.current_label_count===(sb.literal_tag_labels||[]).length);
+   scopeKnown(row.prior_scope,prior,va.view,pi);scopeKnown(row.current_scope,current,vb.view,ci);
+   const rp=dParse(rowRaw[i],true);
+   for(const [k,sc] of [['prior',row.prior_scope],['current',row.current_scope]]){
+    need(sc.unit_evidence_sha256===unitHash[k]&&sc.unit_semantics_sha256===derivedUnit[k],'Unidad semántica no reproduce inventario exacto.');
+    const w=dParse(rp.fields.get(k+'_scope'),true).fields.get('storey_placement_witness'),records=witnessRecords[k],priorRecord=records.get(sc.storey.step_id);
+    need(!priorRecord||priorRecord.raw===w&&eq(priorRecord.storey,sc.storey),'Distintas ubicaciones declaradas para un mismo nivel original.');
+    records.set(sc.storey.step_id,{storey:sc.storey,raw:w});
+   }
+   const reasons=scopeReasons(row.prior_scope,row.current_scope),comparable=!reasons.length;
+   need(eq(row.scope_abstention_reasons,reasons)&&row.selected_comparison_performed===comparable&&row.scope_status===(comparable?'explicit_scope_comparable_for_selected_endpoints':'comparison_abstained_scope'));
+   const a=await presentationState(s.plans.prior,sa),b=await presentationState(s.plans.current,sb),changed=Object.keys(a.lex).filter(k=>a.lex[k]!==b.lex[k]);
+   need(eq(row.presentation,{prior:a.v,current:b.v,changed_components:changed,sheet_metadata_changed_fields:changedFields(a.lex.sheet_metadata,b.lex.sheet_metadata),native_component_changed_fields:changedFields(a.lex.native_component,b.lex.native_component)}));
+   if(!comparable){need(eq(row.selected_rows,[])&&eq(row.selected_status_counts,{}));continue;}
+   const old=new Map(va.selected.map(x=>[rowKey(x),selected(x)])),next=new Map(vb.selected.map(x=>[rowKey(x),selected(x)])),expected=[...new Set([...old.keys(),...next.keys()])].sort();
+   const la=labels(sa,a.sr),lb=labels(sb,b.sr),counts={};
+   need(Array.isArray(row.selected_rows)&&row.selected_rows.length===expected.length);
+   for(const [j,x] of row.selected_rows.entries()){
+    const k=expected[j],pa=old.get(k)||null,pb=next.get(k)||null,who=pa||pb,[status,performed]=expectedStatus(pa,pb),label=expectedLabel(la.get(k),lb.get(k));
+    const fields={guid:who.guid,type:who.type,prior:pa,current:pb,status,endpoint_comparison_performed:performed};
+    if(!pa||!pb)fields.other_inventory=otherInventory(pa?ci:pi,who.guid,who.type);
+    if(label)fields.label_observation=label;
+    need(eq(x,fields));counts[status]=(counts[status]||0)+1;
+   }
+   need(eq(row.selected_status_counts,counts));
+  }
+  for(const k of SIDES){
+   const records=[...witnessRecords[k].values()].sort((a,b)=>a.storey.step_id-b.storey.step_id),digest=r[k].storey_placement_witness_sha256;
+   need(digest!==null||records.every(x=>x.raw==='null'),'Ubicación explícita sin huella de comprobación.');
+   if(records.every(x=>x.raw!=='null')){
+    const storeys='['+records.map(x=>canonicalFields(new Map([['guid',JSON.stringify(x.storey.guid)],['step_id',String(x.storey.step_id)],['placement',x.raw]]))).join(',')+']';
+    const body=canonicalFields(new Map([['schema',JSON.stringify('mixed-native-storey-placement-witness/v1')],['source',s.invs[k].fields.get('source')],['ifc_schema',s.invs[k].fields.get('ifc_schema')],['unit_evidence_sha256',JSON.stringify(unitHash[k])],['storeys',storeys],['geometry_evaluated','false'],['alignment_verified','false']]));
+    need(await hash(enc.encode(body))===digest,'Huella de ubicación explícita completa no coincide.');
+   }
+   // Null rows retain abstention. The report omits their worker status,
+   // so mixed explicit/null witnesses do not claim a full digest replay.
+  }
+  const unpairedA=prior.sheets.map(s=>s.view_id).filter(v=>!map.has(v)).sort(),unpairedB=current.sheets.map(s=>s.view_id).filter(v=>!reverse.has(v)).sort();
+  need(eq(r.unpaired_prior_view_ids,unpairedA)&&eq(r.unpaired_current_view_ids,unpairedB));
+  const by=new Map(r.view_pairs.map(x=>[x.prior_view_id,x]));
+  for(const row of r.view_pairs){
+   const a=row.prior_context_view_ids,b=row.current_context_view_ids,oa=a.filter(v=>!map.has(v)),ob=b.filter(v=>!reverse.has(v)),mapped=a.filter(v=>map.has(v)).map(v=>map.get(v)),observed=a.filter(v=>map.has(v)&&b.includes(map.get(v))).map(v=>({prior_view_id:v,current_view_id:map.get(v),scope_status:by.get(v).scope_status,selected_status_counts:by.get(v).selected_status_counts}));
+   need(eq(row.context_comparison,{status:oa.length||ob.length?'context_pairing_incomplete':eq(mapped,b)?'same_declared_context_pairing_order':'declared_context_pairing_order_or_selection_changed',prior_unpaired_context_view_ids:oa,current_unpaired_context_view_ids:ob,paired_context_observations:observed,any_paired_context_scope_abstained:observed.some(v=>v.scope_status==='comparison_abstained_scope'),context_sheet_content_equivalence_verified:false}));
+  }
+  const count=r.view_pairs.filter(x=>x.selected_comparison_performed).length;
+  need(eq(r.counts,{paired_views:r.view_pairs.length,comparable_selected_scope_pairs:count,scope_abstained_pairs:r.view_pairs.length-count,unpaired_prior_views:unpairedA.length,unpaired_current_views:unpairedB.length}));
+  return r;
+ }
+ async function run(){
+  if(!state||busy||otherBusy()||!access||!$('mr-frame').checked)return;
+  const s=state,pairs=[...$('mr-pairs').querySelectorAll('select')].filter(x=>x.value).map(x=>({prior_view_id:x.dataset.prior,current_view_id:x.value}));
+  if(!pairs.length||new Set(pairs.map(x=>x.current_view_id)).size!==pairs.length)return;
+  const now=++revision,c=new AbortController();abort=c;busy=true;setBusy(true);result=null;$('mr-result').hidden=true;$('mr-error').textContent='';$('mr-operation').textContent='Reproduciendo los dos planes originales de forma secuencial…';refresh();
+  try{
+   const pairing={schema:'mixed-native-plan-pairing/v1',prior_plan:id(s.pins.prior.plan),current_plan:id(s.pins.current.plan),confirm_same_project_frame_no_transform:true,view_pairs:pairs};
+   const pr=enc.encode(stable(pairing)),pairID={bytes:pr.byteLength,sha256:await hash(pr)};
+   const meta=enc.encode(stable({schema:'local-mixed-revision-inputs/v1',prior:s.pins.prior,current:s.pins.current,pairing_raw:pairID}));
+   need(meta.byteLength<=16*1024&&pr.byteLength<=32*1024&&s.total+meta.byteLength+pr.byteLength<=CAP,'Entradas superan 32 MiB; usa CLI.');
+   if(now!==revision)return;
+   const body=new Blob([meta,pr,...SIDES.flatMap(k=>KEYS.map(f=>s.chosen[k][f]))],{type:'application/octet-stream'});
+   const response=await fetch('/mixed-plan-revision',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-Mixed-Revision-Meta-Length':String(meta.byteLength)},body,signal:c.signal,cache:'no-store',credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'});
+   const raw=await readBounded(response,response.ok?REPORT:65536,c.signal);
+   if(!response.ok){let msg='Comparación local no disponible.';try{msg=JSON.parse(decode(raw)).detail||msg;}catch{}throw Error(msg);}
+   const r=await validateReport(raw,s,pairing,pairID);
+   const digest=await hash(raw);if(now!==revision||c.signal.aborted)return;
+   result=raw;$('mr-result').hidden=false;
+   $('mr-summary').textContent=r.counts.paired_views+' pares declarados · '+r.counts.comparable_selected_scope_pairs+' comparables para endpoints seleccionados · '+r.counts.scope_abstained_pairs+' abstenciones · '+r.counts.unpaired_prior_views+' anteriores y '+r.counts.unpaired_current_views+' vigentes sin par. Sin equivalencia visual, aprobación o reemisión.';
+   $('mr-report-sha').textContent='SHA-256 informe exacto: '+digest;
+  }catch(e){if(now===revision&&!c.signal.aborted)$('mr-error').textContent=e.message;}
+  finally{if(now===revision){busy=false;abort=null;setBusy(false);$('mr-operation').textContent='';refresh();}}
+ }
+ $('mr-frame').addEventListener('change',()=>invalidate(false));$('mr-compare').addEventListener('click',run);$('mr-cancel').addEventListener('click',()=>invalidate(false));
+ $('mr-download').addEventListener('click',()=>{if(result&&!busy&&!otherBusy())download(result,'registro-revision-vistas.json','application/json');});
+ addInputs();refresh();return {refresh};
+};

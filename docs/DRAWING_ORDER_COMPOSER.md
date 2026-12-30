@@ -247,3 +247,23 @@ campos, cinco decisiones directas de papel y 34 entradas numéricas. Reutiliza
 sólo esas decisiones en la segunda composición, con archivos IFC nuevos y
 DXF renombrado byte a byte idéntico. Es un indicador de controles reutilizados,
 no una medición de tiempo humano, ahorro ni éxito en una oficina real.
+
+
+### Guided operator review
+
+The local ordinary composer shows the raw observed IFC unit and reported
+conversion factor alongside each exact source (for example, MILLI METRE:
+one source unit = 0.001 m). Cut planes, bands and level coordinates are
+declared in metres; paper regions are declared in millimetres. This does
+not establish common alignment or change source units or bytes. Missing
+unit evidence stays unverified; the full source inventory remains available.
+
+Project, source roles, each explicit level and stationery subgroups may be
+collapsed after editing. Summaries show filled IDs/counts and missing
+decisions, never an inferred approval or validity. A local missing/invalid
+field opens its group and receives keyboard focus. After the exact composition
+response is independently bound to the current inputs, a review summary
+shows each selected role/source, STEP/GUID level, cut/band, sheet code/revision
+and template identity/regions. Open or download the exact JSON for all decisions before
+confirming the composition. Any change revokes that summary and consent.
+Geometry, omissions, alignment, print and professional review are still pending.

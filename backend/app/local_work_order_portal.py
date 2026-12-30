@@ -164,8 +164,9 @@ def create_app(token_digest=None,*,port=8765):
     from app.local_mixed_portal import routes as mixed_routes,MIXED_HEADERS
     from app.local_readiness_portal import routes as readiness_routes,READINESS_HEADERS
     from app.local_mixed_composer_portal import routes as mixed_composer_routes,HEADERS as MIXED_COMPOSE_HEADERS
+    from app.local_mixed_revision_portal import routes as mixed_revision_routes,HEADER as MIXED_REVISION_HEADER,ROUTE as MIXED_REVISION_ROUTE
     host=f'127.0.0.1:{port}';origin='http://'+host;gate=threading.BoundedSemaphore(1)
-    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/drawing-compose.js":((ASSETS/'drawing-compose.js').read_bytes(),'application/javascript'),"/mixed-drawing.js":((ASSETS/'mixed-drawing.js').read_bytes(),'application/javascript'),"/readiness.js":((ASSETS/'readiness.js').read_bytes(),'application/javascript'),"/mixed-compose.js":((ASSETS/'mixed-compose.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
+    assets={"/":((ASSETS/'index.html').read_bytes(),'text/html'),"/app.js":((ASSETS/'app.js').read_bytes(),'application/javascript'),"/drawing-compose.js":((ASSETS/'drawing-compose.js').read_bytes(),'application/javascript'),"/mixed-drawing.js":((ASSETS/'mixed-drawing.js').read_bytes(),'application/javascript'),"/readiness.js":((ASSETS/'readiness.js').read_bytes(),'application/javascript'),"/mixed-compose.js":((ASSETS/'mixed-compose.js').read_bytes(),'application/javascript'),"/mixed-revision.js":((ASSETS/'mixed-revision.js').read_bytes(),'application/javascript'),"/style.css":((ASSETS/'style.css').read_bytes(),'text/css')}
     def guard(request,post=False):
         if not isinstance(token_digest,str) or not HASH.fullmatch(token_digest):return fail(404,'Portal local deshabilitado.')
         scope=request.scope;hs=scope.get('headers',[])
@@ -182,6 +183,7 @@ def create_app(token_digest=None,*,port=8765):
                 if not auth.startswith('Bearer ') or not TOKEN.fullmatch(auth[7:]) or not hmac.compare_digest(hashlib.sha256(auth[7:].encode('ascii')).hexdigest(),token_digest):return fail(403,'Acceso local no autorizado.')
             elif values(request,'content-length') not in ([],[b'0']) or any(k.lower() in (b'transfer-encoding',b'content-encoding') for k,v in hs):return fail(400,'Recurso estático no admite cuerpo.')
         except (InputError,TypeError,IndexError,ValueError):return fail(403,'Acceso local no autorizado.')
+        if values(request,MIXED_REVISION_HEADER) and request.url.path!=MIXED_REVISION_ROUTE:return fail(400,'Encuadre de comparación no corresponde a esta operación.')
         return None
     async def static(request):
         denied=guard(request)
@@ -313,4 +315,4 @@ def create_app(token_digest=None,*,port=8765):
         except Exception:return fail(422,'No se pudo comprobar la composición local de dibujo.')
         finally:
             if not transferred:gate.release()
-    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST']),Route('/drawing-inventory',drawing_compose,methods=['POST']),Route('/drawing-compose-preview',drawing_compose,methods=['POST']),Route('/drawing-compose',drawing_compose,methods=['POST'])]+mixed_routes(guard,gate)+readiness_routes(guard,gate)+mixed_composer_routes(guard,gate))
+    return Starlette(routes=[Route(path,static,methods=['GET']) for path in assets]+[Route('/plan',operate,methods=['POST']),Route('/execute',operate,methods=['POST']),Route('/drawing-plan',operate,methods=['POST']),Route('/drawing-execute',operate,methods=['POST']),Route('/compose-preview',compose,methods=['POST']),Route('/compose',compose,methods=['POST']),Route('/drawing-inventory',drawing_compose,methods=['POST']),Route('/drawing-compose-preview',drawing_compose,methods=['POST']),Route('/drawing-compose',drawing_compose,methods=['POST'])]+mixed_routes(guard,gate)+readiness_routes(guard,gate)+mixed_composer_routes(guard,gate)+mixed_revision_routes(guard,gate))

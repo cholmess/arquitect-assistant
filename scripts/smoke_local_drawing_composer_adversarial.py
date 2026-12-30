@@ -104,7 +104,7 @@ def exercise(browser,files,inv,choices,preview,order,asset_dir,baseline=False):
             page.wait_for_timeout(25)
         assert page.evaluate("Boolean(window.__releaseDrawingCompose)")
         page.locator('#dc-template').set_input_files(f('office.dxf',files['office.dxf']+b'\n'));page.evaluate("window.__releaseDrawingCompose();window.fetch=window.__originalDrawingFetch")
-        page.wait_for_timeout(100);expect(page.locator('#dc-confirm-section')).to_be_hidden();expect(page.locator('#dc-result')).to_be_hidden()
+        page.wait_for_timeout(100);expect(page.locator('#dc-confirm-section')).to_be_hidden();expect(page.locator('#dc-result')).to_be_hidden();expect(page.locator('#dc-review-summary')).to_be_empty();expect(page.locator('#dc-download-preview')).to_be_disabled()
         page.locator('#dc-template').set_input_files(f('office.dxf'));read()
         # Unmodified exact preview and order, explicit handoff only.
         selected.update(preview=preview,order=order);compose()

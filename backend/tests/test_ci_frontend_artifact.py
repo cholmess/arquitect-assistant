@@ -95,7 +95,7 @@ def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
     assert 'V2_EXPECT_V1_REMOTE=1 python scripts/smoke_workspace_v2_adversarial.py' in text
     assert "LEDGER_NATIVE: '1'" in text and "LEDGER_GATE_BROWSER: '1'" in text
     assert 'fail-fast: false' in text and 'name: backend, frontend and browser' in text and 'if: ${{ always() }}' in text
-    assert 'needs: [backend, backend-remaining, frontend-tests, frontend, browser, verify-server-workspace, verify-server-workspace-v2]' in text and 'needs.browser.result' in text
+    assert 'needs: [backend, backend-remaining, backend-third, frontend-tests, frontend, browser, verify-server-workspace, verify-server-workspace-v2]' in text and 'needs.browser.result' in text
     assert "needs['verify-server-workspace'].result" in text and 'test "$SERVER_WORKSPACE_RESULT" = success' in text
     assert 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' in text
     assert 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093' in text
@@ -114,17 +114,19 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     # The job IDs are stable integration boundaries: the artifact producer
     # retains frontend, while independent full Jest remains required.
     jobs={name:body for name,body in re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
-    assert set(jobs)=={'backend','backend-remaining','frontend-tests','frontend','browser','verify-server-workspace','verify-server-workspace-v2','verify'}
+    assert set(jobs)=={'backend','backend-remaining','backend-third','frontend-tests','frontend','browser','verify-server-workspace','verify-server-workspace-v2','verify'}
     assert 'python ../scripts/run_backend_shard.py --shard 0' in jobs['backend']
     assert 'python ../scripts/run_backend_shard.py --shard 1' in jobs['backend-remaining']
+    assert 'python ../scripts/run_backend_shard.py --shard 2' in jobs['backend-third']
+    assert 'BACKEND_C_DIGEST' in jobs['verify'] and 'BACKEND_C_PARTITION' in jobs['verify']
     assert 'BACKEND_A_DIGEST' in jobs['verify'] and 'BACKEND_B_DIGEST' in jobs['verify']
-    assert 'test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED))" = "$BACKEND_A_TOTAL"' in jobs['verify']
+    assert 'test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED + BACKEND_C_SELECTED))" = "$BACKEND_A_TOTAL"' in jobs['verify']
     assert 'npm test -- --watchAll=false --runInBand' in jobs['frontend-tests']
     assert text.count('npm test -- --watchAll=false --runInBand')==1
     for name in ('frontend-tests','frontend','verify-server-workspace'):
         assert 'npm ci --no-audit --no-fund' in jobs[name]
         assert "node-version: '24'" in jobs[name]
-    for name in ('backend','backend-remaining','frontend-tests','frontend','verify-server-workspace'):
+    for name in ('backend','backend-remaining','backend-third','frontend-tests','frontend','verify-server-workspace'):
         assert not re.search(r'^    needs:',jobs[name],re.M)
         assert not re.search(r'^    if:',jobs[name],re.M)
     assert "REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'" in jobs['frontend-tests']
@@ -142,12 +144,14 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     assert jobs['browser'].index('python -m playwright install --with-deps chromium') < jobs['browser'].index('sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa')
     for lang in ('eng','spa'):
         assert f'tesseract --list-langs | grep -Fx {lang}' in jobs['browser']
-    for name in ('backend','backend-remaining'):
+    for name in ('backend','backend-remaining','backend-third'):
         assert 'sudo apt-get update' in jobs[name]
+        assert 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"' in jobs[name]
+        assert 'partition_sha256:' in jobs[name] and 'shard_count:' in jobs[name]
         assert 'tesseract --list-langs | grep -Fx spa' in jobs[name]
         assert 'tesseract --list-langs | grep -Fx eng' in jobs[name]
     assert "needs['frontend-tests'].result" in jobs['verify']
-    for name in ('BACKEND_RESULT','BACKEND_REMAINING_RESULT','FRONTEND_TESTS_RESULT','FRONTEND_RESULT','BROWSER_RESULT','SERVER_WORKSPACE_RESULT','SERVER_WORKSPACE_V2_RESULT'):
+    for name in ('BACKEND_RESULT','BACKEND_REMAINING_RESULT','BACKEND_THIRD_RESULT','FRONTEND_TESTS_RESULT','FRONTEND_RESULT','BROWSER_RESULT','SERVER_WORKSPACE_RESULT','SERVER_WORKSPACE_V2_RESULT'):
         assert f'test "${name}" = success' in jobs['verify']
     assert 'expected-commit "$GITHUB_SHA"' in jobs['frontend']
     assert 'expected-commit "$GITHUB_SHA"' in jobs['browser']
@@ -357,6 +361,8 @@ def test_specialty_receipt_is_required_on_coordination_shard():
     assert text.count('python scripts/smoke_local_labelled_mixed_drawing_portal.py')==1
     assert 'python scripts/smoke_guided_mixed_composer_portal.py' in match[1]
     assert text.count('python scripts/smoke_guided_mixed_composer_portal.py')==1
+    assert 'python scripts/smoke_local_mixed_revision_portal.py' in match[1]
+    assert text.count('python scripts/smoke_local_mixed_revision_portal.py')==1
     assert 'python scripts/smoke_mixed_stationery_profile.py' in match[1]
     assert text.count('python scripts/smoke_mixed_stationery_profile.py')==1
     for script in ('smoke_local_portal_composer.py','smoke_local_portal_composer_adversarial.py'):
@@ -451,3 +457,26 @@ def test_shared_https_proof_and_sentinel_shell_fail_closed(tmp_path):
         result=subprocess.run(['bash','-euo','pipefail','-c',sentinel],cwd=tmp_path,
             env={**env,**valid,**override},capture_output=True)
         assert (result.returncode==0)==(not override)
+
+
+def test_three_shard_aggregate_rejects_wrong_or_incomplete_exact_proof():
+    import os,subprocess
+    text=(ROOT/'.github/workflows/ci.yml').read_text()
+    body=text.split('  verify:\n',1)[1].split('        run: |\n',1)[1]
+    script='\n'.join(line[10:] for line in body.splitlines())
+    env={**os.environ,**{k:'success' for k in ('BACKEND_RESULT','BACKEND_REMAINING_RESULT','BACKEND_THIRD_RESULT',
+          'FRONTEND_TESTS_RESULT','FRONTEND_RESULT','BROWSER_RESULT','SERVER_WORKSPACE_RESULT','SERVER_WORKSPACE_V2_RESULT')}}
+    for i,k in enumerate('ABC'):
+        env.update({f'BACKEND_{k}_SHARD':str(i),f'BACKEND_{k}_SHARD_COUNT':'3',
+                    f'BACKEND_{k}_TOTAL':'12',f'BACKEND_{k}_SELECTED':'4',f'BACKEND_{k}_EXECUTED':'4',
+                    f'BACKEND_{k}_DIGEST':'a'*64,f'BACKEND_{k}_PARTITION':'b'*64})
+    def run(e):
+        return subprocess.run(['bash','-e','-c',script],env=e,capture_output=True,timeout=5).returncode
+    assert run(env)==0
+    for k,v in {'BACKEND_THIRD_RESULT':'skipped','BACKEND_REMAINING_RESULT':'cancelled','BACKEND_RESULT':'failure',
+                'BACKEND_C_SHARD':'1','BACKEND_C_SHARD_COUNT':'2','BACKEND_C_DIGEST':'c'*64,
+                'BACKEND_A_PARTITION':'','BACKEND_C_PARTITION':'c'*64,'BACKEND_C_TOTAL':'13',
+                'BACKEND_C_EXECUTED':'3','BACKEND_C_SELECTED':'0','BACKEND_A_SELECTED':'04',
+                'BROWSER_RESULT':'failure','SERVER_WORKSPACE_V2_RESULT':'skipped'}.items():
+        assert run({**env,k:v})!=0,k
+    assert run({**env,'BACKEND_C_SELECTED':'5','BACKEND_C_EXECUTED':'5'})!=0

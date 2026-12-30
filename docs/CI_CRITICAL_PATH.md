@@ -62,3 +62,76 @@ In release-cad, the five review package / archive / declaration flows took about
 PR49 product workflow 52595282361: release-cad 236s, workspace 101s, other native-office/coordination 154/162s. Workspace-v2 rose to 216s from a 153s browser/system-dependency install outlier (only 38s active browser work); such variability limits realized savings even if workload balance improves. Do not claim that every PR will gain 45–60s. The no-extra-runner change simply eliminates avoidable sequential work from the usual critical shard.
 
 All moved scripts are standalone processes with fresh local browser and API server per script; no cross-script state or release-cad-only environment is required. The one legacy original-source script retains its installed Chromium path override and independent gate original-source replay remains on release-cad. The 52 exact existing smoke invocation lines/mode flags were compared as a multiset, unchanged; all five groups, same max parallelism, default artifact lock/SHA validation, backend full collection proofs, full Jest, distinct optional TLS build/security smoke, and required aggregate remain intact. No changed application, dependencies, fixture scope, checks, secrets or publish/deploy action. Local YAML and static tests passed; hosted exact-head run is required for observed latency.
+
+## Three exact whole-module backend shards (30 December 2026)
+
+Recent completed hosted product runs establish a new backend bottleneck.
+Rounded job wall seconds use first/last raw job-log timestamps; pytest
+seconds and collection counts come from the actual final pass lines.
+Browser floor is elapsed time from the first job's start to last of the
+five browser jobs' end, including build, install and scheduling between jobs.
+
+| Run | Collected | A pytest / job s | B pytest / job s | Browser floor s |
+|---|---:|---:|---:|---:|
+| 52648935412 | 1723 | 323 / 388 | 233 / 263 | 271 |
+| 52650051760 | 1752 | 339 / 396 | 266 / 297 | 643 |
+| 52651918720 | 1758 | 334 / 367 | 320 / 359 | 292 |
+| 52653265923 | 1758 | 394 / 445 | 302 / 339 | 286 |
+| 52655832121 | 1890 | 406 / 438 | 494 / 539 | 347 |
+| 52658816720 | 1922 | 594 / 637 | 492 / 535 | 377 |
+
+All six runs ultimately passed. The second run's unusually slow workspace
+browser alone took 599s. Backend was otherwise critical in five of six
+observations. Last run's two backend shards together spent 1,086.03s in
+pytest, independently installed pinned project dependencies and signed OCR
+packs, and produced matching full-collection hashes. A third independent
+runner can plausibly reduce the critical backend tail; a fourth is less
+attractive because browser floor is already ~377s for that last run.
+Even three-shard improvement is a hypothesis, not a measured hosted result.
+Additional runner installation, queueing, mirror variability, concurrent
+master/PR runs and expanded suites may limit it. No billing or quota
+assumption is used, and there is no extra browser runner or skipped suite.
+
+The static lexical A/B split has grown unevenly. Use deterministic greedy
+whole-module assignment into three bins, first by descending estimated
+module weight, ties by module path, then smallest bin and fixed index.
+Weights are scheduling hints, not acceptance criteria. The latest raw
+slowest-20 timing phase sums per module are recorded in the runner; residual
+per-test proxy 680ms/280ms reflects the legacy A/B measurement after those
+reported phase times, not a measured full module time. For several newer
+modules that were not in the hosted run, existing local focused suite wall
+measurements provide bounded scheduling hints: mixed revision 24 in
+134.27s; selected revision + CLI 25 in 89.66s (shared aggregate proxy,
+not individual timing); selected native 16 in 25.38s; selected portal 5 in
+18.92s. Unmeasured/new modules still participate using count-based proxy.
+No runtime timing dependency, cross-run cache, separate checkout of
+unreviewed code, or pytest filtering beyond the exact partition.
+
+The actual prospective checkout after the two additional static tests
+(derived from 344e969) collected **2,413 unique IDs in 162 modules**.
+Verified using the real pytest collection hooks of all three shards:
+A 765 IDs/53 modules, B 787/54, C 861/55, union exact, no overlap.
+Collection SHA-256 `962a1e45c2061d87003f72ea4e03ce04474fae2829e58ac2a8d72034a720e856`;
+partition SHA-256 `fa1b4b2586be6795daf2ec174b15a63e0e7695ec401c54171e0a4b807e6b40ca`.
+The projected weights 498.63/498.40/498.47 proxy seconds show near-even
+**estimated** load, not actual execution seconds. No claim about new hosted
+wall time. An actual smaller seven-module suite ran all three shard subprocesses
+with the full exact-collection proof and 14 passing IDs summed once.
+
+Each shard retains independent full collection, explicit checkout SHA check,
+both OCR languages and complete execution accounting; all skip/xfail,
+early deselection, wrong/duplicate/missing call and empty-shard guards remain.
+All three emit identical full collection and ordered partition digests,
+shard count and selected/executed counts; the aggregate requires all results
+successful, three distinct expected shard IDs, matching SHA proofs, positive
+counts and exact selected union count. Exact partition disjointness and
+coverage are tested; synthetic aggregate shell tests reject failed/skipped/
+cancelled or differing shard/digest/count proofs. Existing A/B names,
+aggregate name, frontend full Jest/build/artifact binding, five browser
+groups and both mandatory optional-HTTPS check names remain. No branch
+protection edits, action version changes, skipped calls, or timeouts changed.
+
+Local focused static/runner tests 43/43 passed; collection-only check of
+the actual tree above does **not** substitute for the complete hosted run.
+Accept only after exact hosted complete-green checks and compare subsequent
+runs before claiming a measured benefit.
