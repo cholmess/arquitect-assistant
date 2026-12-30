@@ -161,3 +161,40 @@ existing 1 mm dimensional margin. It does **not** choose or apply a scale;
 any operator edit invalidates the sample and plan and requires an exact new
 review/confirmation. Neither fit nor occupancy measures legibility, drawing
 density, label placement, plot correctness or office acceptance.
+
+### Reuse neutral block stationery
+
+After explicitly inventorying the current original template, export its
+neutral mappings and two paper regions using the optional profile controls.
+The selected portal supports the compatible **block** subset of
+`office-native-stationery-profile/v1` used by the ordinary/mixed composers;
+the catalogue digest is computed over the exact canonical
+`{catalog,flat_selection:null}` after omitting only the file identity, while
+the profile separately binds template bytes and SHA. A same-byte renamed
+template is admissible after fresh inventory, but changed bytes, catalogue,
+mode, duplicate or unknown roles/handles, hidden values or authority fields
+are refused. This selected mode additionally requires the literal editable
+`purpose` role. Flat/combined profiles are not coerced into block profiles.
+
+The exported profile is unconfirmed. It contains no IFC, project, sheet
+metadata, source position, scale, authorization, sample, or plan/receipt.
+Authorize and select a single profile JSON (128 KiB maximum), explicitly
+inspect its exact match, then explicitly apply only the neutral mappings and
+regions. The current original is rehashed on export, inspection and apply.
+The form checks that the complete imported numeric and literal decisions
+round-trip exactly; cancellation, permission withdrawal, replacement files
+or changes invalidate the candidate. Applying a profile clears prior
+sample/plan/result and requires current neutral stationery, paper units,
+regions and partial purpose declarations plus a new exact template
+preview, plan and confirmation. No network request is made by profile
+inspection/application, and neither source nor profile is stored.
+
+The synthetic repeat test `scripts/smoke_large_selected_stationery_profile.py`
+uses two distinct >16 MiB authored sources and new project/sheet/scale
+decisions with the same template bytes. Two actual native archives undergo
+independent replay. The 14 manual neutral-mapping/region controls (INSERT,
+four ATTDEF mappings, one static label, eight coordinates) are replaced by
+four profile controls (permission, file selection, inspect, apply) on the
+fresh repeat. This is a **control-count proxy**, not elapsed time or a claim
+of real office ROI. It includes wrong-template, rehashed hidden value,
+tiny-number roundtrip and stale permission/source cases.
