@@ -21,6 +21,9 @@ def run():
             raise ValueError('Archivos de expediente documental fuera del límite.')
     elif action in PROFILE_ACTIONS:
         if not profile_sizes(action,header["options"],sizes):raise ValueError("Archivos de perfil de oficina fuera de límites.")
+    elif action=='imported_order_export':
+        from app.core.imported_change_order import valid_transport
+        if not valid_transport(header['options'],sizes):raise ValueError('Orden importada fuera de los límites.')
     elif action=='issue_gate_binding_candidates':
         from app.core.gate_binding_candidates import valid_transport
         if not valid_transport(header['options'],sizes):raise ValueError('Fuentes del barrido fuera de límites.')
@@ -37,7 +40,10 @@ def run():
     blobs=[sys.stdin.buffer.read(n) for n in sizes]
     if any(len(b)!=n for b,n in zip(blobs,sizes)) or sys.stdin.buffer.read(1):raise ValueError('Datos CAD incompletos.')
     o=header['options'];b=blobs[0]
-    if action=='receipt_inspect':
+    if action=='imported_order_export':
+        from app.core.imported_change_order import export
+        result=export(*blobs,o)
+    elif action=='receipt_inspect':
         from app.core import receipt_inspector
         result=receipt_inspector.inspect(b)
     elif action in ('document_review_template','document_review_build'):
@@ -151,6 +157,8 @@ def run():
         limit=MAX_OUTPUT
         if action=='release_ledger_review_package':
             from app.core.release_review_package import MAX_PACKAGE as limit
+        elif action=='imported_order_export':
+            from app.core.imported_change_order import OUTPUT_CAP as limit
         if len(result)>limit:raise ValueError('Salida CAD supera el máximo; divide el alcance.')
         return b'B'+result
     payload=json.dumps(result,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode()

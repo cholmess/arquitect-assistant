@@ -1,8 +1,10 @@
 import {fireEvent,render,screen,waitFor,act} from '@testing-library/react';
 import {TextEncoder,TextDecoder} from 'util';
 import {webcrypto} from 'crypto';
+import {gunzipSync} from 'zlib';
 import ChangeOrder from './ChangeOrder';
 import fixture from './fixtures/importedChangeOrder.json';
+import exportFixture from './fixtures/importedOrderExport.json';
 const encoder=new TextEncoder();
 const file=(s,name)=>new File([s],name,{type:'application/json'});
 const mockResponse=(text=fixture.response,sha=fixture.sha256)=>{
@@ -36,4 +38,24 @@ test('wrong optional raw handoff SHA and duplicate JSON never POST',async()=>{
 test('resealed wrong raw input pin or false approval cannot show review',async()=>{
  const value=JSON.parse(fixture.response);value.professional_approval=true;const text=JSON.stringify(value);const sha=Array.from(new Uint8Array(await webcrypto.subtle.digest('SHA-256',encoder.encode(text))),x=>x.toString(16).padStart(2,'0')).join('');fetch.mockResolvedValueOnce(mockResponse(text,sha));
  render(<ChangeOrder baseline={file(fixture.baseline,'base.json')}/>);pick();permit();preview();await screen.findByText(/Respuesta de revisión no corresponde/);expect(screen.queryByText('E-1 · translate')).toBeNull();
+});
+
+
+test('separate explicit confirmation generates only verified delta, downloads never automatic',async()=>{
+ const bytes=Uint8Array.from(gunzipSync(Buffer.from(exportFixture.synthetic_frame_gzip_b64,'base64'))),sha=Array.from(new Uint8Array(await webcrypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');let done=false;
+ fetch.mockResolvedValueOnce(mockResponse()).mockResolvedValueOnce({ok:true,headers:new Headers({'Content-Type':'application/octet-stream','Content-Length':String(bytes.length),'X-Order-Export-SHA256':sha}),body:{getReader:()=>({read:async()=>done?{done:true}:(done=true,{done:false,value:bytes}),cancel:async()=>{},releaseLock:()=>{}})}});
+ const {rerender}=render(<ChangeOrder baseline={file(fixture.baseline,'base.json')}/>);pick();permit();preview();await screen.findByText('E-1 · translate');
+ expect(screen.queryByRole('button',{name:'Generar delta nativo verificado'})).toBeNull();expect(fetch).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole('button',{name:'Elegir generación de copia nativa revisada'}));const generate=screen.getByRole('button',{name:'Generar delta nativo verificado'});expect(generate.disabled).toBe(true);
+ fireEvent.click(screen.getByRole('checkbox',{name:'Confirmo generar copia documental de esta revisión exacta'}));fireEvent.click(generate);await screen.findByRole('button',{name:'Descargar delta nativo ZIP'});
+ expect(fetch).toHaveBeenCalledTimes(2);const [path,opts]=fetch.mock.calls[1];expect(path).toContain('/order/import-export');expect(opts.body.get('preview_sha256')).toBe(fixture.sha256);expect(opts.body.get('confirm_documentary_copy')).toBe('true');
+ rerender(<ChangeOrder baseline={file(fixture.baseline+' ','base.json')}/>);expect(screen.queryByRole('button',{name:'Descargar delta nativo ZIP'})).toBeNull();
+});
+
+test('coherent resealed export frame cannot claim complete issue or enable downloads',async()=>{
+ const b=Uint8Array.from(gunzipSync(Buffer.from(exportFixture.synthetic_frame_gzip_b64,'base64'))),n=new DataView(b.buffer).getUint32(0),r=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)));
+ const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
+ const digest=async x=>Array.from(new Uint8Array(await webcrypto.subtle.digest('SHA-256',x)),v=>v.toString(16).padStart(2,'0')).join('');r.complete_issue=true;delete r.receipt_sha256;r.receipt_sha256=await digest(encoder.encode(canonical(r)));const raw=encoder.encode(canonical(r)),zip=b.subarray(4+n),frame=new Uint8Array(4+raw.length+zip.length);new DataView(frame.buffer).setUint32(0,raw.length);frame.set(raw,4);frame.set(zip,4+raw.length);let done=false;
+ fetch.mockResolvedValueOnce(mockResponse()).mockResolvedValueOnce({ok:true,headers:new Headers({'Content-Type':'application/octet-stream','Content-Length':String(frame.length),'X-Order-Export-SHA256':await digest(frame)}),body:{getReader:()=>({read:async()=>done?{done:true}:(done=true,{done:false,value:frame}),cancel:async()=>{},releaseLock:()=>{}})}});
+ render(<ChangeOrder baseline={file(fixture.baseline,'base.json')}/>);pick();permit();preview();await screen.findByText('E-1 · translate');fireEvent.click(screen.getByRole('button',{name:'Elegir generación de copia nativa revisada'}));fireEvent.click(screen.getByRole('checkbox',{name:'Confirmo generar copia documental de esta revisión exacta'}));fireEvent.click(screen.getByRole('button',{name:'Generar delta nativo verificado'}));await screen.findByText(/Respuesta de revisión no corresponde/);expect(screen.queryByRole('button',{name:'Descargar delta nativo ZIP'})).toBeNull();
 });

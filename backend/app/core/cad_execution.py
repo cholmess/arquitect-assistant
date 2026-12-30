@@ -82,6 +82,11 @@ def run(action,options,blobs,*,gate_output_limit=None):
     profile=action in PROFILE_ACTIONS
     if profile and (not all(isinstance(b,bytes) for b in blobs) or not profile_sizes(action,options,[len(b) for b in blobs])):
         raise ValueError("Archivos de perfil de oficina fuera de límites.")
+    imported_export=action=='imported_order_export'
+    if imported_export:
+        from app.core.imported_change_order import valid_transport
+        if not all(isinstance(b,bytes) for b in blobs) or not valid_transport(options,[len(b) for b in blobs]):
+            raise ValueError('Orden importada fuera de los límites.')
     gate_candidates=action=='issue_gate_binding_candidates'
     if gate_candidates:
         from app.core.gate_binding_candidates import valid_transport
@@ -114,7 +119,9 @@ def run(action,options,blobs,*,gate_output_limit=None):
     if len(header)>MAX_HEADER:raise ValueError('Solicitud CAD demasiado extensa.')
     if not _WORKER_SLOTS.acquire(blocking=False):
         raise ValueError('Motor CAD ocupado; vuelve a intentar cuando termine otra operación.')
-    if gate_candidates:
+    if imported_export:
+        from app.core.imported_change_order import OUTPUT_CAP as limit
+    elif gate_candidates:
         from app.core.gate_binding_candidates import MAX_OUTPUT as limit
     elif gate_reverify:
         from app.core.gate_source_reverification import MAX_OUTPUT as limit
@@ -136,7 +143,7 @@ def run(action,options,blobs,*,gate_output_limit=None):
     try:
         command=[sys.executable,str(Path(__file__).with_name('cad_worker.py'))]
         request=struct.pack('>I',len(header))+header+b''.join(blobs)
-        if local_comparison or release or ledger or pdf_change or profile or gate_reverify or gate_candidates or gate_output_limit is not None:
+        if local_comparison or release or ledger or pdf_change or profile or gate_reverify or gate_candidates or imported_export or gate_output_limit is not None:
             # Use the bounded streaming pipe transport already used by IFC:
             # actual stdout bytes are capped before allocation/JSON decoding in
             # the web process, with a fixed environment and process-group cleanup.
@@ -161,5 +168,5 @@ def run(action,options,blobs,*,gate_output_limit=None):
     try:payload=json.loads(data)
     except (UnicodeError,ValueError) as exc:raise ValueError('Respuesta del motor CAD inválida.') from exc
     if kind==b'E':raise ValueError(payload['error'])
-    if kind!=b'J' or action=='release_ledger_review_package':raise ValueError('Respuesta del motor CAD inválida.')
+    if kind!=b'J' or action in ('release_ledger_review_package','imported_order_export'):raise ValueError('Respuesta del motor CAD inválida.')
     return payload

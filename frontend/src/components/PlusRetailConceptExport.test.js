@@ -119,3 +119,30 @@ test('archive streaming MIME/length/fallback and stale read fail before decompre
  let current=true;const r=response(bytes,q);r.body.getReader=()=>({read:async()=>{current=false;return {done:false,value:bytes};},cancel:async()=>{},releaseLock:()=>{}});
  await expect(verifyConceptResponse(r,s,p.layout,q,()=>current)).rejects.toThrow();
 });
+test('resealed DXF line table rejects before decoder at exact LF/CRLF physical boundary',async()=>{
+ const members=await readConceptZip(bytes),max=100000;
+ // A fully resealed archive still has to pass the independent bound before allocating strings.
+ async function exercise(raw,reachesDecoder){
+  const b=resealArtifact(members,'retail-concept.dxf',raw);
+  const spy=jest.spyOn(NodeDecoder.prototype,'decode');
+  try{
+   await expect(proof(b)).rejects.toThrow();
+   expect(spy.mock.calls.some(([v])=>v?.byteLength===raw.length&&v[0]===raw[0]&&v[raw.length-1]===raw[raw.length-1])).toBe(reachesDecoder);
+  }finally{spy.mockRestore();}
+ }
+ await exercise(Buffer.alloc(1024*1024,10),false);
+ await exercise(Buffer.alloc(max+1,10),false);
+ await exercise(Buffer.alloc(max,10),true); // final LF is not an additional line
+ const noFinal=Buffer.alloc(max,10);noFinal[max-1]=65;await exercise(noFinal,true);
+ const overNoFinal=Buffer.alloc(max+1,10);overNoFinal[max]=65;await exercise(overNoFinal,false);
+ const crlf=Buffer.from('\r\n'.repeat(max));await exercise(crlf,true);
+ await exercise(Buffer.concat([crlf,Buffer.from('\r\n')]),false);
+});
+test('genuine native DXF member readback retains LF/CRLF and optional final terminator',async()=>{
+ const members=await readConceptZip(bytes),d=Buffer.from(members['retail-concept.dxf']).toString('utf8').replace(/\r?\n/g,'\n').replace(/\n$/,'');
+ for(const nl of ['\n','\r\n'])for(const final of [false,true]){
+  const revised=Buffer.from(d.replace(/\n/g,nl)+(final?nl:''));
+  const zip=resealArtifact(members,'retail-concept.dxf',revised),r=await proof(zip);
+  expect(r.rawSha).toBe(sha(zip));expect(r.manifest.artifacts['retail-concept.dxf'].sha256).toBe(sha(revised));
+ }
+});

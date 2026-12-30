@@ -1,0 +1,89 @@
+"""Offline static browser demo: exact synthetic witnesses, no network API."""
+import functools,hashlib,http.server,json,os,threading,zipfile,io
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+STATIC=ROOT/"frontend/public/demo"
+def digest(b):return hashlib.sha256(b).hexdigest()
+def ident(b):return {"bytes":len(b),"sha256":digest(b)}
+def load(path):return json.loads(path.read_bytes())
+def verify_assets():
+    from static_patio_exhibit import verify_static
+    assert verify_static()["counts"]=={"verified_sheets":3,"verified_artifacts":6,"source_tagged_segments":336,"verified_literal_tag_labels":12}
+    d=STATIC/"assets/documentary";n=STATIC/"assets/native"
+    md=load(d/"manifest.json");mn=load(n/"manifest.json")
+    assert md["precomputed"] and md["synthetic"] and not md["live_processing"]
+    for folder,records in ((d,md["artifacts"]),(n,mn["files"])):
+        for name,expected in records.items():assert ident((folder/name).read_bytes())==expected,(name,expected)
+    assert md["counts"]["role_checks"]==3 and md["counts"]["metadata_matched_links"]==2 and md["counts"]["drawing_content_reviewed"]==0
+    assert md["blocked_status"]=="blocked_manual_review_required" and not md["manual_observation"]["automated_detection"]
+    with zipfile.ZipFile(d/"paquete-revision-documental.zip") as z:assert z.read("expediente-cambio.json")== (d/"expediente-cambio.json").read_bytes()
+    assert mn["counts"]=={"selected":2,"emitted":1,"selected_omitted":1,"unselected":1,"segments":8}
+    assert mn["omission_reason"]=="outside_declared_cut_or_band"
+    p=load(d/"proyecto-recibido.json");project=p["dossier"]
+    i=next(i for i in project["items"] if i["id"]=="change_dossier")
+    assert i["status"]=="received" and i["applicabilityDecision"] is None and not i["review"] and not i["submission"]
+    assert i["evidence"][0]["sha256"]==digest((d/"expediente-cambio.json").read_bytes())
+    assert all(i["status"] not in ("reviewed","submitted") for i in project["items"])
+    # Verify portable envelope against canonical JSON and actual v1 replay.
+    from app.core.server_workspace import canonical_json
+    assert digest(canonical_json({k:v for k,v in p.items() if k!="sha256"}))==p["sha256"]
+    from app.core.workspace_snapshot_schema import dossier_at_history
+    assert dossier_at_history(project,len(project["history"]))==project
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+
+def run():
+    verify_assets()
+    server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=STATIC))
+    t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+    base=f"http://127.0.0.1:{server.server_port}"
+    try:
+        with sync_playwright() as p:
+            opts={"headless":True}
+            if os.environ.get("CHROMIUM_PATH"):opts["executable_path"]=os.environ["CHROMIUM_PATH"]
+            browser=p.chromium.launch(**opts)
+            for width,height in ((1440,900),(390,844),(320,800)):
+                page=browser.new_page(viewport={"width":width,"height":height},accept_downloads=True)
+                seen=[];errors=[];page.on("request",lambda r:seen.append((r.method,r.url)));page.on("pageerror",lambda e:errors.append(str(e)))
+                page.goto(base+"/");page.get_by_role("heading",name="De una decisión a una entrega revisable.").wait_for()
+                assert page.locator("input,form,script").count()==0
+                assert page.get_by_text("DEMO ESTÁTICA · DATOS FICTICIOS",exact=True).is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                assert page.evaluate("Array.from(document.images).every(i=>i.complete&&i.naturalWidth>0)")
+                assert page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0
+                for link in page.locator("a[href]").all():
+                    href=link.get_attribute("href")
+                    if href.startswith("#"):assert page.locator(href).count()==1,href
+                    else:assert (STATIC/href).is_file(),href
+                # Keyboard navigation to stages, download actual bytes.
+                action=page.get_by_role("link",name="Ver cambio documental")
+                action.focus();action.press("Enter");assert page.url.endswith("#cambio")
+                for label,filename in (("Paquete exacto ZIP","assets/documentary/paquete-revision-documental.zip"),("Borrador ZIP exacto","assets/native/partial-selected-draft.zip"),("DXF editable","assets/native/P-A01.dxf"),("Exportación exacta del proyecto ficticio","assets/documentary/proyecto-recibido.json")):
+                    with page.expect_download() as dl:page.get_by_role("link",name=label,exact=True).click()
+                    assert Path(dl.value.path()).read_bytes()==(STATIC/filename).read_bytes()
+                patio=page.locator("#patio details");assert patio.get_attribute("open") is None
+                assert not page.locator("#patio figure").first.is_visible()
+                summary=patio.locator("summary");summary.focus();summary.press("Enter")
+                assert patio.get_attribute("open") is not None
+                assert page.locator("#patio figure img").count()==3
+                for picture in page.locator("#patio figure img").all():
+                    assert picture.evaluate("i=>i.complete&&i.naturalWidth===1667&&i.naturalHeight===1179")
+                    assert picture.is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                for label,filename in (("Patio Norte · ZIP nativo exacto","native-demo.zip"),("Patio Norte · recibo exacto","native-demo-receipt.json"),("Patio Norte · procedencia y hashes","manifest.json")):
+                    with page.expect_download() as dl:page.get_by_role("link",name=label,exact=True).click()
+                    assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio"/filename).read_bytes()
+                summary.focus();summary.press("Enter");assert patio.get_attribute("open") is None
+                assert page.get_by_text("Recibido · sin revisar",exact=True).count()==1
+                assert not errors and all(method=="GET" and url.startswith(base+"/") and "/api/" not in url for method,url in seen),seen
+                assert page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0
+                if os.environ.get("STATIC_DEMO_SCREENSHOTS"):
+                    page.goto(base+"/");page.screenshot(path=f"/tmp/edivetra-static-{width}.png",full_page=True)
+                page.close()
+            browser.close()
+        print("PASS: static synthetic evidence hashes, Patio exact three-sheet archive, actual v1 received-only replay, desktop/mobile keyboard navigation, byte-exact downloads, no requests outside static origin, no storage")
+    finally:server.shutdown();t.join(timeout=5)
+if __name__=="__main__":run()

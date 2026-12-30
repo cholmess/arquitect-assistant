@@ -102,7 +102,12 @@ const records=l=>[
 const sourceText=m=>'ORIGEN DECLARADO: '+(m.source_status==='synthetic'?'SINTETICO / NO TERRENO REAL':'DATOS DECLARADOS / NO VERIFICADOS');
 const parentText=m=>'ESCENARIO PADRE SHA256 DECLARADO (NO REVALIDADO) '+m.parent_scenario_sha256;
 function verifyDxf(raw,l,m){
- const text=dec(raw),lines=text.split(/\r?\n/);if(lines.at(-1)==='')lines.pop();need(lines.length%2===0&&lines.length<=100000&&!text.includes('\0'));
+ // Limit physical lines before decoding/allocating the split table. CRLF
+ // counts once; a final LF has no retained empty line.
+ const maxLines=100000;let count=0;
+ for(let i=0;i<raw.length;i++)if(raw[i]===10)need(++count<=maxLines);
+ need(count+(raw.length>0&&raw[raw.length-1]!==10?1:0)<=maxLines);
+ const text=dec(raw),lines=text.split(/\r?\n/);if(lines.at(-1)==='')lines.pop();need(lines.length%2===0&&lines.length<=maxLines&&!text.includes('\0'));
  const p=[];for(let i=0;i<lines.length;i+=2){need(/^ *\d{1,4}$/.test(lines[i]));p.push([Number(lines[i]),lines[i+1]]);}
  const sections=p.map((x,i)=>x[0]===0&&x[1]==='SECTION'?i:-1).filter(i=>i>=0);
  need(eq(sections.map(i=>p[i+1]),[[2,'HEADER'],[2,'CLASSES'],[2,'TABLES'],[2,'BLOCKS'],[2,'ENTITIES'],[2,'OBJECTS']])&&eq(p.at(-1),[0,'EOF']));
