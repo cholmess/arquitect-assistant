@@ -98,3 +98,54 @@ equivalente, firma, autorización profesional, sistema de ingeniería, cambio
 de estado del proyecto o reissue histórico. Sin inferencia de disciplinas,
 selección, alineación o emisión. Para otras cargas o necesidad de control
 de ruta exacta, conservar la CLI local antes documentada.
+
+## Guided browser mode (block stationery only)
+
+The standalone local portal now has a source-first form, without reusing the
+ordinary portal token, sources or limits. Authorize the two named originals,
+then explicitly read the IFC occurrence inventory and DXF title-block
+catalogue. Choose an eligible storey by GUID and STEP, then individual
+occurrence checkboxes (50 visible per page, filter is not selection). The
+explicit role, presentation palette, frame, cut/band, sheet identity and
+scale are separate decisions. All controls start blank/unselected. Selecting
+a replacement original invalidates prior results and permission; declare
+authorization again before reading. No source or result persists in the
+browser.
+
+The initial form accepts the observed neutral block title-block variant only.
+Map the actual tags, including an editable purpose tag, to the current
+literal fields; declare separate paper regions and the exact mandatory
+`PARTIAL SELECTED OCCURRENCES` purpose. A read-only template preview must
+reproduce the declared fields and source hash before its separate composition
+confirmation. The plan must account for every selected, omitted and
+nonselected occurrence and reproduce the exact template, view and sheet
+before generation is enabled. A blocked plan does not emit an archive.
+Combined stationery is not automatically converted to a block: use the
+separate typed CLI recipe if its scope is explicitly reviewed.
+
+After explicit exact plan consent, the source coordinator repeats source
+preparation and independently verifies emitted native artifacts. The UI
+checks canonical plan/receipt/manifests, identities, accounting, ZIP framing
+and member hashes. It is not an independent IFC/CAD/PDF parser or a geometry,
+visibility, plotting, construction, design or approval claim. Downloads are
+separate explicit actions only after a verified result. Keep the unchanged IFC
+and DXF template together with downloaded inventory, declaration, recipe,
+plan, ZIP and receipt. For another independent native check, follow
+`large_selected_ifc_native.py verify` with those exact originals and plan
+confirmation.
+
+Actual synthetic form test (trusted local test ASGI, not a production-launch
+capacity claim):
+
+```sh
+CHROMIUM_PATH=/path/to/chromium python scripts/smoke_large_selected_portal_ui.py
+```
+
+The test selects two occurrence IDs from a >16 MiB padded authored source;
+one is emitted (eight source-tagged lines), one is omitted by the cut, two
+are unselected. It checks the purpose in generated PDF and editable DXF,
+independently replays the downloaded native archive, and rejects a rehashed
+incomplete ledger and a rehashed receipt claiming approval. It tests a
+390 px viewport and replacement permission revocation. All data is
+synthetic; no real-project performance, professional or office acceptance
+follows from this test.

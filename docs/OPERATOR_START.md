@@ -12,7 +12,7 @@ técnico ni un procedimiento oficial de emisión.
 | Cambiar un dato de equipo aprobado en documentos independientes | Flujo de entrega → Cierre de cambios, o agente documental local | Plan exacto, copias de registros compatibles, evidencias y bloqueos, expediente recibido para revisión |
 | Preparar una primera lámina nativa desde modelos IFC autorizados de distintas especialidades | Operador local → Inventario y composición de dibujo → plan | DXF editable y PDF del alcance explícito, con fuente y recibo exactos |
 | Preparar varias vistas desde **un mismo IFC mixto** autorizado | Operador local → Vistas IFC declaradas de una sola fuente | Borradores DXF/PDF separados, con selección explícita, fuente única, contexto, exclusiones y omisiones; opcionalmente Tags literales existentes elegidos por el operador |
-| Preparar un borrador **parcial** desde un IFC mayor o cuya extracción completa se bloquea | [Operador local de ocurrencias seleccionadas](LARGE_SELECTED_IFC_GEOMETRY_PREPARATION.md) | Una vista parcial DXF/PDF, selección y omisiones explícitas, recibo independiente destinado a revisión; límites separados, no planta completa |
+| Preparar un borrador **parcial** desde un IFC mayor o cuya extracción completa se bloquea | [Portal local de selección parcial](LOCAL_LARGE_SELECTED_IFC_PORTAL.md) o [CLI local](LARGE_SELECTED_IFC_GEOMETRY_PREPARATION.md) | Una vista parcial DXF/PDF, selección y omisiones explícitas, recibo independiente destinado a revisión; límites separados, no planta completa |
 | Explorar factibilidad comercial declarada antes de crear un expediente | [Plus experimental](EDIVETRA_PLUS_EXPERIMENTAL.md), separado y deshabilitado por defecto | Escenario conceptual, fuentes públicas acotadas, geometría no constructiva y transición explícita al expediente |
 | Comparar emisiones o verificar rótulos, vínculos o textos | Herramientas de coordinación y control de entrega | Evidencia de diferencias, revisión requerida y referencias; no implica corrección o conformidad |
 | Registrar una recepción o revisión | Expediente del proyecto | Recibo exacto recibido; revisión humana y presentación siguen siendo decisiones separadas |
@@ -38,8 +38,9 @@ autorizado de la oficina.
    [el entorno local una vez](LOCAL_OPERATOR_ADMIN_PREFLIGHT.md); luego inicia expresamente el
    [portal local](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md). El portal no está
    habilitado automáticamente en la aplicación ni se conecta a proyectos
-   remotos. El límite de fuentes del portal es 32 MiB; las herramientas
-   independientes tienen sus propios límites. No compartas el enlace de
+   remotos. El límite de fuentes del portal ordinario es 32 MiB; las herramientas
+   independientes tienen sus propios límites. El portal parcial dedicado es
+   independiente, opt-in, con requisitos de recursos y límites explícitos. No compartas el enlace de
    acceso local ni lo uses por proxy.
 5. Revisa el plan de sólo lectura. Si la decisión declarada, las fuentes
    exactas o las verificaciones no son suficientes, el agente se detiene y
