@@ -114,3 +114,126 @@ preparation bytes. Separate actual source-space membership and ambiguity,
 forged/resealed inventory or worker results and stale source bindings are
 tested. No external data, geometry, native drawing, source rewrite or
 professional performance claim.
+
+## Separate selected native first-draft operator
+
+The preparation ledger above can now be used by a **separate** local Linux
+native first-draft recipe. It does not change the preparation plan schema or
+ordinary native IFC/dedicated complete-level archive schemas. Only one exact
+view and its selected occurrence segments are sent to the existing native
+office writer. No automatic context, levels, source duplication, literal Tag
+labels or engineering design.
+
+The original neutral office template must itself have a uniquely bound
+editable `purpose` field in addition to sheet ID, revision and scale. Its
+explicitly reviewed sample value and the current sheet register purpose must
+both be exactly `PARTIAL SELECTED OCCURRENCES`. A template without that
+mapping, or too small for the text/viewport, is not silently changed; stop
+and review a suitable original template. The field is independently re-read
+in actual DXF and PDF, in addition to the existing visible draft warning.
+
+Example exact typed recipe structure (placeholders, not runnable consent):
+
+```json
+{
+  "schema":"large-selected-ifc-native-recipe/v1",
+  "recipe_id":"SELECTED-DRAFT",
+  "source":{"name":"actual.ifc","bytes":123,"sha256":"<original exact SHA>"},
+  "inventory_raw":{"bytes":123,"sha256":"<raw inventory SHA>"},
+  "declaration_raw":{"bytes":123,"sha256":"<raw view declaration SHA>"},
+  "native_template":{"name":"office.dxf","bytes":123,"sha256":"<original DXF SHA>"},
+  "paper":"A3","scale":100,
+  "view_id":"AR",
+  "native_titleblock":{
+    "schema":"ifc-office-template/v1",
+    "request":"<complete exact reviewed template request with purpose binding and PARTIAL SELECTED OCCURRENCES value>",
+    "confirmation_sha256":"<exact review of original template and sample>",
+    "placement":"<explicit reserved area, viewport and other paper decisions>"
+  },
+  "sheet_profile":{
+    "schema":"office-sheet-profile/v1",
+    "project_code":"P01","project_title":"Declared project","office":"Declared office",
+    "purpose":"PARTIAL SELECTED OCCURRENCES",
+    "sheets":[{"level":"Selected floor","discipline":"arquitectura","sheet_id":"A01",
+       "title":"Selected occurrences","revision":"R0","date":"2026-12-30","prepared_by":"Operator"}]
+  }
+}
+```
+
+Use the exact single view ID and declared palette role. Prepare the original
+stationery request, exact template sample review and placement as in the
+[typed single-IFC native workflow](DECLARED_IFC_NATIVE_DRAFTS.md); neither
+template review nor sample metadata is approval. The new native preparation
+plan contains the complete exact selected/omitted/excluded ledger, original
+source identity, raw inventory/declaration/recipe/template identities,
+per-occurrence endpoint hashes, paper, scale, sheet metadata, exact
+template/layout evidence and model signatures.
+
+Local Linux CLI, no network, with explicit authorization for **only the
+named files**, new private outputs and an external wall guard for each
+operation. The operator must review the actual raw JSON and exact sources,
+not blindly copy a confirmation from a different plan:
+
+```sh
+# Inventory this exact original; then author the explicit declaration and
+# recipe from observed identities and a reviewed original stationery.
+timeout -k 2s 240s python scripts/large_selected_ifc_native.py inventory actual.ifc \
+  --authorize-original-read --output inventory.json
+
+timeout -k 2s 240s python scripts/large_selected_ifc_native.py plan actual.ifc \
+  --authorize-original-read --inventory inventory.json --declaration declaration.json \
+  --template office.dxf --recipe recipe.json --output plan.json
+
+# Review all selected and omitted rows, the explicit scope, sheet and viewport.
+# Only then provide this plan's exact confirmation_sha256.
+timeout -k 2s 240s python scripts/large_selected_ifc_native.py execute actual.ifc \
+  --authorize-original-read --inventory inventory.json --declaration declaration.json \
+  --template office.dxf --recipe recipe.json --plan plan.json --confirm EXACT_PLAN_SHA \
+  --output draft.zip
+
+timeout -k 2s 240s python scripts/large_selected_ifc_native.py verify actual.ifc \
+  --authorize-original-read --inventory inventory.json --declaration declaration.json \
+  --template office.dxf --recipe recipe.json --plan plan.json --confirm EXACT_PLAN_SHA \
+  --artifact draft.zip --output receipt.json
+```
+
+The local CLI preflights all named regular single-link file sizes and
+aggregate ≤166 MiB before reading, pins original directory/file identities
+and rechecks them after capture; no symlinks/FIFOs/hardlinks, source writing,
+existing output overwrite or path traversal. The prior exact file limits
+(96 MiB IFC, 2 MiB inventory and native plan, 512 KiB declaration and recipe,
+15 MiB template, 48 MiB archive) remain in force. Outputs use private
+exclusive atomic publication. Forced kill may leave private staging
+`.drawing-order-*` only, not a valid final output. No capacity guarantee.
+
+Both execution and independent verify re-reproduce the source preparation
+against original IFC bytes and require raw native plan equality. Execution
+returns a three-member ZIP only after a separate bounded actual artifact
+worker validates exact ZIP framing/member hashes, native editable model
+geometry and STEP/GUID/class/source SHA/endpoint multiset, reviewed
+titleblock and attributes, paper/viewport, and actual PDF vector endpoints
+and strict stationery/text streams. The model tags and sheet purpose remain
+partial, not an assertion of whole-level geometry or room/system coverage.
+The receipt binds exact archive, raw plan, selected preparation proof and
+original input identities. Only the source coordinator (not the independent
+artifact worker) asserts that it replayed the original source plan.
+The verifier does not reproduce raw DXF writer bytes, pixels, CAD plotting,
+source authorship or professional approval. A coherently changed selected
+ledger, geometry, titleblock, PDF or receipt cannot stand in for the
+confirmed original. A standalone received archive is not an ordinary
+reissue input; verification requires all exact originals and plan.
+
+Actual synthetic oversized input test:
+```sh
+cd backend
+python -m pytest -q tests/test_large_selected_ifc_views.py tests/test_large_selected_ifc_native.py
+```
+A neutral 17 MiB padded authored exercise produces one DXF/PDF pair with
+8 source-tagged wall lines, one explicitly selected cut omission and two
+excluded occurrences; the unchanged original is replayed independently.
+The exact template's partial purpose is visible in both artifacts. This
+is proof of the bounded workflow and a source-size boundary, **not** real
+dense-model performance, construction, permitting, office acceptance or
+ROI. Real licensed sources require their own explicit source/selection/
+stationery decisions and resource checks; do not retry with changed scopes
+or caps just to obtain a drawing.
