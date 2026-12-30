@@ -2,6 +2,8 @@
 
 Workspace de preparación y revisión de expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas.
 
+**[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
+
 **Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas existentes y el módulo de cabidas siguen disponibles desde «Herramientas».
 
 **Prueba de oficina desde cero:** [descarga LUMEN 12 (ZIP, ocho archivos ficticios)](frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip) o descárgala desde `/caso-entrega`. Es un ejercicio sin configuraciones, mapeos, vínculos ni resultados preparados; incluye documentos de trabajo ficticios, registro de emisión y una decisión documental expresamente inventada. No usa datos reales ni inicia una sesión, no acredita aprobación profesional, seguridad, productividad o ahorro comercial.

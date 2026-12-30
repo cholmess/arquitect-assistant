@@ -11,8 +11,8 @@ def main():
     tags=sub.add_parser("tags");tags.add_argument("source",type=Path);tags.add_argument("--output",type=Path,required=True)
     for mode in ("plan","execute","verify"):
         q=sub.add_parser(mode);q.add_argument("source",type=Path)
-        q.add_argument("--inventory",type=Path,required=True);q.add_argument("--declaration",type=Path,required=True)
-        q.add_argument("--template",type=Path,required=True);q.add_argument("--recipe",type=Path,required=True)
+        q.add_argument("--inventory",type=Path);q.add_argument("--declaration",type=Path);q.add_argument("--bundle",type=Path)
+        q.add_argument("--template",type=Path,required=True);q.add_argument("--recipe",type=Path)
         q.add_argument("--output",type=Path,required=True)
         if mode!="plan":q.add_argument("--plan",type=Path,required=True);q.add_argument("--confirm",required=True)
         if mode=="verify":q.add_argument("--artifact",type=Path,required=True)
@@ -30,11 +30,23 @@ def main():
             publish(a.output,out,result,op.require)
             print("Explicit literal Tag choices required; no drawings generated.")
             return 0
-        recipe=read(a.recipe,op.MAX_RECIPE,op.require)
+        # The optional mixed composer bundle carries exactly the existing
+        # canonical three typed artifacts. No source-plan or execute bypass.
+        if a.bundle is not None:
+            op.require(all(x is None for x in (a.inventory,a.declaration,a.recipe)),
+                       "Use either the candidate bundle or all three typed inputs, not both.")
+            from app.core import mixed_native_composer as mixed
+            inventory,declaration,recipe=mixed.bundle_inputs(read(a.bundle,mixed.MAX_BUNDLE,op.require))
+        else:
+            op.require(all(x is not None for x in (a.inventory,a.declaration,a.recipe)),
+                       "Inventory, declaration and recipe or candidate bundle required.")
+            inventory=read(a.inventory,op.views.MAX_JSON,op.require)
+            declaration=read(a.declaration,op.views.MAX_DECLARATION,op.require)
+            recipe=read(a.recipe,op.MAX_RECIPE,op.require)
         declared=op.work.decode(recipe,op.MAX_RECIPE)
         op.require(declared["native_template"]["name"]==a.template.name,"Exact native template basename required.")
         inputs=(a.source.name,read(a.source,op.compiler.MAX_FILE,op.require),
-                read(a.inventory,op.views.MAX_JSON,op.require),read(a.declaration,op.views.MAX_DECLARATION,op.require),
+                inventory,declaration,
                 read(a.template,op.MAX_DXF,op.require),recipe)
         if a.mode=="plan":result=op.plan(*inputs)
         else:

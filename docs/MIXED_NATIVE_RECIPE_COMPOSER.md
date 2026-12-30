@@ -1,0 +1,219 @@
+# Explicit mixed-native recipe composer (local optional operator)
+
+This is a shorter way to prepare the existing typed
+[mixed-native source-view draft](DECLARED_IFC_NATIVE_DRAFTS.md) inputs.
+It neither replaces the geometry planner nor chooses engineering scope.
+One original IFC and one native template, never fabricated duplicate
+sources or historical reissue compatibility. No route, default activation,
+LLM selection, source rewrite, geometry plan or generation.
+
+## 1. One read-only inventory
+
+```sh
+python scripts/mixed_native_composer.py inventory mixed.ifc \
+  --template office.dxf --output inventory-bundle.json
+```
+
+The bundle contains the existing exact source-view inventory (original
+STEP/GUID/class and explicit direct-storey membership) and observed native
+template catalogue. Storey labels/elevations are evidence only: two
+same-named floors do not select one. Add `--include-tags` explicitly if
+literal original occurrence Tag labels will be chosen; this includes the
+existing bounded authored Tag catalogue, without choosing any labels.
+No Tag metadata worker runs if the option is omitted.
+
+For flat or combined stationery, explicitly select the observed paper
+layout and layer(s) as in the existing template catalogue workflow:
+
+```sh
+python scripts/mixed_native_composer.py inventory mixed.ifc \
+  --template office.dxf --include-tags --combined-layout PAPER \
+  --combined-layer TITLE --combined-layer GUIDE --output inventory-bundle.json
+```
+
+These layer names are examples, not automatic assignments. The catalogue
+lists actual observed candidate INSERTs, tags, static handles and optional
+paper entity handles. Existing selected/excluded nonprinting guide and
+combined-region checks still apply.
+
+## 2. One explicit choices JSON
+
+Choose storey and occurrence by the STEP IDs in the exact reviewed
+inventory, not by a name/class heuristic. The composer fills the measured
+GUID/class and original source identities instead of asking the operator
+to copy their hashes, sizes and repeated fields. The declaration still
+requires the exact explicit view kind, plane/band, frame, scope, context,
+palette role (presentation only), sheet identity and titleblock selection.
+To label an eligible authored Tag, explicitly select the occurrence STEP
+in its primary view and declare placement and height; the composer copies
+only the actual observed literal from its reviewed catalogue. An empty
+`literal_tag_labels` list explicitly chooses no labels. No label or source
+selection defaults.
+
+Example choices skeleton (replace the observed IDs, names and handles;
+this example is not itself executable):
+
+```json
+{
+  "schema":"mixed-native-composer-choices/v1",
+  "inventory_sha256":"<exact reviewed inventory-bundle digest>",
+  "recipe_id":"MIXED-DRAFT",
+  "frame_declaration":{
+    "reference":"Operator declares local SI frame",
+    "confirm_project_si_coordinates_no_transform":true
+  },
+  "paper":"A3","scale":50,
+  "project":{"project_code":"P01","project_title":"Project","office":"Office","purpose":"Documentary review"},
+  "views":[
+    {"view_id":"AR","declared_role":"architecture-cut","storey_step_id":31,
+     "mode":"section","plane_z":1.2,"band_bottom":0,"band_top":3,
+     "selected_step_ids":[80,98],"palette_role":"arquitectura","context_view_ids":[],
+     "sheet":{"level":"Ground","sheet_id":"A01","title":"Architecture section","revision":"R0",
+              "date":"2026-12-29","prepared_by":"Operator"},"literal_tag_labels":[]},
+    {"view_id":"EQ","declared_role":"equipment-projection","storey_step_id":31,
+     "mode":"projection","plane_z":1.2,"band_bottom":0,"band_top":1.2,
+     "selected_step_ids":[224],"palette_role":"otra","context_view_ids":["AR"],
+     "sheet":{"level":"Ground","sheet_id":"E01","title":"Equipment projection","revision":"R0",
+              "date":"2026-12-29","prepared_by":"Operator"},
+     "literal_tag_labels":[{"step_id":224,"placement":{"mode":"bbox_center_offset","offset_m":[0.5,-0.55]},"height_m":0.12}]}
+  ],
+  "template_selection":{
+    "name":"office.dxf","sample_sheet_id":"A01",
+    "request":{
+      "schema":"office-native-titleblock/v1","layout":"PAPER","insert_handle":"<observed>",
+      "static_text_handles":[],
+      "fields":[{"tag":"ID","role":"sheet_id"},{"tag":"REV","role":"revision"},{"tag":"SCALE","role":"scale"}],
+      "confirm_blank_stationery":true,"confirm_paper_mm":true
+    },
+    "placement":{
+      "schema":"office-sheet-placement/v1","reserved_rect_mm":[295,2,405,50],
+      "viewport_rect_mm":[15,60,405,250],"confirm_reserved_area":true
+    }
+  }
+}
+```
+
+For combined stationery use the existing exact combined request schema,
+the selected/excluded direct-paper partition and explicit combined
+placement strips/warning position. For flat stationery use the existing
+flat schema and exact entity-handle selections. Do not supply measured
+`source_sha256`, `declared_paper` or sample field `value` in the
+template choices; those are derived only from the reviewed source and
+explicitly selected sample-sheet values. Missing choices return their
+exact field paths without candidate emission. Unknown/extra declared
+scope, wrong membership, ambiguous Tag, missing template selection,
+palette collisions, approval/signature text and stale source are rejected.
+
+## 3. Review and confirm composition, then use the existing typed planner
+
+```sh
+python scripts/mixed_native_composer.py compose mixed.ifc \
+  --template office.dxf --inventory inventory-bundle.json --choices choices.json \
+  --output composition-review.json
+
+# Only after reviewing every resolved source occurrence, Tag and sheet layout:
+python scripts/mixed_native_composer.py compose mixed.ifc \
+  --template office.dxf --inventory inventory-bundle.json --choices choices.json \
+  --confirm EXACT_COMPOSITION_SHA --output candidate.json
+```
+
+Review includes the complete resolved canonical existing source-view
+inventory, declaration and recipe, native template preview, every sheet
+layout and exact candidate identities. The new full composition hash
+binds the **raw bytes** of the inventory and choices and all resolved
+candidate identities plus native preview/layouts. The exact raw compact
+choices text is retained in the review/candidate bundle; the reader verifies
+pure consistency between these visible choices and resolved scope, context,
+labels, template sample values and layouts before passing the typed bytes.
+The review also retains `inventory_context`, the exact inventoried object
+minus the source inventory already held once in the candidate. The reader
+reconstructs and verifies the complete canonical reviewed inventory bytes,
+then checks resolved literal Tags against its precise reviewed catalogue
+and selected template handles/fields against the reviewed catalogue and
+preview. A coherent reseal that changes the candidate Tag or preview field
+but retains the original choices/catalogue is rejected. Altering all
+declarations and resealing them is not distinguishable from a new declaration
+without original source replay; none of these self-digests authenticate an
+operator or provide professional authority.
+The original native
+template preview hash is separately identified and cannot confirm the
+whole composition. Any changed selection, context, another sheet revision,
+label placement, source, template, or even raw JSON formatting requires a
+new review. No geometry is extracted by the composer, so label footprints,
+bbox offsets, out-of-viewport fit, emitted geometry or drawing omissions
+are **not** verified at composition time.
+
+The final private candidate bundle contains the same three canonical typed
+artifacts that the previous local CLI accepted separately. The existing
+CLI now also accepts the bundle as a convenience:
+
+```sh
+python scripts/declared_ifc_native.py plan mixed.ifc \
+  --template office.dxf --bundle candidate.json --output plan.json
+
+# Inspect and confirm the distinct exact SOURCE+GEOMETRY plan.
+python scripts/declared_ifc_native.py execute mixed.ifc \
+  --template office.dxf --bundle candidate.json --plan plan.json \
+  --confirm EXACT_SOURCE_PLAN_SHA --output draft.zip
+
+python scripts/declared_ifc_native.py verify mixed.ifc \
+  --template office.dxf --bundle candidate.json --plan plan.json \
+  --confirm EXACT_SOURCE_PLAN_SHA --artifact draft.zip --output receipt.json
+```
+
+The old `--inventory --declaration --recipe` input mode remains available
+unchanged; it cannot be combined with `--bundle`. Bundle integrity hashes
+are **not authenticity or proof of human consent**. The typed source
+planner always replays the actual original IFC, template, source inventory,
+explicit geometry and optional exact authored Tag evidence before requiring
+its separate exact plan confirmation. The composer has no path to execute
+the planner, approval, derivative writer or issuance on the user's behalf.
+
+## Limits and evidence
+
+Local trusted operator only. Existing source/template/metadata worker
+caps remain unchanged. Combined inventory/candidate/review JSON is limited
+to 8 MiB, explicit choices to 512 KiB, embedded typed artifacts to their
+ordinary existing caps. Reads use existing bounded regular-file/no-link
+guards; outputs private 0600 exclusive through pinned directory descriptor.
+No persisted source or geometry. Use the existing typed plan/execute/verify
+resource limits; this is not an OS sandbox.
+
+Synthetic unlabelled block and labelled combined template workflows
+verify that the candidate bundle recovers the previous manually declared
+canonical three typed input byte sequences exactly. Real separate CLI
+composition/plan/execute/verify checks use the actual existing native
+artifact verifier. Stale/forged inventory and wrong explicit scope,
+composition confirmation and raw choice edits, candidate corruption and
+private output guards are tested. The operator now authors one choices
+document instead of independently writing/cross-binding the source view
+declaration, template sample choices/field values and mixed recipe; this
+removes redundant transcription, not engineering decisions. The compact
+bundle replaces three separate typed input arguments with one. These are
+workflow/typing reductions, not measured human savings or ROI.
+
+On the synthetic labelled combined fixture, the preceding manual typed
+view declaration plus recipe use 3,676 canonical JSON bytes; the compact
+explicit choices use 2,145 bytes (41.6% fewer bytes). This comparison
+excludes generated inventories/review/output and does not estimate human
+time or remove operator scope decisions. Independent actual same-input
+comparison with the previous ordinary composer preserved exact original
+block inventory/review/candidate bytes (4,706/5,775/2,224) and combined
+inventory/review/candidate bytes (7,917/7,597/2,643).
+
+An additional metadata/composition-only engineering run on the unchanged
+frozen synthetic MIRADOR52 operator files used the two explicitly declared
+views and three explicitly selected authored equipment Tags. Compact
+choices were 2,623 canonical bytes versus 5,019 bytes of the corresponding
+manual typed declaration+recipe (47.7% fewer bytes). Inventory, review and
+confirmation took 2.22/2.83/3.34 seconds on that small local run. The
+separate explicitly invoked existing typed source planner reproduced the
+prior exact labelled plan SHA
+`7889b6fe9928c6875ce58e25135c42652aff012971305ca97b64c5a709200c20`.
+The composer itself never called geometry; no derivative drawing was
+written, no originals were modified, and no acceptance oracle or
+raw artifact was published. These are engineering workflow measurements,
+not independent acceptance, customer ROI, or human time savings.
+The later candidate-context hardening adds review evidence, not new typed
+source/declaration/recipe content; the compact operator choice format is
+unchanged.
