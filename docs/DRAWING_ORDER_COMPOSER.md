@@ -1,0 +1,163 @@
+# Inventario de fuentes y compositor explícito de orden de planos
+
+Complementa la orden local de primera generación IFC nativa descrita en
+`DRAWING_PRODUCTION_WORK_ORDER.md`. Evita que el operador o agente escriba
+manualmente hashes/tamaños, replique la asignación de especialidades o copie
+valores de viñeta de una lámina de muestra. No añade rutas, no lee directorios
+por búsqueda automática, no ejecuta geometría ni modifica archivos fuente.
+
+## 1. Inventariar sólo fuentes explícitamente elegidas
+
+```sh
+python scripts/drawing_order_composer.py inventory ./sources \
+  --ifc arq.ifc --ifc ele.ifc --template office.dxf --output inventory.json
+```
+
+El inventario registra exactamente nombre, tamaño, SHA-256; relee metadatos
+IFC en trabajador existente con niveles GUID/STEP, nombre observado, origen
+explícito, unidad, cadena terminal y elegibilidad de *identidad*. Una identidad
+seleccionable no es una lámina, una prueba de registro geométrico o una inferencia
+de cobertura. No se selecciona ningún nivel ni especialidad por nombre,
+elevación, proximidad o una sola coincidencia. La viñeta DXF se inventaría
+con layout/INSERT, definición, tags y handles reales. Los valores de campos
+no se deducen del texto antiguo. Si la papelería es plana, la oficina puede
+crear otro inventario seleccionando **layout y capa** observados explícitamente:
+
+```sh
+python scripts/drawing_order_composer.py inventory ./sources \
+  --ifc arq.ifc --template office.dxf --flat-layout SHEET --flat-layer TITLE \
+  --output inventory-flat.json
+```
+
+El catálogo plano muestra handles/entidades elegibles, no elige una región.
+Inventario bloqueado significa que no se produce orden candidata; revisar
+fuente, no sustituir ni adivinar su alcance. El inventario es metadato local
+privado, no publicar textos de una viñeta real.
+
+## 2. Declarar sólo las decisiones que corresponden al operador
+
+JSON de decisiones `choices.json`. El ejemplo contiene marcadores para
+explicar el contrato, no una selección ejecutable universal. Comenzar con
+schema + hash del inventario si faltan decisiones; el compositor devolverá
+rutas exactas de campos pendientes, incluyendo archivos, niveles o combinaciones
+nivel/especialidad faltantes. Todas las fuentes inventariadas requieren rol
+explícito; no se descarta una automáticamente.
+
+```json
+{
+  "schema":"drawing-production-choices/v1",
+  "inventory_sha256":"<exact inventory_sha256>",
+  "work_order_id":"CASE-DECLARED",
+  "frame_declaration":{"reference":"Explicit common-frame declaration","confirm_common_project_coordinates":true},
+  "sources":[{"name":"arq.ifc","discipline":"arquitectura","level_bindings":[{"level":"N1","storey_guid":"<exact GUID>","storey_step_id":42}]}],
+  "levels":[{"level":"N1","section_z":1.2,"band_bottom":0,"band_top":3}],
+  "scale":100,"paper":"A3","room_tags":false,
+  "sheet_profile":{"schema":"office-sheet-profile/v1","project_code":"P01","project_title":"Declared project","office":"Declared office","purpose":"Documentary review","sheets":[{"level":"N1","discipline":"arquitectura","sheet_id":"A01","title":"Existing architecture","revision":"R1","date":"2026-12-29","prepared_by":"Declared operator"}]},
+  "template_selection":{
+    "name":"office.dxf","sample_sheet_id":"A01",
+    "request":{"schema":"office-native-titleblock/v1","layout":"A3","insert_handle":"<observed handle>","static_text_handles":[],"fields":[{"tag":"ID","role":"sheet_id"},{"tag":"REV","role":"revision"},{"tag":"SCALE","role":"scale"}],"confirm_blank_stationery":true,"confirm_paper_mm":true},
+    "placement":{"schema":"office-sheet-placement/v1","reserved_rect_mm":[295,2,405,50],"viewport_rect_mm":[15,60,405,250],"confirm_reserved_area":true}
+  }
+}
+```
+
+No hashes, tamaños, `source_sha256` ni valores de muestra duplicados en las
+decisiones. El compositor mide las identidades y repite sólo declaraciones
+explícitas: copia especialidad por archivo al manifest y toma valores de los
+roles vinculados de la **lámina de muestra escogida por ID exacto**; escala
+proviene de la declarada. No elige el primer campo, nivel, hoja o bloque.
+El perfil de hojas debe cubrir todas las combinaciones explícitas. La viñeta
+plana admite la solicitud existente `office-native-titleblock-flat/v1`, con
+`geometry_handles`, `static_text_handles`, `fields` (`source_handle`, `tag`,
+`role`), y las confirmaciones explícitas neutra, papel, sustitución de fuente
+estándar y descarte de XDATA; sin `source_sha256` ni `value`. Sólo handles
+observados en el inventario plano elegido son elegibles. No adivinar valores
+ni papelería autorizada.
+
+## 3. Previsualizar papel y confirmar sólo la selección exacta
+
+```sh
+python scripts/drawing_order_composer.py compose inventory.json choices.json ./sources \
+  --output template-review.json
+```
+
+Se relee el inventario original por bytes exactos: volver a inventariar si
+cambia una fuente, si se altera/rehashea el inventario o si se lo reformatea.
+Faltantes devuelven diagnóstico `choices_required`, no orden parcial. En una
+selección completa se reproduce la vista previa existente de viñeta, se valida
+su configuración y el layout/valores de cada hoja, y se entrega
+`template_preview_required` con la vista previa completa. El campo
+`required_template_confirmation_sha256` confirma la composición completa:
+identidades de bytes crudos de inventario y decisiones, preview original,
+layouts/valores de todas las hojas y orden candidata exacta. El hash nativo
+de la hoja de muestra se devuelve por separado en
+`native_template_preview_confirmation_sha256` y **no** autoriza la composición. Aún no se
+extrae geometría ni se autoriza generación. Leer todas las decisiones y hojas, y suministrar
+explícitamente el hash de composición (no el hash de la plantilla nativa):
+
+```sh
+python scripts/drawing_order_composer.py compose inventory.json choices.json ./sources \
+  --confirm-template SHA_COMPOSICION --output order.json
+```
+
+Si coincide, la salida es una orden candidata literal
+`drawing-production-work-order/v1` válida. La confirmación de plantilla no
+es firma, aprobación ni autorización de producir planos. Cualquier cambio en los bytes de decisiones (incluso formato), selección,
+valores de hojas distintas de la muestra, colocación o declaración de
+coordenadas requiere una confirmación nueva. La orden conserva el hash nativo
+original requerido por el compilador, no el hash de consentimiento exterior. La orden candidata
+se puede entregar al operador ya existente, siempre en etapas separadas:
+
+```sh
+python scripts/drawing_production_work_order.py plan order.json ./sources --output drawing-plan.json
+# Sólo después de revisión humana de fuente, geometría, alcance, omisiones,
+# advertencias y confirmación del plan exacto, etapas execute y verify existentes.
+```
+
+No hay automatización de alineación, clasificación de especialidades, selección
+por nombre, equivalencia de nivel, geometría, ingeniería, firma o presentación.
+El compositor no llama el plan ni la generación, no hace una aprobación por
+haber visto el hash ni escribe un checklist. La orden posterior puede bloquear
+por geometría/omisión de láminas; la previsualización de papelería no lo evita.
+
+Local, sin rutas/red, fuentes regulares únicas, no symlinks/hardlinks/FIFOs ni
+ascendencia de ruta, tamaño previo a lectura, directorio/archivo rechecado,
+salida nueva privada y exclusiva. Límites existentes 1–6 IFC, ≤16MiB cada
+uno, ≤60MiB total, plantilla ≤15MiB; inventario/diagnóstico ≤2MiB, decisiones
+≤512KiB. Trabajadores y límites originales, parent local 3GiB/90CPU-s. Usar
+límite de wall externo acorde a capacidad; no se midió concurrencia.
+
+## Evidence and interaction proxy
+
+Synthetic two-source/one-level fixture: candidate produced by inventory and
+explicit choices equals the prior hand-authored valid work order byte for
+byte. Source/file identity, roles, sample-field values and template recipe
+verified; planner/compiler execution were patched to fail if called by the
+composer. Native block and explicitly selected flat layer paths, missing
+choices, incompatible role/storey/sample/field, stale and coherently resealed
+inventory, source hash changes, wrong template confirmation, blocked source,
+CLI sparse oversize and symlink refusal, output 0600/no overwrite all tested.
+
+In this fixture the candidate automatically fills 13 repeated/measurement
+slots: six size/hash slots (three files), two duplicated role entries, one
+repeated template source hash, three sample field values from exact declared
+sheet metadata/scale, and one repeated coordinate confirmation. The inventory
+SHA and explicitly selected sample sheet ID are additional choices, and a
+separate human template hash confirmation remains necessary. This is an
+operation/typing-slot proxy, **not** human-time savings or ROI. The office
+still declares the actual source roles, precise level mapping, cuts, scale,
+frame, native template handles/fields, placement and every sheet metadata.
+
+Final synthetic suite **13/13** passed. One additional actual metadata-only
+inventory: OpeningDesign Aalseth Residence, entire project team, **CC BY-SA
+4.0** ([license/attribution](https://github.com/OpeningDesign/Aalseth_Residence/blob/master/README.md),
+[pinned source A](https://github.com/OpeningDesign/Aalseth_Residence/tree/b39c36248d0c167eaf014ea25ca3af12ad074e17)).
+Exact 16,368,508B source hash unchanged before/after, 304,245 STEP identities,
+six observed/eligible explicit storey identities, one synthetic native block
+candidate and 10,215B inventory, 5.66s metadata read. No geometry plan or
+generation, no storey/role/template chosen, no blockers, status
+`explicit_choices_required`. No raw input or inventory published. This is
+only a read-only local source inventory proof, not time/ROI evidence.
+Aggregate `scripts/benchmark_results/drawing_order_inventory_licensed.json`;
+reproduce on exact licensed local source with
+`python scripts/benchmark_drawing_order_inventory.py /path/A.ifc`.
