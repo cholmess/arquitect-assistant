@@ -89,7 +89,7 @@ export default function PlusRasterContext({scenarioEnvelope,sourceStatus,scenari
  }
  const visibleFit=shown&&fit?.key===key?fit:null;
  if(!valid)return null;
- return <Paper component="section" aria-label="Contexto de imagen local autorizada" variant="outlined" sx={{p:{xs:1.5,sm:2},minWidth:0,overflowWrap:'anywhere'}}>
+ return <Paper component="section" aria-label={polygon?"Contexto de imagen local autorizada · polígono":"Contexto de imagen local autorizada"} variant="outlined" sx={{p:{xs:1.5,sm:2},minWidth:0,overflowWrap:'anywhere'}}>
   <Stack spacing={1.5}>
    <Typography component="h2" variant="h6" fontWeight={700}>Contexto visual local · experimental</Typography>
    <Alert severity="warning">La imagen no demuestra la ubicación, los límites ni la disponibilidad del terreno. El registro manual aproximado no es georreferenciación, levantamiento, diseño, deslinde ni comprobación normativa. Sólo tú declaras las correspondencias.</Alert>

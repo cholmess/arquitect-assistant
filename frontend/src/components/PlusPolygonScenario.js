@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {emptyPolygonForm,fictionalPolygonForm,emptyFinancial,polygonRequest,serializePolygonRequest,readPolygonResponse} from './plusPolygonScenarioModel';
 import {SITE_CHOICES} from './plusFeasibilityModel';
+import PlusRasterContext from './PlusRasterContext';
 import {sha256Bytes} from './dossierModel';
 import './PlusPolygonScenario.css';
 
@@ -69,6 +70,7 @@ function Result({result,onDownload}){
    <Metric name="Parcela declarada (m²)" value={fmt(g.parcel_area_m2)}/><Metric name="Huella propuesta (m²)" value={fmt(g.proposed_footprint_area_m2)}/><Metric name="Superficie bruta propuesta (m²)" value={fmt(g.proposed_gross_floor_area_m2)}/><Metric name="Tope cobertura supuesto (m²)" value={fmt(g.coverage_limit_m2)}/><Metric name="Tope factor bruto supuesto (m²)" value={fmt(g.far_limit_m2)}/><Metric name="Superficie bruta con encaje conceptual (m²)" value={fmt(g.gross_floor_area_m2)}/><Metric name="Pisos declarados" value={fmt(g.floor_count)}/><Metric name="Altura declarada (m)" value={fmt(g.building_height_m)}/>
   </div>
   <Diagram geometry={g}/>
+  {ready&&!synthetic&&<PlusRasterContext scenarioEnvelope={g} sourceStatus={r.site.source_status} scenarioKey={result.rawSha}/>}
   <Alert severity="info">Superficies de los polígonos comprobadas por cálculo entero de milímetros. La forma aproximada del retiro no se muestra. No se evalúan catastro, deslindes, CIP, normativa, demanda, acceso ni diseño constructivo.</Alert>
   <Typography component="h3" variant="h6">Alternativas económicas explícitas (CLP)</Typography><Typography variant="body2" color="text.secondary">NOI = renta efectiva anual menos gasto operativo declarado. Rendimiento sobre costo = NOI / inversión total; no equivale a ROI/TIR, flujo de caja ni recomendación. No usa datos de mercado.</Typography>
   {r.economics.scenarios.map((row,i)=><EconCard key={i} row={row} synthetic={synthetic}/>)}
