@@ -32,7 +32,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   if(f.has('conversion_chain')){const chain=splitArray(f.get('conversion_chain'));need(chain.length>=1&&chain.length<=12);f.set('conversion_chain','['+chain.map(x=>canonicalFields(remove(x))).join(',')+']');}
   return hash(enc.encode(canonicalFields(f)));
  }
- let files={prior:{},current:{}},state=null,result=null,revision=0,busy=false,abort=null,pendingBatch=null,batchBusy=false;
+ let files={prior:{},current:{}},state=null,result=null,resultPairing=null,revision=0,busy=false,abort=null,pendingBatch=null,batchBusy=false;
  function input(s,k){return $('mr-'+s+'-'+k);}
  const batchEl=(s,k)=>$('mr-'+s+'-batch-'+k);
  const extFor=k=>k==='source'?'.ifc':k==='template'?'.dxf':'.json';
@@ -146,13 +146,13 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
   const selects=[...$('mr-pairs').querySelectorAll('select')],values=selects.map(x=>x.value).filter(Boolean),unique=new Set(values);
   $('mr-compare').disabled=!access||!state||busy||!!pendingBatch||batchBusy||otherBusy()||!$('mr-frame').checked||!values.length||unique.size!==values.length;
   $('mr-pair-status').textContent=values.length!==unique.size?'Una vista vigente no puede emparejarse dos veces.':values.length+' pares explícitos seleccionados; los demás quedan sin par.';
-  $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();$('mr-frame').disabled=!!pendingBatch||batchBusy;
+  $('mr-cancel').disabled=!busy;$('mr-download').disabled=!result||busy||otherBusy();$('mr-download-pairing').disabled=!result||!resultPairing||busy||otherBusy();$('mr-frame').disabled=!!pendingBatch||batchBusy;
   for(const s of SIDES){const p=pendingBatch?.side===s?pendingBatch:null;if(!batchEl(s,'files'))continue;const lock=!access||busy||otherBusy()||batchBusy;
    batchEl(s,'files').disabled=!access||busy||otherBusy();batchEl(s,'review').disabled=lock||!p||p.invalidated||!!p.error;batchEl(s,'apply').disabled=lock||!p||p.invalidated||!p.proposal;batchEl(s,'discard').disabled=!p;
   }
  }
  function clearReport(){
-  result=null;$('mr-result').hidden=true;$('mr-summary').textContent='';$('mr-report-sha').textContent='';
+  result=null;resultPairing=null;$('mr-review-handoff-status').textContent='';$('mr-result').hidden=true;$('mr-summary').textContent='';$('mr-report-sha').textContent='';
   $('mr-pair-results').replaceChildren();$('mr-unpaired').textContent='';$('mr-raw').textContent='';$('mr-raw-details').open=false;
  }
  function invalidate(clearPairs=true,keepPicker=null){
@@ -391,6 +391,7 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
  function renderReport(r,raw,digest){
   $('mr-summary').textContent=r.counts.paired_views+' pares declarados · '+r.counts.comparable_selected_scope_pairs+' comparables para extremos seleccionados · '+r.counts.scope_abstained_pairs+' abstenciones · '+r.counts.unpaired_prior_views+' anteriores y '+r.counts.unpaired_current_views+' vigentes sin par. Sin equivalencia visual, aprobación o reemisión.';
   $('mr-report-sha').textContent='SHA-256 informe exacto: '+digest;
+  $('mr-review-handoff-status').textContent=r.counts.unpaired_prior_views||r.counts.unpaired_current_views?'Pares incompletos: este registro es sólo de comparación. El paquete histórico/actual exige todos los pares uno a uno; vuelve a declarar y comparar si corresponde.':'Pares completos: puedes conservar el JSON exacto de pares para preparar una solicitud de revisión histórica/actual en el CLI local. Todavía no hay elección de origen ni elegibilidad confirmada.';
   $('mr-unpaired').textContent='Vistas sin par declarado · anterior: '+list(r.unpaired_prior_view_ids)+' · vigente: '+list(r.unpaired_current_view_ids)+'. No se compararon; no implica adición ni retiro.';
   const root=$('mr-pair-results');root.replaceChildren();
   for(const row of r.view_pairs){
@@ -450,11 +451,12 @@ window.installMixedRevisionPortal=({$,access,token,enc,decode,hash,hex,check,rea
    if(!response.ok){let msg='Comparación local no disponible.';try{msg=JSON.parse(decode(raw)).detail||msg;}catch{}throw Error(msg);}
    const r=await validateReport(raw,s,pairing,pairID);
    const digest=await hash(raw);if(now!==revision||c.signal.aborted)return;
-   renderReport(r,raw,digest);result=raw;$('mr-result').hidden=false;
+   renderReport(r,raw,digest);result=raw;resultPairing=Uint8Array.from(pr);$('mr-result').hidden=false;
   }catch(e){if(now===revision&&!c.signal.aborted){clearReport();$('mr-error').textContent=e.message;}}
   finally{if(now===revision){busy=false;abort=null;setBusy(false);$('mr-operation').textContent='';refresh();}}
  }
  $('mr-frame').addEventListener('change',()=>invalidate(false));$('mr-compare').addEventListener('click',run);$('mr-cancel').addEventListener('click',()=>invalidate(false));
  $('mr-download').addEventListener('click',()=>{if(result&&!busy&&!otherBusy())download(result,'registro-revision-vistas.json','application/json');});
+ $('mr-download-pairing').addEventListener('click',()=>{if(result&&resultPairing&&!busy&&!otherBusy())download(resultPairing,'pares-revision-vistas.json','application/json');});
  addInputs();refresh();return {refresh};
 };

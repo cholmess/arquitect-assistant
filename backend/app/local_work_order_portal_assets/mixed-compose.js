@@ -37,7 +37,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   $('mc-compose').disabled=lock||!preview||!$('mc-confirm').checked;$('mc-use-bundle').disabled=lock||!bundle;
   $('mc-download-inventory').disabled=!inventory;$('mc-download-bundle').disabled=!bundle;
   const profileLock=lock||!inventory||!templateControls||$('mc-advanced').checked;
-  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;for(const v of views)occurrenceControls(v);summaries();
+  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;for(const v of views){occurrenceControls(v);tagHeightControls(v);}summaries();
  }
  function clearReview(){invalidateHandoff();preview=bundle=null;$('mc-confirm').checked=false;$('mc-review-section').hidden=true;$('mc-result').hidden=true;$('mc-review-json').textContent='';$('mc-diagnostics').textContent='';$('mc-summary').textContent='';$('mc-confirm-sha').textContent='';}
  function clearProfile(){profileBusy=false;pendingProfile=null;$('mc-profile-preview').hidden=true;$('mc-profile-json').textContent='';$('mc-profile-status').textContent='';}
@@ -208,8 +208,48 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   v.occCount.textContent=all.length+' ocurrencias directas elegibles; las demás no se seleccionan. '+(rows.length?((v.occPage*OCC_PAGE+1)+'–'+Math.min(rows.length,(v.occPage+1)*OCC_PAGE)+' de '+rows.length+' filas filtradas.'):'Sin filas visibles.');
   v.occSelected.textContent=selectedText(v);occurrenceControls(v);
  }
- function occurrenceList(v){
-  v.selected.clear();v.tagsMap.clear();v.tags.replaceChildren();
+ // Shared text height only. Placement coordinates/mode, Tag literal, inclusion,
+ // role, frame, context and geometry are never set by this action.
+ function tagHeightBasis(v){
+  const chosen=[];
+  if(inventory&&views.includes(v)&&v.labelMode?.value==='some')for(const [k,a] of v.tagsMap){
+   const t=inventory.tagrows.get(k),m=inventory.members.get(k);
+   if(a.choose.checked&&v.selected.has(k)&&t?.status==='explicit_choice_required'&&m&&eq(ident(t),ident(m)))chosen.push({k,tag:t.tag,a,height:a.h.value});
+  }
+  const scaleRaw=project?.scale.value||'',scale=Number(scaleRaw),basis=canon({inventory_sha256:inventory?.report.inventory_sha256??null,view:v.key,mode:v.labelMode?.value||'',scope:[...v.selected].sort((a,b)=>a-b),scale:scaleRaw,chosen:chosen.map(x=>({step_id:x.k,tag:x.tag,height:x.height}))});
+  return {inventory,view:v,chosen,targets:chosen.filter(x=>x.height===''),scaleRaw,scale,basis};
+ }
+ function tagHeightScope(v){
+  const b=tagHeightBasis(v),raw=v.heightInput.value,height=Number(raw),nominal=height*1000/b.scale;
+  const valid=raw!==''&&[20,25,50,75,100,150,200,250,500].includes(b.scale)&&Number.isFinite(height)&&height>0&&height<=1&&nominal>=1.5&&nominal<=6;
+  return {...b,raw,height,nominal,valid,fingerprint:canon({basis:b.basis,height:raw})};
+ }
+ function tagHeightControls(v){
+  if(!v.heightInput)return;
+  const basis=tagHeightBasis(v);
+  // Scope or scale changes require a fresh typed batch value, even if the
+  // previous numeric value would still satisfy the nominal mm bounds.
+  if(v.heightScope&&v.heightScope.basis!==basis.basis)v.heightInput.value='';
+  const s=tagHeightScope(v);v.heightScope=s;
+  v.heightBatch.hidden=v.labelMode.value!=='some';
+  v.heightApply.textContent='Aplicar altura a '+s.targets.length+' Tags elegidos sin altura';
+  v.heightApply.disabled=occurrenceLock()||!s.inventory||!s.targets.length||!s.valid;
+  v.heightStatus.textContent=s.targets.length+' Tags elegidos de esta vista sin altura · '+(s.chosen.length-s.targets.length)+' con altura ya declarada (no cambian). '+(s.valid?'Altura nominal en papel: '+s.nominal.toLocaleString('es-CL',{maximumFractionDigits:4})+' mm.':'Declara escala y altura positiva hasta 1 m, entre 1,5 y 6 mm nominales en papel.');
+  v.heightTargets.textContent=s.targets.map(x=>'STEP '+x.k+' · '+x.tag).join('\n')||'Ningún Tag elegido sin altura.';
+ }
+ function applyTagHeight(v){
+  if(v.heightApply.disabled||occurrenceLock())return;
+  const old=v.heightScope,s=tagHeightScope(v);
+  if(!old||old.inventory!==inventory||old.view!==v||old.fingerprint!==s.fingerprint||!s.valid||!s.targets.length){
+   tagHeightControls(v);$('mc-error').textContent='La altura, escala o lista de Tags cambió. Revisa la selección actual; no se aplicó ninguna altura.';return;
+  }
+  // All targets remain explicitly selected, exactly identified and blank.
+  // No per-field event dispatch or partial application.
+  for(const t of s.targets)t.a.h.value=s.raw;
+  invalidate();v.heightStatus.textContent='Altura aplicada a '+s.targets.length+' Tags ya elegidos de esta vista. Se conservaron las demás alturas y decisiones; la colocación y altura final se revisan en el plan exacto.';
+ }
+  function occurrenceList(v){
+  v.selected.clear();v.tagsMap.clear();v.tags.replaceChildren();if(v.heightInput){v.heightInput.value='';v.heightScope=null;}
   v.occPage=0;v.filter.value='';renderOccurrences(v);
  }
  function addView(){
@@ -231,7 +271,15 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   v.palette=select(editor,'Rol de presentación (no clasifica IFC)',Object.keys(COLORS));v.contextMode=select(editor,'Contexto explícito',[['none','Ningún contexto'],['some','Seleccionar otras vistas']]);v.context=node('div',{hidden:true});editor.append(v.context);v.contextMode.addEventListener('change',()=>{v.context.hidden=v.contextMode.value!=='some';if(v.context.hidden)for(const e of v.context.querySelectorAll('input'))e.checked=false;});
   const sh=legend(editor,'Datos de lámina');v.sheet={level:input(sh,'Alias de nivel de lámina'),sheet_id:input(sh,'Código de lámina'),title:input(sh,'Título de lámina'),revision:input(sh,'Revisión de lámina'),date:input(sh,'Fecha de lámina','date'),prepared_by:input(sh,'Preparado por')};
   v.id.addEventListener('input',contextOptions);v.sheet.sheet_id.addEventListener('input',contextOptions);
-  v.labelMode=select(editor,'Etiquetas en esta vista',[['none','No elegir etiquetas'],...(inventory.report.include_tag_catalog?[['some','Elegir Tags literales']]:[])]);v.tags=node('div',{hidden:true});editor.append(v.tags);v.labelMode.addEventListener('change',()=>{v.tags.hidden=v.labelMode.value!=='some';if(v.tags.hidden)for(const a of v.tagsMap.values()){a.choose.checked=false;a.choose.dispatchEvent(new Event('change'));}});
+  v.labelMode=select(editor,'Etiquetas en esta vista',[['none','No elegir etiquetas'],...(inventory.report.include_tag_catalog?[['some','Elegir Tags literales']]:[])]);
+  v.heightBatch=legend(editor,'Altura común opcional · sólo Tags ya elegidos');v.heightBatch.hidden=true;v.heightBatch.className='mc-tag-height';
+  v.heightInput=input(v.heightBatch,'Altura común de texto para Tags sin altura (m)','number',{step:'any'});
+  v.heightInput.addEventListener('input',e=>{e.stopPropagation();tagHeightControls(v);});v.heightInput.addEventListener('change',e=>e.stopPropagation());
+  v.heightStatus=node('p');v.heightStatus.setAttribute('role','status');v.heightBatch.append(v.heightStatus);
+  const heightList=node('details'),heightSummary=node('summary',{textContent:'Ver identidades exactas de Tags sin altura'});v.heightTargets=node('pre');heightList.append(heightSummary,v.heightTargets);v.heightBatch.append(heightList);
+  v.heightApply=button(v.heightBatch,'Aplicar altura a Tags elegidos sin altura',()=>applyTagHeight(v));v.heightApply.disabled=true;
+  v.heightBatch.append(node('p',{textContent:'Sólo rellena la altura vacía de Tags que ya elegiste en esta vista. No cambia literal, inclusión, modo ni X/Y de colocación; no selecciona otros Tags, ni copia roles ni confirma el plan.'}));
+  v.tags=node('div',{hidden:true});editor.append(v.tags);v.labelMode.addEventListener('change',()=>{v.tags.hidden=v.labelMode.value!=='some';v.heightBatch.hidden=v.tags.hidden;if(v.tags.hidden){v.heightInput.value='';v.heightScope=null;for(const a of v.tagsMap.values()){a.choose.checked=false;a.choose.dispatchEvent(new Event('change'));}}});
   button(editor,'Quitar esta vista',()=>{views=views.filter(x=>x!==v);box.remove();contextOptions();invalidate();});closeGroup(groupView,'Contraer edición de esta vista');contextOptions();refresh();
  }
  const coords=(parent,name,n)=>{const f=legend(parent,name);f.className='mc-coords';return Array.from({length:n},(_,j)=>input(f,name+' '+['X mínima / X','Y mínima / Y','X máxima','Y máxima'][j]||'', 'number',{step:'any'}));};

@@ -19,7 +19,7 @@ from app.local_mixed_revision_portal import ROUTE
 from app.core import mixed_revision_transport as transport,drawing_production_work_order as work
 from test_mixed_plan_revision import bundle,labelled,revise
 
-def run():
+def run(pairing_only=False):
     args,ids,_=labelled(False);a=bundle(args);b=revise(a,ids,shift_gear=True,tag=True);sides={"prior":a,"current":b}
     token=secrets.token_urlsafe(32);sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1];base=f"http://127.0.0.1:{port}"
     app=create_app(hashlib.sha256(token.encode()).hexdigest(),port=port)
@@ -38,6 +38,35 @@ def run():
             page.goto(base+"/#"+token);page.locator("#mixed-revision-panel > summary").click()
             def f(side,k,data=None):
                 fixture=sides[side];return {"name":fixture[k+"_name"] if k in ("source","template") else k+".json","mimeType":"application/octet-stream","buffer":fixture[k] if data is None else data}
+            def exact_pairing_download(report,declared):
+                expected=work.canonical({"schema":"mixed-native-plan-pairing/v1","prior_plan":work.ident(sides["prior"]["plan"]),"current_plan":work.ident(sides["current"]["plan"]),"confirm_same_project_frame_no_transform":True,"view_pairs":declared})
+                button=page.locator("#mr-download-pairing");expect(button).to_be_enabled()
+                with page.expect_download() as event:button.click()
+                saved=Path(event.value.path()).read_bytes()
+                assert saved==expected and work.ident(saved)==report["pairing_raw"]
+            if pairing_only:
+                for side in ("prior","current"):
+                    for k in transport.KEYS:page.locator("#mr-"+side+"-"+k).set_input_files(f(side,k))
+                panel=page.locator("#mr-pairs");expect(panel.locator("select")).to_have_count(2)
+                frame=page.locator("#mr-frame");go=page.locator("#mr-compare");pair_dl=page.locator("#mr-download-pairing")
+                expect(pair_dl).to_be_disabled()
+                for v in ("A","E"):panel.locator('select[data-prior="'+v+'"]').select_option(v)
+                frame.check();expect(go).to_be_enabled()
+                with page.expect_response(lambda r:r.url.endswith(ROUTE),timeout=30000) as ev:go.click()
+                raw=capture.take(ROUTE,ev.value);report=json.loads(raw);expect(page.locator("#mr-result")).to_be_visible()
+                exact_pairing_download(report,[{"prior_view_id":v,"current_view_id":v} for v in ("A","E")])
+                guide=page.get_by_text("Opcional · preparar paquete de revisión histórica/actual por CLI local",exact=True);guide.click()
+                expect(page.locator("#mr-review-handoff-status")).to_contain_text("Pares completos")
+                assert len(posts)==1
+                panel.locator('select[data-prior="A"]').select_option("");expect(pair_dl).to_be_disabled();expect(page.locator("#mr-review-handoff-status")).to_be_empty()
+                with page.expect_response(lambda r:r.url.endswith(ROUTE),timeout=30000) as ev:go.click()
+                raw=capture.take(ROUTE,ev.value);report=json.loads(raw);expect(page.locator("#mr-result")).to_be_visible()
+                exact_pairing_download(report,[{"prior_view_id":"E","current_view_id":"E"}])
+                expect(page.locator("#mr-review-handoff-status")).to_contain_text("Pares incompletos")
+                frame.uncheck();expect(pair_dl).to_be_disabled()
+                assert len(posts)==2 and all(x.endswith(ROUTE) for x in posts)
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0") and not errors and all(x.startswith(base+"/") for x in urls)
+                browser.close();print("PASS exact verified complete/partial pairing raw downloads, CLI handoff scope, stale revocation, no new route/storage/generation",flush=True);return
             # Batch names for JSON roles are intentionally misleading and
             # selection order shuffled. Only exact raw plan pins may assign.
             def lot(side):
@@ -160,11 +189,12 @@ def run():
             page.locator('#mr-raw-details > summary').press('Space')
             with page.expect_download() as download:dl.click()
             assert Path(download.value.path()).read_bytes()==raw
+            exact_pairing_download(r,[{"prior_view_id":v,"current_view_id":v} for v in ("A","E")])
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth") and len(posts)==1
             # Editing a pair after a successful result clears all rendered
             # evidence, not just the outer result visibility.
             panel.locator('select[data-prior="A"]').select_option('')
-            expect(page.locator('#mr-result')).to_be_hidden();expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty();expect(dl).to_be_disabled()
+            expect(page.locator('#mr-result')).to_be_hidden();expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty();expect(dl).to_be_disabled();expect(page.locator('#mr-download-pairing')).to_be_disabled()
             choose()
             select_batch('current',lot('current'));review_batch('current')
             expect(page.locator('#mr-result')).to_be_hidden();expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty();expect(dl).to_be_disabled();expect(panel.locator('select')).to_have_count(0);assert not frame.is_checked() and len(posts)==1
@@ -255,6 +285,7 @@ def run():
             expect(page.locator('#mr-result')).to_contain_text('no es un recibo de borrador nativo')
             with page.expect_download() as download:dl.click()
             assert Path(download.value.path()).read_bytes()==blocked_raw and page.locator('#mr-raw').text_content().encode()==blocked_raw
+            exact_pairing_download(blocked,[{"prior_view_id":"E","current_view_id":"E"}])
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             assert all(u.startswith(base+"/") for u in urls) and not errors
             assert page.evaluate("localStorage.length===0&&sessionStorage.length===0")
@@ -262,4 +293,4 @@ def run():
             browser.close()
         print("PASS: explicit two six-file batches by exact pins, pre-read cap/count/name, missing/duplicate/tampered/stale proposals and held local read cancellation, no auto compare; genuine comparable and abstained reports, exact download, forged report/other busy/cancel refused; manual replacement retained")
     finally:server.should_exit=True;thread.join(timeout=5)
-if __name__=="__main__":run()
+if __name__=="__main__":run(pairing_only="--pairing-only" in sys.argv)

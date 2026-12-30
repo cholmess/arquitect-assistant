@@ -7,11 +7,13 @@ import {parseReleaseJSON} from './releaseConfigJSON';
 import {bindNativeDraftDeclaration,NATIVE_KIND,NATIVE_STATUS} from './nativeDraftReceiptBinding';
 import {bindLargeSelectedNativeDeclaration,SELECTED_NATIVE_KIND} from './largeSelectedNativeReceiptBinding';
 import {bindImportedOrderDeltaReceipt,IMPORTED_DELTA_KIND,IMPORTED_DELTA_STATUS} from './importedOrderReceiptBinding';
-const isNativeDraftKind=kind=>kind===NATIVE_KIND||kind===SELECTED_NATIVE_KIND||kind===IMPORTED_DELTA_KIND;
+import {bindMixedHistoricalReceipt,MIXED_HISTORICAL_KIND,MIXED_HISTORICAL_STATUS,MIXED_HISTORICAL_SCHEMA} from './mixedHistoricalReceiptBinding';
+const requiresDestination=kind=>kind===IMPORTED_DELTA_KIND||kind===MIXED_HISTORICAL_KIND;
+const isNativeDraftKind=kind=>kind===NATIVE_KIND||kind===SELECTED_NATIVE_KIND||requiresDestination(kind);
 
 const MAX_JSON=8*1024*1024;
 const HASH=/^[a-f0-9]{64}$/;
-const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator',NATIVE_KIND,SELECTED_NATIVE_KIND,IMPORTED_DELTA_KIND];
+const KINDS=['external_sheet_gate','tabular_closure','mixed_native_closure','release_ledger','ifc_product_delta','ifc_closure_draft','ifc_closure_reverification','internal_review_handoff','office_literal_register','office_literal_reverification','gate_source_reverification','review_archive_replay','document_review_declarations','large_specialty_portable','full_contract_operator',NATIVE_KIND,SELECTED_NATIVE_KIND,IMPORTED_DELTA_KIND,MIXED_HISTORICAL_KIND];
 const STATUS_LABELS={
  document_metadata_verified:'El recibo declara coincidencia de metadatos',
  document_metadata_review_required:'Control con pendientes declarados',
@@ -38,7 +40,8 @@ const STATUS_LABELS={
  documentary_draft_review_required:'Borrador de especialidad declarado; revisión humana pendiente',
  documentary_review_required:'Reemisión completa declarada; revisión documental pendiente',
  [NATIVE_STATUS]:'Borrador nativo declarado; revisión documental pendiente',
- [IMPORTED_DELTA_STATUS]:'Delta nativo de orden importada declarado; revisión documental pendiente'
+ [IMPORTED_DELTA_STATUS]:'Delta nativo de orden importada declarado; revisión documental pendiente',
+ [MIXED_HISTORICAL_STATUS]:'Revisión histórica/actual declarada; revisión documental pendiente'
 };
 const NEW_KIND_STATUSES={
  office_literal_register:['literal_derivative_not_approved'],
@@ -50,7 +53,8 @@ const NEW_KIND_STATUSES={
  full_contract_operator:['documentary_review_required'],
  [NATIVE_KIND]:[NATIVE_STATUS],
  [SELECTED_NATIVE_KIND]:[NATIVE_STATUS],
- [IMPORTED_DELTA_KIND]:[IMPORTED_DELTA_STATUS]
+ [IMPORTED_DELTA_KIND]:[IMPORTED_DELTA_STATUS],
+ [MIXED_HISTORICAL_KIND]:[MIXED_HISTORICAL_STATUS]
 };
 function validateResponse(r,e){
  if(!r||r.schema!=='dossier-receipt-inspection/v1'||!KINDS.includes(r.kind)||r.receipt_integrity!=='self_digest_and_declared_structure_consistent'||
@@ -194,9 +198,9 @@ async function bindSelectedDeclaration(report,selected){
  await bindFullContractDeclaration(report,raw,parsed);
  bindNativeDraftDeclaration(report,raw,parsed);
  await bindLargeSelectedNativeDeclaration(report,raw,parsed);
- if(parsed?.schema==='imported-draft-order-delta-receipt/v1'||report.kind===IMPORTED_DELTA_KIND){
+ if(parsed?.schema==='imported-draft-order-delta-receipt/v1'||parsed?.schema===MIXED_HISTORICAL_SCHEMA||requiresDestination(report.kind)){
   const bytes=await readFile(selected);if(bytes.byteLength!==report.bytes||await sha256Bytes(bytes)!==report.file_sha256)throw new Error('La respuesta no coincide con el recibo exacto seleccionado.');
-  const exactRaw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);await bindImportedOrderDeltaReceipt(report,exactRaw,parsed);
+  const exactRaw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);await bindImportedOrderDeltaReceipt(report,exactRaw,parsed);await bindMixedHistoricalReceipt(report,exactRaw,parsed);
  }
 }
 const STALE_REQUIREMENT="El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual. No se adjuntó el recibo anterior.";
@@ -210,7 +214,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
  const destinationKey=destinationReady?JSON.stringify([project.id,project.createdAt,project.name,project.code||'',project.template,item.id,item.title,item.revision,item.description,item.role,item.discipline,item.phase,item.owner,item.applicability,item.required]):null;
  const destinationRef=useRef(destinationKey);destinationRef.current=destinationKey;
  function clearDestinationAcknowledgement(){acknowledgementRef.current=null;setDestinationAcknowledgement(null);}
- function destinationMatches(chosen,ack=acknowledgementRef.current){return chosen?.report.kind!==IMPORTED_DELTA_KIND||!!ack&&!!destinationRef.current&&ack.key===destinationRef.current&&chosen.scope.destination===destinationRef.current&&ack.version===chosen.version&&ack.sha256===chosen.meta.sha256;}
+ function destinationMatches(chosen,ack=acknowledgementRef.current){return !requiresDestination(chosen?.report.kind)||!!ack&&!!destinationRef.current&&ack.key===destinationRef.current&&chosen.scope.destination===destinationRef.current&&ack.version===chosen.version&&ack.sha256===chosen.meta.sha256;}
 
  const epoch=useRef(0),controller=useRef(null),mounted=useRef(true),selectedScope=useRef(null);
  const liveScope=useRef(null);
@@ -255,7 +259,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
    validateResponse(body,meta);
    await bindSelectedDeclaration(body,selected);
    if(!mounted.current||version!==epoch.current)return;
-   if(!sameScope(scope)||meta.revision!==scope.revision||body.kind===IMPORTED_DELTA_KIND&&scope.destination!==destinationRef.current)throw new Error(STALE_REQUIREMENT);
+   if(!sameScope(scope)||meta.revision!==scope.revision||requiresDestination(body.kind)&&scope.destination!==destinationRef.current)throw new Error(STALE_REQUIREMENT);
    if(candidate&&(!candidate.isCurrent()||meta.sha256!==candidate.sha256||body.kind!=='release_ledger'||
      body.embedded_digest.sha256!==candidate.manifestSha256||body.declared_status!==candidate.declaredStatus))
     throw new Error('El expediente de esta sesión cambió o su recibo no coincide. No se adjuntó.');
@@ -294,7 +298,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
  const acknowledgementCurrent=!!verified&&verified.version===epoch.current&&destinationMatches(verified,destinationAcknowledgement);
  function acknowledgeDestination(checked){
   clearDestinationAcknowledgement();
-  if(!checked||!verified||r?.kind!==IMPORTED_DELTA_KIND||!destinationKey||verified.scope.destination!==destinationKey||verified.version!==epoch.current||!sameScope(verified.scope,true)||attaching)return;
+  if(!checked||!verified||!requiresDestination(r?.kind)||!destinationKey||verified.scope.destination!==destinationKey||verified.version!==epoch.current||!sameScope(verified.scope,true)||attaching)return;
   const ack={key:destinationKey,version:verified.version,sha256:verified.meta.sha256};acknowledgementRef.current=ack;setDestinationAcknowledgement(ack);
  }
 
@@ -304,7 +308,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
   <DialogContent><Stack spacing={1.5} sx={{pt:1}}>
    {project&&<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>Destino elegido: {project.name}{project.code?' · '+project.code:''}</Typography>}
    <Typography fontWeight={700} sx={{overflowWrap:'anywhere'}}>{item.title} · REV {item.revision}</Typography>
-   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, recibo de borrador nativo IFC o delta de orden importada, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
+   <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, recibo de borrador nativo IFC, delta de orden importada o revisión histórica/actual, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
    {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={scopeStale||busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
    {!attachedOriginal&&<Button variant="outlined" disabled={attaching||scopeStale} onClick={()=>{choose(null);setAgentMode(true);}}>Verificar paquete del agente (ZIP + recibo)</Button>}
@@ -320,8 +324,8 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
      {r.metrics.map((m,i)=><Box key={i} sx={{p:1,bgcolor:'#f0f5fa',borderRadius:1}}><Typography variant="h6" fontWeight={700}>{m.value}</Typography><Typography variant="caption">{m.label}</Typography></Box>)}
     </Box>
     <Typography variant="body2">{r.scope}</Typography>
-    {r.kind===IMPORTED_DELTA_KIND?<Alert severity="warning">Comprueba que el delta corresponde al proyecto, requisito y revisión elegidos. El recibo no contiene una revisión del proyecto ni verifica esa relación o los bytes de láminas previas. Conserva junto al recibo exacto el ZIP delta, el contrato base, la orden JSON y la vista previa exactos. Adjuntar sólo registra evidencia recibida.</Alert>:isNativeDraftKind(r.kind)&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
-    {r.kind===IMPORTED_DELTA_KIND&&<Paper variant="outlined" sx={{p:1.25}}><Stack spacing={.75}>
+    {r.kind===IMPORTED_DELTA_KIND?<Alert severity="warning">Comprueba que el delta corresponde al proyecto, requisito y revisión elegidos. El recibo no contiene una revisión del proyecto ni verifica esa relación o los bytes de láminas previas. Conserva junto al recibo exacto el ZIP delta, el contrato base, la orden JSON y la vista previa exactos. Adjuntar sólo registra evidencia recibida.</Alert>:r.kind===MIXED_HISTORICAL_KIND?<Alert severity="warning">Paquete seleccionado de revisión histórica/actual, no emisión completa. Conserva el recibo y ZIP de revisión exactos junto a ambos originales, ZIP nativos, recibos de origen, comparación y plan. Los miembros HISTORICAL no equivalen a bytes actuales. No se verifica su correspondencia con el proyecto o revisión elegidos.</Alert>:isNativeDraftKind(r.kind)&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
+    {requiresDestination(r.kind)&&<Paper variant="outlined" sx={{p:1.25}}><Stack spacing={.75}>
      <Typography fontWeight={700} variant="body2">Declaración explícita del destino</Typography>
      {destinationReady?<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>Proyecto: {project.name}{project.code?' · '+project.code:''} · Requisito: {item.title} · Revisión elegida: {item.revision}</Typography>:<Alert severity="warning">Selecciona un proyecto identificado, requisito y revisión esperada explícita antes de adjuntar.</Alert>}
      <Typography variant="caption">El recibo no contiene una relación verificada con este proyecto o revisión. Confirma tú que corresponde a este destino después de contrastar los archivos exactos; sólo es tu declaración, no una verificación ni aprobación.</Typography>

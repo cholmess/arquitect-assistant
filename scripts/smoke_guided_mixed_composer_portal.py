@@ -57,6 +57,28 @@ def run_bulk_scope(browser,base,token,generated):
     filter(ar,'');first=shown(ar);assert len(first)==50 and gear['step_id'] in first
     assert '49' in bulk(ar).inner_text();bulk(ar).click();assert selected(ar)==first and checked(ar)==first
     assert tag.get_by_label('X (m)',exact=True).input_value()=='0.25' and selected(eq)=={other['step_id']}
+    # Height-only batch: explicitly choose the second literal in this view;
+    # existing height and other view must never be overwritten or inferred.
+    tag2=ar.get_by_role('group',name='STEP '+str(other['step_id'])+' · Tag DEMO-E02',exact=True)
+    assert not tag2.get_by_label('Incluir este Tag literal').is_checked()
+    tag2.get_by_label('Incluir este Tag literal').check();tag2.get_by_label('Modo de colocación').select_option('bbox_center_offset')
+    tag2.get_by_label('X (m)',exact=True).fill('0.34');tag2.get_by_label('Y (m)',exact=True).fill('0.66')
+    batch=ar.get_by_label('Altura común de texto para Tags sin altura (m)',exact=True)
+    apply=ar.locator('.mc-tag-height button')
+    batch.fill('0.01');expect(apply).to_be_disabled()
+    batch.fill('0.12');expect(apply).to_be_enabled();expect(apply).to_have_text('Aplicar altura a 1 Tags elegidos sin altura')
+    batch.evaluate("el=>el.value='0.13'");apply.click()
+    expect(page.locator('#mc-error')).to_contain_text('La altura, escala o lista de Tags cambió')
+    assert tag2.get_by_label('Altura de texto (m)').input_value()=='' and tag.get_by_label('Altura de texto (m)').input_value()=='0.12'
+    batch.fill('0.12');project.get_by_label('Escala 1:n').select_option('100')
+    assert batch.input_value()=='';batch.fill('0.12');expect(apply).to_be_disabled()
+    project.get_by_label('Escala 1:n').select_option('50');assert batch.input_value()=='';batch.fill('0.12')
+    expect(ar.locator('.mc-tag-height')).to_contain_text('2,4 mm')
+    apply.press('Enter')
+    assert tag2.get_by_label('Altura de texto (m)').input_value()=='0.12'
+    assert tag.get_by_label('Altura de texto (m)').input_value()=='0.12' and eqtag.get_by_label('Altura de texto (m)').input_value()=='0.12'
+    assert tag2.get_by_label('X (m)',exact=True).input_value()=='0.34' and tag2.get_by_label('Y (m)',exact=True).input_value()=='0.66'
+    expect(apply).to_be_disabled();assert batch.input_value()==''
     ar.get_by_role('button',name='Página siguiente de ocurrencias').click();second=shown(ar);assert len(second)==50 and not checked(ar)
     bulk(ar).press('Space');assert selected(ar)==first|second and checked(ar)==second
     ar.get_by_role('button',name='Página siguiente de ocurrencias').click();third=shown(ar);assert len(third)==7
@@ -99,7 +121,7 @@ def run_bulk_scope(browser,base,token,generated):
     upload('mc-source','synthetic-pages.ifc',raw+b' ')
     assert page.locator('#mc-decisions').is_hidden() and page.locator('#mc-views > fieldset').count()==0
     page.close()
-    print('PASS mixed per-view page scope: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
+    print('PASS mixed per-view page scope and height-only batch: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
 
 def run(bulk_only=False):
     generated=public_training(False);source=generated['training-mixed.ifc'];template=generated['training-paper.dxf'];idx=json.loads(generated['SOURCE-INDEX.json'])
@@ -183,7 +205,12 @@ def run(bulk_only=False):
                 if j:
                     for i,x in enumerate(selected):
                         tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
-                        tag.get_by_label('Incluir este Tag literal').check();tag.get_by_label('Modo de colocación').select_option('bbox_center_offset');tag.get_by_label('X (m)',exact=True).fill('0.15');tag.get_by_label('Y (m)',exact=True).fill('0.65');tag.get_by_label('Altura de texto (m)').fill('0.12')
+                        tag.get_by_label('Incluir este Tag literal').check();tag.get_by_label('Modo de colocación').select_option('bbox_center_offset');tag.get_by_label('X (m)',exact=True).fill('0.15');tag.get_by_label('Y (m)',exact=True).fill('0.65')
+                    v.get_by_label('Altura común de texto para Tags sin altura (m)',exact=True).fill('0.12')
+                    v.get_by_role('button',name='Aplicar altura a 2 Tags elegidos sin altura',exact=True).click()
+                    for i,x in enumerate(selected):
+                        tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
+                        assert tag.get_by_label('Altura de texto (m)').input_value()=='0.12'
             t=page.locator('#mc-template-form');req=idx['template_request_choices'];plac=idx['placement_choices']
             t.get_by_label('Lámina de muestra para valores de viñeta').select_option('TRAIN-A01');t.get_by_label('INSERT de bloque observado').select_option(req['insert_handle'])
             for handle in req['static_text_handles']:t.locator('input[type=checkbox][value="'+handle+'"]').check()

@@ -1,10 +1,12 @@
-"""Actual ordinary and mixed-labelled native receipts -> explicit received-only project evidence.
+"""Actual native and historical/current receipts -> explicit received-only project evidence.
 
 Synthetic source/derived bytes exist only in this local test process/browser.
 The exact ASGI response is an independent oracle, not a CDP re-encoded JSON
 representation. No source, archive or plan is uploaded to the receipt API.
 """
 import json
+from email import policy
+from email.parser import BytesParser
 import os
 from pathlib import Path
 import socket
@@ -28,6 +30,43 @@ KEY="arquitect-assistant:project-workspace:v1"
 API="/api/v1/receipt-inspect/inspect"
 REQUIREMENT="Registro de documentos y láminas"
 STATUS="Borrador nativo declarado; revisión documental pendiente · no autenticado, no aprobado"
+HISTORICAL_STATUS="Revisión histórica/actual declarada; revisión documental pendiente · no autenticado, no aprobado"
+DESTINATION="Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos"
+HISTORICAL_SCHEMA="mixed-native-historical-current-review-receipt/v1"
+
+
+class ReceiptOnlyRequest:
+    """Observe actual ASGI request bytes; never substitute or replay a request."""
+    def __init__(self, app):
+        self.app=app
+        self.observed=[]
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("path")!=API or scope.get("method")!="POST":
+            return await self.app(scope,receive,send)
+        body=bytearray()
+        async def observe():
+            message=await receive()
+            if message["type"]=="http.request":
+                body.extend(message.get("body",b""))
+                assert len(body)<=256*1024
+                if not message.get("more_body",False):
+                    headers=dict(scope["headers"])
+                    content_type=headers[b"content-type"]
+                    multipart=BytesParser(policy=policy.default).parsebytes(b"Content-Type: "+content_type+b"\r\nMIME-Version: 1.0\r\n\r\n"+body)
+                    assert multipart.is_multipart()
+                    parts=list(multipart.iter_parts())
+                    assert len(parts)==1 and parts[0].get_content_disposition()=="form-data"
+                    assert parts[0].get_param("name",header="content-disposition")=="file"
+                    assert parts[0].get_content_type()=="application/json"
+                    self.observed.append((parts[0].get_filename(),parts[0].get_payload(decode=True)))
+            return message
+        await self.app(scope,observe,send)
+
+    def take(self,name,raw):
+        assert self.observed==[(name,raw)], "Actual multipart must contain exactly the selected receipt JSON, not originals or ZIPs"
+        self.observed.clear()
+
 
 
 def actual_receipts():
@@ -44,9 +83,15 @@ def actual_receipts():
 
 
 def run():
-    first,second=actual_receipts()
+    historical_only="--historical-only" in sys.argv
+    first,second=(None,None) if historical_only else actual_receipts()
     imported=json.loads((ROOT/"frontend/src/components/__fixtures__/imported-order-delta-receipt.json").read_text())["raw"].encode()
-    controlled=ControlledResponse(app,API,max_bytes=128*1024)
+    fixture=json.loads((ROOT/"frontend/src/components/__fixtures__/mixed-historical-current-review-receipt.json").read_text())
+    historical=fixture["raw"].encode()
+    assert json.loads(historical)["schema"]==HISTORICAL_SCHEMA
+    assert sha(historical)=="80bce755c8bdc649bf4f249e0355c4e837d8329b7fa4cfe976b18b8f42f7c55b"
+    receipt_only=ReceiptOnlyRequest(app)
+    controlled=ControlledResponse(receipt_only,API,max_bytes=128*1024)
     capture=ExactResponseCapture(controlled,API,max_bytes=128*1024)
     sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
     server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
@@ -89,18 +134,31 @@ def run():
                 with tab.expect_response(lambda r:r.url.endswith(API),timeout=30000) as response:
                     d.get_by_role("button",name="Inspeccionar JSON").click()
                 result=json.loads(capture.take(API,response.value,expected_status=status))
+                receipt_only.take(name,raw)
                 return d,result
             def actual_report(raw,result):
                 proof=json.loads(raw)
                 is_imported=proof["schema"]=="imported-draft-order-delta-receipt/v1"
-                assert result["kind"]==("imported_order_native_delta" if is_imported else "native_drawing_draft") and result["file_sha256"]==sha(raw) and result["bytes"]==len(raw)
+                is_historical=proof["schema"]==HISTORICAL_SCHEMA
+                assert result["kind"]==("mixed_historical_current_review" if is_historical else "imported_order_native_delta" if is_imported else "native_drawing_draft") and result["file_sha256"]==sha(raw) and result["bytes"]==len(raw)
                 assert result["embedded_digest"]=={"field":"receipt_sha256","sha256":proof["receipt_sha256"]}
                 assert result["receipt_integrity"]=="self_digest_and_declared_structure_consistent"
                 assert all(result[k] is False for k in ("professional_approval","authorship_authenticated","current_project_revision_verified","source_artifact_bytes_reread"))
-                assert result["declared_status"]==("changed_native_documentary_review_required" if is_imported else "received_documentary_review_required")
+                assert result["declared_status"]==("historical_current_documentary_review_reproduced" if is_historical else "changed_native_documentary_review_required" if is_imported else "received_documentary_review_required")
+                if is_historical:
+                    assert result==fixture["inspection"]
+                    assert [m["value"] for m in result["metrics"]]==[3,1,2,6]
+                    assert sum(m["origin"]=="HISTORICAL" for m in proof["members"])==4
+                    assert sum(m["origin"]=="CURRENT" for m in proof["members"])==2
+                    assert all(proof[k] is False for k in ("historical_bytes_are_current_source","current_issue","native_reissue_supported","submission_performed","professional_approval"))
             def show(d,raw=None):
                 d.get_by_text("Hash y estructura coherentes",exact=True).wait_for(timeout=20000)
-                if raw==imported:
+                if raw==historical:
+                    d.get_by_text(HISTORICAL_STATUS,exact=True).wait_for()
+                    d.get_by_text("Los miembros HISTORICAL no equivalen a bytes actuales.",exact=False).wait_for()
+                    d.get_by_text("No se verifica su correspondencia con el proyecto o revisión elegidos.",exact=False).wait_for()
+                    expect(d.get_by_text("Pares HISTORICAL declarados",exact=True)).to_be_visible()
+                elif raw==imported:
                     d.get_by_text("Delta nativo de orden importada declarado; revisión documental pendiente · no autenticado, no aprobado",exact=True).wait_for()
                     d.get_by_text("no contiene una revisión del proyecto",exact=False).wait_for()
                 else:
@@ -109,19 +167,49 @@ def run():
 
             pid=create(page,"Synthetic native project A",initial=True)
             revise(page,"R1")
-            for raw,name in ((first,"ordinary-received.json"),(second,"mixed-label-received.json"),(imported,"imported-delta-received.json")):
+            cases=[(historical,"historical-current-received.json")]
+            if not historical_only:cases[:0]=[(first,"ordinary-received.json"),(second,"mixed-label-received.json"),(imported,"imported-delta-received.json")]
+            for raw,name in cases:
                 before=stored();old=record(before,pid)
                 d,result=inspect_raw(page,raw,name);actual_report(raw,result);show(d,raw)
                 assert stored()==before  # no hidden attachment/status mutation
-                if raw==imported:
+                if raw in (imported,historical):
                     expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
-                    acknowledgement=d.get_by_role("checkbox",name="Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos")
+                    acknowledgement=d.get_by_role("checkbox",name=DESTINATION)
                     expect(acknowledgement).not_to_be_checked();acknowledgement.check()
                     expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()
+                    if raw==historical:
+                        assert stored()==before
+                        expect(d.get_by_text("Proyecto: Synthetic native project A",exact=False)).to_be_visible()
+                        expect(d.get_by_text("Revisión elegida: R1",exact=False)).to_be_visible()
+                        # Reinspect exact same selected bytes: the destination
+                        # declaration is not inherited across inspection epochs.
+                        with page.expect_response(lambda r:r.url.endswith(API),timeout=30000) as response:
+                            d.get_by_role("button",name="Inspeccionar JSON").click()
+                        actual_report(raw,json.loads(capture.take(API,response.value)))
+                        receipt_only.take(name,raw);show(d,raw)
+                        expect(acknowledgement).not_to_be_checked()
+                        expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+                        acknowledgement.check();assert stored()==before
+                        # Same name, different bytes also revokes inspection
+                        # and the declaration before any second upload.
+                        selected=d.get_by_label("Recibo JSON para inspección")
+                        selected.set_input_files({"name":name,"mimeType":"application/json","buffer":raw+b"\n"})
+                        expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+                        expect(acknowledgement).to_have_count(0)
+                        assert stored()==before and not receipt_only.observed
+                        selected.set_input_files({"name":name,"mimeType":"application/json","buffer":raw})
+                        with page.expect_response(lambda r:r.url.endswith(API),timeout=30000) as response:
+                            d.get_by_role("button",name="Inspeccionar JSON").click()
+                        actual_report(raw,json.loads(capture.take(API,response.value)))
+                        receipt_only.take(name,raw);show(d,raw)
+                        expect(acknowledgement).not_to_be_checked()
+                        expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+                        acknowledgement.check()
                 d.get_by_role("button",name="Adjuntar como recibido").click()
                 page.get_by_role("region",name=REQUIREMENT).get_by_text("Recibido · sin revisar",exact=True).wait_for()
                 region=page.get_by_role("region",name=REQUIREMENT)
-                hint=region.get_by_text("Recibo de delta nativo recibido · revisión humana pendiente" if raw==imported else "Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)
+                hint=region.get_by_text("Recibo de revisión histórica/actual recibido · revisión humana pendiente" if raw==historical else "Recibo de delta nativo recibido · revisión humana pendiente" if raw==imported else "Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)
                 expect(hint).to_be_visible(timeout=15000)
                 expect(region.get_by_text("Comprueba en CAD/PDF los borradores",exact=False)).to_be_visible()
                 expect(region).to_be_focused(timeout=15000)
@@ -136,36 +224,47 @@ def run():
                 tail=project(after,pid)["history"][-1]
                 assert tail["type"]=="evidence_attached" and tail["details"]["data"]["evidence"]==meta and tail["itemId"]=="register"
                 assert len(project(after,pid)["history"])==len(project(before,pid)["history"])+1
+                assert HISTORICAL_SCHEMA not in json.dumps(after) and "origin_bundles" not in json.dumps(after)
                 assert "literal_tag_label_evidence" not in json.dumps(after) and "native_pdf_emission" not in json.dumps(after) and "imported-draft-order-delta-receipt/v1" not in json.dumps(after)
 
             # A receipt can be coherently resealed by anybody; contradictions
             # and fabricated approval still must fail before attachment.
             baseline=stored()
-            imported_forged=json.loads(imported);imported_forged["prior_sheet_bytes_verified"]=True
-            imported_forged["receipt_sha256"]=proposal_id({k:v for k,v in imported_forged.items() if k!="receipt_sha256"})
-            d,_=inspect_raw(page,ordinary.canonical(imported_forged),"imported-forged.json",422)
-            d.get_by_text("Recibo de delta importado:",exact=False).wait_for(timeout=20000)
-            expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled();d.get_by_role("button",name="Cancelar").click();assert stored()==baseline
-            forged=json.loads(second);forged["professional_approval"]=True
-            forged["receipt_sha256"]=proposal_id({k:v for k,v in forged.items() if k!="receipt_sha256"})
-            d,_=inspect_raw(page,ordinary.canonical(forged),"forged.json",422)
-            d.get_by_text("Recibo nativo:",exact=False).wait_for(timeout=20000)
+            historical_forged=json.loads(historical);historical_forged["historical_bytes_are_current_source"]=True
+            historical_forged["receipt_sha256"]=proposal_id({k:v for k,v in historical_forged.items() if k!="receipt_sha256"})
+            d,_=inspect_raw(page,ordinary.canonical(historical_forged),"historical-forged.json",422)
+            d.get_by_text("Recibo de revisión histórica/actual:",exact=False).wait_for(timeout=20000)
             expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
-            d.get_by_role("button",name="Cancelar").click()
-            assert stored()==baseline
+            d.get_by_role("button",name="Cancelar").click();assert stored()==baseline
+            if not historical_only:
+                imported_forged=json.loads(imported);imported_forged["prior_sheet_bytes_verified"]=True
+                imported_forged["receipt_sha256"]=proposal_id({k:v for k,v in imported_forged.items() if k!="receipt_sha256"})
+                d,_=inspect_raw(page,ordinary.canonical(imported_forged),"imported-forged.json",422)
+                d.get_by_text("Recibo de delta importado:",exact=False).wait_for(timeout=20000)
+                expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled();d.get_by_role("button",name="Cancelar").click();assert stored()==baseline
+                forged=json.loads(second);forged["professional_approval"]=True
+                forged["receipt_sha256"]=proposal_id({k:v for k,v in forged.items() if k!="receipt_sha256"})
+                d,_=inspect_raw(page,ordinary.canonical(forged),"forged.json",422)
+                d.get_by_text("Recibo nativo:",exact=False).wait_for(timeout=20000)
+                expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+                d.get_by_role("button",name="Cancelar").click()
+                assert stored()==baseline
             # Actual worker success, but a response substituted at the final
             # transport boundary with identical file SHA must not be trusted.
-            def mutate(body,headers):
-                report=json.loads(body);actual_report(second,report)
-                report["metrics"][-1]["value"]+=1
-                return json.dumps(report,ensure_ascii=False).encode(),headers
-            ticket=controlled.arm(mutate)
-            d,_=inspect_raw(page,second,"wrong-summary.json")
-            actual_report(second,json.loads(ticket.exact()))
-            d.get_by_text("La respuesta no coincide con el recibo exacto de borrador nativo seleccionado.",exact=True).wait_for(timeout=20000)
-            expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
-            d.get_by_role("button",name="Cancelar").click()
-            assert stored()==baseline
+            substitute_cases=[(historical,"La respuesta no coincide con el recibo exacto de revisión histórica/actual seleccionado.")]
+            if not historical_only:substitute_cases.append((second,"La respuesta no coincide con el recibo exacto de borrador nativo seleccionado."))
+            for raw,message in substitute_cases:
+                def mutate(body,headers):
+                    report=json.loads(body);actual_report(raw,report)
+                    report["metrics"][-1]["value"]+=1
+                    return json.dumps(report,ensure_ascii=False).encode(),headers
+                ticket=controlled.arm(mutate)
+                d,_=inspect_raw(page,raw,"wrong-summary.json")
+                actual_report(raw,json.loads(ticket.exact()))
+                d.get_by_text(message,exact=True).wait_for(timeout=20000)
+                expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+                d.get_by_role("button",name="Cancelar").click()
+                assert stored()==baseline
 
             # Switch to R2 first, so the same original receipt has not yet
             # been attached in this revision. Another real tab changes R2
@@ -173,9 +272,10 @@ def run():
             # report for reading but may not append against its stale basis.
             revise(page,"R2");baseline=stored()
             expect(page.get_by_text("Recibo de borrador nativo recibido · revisión humana pendiente",exact=True)).to_have_count(0)
+            expect(page.get_by_text("Recibo de revisión histórica/actual recibido · revisión humana pendiente",exact=True)).to_have_count(0)
             assert record(baseline,pid)["revision"]=="R2"
-            d,result=inspect_raw(page,imported,"stale-revision.json");actual_report(imported,result);show(d,imported)
-            acknowledgement=d.get_by_role("checkbox",name="Declaro que este recibo corresponde al proyecto, requisito y revisión elegidos")
+            d,result=inspect_raw(page,historical,"stale-revision.json");actual_report(historical,result);show(d,historical)
+            acknowledgement=d.get_by_role("checkbox",name=DESTINATION)
             expect(acknowledgement).not_to_be_checked();expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
             expect(d.get_by_text("Revisión elegida: R2",exact=False)).to_be_visible();acknowledgement.check()
             expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()
@@ -194,7 +294,9 @@ def run():
             # simulated storage injection. No receipt may migrate to the
             # newly selected project or append to the stale old project.
             page.get_by_role("region",name=REQUIREMENT).wait_for(timeout=15000)
-            d,result=inspect_raw(page,first,"stale-project.json");actual_report(first,result);show(d)
+            d,result=inspect_raw(page,historical,"stale-project.json");actual_report(historical,result);show(d,historical)
+            acknowledgement=d.get_by_role("checkbox",name=DESTINATION)
+            expect(acknowledgement).not_to_be_checked();acknowledgement.check()
             expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()
             peer=context.new_page();peer.goto(url)
             other=create(peer,"Synthetic native project B")
@@ -207,7 +309,7 @@ def run():
             assert not any(x["type"]=="evidence_attached" for x in project(final,other)["history"])
             assert stored()==final
             context.close();browser.close()
-        print("PASS: actual ordinary + mixed-labelled + imported-delta native receipts, exact raw/ASGI digest, explicit received-only metadata, forged approval/substitute and stale revision/project blocked")
+        print("PASS: actual native receipt workflow (historical/current included), exact single receipt-only ASGI uploads and digest, declaration reset, received-only metadata, forged origin/substitute and stale revision/project blocked")
     finally:
         server.should_exit=True;thread.join(timeout=5)
 

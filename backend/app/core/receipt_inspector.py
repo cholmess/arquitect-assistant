@@ -839,6 +839,9 @@ def inspect(blob):
             from app.core.office_literal_reverify import strict_decode
             r=strict_decode(blob)
             out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
+        elif schema=="mixed-native-historical-current-review-receipt/v1":
+            from app.core.mixed_historical_receipt_inspection import inspect as mixed_historical_receipt
+            out=mixed_historical_receipt(blob)
         elif schema=="imported-draft-order-delta-receipt/v1":
             from app.core.imported_order_receipt_inspection import inspect as imported_order_receipt
             out=imported_order_receipt(blob)

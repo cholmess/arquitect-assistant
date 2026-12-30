@@ -8,6 +8,8 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def ident(b):return {"bytes":len(b),"sha256":digest(b)}
 def load(path):return json.loads(path.read_bytes())
 def verify_assets():
+    from static_patio_review_exhibit import verify_static as verify_review
+    assert verify_review()["historical_bytes_are_current_source"] is False
     from static_patio_revision_exhibit import verify_static as verify_revision
     assert verify_revision()["retained_prior_native_artifacts"]==0
     from static_patio_exhibit import verify_static
@@ -93,6 +95,20 @@ def run():
                 for label,filename in (("Patio A/B · registro exacto de comparación","revision-register.json"),("Patio B · archivo nuevo","current/native-demo.zip"),("Patio A/B · manifiesto y procedencia","revision-exhibit.json")):
                     with page.expect_download() as dl:page.get_by_role("link",name=label,exact=True).click()
                     assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio-revision"/filename).read_bytes()
+                assert page.get_by_role("heading",name="Conservar referencia histórica sin convertirla en vigente").is_visible()
+                # Fresh context: Chromium can throttle more than ten downloads
+                # in a single page even on deliberate clicks; keep actual
+                # byte-exact assertions rather than bypass its download UI.
+                review_page=browser.new_page(viewport={"width":width,"height":height},accept_downloads=True)
+                review_page.on("request",lambda r:seen.append((r.method,r.url)))
+                review_page.on("pageerror",lambda e:errors.append(str(e)))
+                review_page.goto(base+"/")
+                review_page.locator("#patio-revision summary").press("Enter")
+                for label,filename in (("Patio A/B · ZIP de revisión por origen","review.zip"),("Recibo de revisión exacto","review-receipt.json"),("Manifiesto de origen exacto","review-manifest.json")):
+                    with review_page.expect_download() as dl:review_page.get_by_role("link",name=label,exact=True).click()
+                    assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio-review"/filename).read_bytes()
+                assert review_page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0
+                review_page.close()
                 rv_summary.focus();rv_summary.press("Enter");assert revision.get_attribute("open") is None
                 assert page.get_by_text("Recibido · sin revisar",exact=True).count()==1
                 assert not errors and all(method=="GET" and url.startswith(base+"/") and "/api/" not in url for method,url in seen),seen
