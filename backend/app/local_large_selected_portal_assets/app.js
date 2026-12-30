@@ -49,6 +49,7 @@ function controls(){
  $('template-preview').disabled=!access||!permission||!inventory||!catalog||busy;
  $('prepare').disabled=!preview||!$('preview-confirm').checked||busy;
  $('execute').disabled=!plan||plan.value.status!=='ready_for_exact_selected_native_confirmation'||!$('confirm').checked||busy;
+ $('download-occurrence-register').disabled=!access||!permission||!plan||!result||busy;
  profileControls();transferControls();
 }
 function clearPlan(){clearViewportDiagnostic();plan=null;result=null;show('plan-section',false);show('result-section',false);$('confirm').checked=false;$('plan-json').textContent='';$('plan-ledger').replaceChildren();$('plan-summary').textContent='';$('plan-confirm-sha').textContent='';$('result-summary').textContent='';}
@@ -755,7 +756,7 @@ async function validateResult(raw,p,current){
  const ms=mv.sheets[0],audit=ms.native_titleblock;
  check(keys(ms,[...Object.keys(sh),'files','native_titleblock','native_pdf_emission'])&&Object.entries(sh).every(([k,x])=>eq(ms[k],x))&&eq(ms.files,rs.files)&&eq(ms.native_pdf_emission,rs.native_pdf_emission));
  check(keys(audit,['source_dxf_sha256','output_sha256','original_entities_verified','viewport_handle','native_insert_handle','editable_attributes','content_signature_component','template_confirmation_sha256','limitations'])&&hex(audit.source_dxf_sha256)&&audit.output_sha256===rs.files[sh.paths[0]]&&int(audit.original_entities_verified)&&handle(audit.viewport_handle)&&handle(audit.native_insert_handle)&&audit.editable_attributes===s.recipe.native_titleblock.request.fields.length&&eq(audit.content_signature_component,sh.native_component)&&audit.template_confirmation_sha256===s.recipe.native_titleblock.confirmation_sha256&&eq(audit.limitations,['Validación de coordenadas y relectura, no ajuste preciso de texto, apariencia/CTB, impresión, equivalencia visual con PDF, normativa o aprobación.']));
- return {receipt,zip,r};
+ return {receipt,zip,r,exportPins:Object.freeze({plan:Object.freeze({...p.rawIdent}),receipt:Object.freeze(await ident(receipt)),archive:Object.freeze({...derived.archive})})};
 }
 $('execute').addEventListener('click',()=>{
  if(!plan||!$('confirm').checked||busy||plan.value.status!=='ready_for_exact_selected_native_confirmation')return;const p=plan;result=null;show('result-section',false);$('confirm').checked=false;
@@ -765,7 +766,69 @@ $('execute').addEventListener('click',()=>{
   result=r;show('result-section',true);$('result-summary').textContent='Un borrador parcial DXF y PDF · '+r.r.counts.source_tagged_segments+' trazos exactos. ZIP SHA '+r.r.archive.sha256+' · recibo SHA '+r.r.receipt_sha256+' · revisión profesional pendiente.';
  });
 });
-function download(raw,name,type){if(!result||!plan||!permission||busy||!raw)return;const url=URL.createObjectURL(new Blob([raw],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+// PURE_SELECTED_OCCURRENCE_CSV_START
+// Local export only from the raw byte pins captured after full portal result
+// validation. This is not an independent original/receipt authentication route.
+async function selectedOccurrenceCsv(planRaw,receiptRaw,archiveRaw,pins,current){
+ const need=(ok,msg='Registro: no coincide el plan/recibo/ZIP vigente.')=>{if(!ok)throw new Error(msg);};
+ const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),integer=(x,n=2147483647)=>Number.isSafeInteger(x)&&x>=0&&x<=n;
+ const equalId=(a,b)=>a&&b&&Object.keys(a).length===2&&Object.keys(b).length===2&&integer(a.bytes)&&a.bytes===b.bytes&&hex(a.sha256)&&a.sha256===b.sha256;
+ const token=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(x);
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+ const readPin=async(raw,pin,cap)=>{
+  need(current()&&raw instanceof Uint8Array&&raw.byteLength>0&&raw.byteLength<=cap&&pin?.bytes===raw.byteLength&&hex(pin.sha256));
+  const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),x=>x.toString(16).padStart(2,'0')).join('');
+  need(current()&&h===pin.sha256);return h;
+ };
+ need(planRaw instanceof Uint8Array&&planRaw.length>0&&planRaw.length<=2*1024**2&&receiptRaw instanceof Uint8Array&&receiptRaw.length>0&&receiptRaw.length<=128*1024);
+ // The small raw JSON buffers are copied before asynchronous hashing; do
+ // not read a changed buffer after the digest resolves. No additional archive
+ // copy, parsing or network request is needed for the already verified ZIP.
+ const planBytes=planRaw.slice(),receiptBytes=receiptRaw.slice();
+ const planSha=await readPin(planBytes,pins.plan,2*1024**2),receiptSha=await readPin(receiptBytes,pins.receipt,128*1024),archiveSha=await readPin(archiveRaw,pins.archive,48*1024**2);
+ need(current()&&planBytes.every((x,i)=>planRaw[i]===x)&&receiptBytes.every((x,i)=>receiptRaw[i]===x));
+ // The current raw JSON has already passed the full duplicate-key/canonical
+ // lexical validators. These exact raw pins prevent substitution after that gate.
+ const p=JSON.parse(decode.decode(planBytes)),r=JSON.parse(decode.decode(receiptBytes)),g=p.geometry_proof,v=g?.view;
+ need(p.schema==='large-selected-ifc-native-plan/v1'&&p.status==='ready_for_exact_selected_native_confirmation'&&g?.schema==='large-selected-ifc-geometry-preparation/v1'&&g.status==='ready_for_selected_native_preparation'&&r.schema==='large-selected-ifc-native-receipt/v1'&&r.status==='received_documentary_review_required');
+ need([p,g,r].every(x=>x.professional_approval===false&&x.design_inferred===false&&x.alignment_verified===false)&&p.drawing_written===false&&g.drawing_written===false&&r.submission_performed===false&&r.partial_scope==='PARTIAL SELECTED OCCURRENCES'&&r.source_plan_reproduced===true&&r.source_tagged_endpoints_rechecked===true&&r.native_artifacts_semantically_rechecked===true);
+ need(equalId(r.plan_raw,pins.plan)&&equalId(r.archive,pins.archive)&&hex(p.source?.sha256)&&same(p.source,r.source)&&same(p.source,g.source)&&r.confirmation_sha256===p.confirmation_sha256&&hex(p.confirmation_sha256)&&hex(r.receipt_sha256)&&r.geometry_proof_sha256===g.proof_sha256&&hex(g.proof_sha256)&&equalId(r.geometry_proof_raw,p.geometry_proof_raw));
+ for(const k of ['recipe_raw','inventory_raw','declaration_raw'])need(equalId(p[k],r[k]));
+ need(same(p.native_template,r.native_template)&&equalId(g.inventory_raw,p.inventory_raw)&&equalId(g.declaration_raw,p.declaration_raw));
+ need(Array.isArray(p.sheets)&&p.sheets.length===1&&token(v?.view_id)&&token(v?.declared_role)&&token(v?.palette_role));
+ const sheet=p.sheets[0],rs=r.sheet,id=sheet.sheet_metadata?.sheet_id;
+ need(typeof id==='string'&&/^[A-Za-z0-9_.-]{1,48}$/.test(id)&&sheet.sheet_metadata.purpose===r.partial_scope&&sheet.sheet_metadata.discipline===v.palette_role&&sheet.view_id===v.view_id&&sheet.palette_role===v.palette_role&&same(sheet.primary_view,v)&&rs?.view_id===v.view_id&&rs.sheet_id===id&&hex(sheet.source_tagged_endpoint_sha256)&&rs.source_tagged_endpoint_sha256===sheet.source_tagged_endpoint_sha256);
+ const chosen=v.selected_occurrences,rows=g.selected,unselected=g.unselected;
+ need(Array.isArray(chosen)&&Array.isArray(rows)&&Array.isArray(unselected)&&rows.length>0&&rows.length<=3500&&chosen.length===rows.length&&g.counts?.selected===rows.length&&g.counts.unselected===unselected.length);
+ const member=x=>x&&integer(x.step_id)&&x.step_id>0&&typeof x.guid==='string'&&/^[0-3][0-9A-Za-z_$]{21}$/.test(x.guid)&&typeof x.type==='string'&&/^Ifc[A-Za-z0-9]{1,100}$/.test(x.type)&&['unique_direct_storey','unique_explicit_space_descendant'].includes(x.membership);
+ const choiceMap=new Map(),guids=new Set();for(const x of chosen){need(member(x)&&!choiceMap.has(x.step_id)&&!guids.has(x.guid));choiceMap.set(x.step_id,x);guids.add(x.guid);}
+ const allowedOmissions=['no_representation','unsupported_geometry','outside_declared_cut_or_band','coplanar_or_no_section','no_extracted_segments','kernel_no_output'];
+ const header=['source_sha256','source_step_id','source_guid','ifc_class','membership','view_id','declared_role','palette_role','sheet_id','result','omission_reason','emitted_line_count','endpoint_multiset_sha256','plan_raw_sha256','receipt_raw_sha256','archive_sha256','partial_scope','professional_approval'];
+ const cell=x=>{const s=String(x);need(s.trim()===s&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(s)&&!/^[-+=@]/.test(s.normalize('NFKC')),'Registro: identificador con prefijo de fórmula o control; conserva el JSON exacto, no se exportó CSV.');return '"'+s.replace(/"/g,'""')+'"';};
+ const lines=[header.map(cell).join(',')];let emitted=0,omitted=0,segments=0,last=0;
+ for(const row of rows){
+  const x=choiceMap.get(row.step_id);need(member(row)&&x&&row.step_id>last&&['step_id','guid','type','membership'].every(k=>row[k]===x[k]));last=row.step_id;choiceMap.delete(last);
+  let reason='',endpoint='';
+  if(row.result==='emitted'){need(row.reason===null&&integer(row.segment_count,50000)&&row.segment_count>0&&hex(row.endpoint_multiset_sha256));emitted++;segments+=row.segment_count;endpoint=row.endpoint_multiset_sha256;}
+  else{need(row.result==='omitted'&&row.segment_count===0&&allowedOmissions.includes(row.reason)&&!Object.hasOwn(row,'endpoint_multiset_sha256'));omitted++;reason=row.reason;}
+  lines.push([p.source.sha256,row.step_id,row.guid,row.type,row.membership,v.view_id,v.declared_role,v.palette_role,id,row.result,reason,row.segment_count,endpoint,planSha,receiptSha,archiveSha,r.partial_scope,false].map(cell).join(','));
+ }
+ need(choiceMap.size===0&&emitted>0&&emitted+omitted===rows.length&&segments<=50000&&g.counts.emitted===emitted&&g.counts.selected_omitted===omitted&&g.counts.segments===segments&&sheet.segments===segments&&sheet.element_occurrences===emitted&&rs.segments===segments&&r.counts?.verified_sheets===1&&r.counts.verified_artifacts===2&&r.counts.source_tagged_segments===segments&&rs.native_pdf_emission?.line_occurrences===segments);
+ const included=new Set(rows.map(x=>x.step_id)),outside=new Set();for(const x of unselected){need(integer(x.step_id)&&x.step_id>0&&!included.has(x.step_id)&&!outside.has(x.step_id));outside.add(x.step_id);}
+ const bytes=encode.encode(lines.join('\r\n')+'\r\n');need(bytes.byteLength<=4*1024**2&&current(),'Registro fuera de límite o selección revocada.');return bytes;
+}
+// PURE_SELECTED_OCCURRENCE_CSV_END
+function saveDownload(raw,name,type){const url=URL.createObjectURL(new Blob([raw],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function download(raw,name,type){if(!result||!plan||!permission||busy||!raw)return;saveDownload(raw,name,type);}
+$('download-occurrence-register').addEventListener('click',()=>{
+ if(!result||!plan||!permission||busy)return;const p=plan,r=result;
+ run('Verificando bytes exactos para el registro documental de selección…',async(current)=>{
+  const stillCurrent=()=>current()&&plan===p&&result===r;
+  const csv=await selectedOccurrenceCsv(p.raw,r.receipt,r.zip,r.exportPins,stillCurrent);check(stillCurrent());
+  saveDownload(csv,'selected-occurrences-documentary-register.csv','text/csv;charset=utf-8');
+ });
+});
 for(const [id,get,name,type] of [
  ['inventory',()=>plan?.s.inventoryRaw,'inventory.json','application/json'],['declaration',()=>plan?.s.declarationRaw,'declaration.json','application/json'],['recipe',()=>plan?.s.recipeRaw,'recipe.json','application/json'],['plan',()=>plan?.raw,'plan.json','application/json'],['zip',()=>result?.zip,'partial-selected-draft.zip','application/zip'],['receipt',()=>result?.receipt,'receipt.json','application/json']
 ])$('download-'+id).addEventListener('click',()=>download(get(),name,type));

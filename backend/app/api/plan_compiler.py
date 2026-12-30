@@ -1,6 +1,6 @@
 import json
 from pathlib import PurePath
-from fastapi import APIRouter,File,Form,HTTPException,UploadFile
+from fastapi import APIRouter,File,Form,HTTPException,UploadFile,Request
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from app.core.plan_compiler import MAX_FILE,MAX_TOTAL,compile_plans
@@ -123,6 +123,41 @@ async def order_preview(baseline: UploadFile=File(...),order: str=Form(''),comma
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     except Exception as exc:raise HTTPException(422,'No se pudo interpretar la orden documental.') from exc
     finally:await baseline.close()
+
+
+@router.post('/order/import-preview')
+async def imported_order_preview(request: Request,baseline: UploadFile=File(...),order_file: UploadFile=File(...),
+                                 baseline_sha256: str=Form(...),order_sha256: str=Form(...)):
+    """Strict raw selected-order review, deliberately no derivative/export."""
+    from app.core.change_order import apply_order
+    from app.core.local_agent_jsonrpc import decode,ident,canonical
+    try:
+        parts=await request.form()
+        if sorted(k for k,_ in parts.multi_items())!=["baseline","baseline_sha256","order_file","order_sha256"]:
+            raise ValueError("Campos de importación ambiguos.")
+        base_raw=await baseline.read(2*1024*1024+1)
+        order_raw=await order_file.read(256*1024+1)
+        if len(base_raw)>2*1024*1024 or len(order_raw)>256*1024:
+            raise HTTPException(413,'Contrato máximo 2 MB y orden máximo 256 KiB.')
+        bp,op=ident(base_raw),ident(order_raw)
+        if bp['sha256']!=baseline_sha256 or op['sha256']!=order_sha256:
+            raise ValueError('Los archivos seleccionados no corresponden a las huellas exactas.')
+        base=decode(base_raw,2*1024*1024);order=decode(order_raw,256*1024)
+        # Import only the six controlled action kinds. Explicit standalone
+        # add/replace workflows remain outside this preview-only bridge.
+        allowed={'translate','replace_path','set_rotation','set_thickness','set_text','remove'}
+        if not isinstance(order,dict) or set(order)!={'schema','baseline_sha256','revision','actions'} or order['schema']!='draft-change-order/v1' or not isinstance(order['actions'],list) or not all(isinstance(a,dict) and isinstance(a.get('action'),str) and a['action'] in allowed for a in order['actions']):
+            raise ValueError('Sólo se admite una orden de cambio controlada, sin aprobaciones ni envoltorios.')
+        review=await run_in_threadpool(apply_order,base,order)
+        body=canonical({'schema':'imported-draft-order-review/v1','baseline_raw':bp,'order_raw':op,'review':review,
+                        'preview_only':True,'professional_approval':False,'execution_performed':False,'derivatives_written':False})
+        if len(body)>8*1024*1024:raise HTTPException(413,'Revisión importada supera el límite de respuesta.')
+        return Response(body,media_type='application/json',headers={'Cache-Control':'no-store','X-Order-Review-SHA256':ident(body)['sha256']})
+    except HTTPException:raise
+    except (ValueError,TypeError,KeyError,UnicodeError,OverflowError,RecursionError) as exc:
+        raise HTTPException(422,'Orden importada inválida, obsoleta o no controlada; revisa los dos archivos exactos.') from exc
+    except Exception as exc:raise HTTPException(422,'No se pudo revisar la orden importada.') from exc
+    finally:await baseline.close();await order_file.close()
 
 
 @router.post('/order/export')

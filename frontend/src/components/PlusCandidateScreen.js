@@ -125,17 +125,17 @@ const select=(label,value,change,values)=>field(label,value,change,{select:true,
 const decimal={inputProps:{inputMode:'decimal',maxLength:64}},integer={inputProps:{inputMode:'numeric',maxLength:16}};
 const download=(raw,name)=>{const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 
-export default function PlusCandidateScreen({onChoose,onWithdrawImported}){
+export default function PlusCandidateScreen({onChoose,onWithdrawImported,onCandidateChanged}){
  const [rows,setRows]=useState(()=>[blank('C-1')]),[criteria,setCriteria]=useState(initialCriteria),[result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [importScope,setImportScope]=useState(null);const importedRef=useRef(null);
  const [context,setContext]=useState(null),[contextBusy,setContextBusy]=useState(false),[contextError,setContextError]=useState('');
  const serial=useRef(1),epoch=useRef(0),abort=useRef(null),contextEpoch=useRef(0),contextAbort=useRef(null),currentResult=useRef(null);
  useEffect(()=>()=>{epoch.current++;contextEpoch.current++;abort.current?.abort();contextAbort.current?.abort();currentResult.current=null;},[]);
  const invalidate=()=>{epoch.current++;abort.current?.abort();abort.current=null;currentResult.current=null;setResult(null);setBusy(false);setError('');};
- const edit=(id,key,value)=>{invalidate();setRows(r=>r.map(x=>x.id!==id?x:key==='source_status'&&value!==x.source_status?blank(id,value):{...x,[key]:value}));};
+ const edit=(id,key,value)=>{invalidate();onCandidateChanged?.(id);setRows(r=>r.map(x=>x.id!==id?x:key==='source_status'&&value!==x.source_status?blank(id,value):{...x,[key]:value}));};
  const updateFilter=(key,value)=>{invalidate();setCriteria(c=>({...c,[key]:value}));};
  const discardImport=()=>{const old=importedRef.current;if(!old)return;importedRef.current=null;setImportScope(null);if(typeof onWithdrawImported==='function')onWithdrawImported(old.id);};
- const sample=()=>{invalidate();discardImport();setRows(seed());setCriteria({commune:'Comuna ficticia',max_land_price_clp:'160000000',min_area_m2:'900',require_declared_available:true,require_declared_zoning_reviewed:true});};
+ const sample=()=>{invalidate();onCandidateChanged?.(null);discardImport();setRows(seed());setCriteria({commune:'Comuna ficticia',max_land_price_clp:'160000000',min_area_m2:'900',require_declared_available:true,require_declared_zoning_reviewed:true});};
  async function compare(){
   invalidate();const v=epoch.current,c=new AbortController();abort.current=c;setBusy(true);const current=()=>epoch.current===v&&!c.signal.aborted;
   try{const request=declaredScreenRequest(rows,criteria),raw=enc(JSON.stringify(request));
@@ -151,7 +151,7 @@ export default function PlusCandidateScreen({onChoose,onWithdrawImported}){
    if(!current()){try{await res.body?.cancel();}catch{}return;}const verified=await verifyContext(res,current);if(current())setContext(verified);
   }catch(e){if(current())setContextError(e.message);}finally{if(current()){setContextBusy(false);contextAbort.current=null;}}
  }
- const replaceImported=(imported,id)=>{invalidate();discardImport();const scope={id,ids:new Set(imported.map(r=>r.id))};importedRef.current=scope;setImportScope(scope);setRows(imported);};
+ const replaceImported=(imported,id)=>{invalidate();onCandidateChanged?.(null);discardImport();const scope={id,ids:new Set(imported.map(r=>r.id))};importedRef.current=scope;setImportScope(scope);setRows(imported);};
  const withdrawImported=()=>{const scope=importedRef.current;if(!scope)return;invalidate();discardImport();setRows(r=>{const retained=r.filter(x=>!scope.ids.has(x.id));return retained.length?retained:[blank('C-'+(++serial.current))];});};
  const choose=(row)=>{if(result&&currentResult.current===result&&row.status!==STATUSES[1]&&typeof onChoose==='function'){const scope=importedRef.current;if(scope?.ids.has(row.candidate.id))onChoose({...row.candidate},{csvImportId:scope.id});else onChoose({...row.candidate});}};
  return <Stack spacing={2} aria-label="Comparación experimental de candidatos">
@@ -164,7 +164,7 @@ export default function PlusCandidateScreen({onChoose,onWithdrawImported}){
   <PlusCandidateCsvImport rows={rows} criteria={criteria} validate={declaredScreenRequest} onReplace={replaceImported}/>
   {importScope&&<Alert severity="info">Lista aplicada mediante confirmación explícita, sólo en memoria y sin verificar. El permiso de lectura del archivo se cerró. Puedes retirar las filas importadas (incluidas sus ediciones); se conservan los candidatos añadidos por separado.<Box sx={{mt:1}}><Button variant="outlined" onClick={withdrawImported}>Retirar filas importadas y sus resultados</Button></Box></Alert>}
   {rows.map((r,i)=><Card key={r.id} variant="outlined"><CardContent><Stack spacing={1.5}>
-   <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography fontWeight={700}>Candidato {i+1} · {SOURCE[r.source_status]}</Typography><Button size="small" disabled={rows.length===1} onClick={()=>{invalidate();setRows(xs=>xs.filter(x=>x.id!==r.id));}}>Quitar</Button></Stack>
+   <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography fontWeight={700}>Candidato {i+1} · {SOURCE[r.source_status]}</Typography><Button size="small" disabled={rows.length===1} onClick={()=>{invalidate();onCandidateChanged?.(r.id);setRows(xs=>xs.filter(x=>x.id!==r.id));}}>Quitar</Button></Stack>
    {r.source_status==='synthetic'&&<Alert severity="info">Ficticio: no corresponde a un terreno real.</Alert>}
    {select('Origen del candidato '+(i+1),r.source_status,v=>edit(r.id,'source_status',v),SOURCE)}
    <Typography variant="caption">Cambiar origen borra los datos anteriores de este candidato.</Typography>

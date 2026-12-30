@@ -78,3 +78,17 @@ test('mutating the same current raw byte buffer during verification cannot freez
  jest.spyOn(globalThis.crypto.subtle,'digest').mockImplementationOnce((_,bytes)=>new Promise(resolve=>{release=()=>resolve(digest(_,bytes));}));
  const pending=freezeScenario(r,0);r.bytes[0]=0;release();await expect(pending).rejects.toThrow();
 });
+test('explicit comparison export summarizes only verified selected rows; no original report or approval',async()=>{
+ const r=fixture('ready');render(<PlusScenarioComparison currentResult={r}/>);
+ expect(screen.queryByRole('button',{name:'Descargar resumen de comparación JSON'})).toBeNull();
+ choose(1);add();await screen.findByRole('table',{name:/Ejemplos ficticios/});
+ const create=jest.fn(()=> 'blob:summary'),revoke=jest.fn();
+ Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});
+ jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ fireEvent.click(screen.getByRole('button',{name:'Descargar resumen de comparación JSON'}));
+ const value=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(JSON.parse(f.result));f.onerror=reject;f.readAsText(create.mock.calls[0][0]);});
+ expect(value.schema).toBe('edivetra-plus-frozen-comparison-summary/v1');
+ expect(value.professional_approval).toBe(false);expect(value.investment_recommendation).toBe(false);
+ expect(value.rows).toHaveLength(1);expect(value.rows[0].row).toEqual(r.report.economics.scenarios[1]);expect(value.rows[0].rawSha).toBe(r.rawSha);
+ expect(value.rows[0].bytes).toBeUndefined();expect(value.scope).toMatch(/no contiene informes originales/);
+});

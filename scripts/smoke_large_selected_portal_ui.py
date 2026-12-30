@@ -1,5 +1,6 @@
 """Real Chromium, one synthetic oversized IFC, explicit guided block template, exact partial ZIP."""
 import copy
+import csv
 import hashlib
 import io
 import json
@@ -126,7 +127,7 @@ def run():
                 assert all(abs(a-b)<=.000001 for a,b in zip(dims,[w*1000/s,h*1000/s]))
             assert ("Atención:" in page.locator("#vp-attention").inner_text())==(xp<25 and yp<25)
             assert page.locator("#scale").input_value()==str(n) and page.locator("#confirm").is_checked() is False
-            assert page.locator("#download-zip").is_hidden() and calls[-1]=="/plan"
+            assert page.locator("#download-zip").is_hidden() and page.locator("#download-occurrence-register").is_disabled() and calls[-1]=="/plan"
             page.locator("#confirm").check();page.locator("#execute").click()
             wait_result("#result-section",180)
             assert page.locator("#result-section").is_visible(),page.locator("#error").inner_text()
@@ -136,6 +137,20 @@ def run():
                 downloaded[key]=Path(event.value.path()).read_bytes()
             assert downloaded["plan"]==plan_raw and calls[-1]=="/execute"
             receipt=json.loads(downloaded["receipt"]);assert receipt["archive"]["sha256"]==hashlib.sha256(downloaded["zip"]).hexdigest() and receipt["professional_approval"] is False
+            # Actual separate CSV from the verified result, no new POST and
+            # only selected emitted/omitted identities, never the unselected set.
+            before_calls=list(calls);register_button=page.locator("#download-occurrence-register")
+            with page.expect_download() as event:register_button.click()
+            assert event.value.suggested_filename=="selected-occurrences-documentary-register.csv"
+            register=Path(event.value.path()).read_bytes();rows=list(csv.DictReader(io.StringIO(register.decode("utf-8"),newline="")))
+            selected_rows=plan["geometry_proof"]["selected"];assert len(rows)==len(selected_rows)==2 and calls==before_calls and register.endswith(b"\r\n")
+            for row,exact in zip(rows,selected_rows):
+                assert row["source_step_id"]==str(exact["step_id"]) and row["source_guid"]==exact["guid"] and row["ifc_class"]==exact["type"] and row["membership"]==exact["membership"]
+                assert row["source_sha256"]==hashlib.sha256(raw).hexdigest() and row["result"]==exact["result"] and row["emitted_line_count"]==str(exact["segment_count"])
+                assert row["omission_reason"]==(exact["reason"] if exact["result"]=="omitted" else "") and row["endpoint_multiset_sha256"]==exact.get("endpoint_multiset_sha256","")
+                assert row["plan_raw_sha256"]==hashlib.sha256(downloaded["plan"]).hexdigest() and row["receipt_raw_sha256"]==hashlib.sha256(downloaded["receipt"]).hexdigest() and row["archive_sha256"]==receipt["archive"]["sha256"]
+                assert row["partial_scope"]==native.PARTIAL_SCOPE and row["professional_approval"]=="false" and row["sheet_id"]=="P-A01"
+            assert sum(int(x["emitted_line_count"]) for x in rows)==receipt["counts"]["source_tagged_segments"]==8
             with zipfile.ZipFile(io.BytesIO(downloaded["zip"])) as z:
                 import ezdxf,fitz
                 dxf=ezdxf.read(io.StringIO(z.read("views/AR/P-A01.dxf").decode()))
@@ -212,15 +227,15 @@ def run():
             # cannot authorize a replacement implicitly.
             assert page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
             page.locator("#source").set_input_files(str(replacement))
-            assert page.locator("#result-section").is_hidden() and page.locator("#execute").is_disabled() and not page.locator("#permission").is_checked() and page.locator("#inventory-read").is_disabled() and calls[-1]=="/execute"
-            page.locator("#forget").click();assert page.locator("#source").is_disabled() and page.locator("#selection").is_hidden()
+            assert page.locator("#result-section").is_hidden() and register_button.is_disabled() and page.locator("#execute").is_disabled() and not page.locator("#permission").is_checked() and page.locator("#inventory-read").is_disabled() and calls[-1]=="/execute"
+            page.locator("#forget").click();assert page.locator("#source").is_disabled() and page.locator("#selection").is_hidden() and register_button.is_disabled()
             page.locator("#permission").check()
             page.evaluate("()=>window.dispatchEvent(new Event('pagehide'))")
             assert not page.locator("#permission").is_checked() and page.locator("#source").is_disabled() and page.locator("#result-section").is_hidden()
             assert not external and not errors,(external,errors)
             browser.close()
             assert native.verify("Source selections.ifc",raw,downloaded["inventory"],downloaded["declaration"],template,downloaded["recipe"],downloaded["plan"],plan["confirmation_sha256"],downloaded["zip"])==downloaded["receipt"]
-        print("Selected-only local guided browser + actual >16MiB source + independent native replay PASS")
+        print("Selected-only local guided browser + actual >16MiB source + exact selected CSV + independent native replay PASS")
     finally:
         server.should_exit=True;worker.join(timeout=10);sock.close();local_files.cleanup()
 

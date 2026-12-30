@@ -14,7 +14,7 @@ BUILD=Path(__file__).resolve().parents[1]/"frontend"/"build"
 WORKSPACE=os.environ.get("WORKSPACE_PATH","/proyectos")
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split("?",1)[0] in (WORKSPACE,"/caso-entrega","/"):
+        if self.path.split("?",1)[0] in (WORKSPACE,"/caso-entrega","/cierre-cambios","/"):
             self.path="/index.html"
         super().do_GET()
     def log_message(self,*args):pass
@@ -128,6 +128,54 @@ def run():
                 assert {"closure-config.json","local017-equipos.xlsx","local017-eett.docx","local017-boq.csv","local-017-planos.pdf","local-017-planos.dxf","sheet-register.csv","sheet-bindings.csv","change-sheet-mapping.csv"}<=names
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             if os.environ.get("RELEASE_CASE_MOBILE_SCREENSHOT"):page.screenshot(path=os.environ["RELEASE_CASE_MOBILE_SCREENSHOT"],full_page=True)
+            # Actual project dispatch, a dedicated partial IFC return guide and navigation
+            # cancellation for an unsent manual Cierre draft. No source bytes saved.
+            page.goto(base+WORKSPACE)
+            dispatcher=page.get_by_role("region",name="Elegir trabajo para este proyecto")
+            if not dispatcher.is_visible():
+                page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto").click()
+            dispatcher.wait_for()
+            native=dispatcher.get_by_role("button",name="Ver operador IFC parcial y archivos de retorno")
+            native.focus();native.press("Enter")
+            guide=dispatcher.get_by_role("region",name="Operador dedicado de IFC parcial editable")
+            guide.wait_for()
+            assert "Proyecto piloto · DEMO-01" in guide.inner_text()
+            assert "python -I -B scripts/large_selected_ifc_portal.py --enable-large-selected-local-portal --confirm-dedicated-trusted-linux --port 8766" in guide.inner_text()
+            for artifact in ("inventory.json", "declaration.json", "recipe.json", "plan.json", "partial-selected-draft.zip", "receipt.json"):
+                assert artifact in guide.inner_text()
+            assert "docs/LOCAL_OPERATOR_ADMIN_PREFLIGHT.md" in guide.inner_text()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            guide.get_by_role("button",name="Volver a requisitos y evidencias de este proyecto").click()
+            assert page.get_by_role("heading",name="Requisitos y evidencias").evaluate("el=>document.activeElement===el")
+            dispatcher.get_by_role("link",name="Ir a cierre de cambios literales").click()
+            page.get_by_role("heading",name="Cierra un cambio en todos sus registros").wait_for()
+            before=page.evaluate("JSON.stringify(localStorage)")
+            fields={"ID de equipo 1":"EQ-04","Campo 1":"catalogo","Valor anterior 1":"VIEJO","Valor aprobado 1":"NUEVO","Unidad 1":"literal"}
+            for label,value in fields.items():page.get_by_label(label,exact=True).fill(value)
+            page.get_by_text("Borrador manual no enviado:",exact=False).wait_for()
+            cartera=page.get_by_role("link",name="Cartera",exact=True)
+            dialogs=[]
+            def cancel_dialog(d):
+                dialogs.append(d.message);d.dismiss()
+            page.once("dialog",cancel_dialog)
+            cartera.press("Enter")
+            assert dialogs and "se perderán los campos" in dialogs[0]
+            assert page.url.endswith("/cierre-cambios")
+            for label,value in fields.items():assert page.get_by_label(label,exact=True).input_value()==value
+            assert page.evaluate("JSON.stringify(localStorage)")==before
+            def accept_dialog(d):dialogs.append(d.message);d.accept()
+            page.once("dialog",accept_dialog)
+            cartera.click()
+            page.wait_for_url("**/proyectos")
+            assert len(dialogs)==2
+            if not dispatcher.is_visible():
+                page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto").click()
+            dispatcher.get_by_role("link",name="Ir a cierre de cambios literales").click()
+            page.get_by_role("heading",name="Cierra un cambio en todos sus registros").wait_for()
+            for label in fields:assert page.get_by_label(label,exact=True).input_value()==""
+            assert page.get_by_text("Borrador manual no enviado:",exact=False).count()==0
+            assert page.evaluate("JSON.stringify(localStorage)")==before
+            print("PASS: project dispatcher, exact partial operator launcher and returned artifacts, mobile focus, cancel/accept unsent Cierre navigation without storage",flush=True)
             browser.close();print("PASS: project lifecycle, exact byte SHA, portable digest, report/portfolio exports, Kanban/calendar, local reload, stale revision, mobile, keyboard, real pilot ZIP")
     finally:
         server.shutdown();thread.join(timeout=5)

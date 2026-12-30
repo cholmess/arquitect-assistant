@@ -143,21 +143,35 @@ python -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.stdout.write(p["
 python -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.stdout.write(p["handoff"]["order_json"])' demo-handoff.json > order.json
 ```
 
-The existing browser **Orden de cambio documental** accepts controlled
-instructions, not an exact structured order import. Do not represent the browser
-as importing this handoff. An explicit user may instead submit the exact two
-files to an already-running, trusted **local** application API preview:
+In the existing browser **Orden de cambio documental**, select the current
+`baseline.json` through **Contrato base JSON**, then choose **Importar orden JSON
+(solo revisión)** and select `order.json`. The explicit read checkbox and **Revisar
+orden JSON exacta** action are required. Optionally paste the exact SHA-256 values
+from the handoff's `baseline_raw` and `order_raw` records before clicking.
+The browser reads raw UTF-8 bytes, checks these optional pins, then sends both
+selected originals with their computed hashes to the separate
+`/api/v1/plan-compiler/order/import-preview` route. The route strictly checks
+both raw JSON records, including duplicate keys and bounds, and reapplies the
+controlled structured order to the current semantic baseline. It returns an
+exact raw pair-bound review; the browser rejects stale or changed selections
+and wrong result pins. This mode exposes no confirmation, export, or drawing
+preview controls. The existing controlled-instruction workflow remains separate.
+The source reference and hash do not authenticate a professional or confer approval.
+
+For an explicit manual API review instead, the existing trusted local application
+supports the same strict raw-file preview route:
 
 ```sh
 curl --fail-with-body --form 'baseline=@baseline.json;type=application/json' \
-  --form 'order=<order.json' \
-  http://127.0.0.1:8000/api/v1/plan-compiler/order/preview
+  --form 'order_file=@order.json;type=application/json' \
+  --form "baseline_sha256=$(sha256sum baseline.json | cut -d' ' -f1)" \
+  --form "order_sha256=$(sha256sum order.json | cut -d' ' -f1)" \
+  http://127.0.0.1:8000/api/v1/plan-compiler/order/import-preview
 ```
 
 Use your actual local application port; never send private data to another
 host. The API computes a fresh proposed review and does not export a drawing.
-Compare its `confirmation_sha256`, baseline, evidence and proposed contract to
-the handoff; a later separate human review/confirmation is required before the
-existing export workflow. This client never calls that API, writes a derivative,
+Compare its nested `review.confirmation_sha256`, baseline, evidence and proposed contract to
+the handoff. This client never calls that API, writes a derivative,
 or transfers approval. The demonstration is deliberately not a production
 source-ingestion or agent execution service.

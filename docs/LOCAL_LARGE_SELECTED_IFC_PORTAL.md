@@ -90,6 +90,30 @@ Los mismos límites nativos siguen en vigor. Una operación inválida o
 no reproducible no entrega resultados parciales. No reutilizar un resultado
 fuera de sus originales.
 
+### Registro documental CSV de selección (opcional)
+
+Después de obtener y verificar el recibo del borrador parcial vigente, el
+operador puede **descargar manualmente** `selected-occurrences-documentary-register.csv`.
+Incluye sólo ocurrencias explícitamente seleccionadas, en el orden STEP de la
+prueba exacta, con SHA del IFC, STEP/GUID/clase, pertenencia declarada, vista,
+rol/paleta, lámina, resultado (emitido u omitido), razón de omisión o huella de
+extremos y número de trazos emitidos. La cuenta de trazos se coteja con el
+recibo; no es cantidad de componentes, metrado, BOM, registro de activos,
+medida de ingeniería ni evidencia de nivel completo. El CSV se enlaza a las
+huellas de bytes exactos del plan, recibo y ZIP confirmados y declara el
+alcance parcial, sin aprobación profesional. Nada se adjunta a un proyecto,
+se escribe en el IFC ni se envía a otra ruta automáticamente.
+
+El botón no está habilitado antes de un resultado vigente y se revoca al
+cambiar originales, configuración, cancelar o retirar permiso. La descarga
+recalcula las huellas locales; no reabre originales ni autentica el recibo por
+sí sola. CSV UTF-8 con CRLF, celdas entre comillas; si una identidad es
+ambigua para fórmulas de hoja de cálculo o tiene controles, se abstiene sin
+modificarla. Al importar en Excel/otra herramienta, elige texto para GUID,
+STEP, IDs y SHA, pues una hoja puede inferir tipos de forma incorrecta.
+Conserva los JSON/ZIP exactos como prueba primaria; editar el CSV no cambia
+el plan ni convierte una declaración en aprobación.
+
 Todos los borradores requieren propósito visible
 `PARTIAL SELECTED OCCURRENCES`, revisión independiente posterior a ejecución
 y el aviso de borrador existente. El recibo acredita la revisión semántica de

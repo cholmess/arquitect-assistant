@@ -147,19 +147,23 @@ and partition SHA-256
 `d85d071f59958704f6415ec4c28d84a6ff1129ac1b99a5768e32b397d56ebee4`;
 aggregate logged all three equal proofs and exact counts. Pytest A/B/C
 345.40/293.60/396.08s, job wall 388/347/706s. Max actual pytest fell
-from PR94 594.29s to 396.08s despite more tests. However C's dependency
+from 594.29s in the earlier observed run 52658816720 to 396.08s.
+The exact PR94 product run 52660471750 collected 1,957 IDs (A 611.71s,
+B 377.60s); its elapsed wall time was 673.439s. However C's dependency
 step spent ~308s before pytest, with signed apt package download of
 9,478 kB in 3m56s (40.1 kB/s), recovered without intervention. First
 job start 02:23:04.798 UTC to aggregate finish 02:34:59.087 (~714s);
-PR94 product ~10m43s. Thus no end-to-end speed gain in this first run.
+Thus no end-to-end speed gain in this first run.
 The extra dependency runner creates exposure to unpredictable mirror
 latency; do not weaken signed OCR installs, add an unqualified cache
 or rerun a successful job to improve the metric.
 
-A separate, structural bottleneck is browser workload growth. PR95
+A separate, structural bottleneck is browser workload concentration: exact
+PR94/95/96 coordination jobs lasted 622/634/610s respectively. PR95
 coordination-ifc job 634s (active ~573s, normal setup ~61s); notably
-not a dependency stall. Exact PR95 vs PR94 workflow added four independent
-smokes (18→22 coordination scripts); raw PASS timestamp interval estimates:
+not a dependency stall. Compared with earlier run 52658816720, PR95 included four additional
+independent smokes (18→22; the exact PR94 already had 21). Raw PASS timestamp
+interval estimates:
 
 | Added local operator script | Seconds |
 |---|---:|
@@ -185,3 +189,18 @@ artifact, checkout, security/feature flag, or skipped test. All prior
 mandatory invocation lines including environment mode flags are preserved
 as an exact multiset; static checks pin the new groups and single
 occurrence. Host all-green remains required.
+
+
+### Actual compute footprint and cost constraint
+
+Ordinary standard GitHub-hosted Linux compute in this repository is free under
+the current public-repository policy, but the owner's account invoice has not
+been inspected. All jobs use standard ubuntu-24.04; no larger paid runners,
+retention increase or new browser runner. Actual summed job wall times (not
+billed minutes): PR94 48.17 + master 47.49 = 95.66 runner-min; PR95 55.35 +
+master 54.53 = 109.88 runner-min. PR96 product 49.99 runner-min plus container
+2.33, all exact checks green. Artifact bytes approximately 2 MB per product
+run, expire after 24 hours. The three-shard compute footprint grew; continue
+measuring after same-five browser rebalance before further optimization. Do
+not run redundant workflow retries, increase paid capacity or remove required
+checks for perceived cost savings.

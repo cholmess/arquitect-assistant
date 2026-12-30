@@ -6,6 +6,7 @@ import {TextDecoder as NodeDecoder,TextEncoder as NodeEncoder} from 'util';
 import fs from 'fs';
 import path from 'path';
 import PlusFeasibility from './PlusFeasibility';
+import candidateFixture from './plusCandidateScreen.fixture.json';
 import {fictionalPlusForm,plusRequest,readPlusResponse,emptyPlusForm} from './plusFeasibilityModel';
 import {readFile} from './dossierModel';
 
@@ -67,9 +68,13 @@ test('empty form does not fetch; fictional example explicit evaluation shows pla
  const create=jest.fn(()=> 'blob:plus-test'),revoke=jest.fn();
  Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});
  jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(true);
+ const ack=within(result).getByRole('checkbox',{name:/Confirmo que guardé el JSON exacto/});expect(ack.disabled).toBe(true);
  fireEvent.click(within(result).getByRole('button',{name:'Descargar informe JSON exacto'}));
  const blob=create.mock.calls[0][0];const bytes=await readFile(blob);
  expect(Buffer.from(bytes).toString('utf8')).toBe(raw('ready'));
+ expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(true);
+ fireEvent.click(ack);expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(false);
  fireEvent.click(within(result).getByRole('button',{name:'Preparar proyecto'}));
  expect(JSON.parse(screen.getByTestId('destination').textContent)).toEqual({plusDraft:{schema:'edivetra-plus-project-draft/v1',name:'Strip center ficticio',code:'',report_sha256:SHA(raw('ready')),source_status:'synthetic'}});
 });
@@ -156,4 +161,37 @@ test('actual Python decimal edge-case corpus remains verified',async()=>{
   try{expect((await readPlusResponse(response(report),JSON.parse(request),SHA(request))).rawSha).toBe(SHA(report));}
   catch(e){throw new Error(name+': '+e.message);}
  }
+});
+
+test('candidate facts remain declared comparisons and never populate geometry or costs, reset on identity edits',async()=>{
+ global.fetch=jest.fn(async()=>response(candidateFixture.screen));setup();
+ fireEvent.click(screen.getByRole('button',{name:/Cargar 3 ejemplos sintéticos/}));
+ fireEvent.click(screen.getByRole('button',{name:'Comparar candidatos declarados'}));
+ const choose=await screen.findAllByRole('button',{name:'Evaluar escenario de este sitio'});
+ fireEvent.click(choose[0]);
+ expect(screen.getByText('Referencia del candidato elegido · comparación manual')).toBeTruthy();
+ expect(screen.getByText('950 m²')).toBeTruthy();
+ expect(screen.getByLabelText(/Ancho del rectángulo supuesto/).value).toBe('');
+ expect(screen.getByLabelText(/Costo terreno supuesto.*1/).value).toBe('');
+ fireEvent.change(screen.getByLabelText(/Ancho del rectángulo supuesto/),{target:{value:'20'}});
+ fireEvent.change(screen.getByLabelText(/Fondo del rectángulo supuesto/),{target:{value:'30'}});
+ expect(screen.getByText('600 m²')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText(/Nombre del escenario/),{target:{value:'Otra identidad'}});
+ expect(screen.queryByText('Referencia del candidato elegido · comparación manual')).toBeNull();
+ expect(global.fetch).toHaveBeenCalledTimes(1);
+ fireEvent.click(choose[0]);expect(screen.getByText('Referencia del candidato elegido · comparación manual')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Superficie m² 1'),{target:{value:'999'}});
+ expect(screen.queryByText('Referencia del candidato elegido · comparación manual')).toBeNull();
+});
+test('new evaluation of the same bytes never inherits download or acknowledgment',async()=>{
+ global.fetch=jest.fn(async()=>response(raw('ready')));setup();demo();evaluate();
+ let result=await screen.findByRole('region',{name:'Resultado del escenario'});
+ Object.defineProperty(URL,'createObjectURL',{configurable:true,value:jest.fn(()=> 'blob:plus-test')});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:jest.fn()});
+ jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ fireEvent.click(within(result).getByRole('button',{name:'Descargar informe JSON exacto'}));
+ fireEvent.click(within(result).getByRole('checkbox',{name:/Confirmo que guardé el JSON exacto/}));
+ expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(false);
+ evaluate();result=await screen.findByRole('region',{name:'Resultado del escenario'});
+ expect(within(result).getByRole('button',{name:'Preparar proyecto'}).disabled).toBe(true);
+ expect(within(result).getByRole('checkbox',{name:/Confirmo que guardé el JSON exacto/}).checked).toBe(false);
 });

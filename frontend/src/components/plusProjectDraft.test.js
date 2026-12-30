@@ -26,13 +26,14 @@ test('route state is consumed; navigation never creates, opening form does not c
  await waitFor(()=>expect(screen.getByTestId('state').textContent).toBe('null'));
  expect(readLocalWorkspace().projects).toHaveLength(0);
  fireEvent.click(within(banner).getByRole('button',{name:'Abrir formulario de nuevo proyecto Plus'}));
- const dialog=screen.getByRole('dialog');expect(within(dialog).getByLabelText('Nombre del proyecto').value).toBe(draft.name);
+ const dialog=screen.getByRole('dialog');expect(within(dialog).getByLabelText('Nombre del proyecto').value).toBe(draft.name);expect(within(dialog).getByLabelText('Plantilla documental inicial').value).toBe('prospect_feasibility');
  expect(readLocalWorkspace().projects).toHaveLength(0);
  fireEvent.click(within(dialog).getByRole('button',{name:'Crear proyecto'}));
  await screen.findByRole('heading',{name:draft.name});
  await waitFor(()=>expect(readLocalWorkspace().projects).toHaveLength(1));
  const [d]=readLocalWorkspace().projects;expect(d.project.name).toBe(draft.name);
- const item=d.items.find(i=>i.custom);expect(item.status).toBe('missing');expect(item.evidence).toEqual([]);
+ expect(d.project.template).toBe('prospect_feasibility');expect(d.items).toHaveLength(5);expect(d.items.every(i=>i.status==='missing'&&i.applicabilityDecision===null&&!i.evidence.length&&!i.review&&!i.submission)).toBe(true);
+ const item=d.items.find(i=>i.id==='prospect_report');expect(item.status).toBe('missing');expect(item.evidence).toEqual([]);
  expect(item.review).toBeNull();expect(item.submission).toBeNull();expect(item.description).toContain(draft.report_sha256);expect(item.description).toContain('Ejemplo ficticio');
  expect(screen.queryByRole('region',{name:'Borrador experimental Plus'})).toBeNull();
 });

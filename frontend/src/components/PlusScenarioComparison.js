@@ -59,8 +59,14 @@ export default function PlusScenarioComparison({currentResult=null,csvImportId=n
   }catch(err){if(current())setError(err.message);}
   finally{if(pending.current===snapshot){pending.current=null;setBusy(false);}}
  }
+ function downloadSummary(){
+  // This is a summary of the exact frozen verified rows, not the original report bytes.
+  if(!stored.current.length||pending.current)return;
+  const value={schema:'edivetra-plus-frozen-comparison-summary/v1',scope:'Resumen temporal de filas congeladas: no contiene informes originales, no verifica fuentes, no recomienda inversión ni acredita aprobación profesional.',professional_approval:false,investment_recommendation:false,rows:stored.current.map(({csvImportId,...row})=>row)};
+  const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-comparacion-resumen.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+ }
  const duplicate=selection!==''&&entries.some(e=>e.id===currentResult?.rawSha+':'+selection);
- return <Paper variant="outlined" component="section" aria-label="Comparación de escenarios congelados" sx={{p:{xs:1.5,sm:2},minWidth:0}}><Stack spacing={1.5}>
+ return <Paper variant="outlined" component="section" id="plus-comparacion-congelada" aria-label="Comparación de escenarios congelados" sx={{p:{xs:1.5,sm:2},minWidth:0}}><Stack spacing={1.5}>
   <Typography component="h2" variant="h6" fontWeight={700}>Comparar escenarios congelados de distintos sitios · experimental</Typography>
   <Alert severity="info">Sólo conserva temporalmente alternativas elegidas de informes aritméticamente evaluados, hasta seis. Cada columna es una copia de los supuestos del momento; el nombre del sitio no prueba su identidad. No se actualiza al editar un escenario; no hay ranking, recomendación de inversión ni verificación de mercado. Los ficticios siempre van separados. No se guardan ni se transmiten datos desde esta comparación.</Alert>
   <Typography variant="body2">CLP nominales; el rendimiento sobre costo es NOI anual / inversión total, no ROI, TIR ni flujo de caja. Sin deuda, impuestos, plazos, salida ni predicción de ocupación.</Typography>
@@ -73,6 +79,6 @@ export default function PlusScenarioComparison({currentResult=null,csvImportId=n
   <Typography variant="caption">{entries.length} de {MAX_FROZEN_SCENARIOS} alternativas. {!choices.length?'No hay informe actual aritméticamente evaluable.':''}{duplicate?' Esta fila del mismo informe ya está congelada.':''}</Typography>
   {error&&<Alert severity="error">{error}</Alert>}{notice&&<Alert severity="info">{notice}</Alert>}
   {groups.map(([source,label])=><Group key={source} label={label} entries={entries.filter(e=>e.sourceStatus===source)} onRemove={remove}/>)}
-  {entries.length>0&&<Button variant="outlined" onClick={clear}>Vaciar comparación congelada</Button>}
+  {entries.length>0&&<><Typography variant="caption">La comparación desaparece al salir de Plus. El resumen JSON contiene sólo las filas congeladas y referencias SHA-256; no contiene los informes originales. Guarda por separado cada informe exacto que necesites conservar.</Typography><Stack direction={{xs:"column",sm:"row"}} spacing={1}><Button variant="outlined" disabled={busy} onClick={downloadSummary}>Descargar resumen de comparación JSON</Button><Button variant="outlined" onClick={clear}>Vaciar comparación congelada</Button></Stack></>}
  </Stack></Paper>;
 }
