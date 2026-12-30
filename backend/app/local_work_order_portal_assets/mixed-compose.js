@@ -133,7 +133,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
  }
  function addView(){
   if(!inventory||views.length>=8)return;invalidate();const box=legend($('mc-views'),'Vista '+(++uid)),groupView=group(box,'Editar vista '+uid),editor=groupView.body,v={box,key:uid,group:groupView,tagsMap:new Map()};views.push(v);
-  v.id=input(editor,'ID de vista');v.role=input(editor,'Rol declarado (descripción corta)');v.storey=select(editor,'Nivel exacto STEP/GUID',[...inventory.floors.values()].filter(x=>x.eligible_explicit_direct_storey).map(f=>[f.step_id,(f.name||'Sin nombre')+' · STEP '+f.step_id+' · '+f.guid]));
+  v.id=input(editor,'ID de vista');v.role=input(editor,'ID de rol declarado, sin espacios (ej. arquitectura-corte)');v.storey=select(editor,'Nivel exacto STEP/GUID',[...inventory.floors.values()].filter(x=>x.eligible_explicit_direct_storey).map(f=>[f.step_id,(f.name||'Sin nombre')+' · STEP '+f.step_id+' · '+f.guid]));
   v.mode=select(editor,'Tipo de vista',[['section','Corte horizontal'],['projection','Proyección en banda']]);v.z=input(editor,'Plano Z (m)','number',{step:'any'});v.lo=input(editor,'Banda inferior (m)','number',{step:'any'});v.hi=input(editor,'Banda superior (m)','number',{step:'any'});
   const oc=legend(editor,'Ocurrencias primarias explícitas');v.occCount=node('p',{textContent:'Elige un nivel primero.'});oc.append(v.occCount);v.occ=node('div');oc.append(v.occ);v.storey.addEventListener('change',()=>occurrenceList(v));v.occ.addEventListener('change',()=>labelRows(v));
   v.palette=select(editor,'Rol de presentación (no clasifica IFC)',Object.keys(COLORS));v.contextMode=select(editor,'Contexto explícito',[['none','Ningún contexto'],['some','Seleccionar otras vistas']]);v.context=node('div',{hidden:true});editor.append(v.context);v.contextMode.addEventListener('change',()=>{v.context.hidden=v.contextMode.value!=='some';if(v.context.hidden)for(const e of v.context.querySelectorAll('input'))e.checked=false;});
@@ -185,7 +185,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   for(const [i,v] of q.views.entries()){
    const form=views[i];
    if(!tokenId(v.view_id))invalid(form.id,'Usa un ID de vista sin espacios, por ejemplo AR o EQ.');
-   if(!tokenId(v.declared_role))invalid(form.role,'Usa un rol declarado sin espacios, por ejemplo arquitectura-corte.');
+   if(!tokenId(v.declared_role))invalid(form.role,'Usa un ID de rol declarado sin espacios ni tildes (letras, números, punto, guion o guion bajo), por ejemplo arquitectura-corte.');
    if(!sheetId(v.sheet.sheet_id))invalid(form.sheet.sheet_id,'Declara un código de lámina válido sin espacios.');
    if(!sheetId(v.sheet.revision))invalid(form.sheet.revision,'Declara una revisión válida sin espacios.');
    if(!validDate(v.sheet.date))invalid(form.sheet.date,'Fecha de lámina inválida.');

@@ -3,6 +3,7 @@ import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Checkbox,Ch
 import {Link} from 'react-router-dom';
 import {finishMutation} from './awaitMutation';
 import ReceiptAttachmentDialog from './ReceiptAttachmentDialog';
+import NativeProjectHandoffGuide from './NativeProjectHandoffGuide';
 import {useReleaseSession} from './ReleaseSession';
 import RegisterIntake from './RegisterIntake';
 import {approvedRegister} from './registerIntakeModel';
@@ -216,6 +217,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   <Paper variant="outlined" sx={{p:2}}><Stack spacing={1.5}>
    <Typography component="h2" variant="h6" ref={requirementsHeading} tabIndex={-1} sx={{scrollMarginTop:16}}>Requisitos y evidencias</Typography>
    {filters.applicability&&<Alert severity="info" action={<Button color="inherit" size="small" onClick={()=>changeFilter('applicability','')}>Quitar filtro</Button>}>Mostrando requisitos con aplicabilidad pendiente, primero los que tienen evidencia vigente. Sólo es un filtro de consulta.</Alert>}
+   <NativeProjectHandoffGuide/>
    {!readonly&&sessionLedger(dossier)&&<Alert severity="info">Expediente exacto disponible en la sesión de este proyecto. Elige el requisito y su revisión, indica tu nombre declarado, e inspecciona el recibo antes de adjuntarlo como recibido. No se ha asignado automáticamente.</Alert>}
    <Button variant="outlined" disabled={readonly||busy||!namedActor} onClick={()=>setIntake(true)}>Importar requisitos desde registro CSV</Button>
    {!namedActor&&!readonly&&<Typography variant="caption" color="text.secondary">Indica tu nombre declarado para importar requisitos.</Typography>}
@@ -240,7 +242,7 @@ export default function DossierDashboard({dossier,onChange,actor='',onActorChang
   </Stack></AccordionDetails></Accordion>
   {edit&&<ItemDialog key={edit.item?.id||'new'} item={edit.item} open onClose={()=>setEdit(null)} onSave={(values,reason)=>update(d=>edit.item?editItem(d,edit.item.id,values,actor,reason):addItem(d,values,actor))}/>}
   {intake&&<Dialog open onClose={()=>setIntake(false)} fullWidth maxWidth="lg"><DialogTitle>Registro documental externo</DialogTitle><DialogContent><RegisterIntake existingItems={dossier.items} existingHistory={dossier.history} onImport={importRegister}/></DialogContent><DialogActions><Button onClick={()=>setIntake(false)}>Cerrar importación</Button></DialogActions></Dialog>}
-  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} sessionReceipt={receipt.candidate} projectScopeCurrent={receiptProjectCurrent} projectReadOnly={readonly} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
+  {receipt&&<ReceiptAttachmentDialog key={receipt.basis.project.createdAt+'-'+receipt.item.id+'-'+receipt.item.revision} item={receipt.item} project={receipt.basis.project} sessionReceipt={receipt.candidate} projectScopeCurrent={receiptProjectCurrent} projectReadOnly={readonly} onClose={()=>setReceipt(null)} onAttach={attachReceipt}/>}
   {status&&<StatusDialog key={status.item.id+'-'+status.archive+'-'+status.applicabilityOnly} item={status.item} actor={actor} archive={status.archive} applicabilityOnly={status.applicabilityOnly} readOnly={readonly||status.basis!==ref.current} onClose={()=>setStatus(null)} onSave={(target,note,declared)=>{const result=update(d=>target==='archive'?archiveItem(d,status.item.id,declared,note):transition(d,status.item.id,target,declared,note),status.basis,()=>{
     if(!mounted.current||ref.current!==status.basis)throw new Error('El expediente cambió antes del guardado. No se registró la decisión.');
    });if(result&&typeof result.then==='function')return result.then(()=>{if(mounted.current)onActorChange?.(declared);});onActorChange?.(declared);}}/>}

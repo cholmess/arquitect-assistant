@@ -189,7 +189,7 @@ async function bindSelectedDeclaration(report,selected){
  bindNativeDraftDeclaration(report,raw,parsed);
 }
 const STALE_REQUIREMENT="El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual. No se adjuntó el recibo anterior.";
-export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
+export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
  const [agentMode,setAgentMode]=useState(false);
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
  const [source,setSource]=useState(null),[attaching,setAttaching]=useState(false),[attachedOriginal,setAttachedOriginal]=useState(null);
@@ -271,7 +271,8 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
  return <Dialog open onClose={attaching?undefined:close} fullWidth maxWidth="sm">
   <DialogTitle>Inspeccionar y adjuntar recibo</DialogTitle>
   <DialogContent><Stack spacing={1.5} sx={{pt:1}}>
-   <Typography fontWeight={700}>{item.title} · REV {item.revision}</Typography>
+   {project&&<Typography variant="body2" sx={{overflowWrap:'anywhere'}}>Destino elegido: {project.name}{project.code?' · '+project.code:''}</Typography>}
+   <Typography fontWeight={700} sx={{overflowWrap:'anywhere'}}>{item.title} · REV {item.revision}</Typography>
    <Alert severity="info">Selecciona el JSON exportado de Control PDF/DXF, cierre tabular o mixto DXF, Expediente exacto, comparación/borrador/reverificación IFC, recibo de borrador nativo IFC, procedencia/reverificación de CSV literal, replay de control original o paquete archivado, o revisión documental interna. Si viene en un ZIP, descomprime y elige el recibo JSON. También puedes usar Adjuntar evidencia para cualquier otro archivo.</Alert>
    <Typography variant="body2" color="text.secondary">Este paso envía sólo el recibo JSON al motor de inspección aislado (máx. 8 MB); lo compara con el SHA-256 calculado en tu navegador. No se reabren archivos originales ni se autentica una firma o aprobación.</Typography>
    {sessionReceipt&&!attachedOriginal&&<Alert severity="info">Expediente exacto de la sesión de este proyecto: {sessionReceipt.file.name} · SHA-256 {sessionReceipt.sha256}. Elige inspeccionarlo para este requisito; no se adjunta automáticamente.<Button disabled={scopeStale||busy||attaching||!sessionReceipt.isCurrent()} onClick={inspectSession}>Inspeccionar expediente de esta sesión</Button></Alert>}
@@ -288,6 +289,7 @@ export default function ReceiptAttachmentDialog({item,onClose,onAttach,sessionRe
      {r.metrics.map((m,i)=><Box key={i} sx={{p:1,bgcolor:'#f0f5fa',borderRadius:1}}><Typography variant="h6" fontWeight={700}>{m.value}</Typography><Typography variant="caption">{m.label}</Typography></Box>)}
     </Box>
     <Typography variant="body2">{r.scope}</Typography>
+    {r.kind===NATIVE_KIND&&<Alert severity="warning">Comprueba que el borrador corresponde al proyecto, requisito y revisión indicados arriba. Este recibo no verifica esa relación ni relee el ZIP de borradores. Consérvalo junto con el ZIP, el plan y los originales exactos.</Alert>}
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>SHA-256 del archivo seleccionado: {r.file_sha256}</Typography>
     <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Hash interno del recibo ({r.embedded_digest.field}): {r.embedded_digest.sha256}</Typography>
     {r.references.map((x,i)=><Typography key={i} variant="caption" sx={{overflowWrap:'anywhere'}}>{x.label}: {x.sha256}</Typography>)}

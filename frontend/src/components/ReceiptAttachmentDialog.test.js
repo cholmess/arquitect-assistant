@@ -319,7 +319,12 @@ function nativeDraftFixture(schema='declared-ifc-native-literal-tags-receipt/v1'
  response.bytes=new TextEncoder().encode(raw).length;return {raw,response};
 }
 test.each(['drawing-production-work-order-receipt/v1','declared-ifc-native-receipt/v1','declared-ifc-native-literal-tags-receipt/v1'])('native receipt attaches exact metadata only after explicit click %s',async schema=>{
- const {raw,response}=nativeDraftFixture(schema),attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de borrador nativo IFC declarado');expect(attach).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0]).toMatchObject({sha256:SHA(raw),revision:'A'});
+ const {raw,response}=nativeDraftFixture(schema),attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} project={{name:'Proyecto ficticio',code:'EX-01'}} onClose={jest.fn()} onAttach={attach}/>);
+ expect(screen.getByText('Destino elegido: Proyecto ficticio · EX-01')).toBeTruthy();
+ expect(screen.getByText('Registro de documentos · REV A')).toBeTruthy();
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de borrador nativo IFC declarado');
+ expect(screen.getByText(/Este recibo no verifica esa relación ni relee el ZIP de borradores/)).toBeTruthy();
+ expect(attach).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach.mock.calls[0][0]).toMatchObject({sha256:SHA(raw),revision:'A'});
 });
 test.each([r=>{r.metrics[3].value=2;},r=>{r.references[1].sha256='5'.repeat(64);},r=>{r.scope='Visible / approved';},r=>{r.embedded_digest.sha256='5'.repeat(64);},r=>{r.kind='release_ledger';r.declared_status='human_drawing_review_required';}])('native receipt refuses altered summary even with exact selected raw hash',async mutate=>{
  const {raw,response}=nativeDraftFixture(),attach=jest.fn();mutate(response);global.fetch=jest.fn(async()=>({ok:true,json:async()=>response}));render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/La respuesta no coincide con el recibo exacto de borrador nativo/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();

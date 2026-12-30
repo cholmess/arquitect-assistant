@@ -79,7 +79,7 @@ def run():
             project.get_by_label('Declaro marco SI común sin transformar coordenadas').check();project.get_by_label('Formato de papel').select_option('A3');project.get_by_label('Escala 1:n').select_option('50')
             for j,(vid,role,mode,palette,sheet,selected) in enumerate([('AR','architecture-cut','section','arquitectura','TRAIN-A01',[idx['wall']]),('EQ','equipment-projection','projection','otra','TRAIN-E01',idx['equipment'])]):
                 btn('Añadir vista explícita').click();v=page.locator('#mc-views > fieldset').nth(j)
-                for k,value in [('ID de vista',vid),('Rol declarado (descripción corta)',role),('Plano Z (m)','1.2'),('Banda inferior (m)','0'),('Banda superior (m)','3' if j==0 else '1.2'),('Alias de nivel de lámina','Training Level'),('Código de lámina',sheet),('Título de lámina','Training wall cut' if j==0 else 'Training objects projection'),('Revisión de lámina','DEMO-R0'),('Fecha de lámina','2000-01-01'),('Preparado por','Training operator')]:v.get_by_label(k,exact=True).fill(value)
+                for k,value in [('ID de vista',vid),('ID de rol declarado, sin espacios (ej. arquitectura-corte)',role),('Plano Z (m)','1.2'),('Banda inferior (m)','0'),('Banda superior (m)','3' if j==0 else '1.2'),('Alias de nivel de lámina','Training Level'),('Código de lámina',sheet),('Título de lámina','Training wall cut' if j==0 else 'Training objects projection'),('Revisión de lámina','DEMO-R0'),('Fecha de lámina','2000-01-01'),('Preparado por','Training operator')]:v.get_by_label(k,exact=True).fill(value)
                 v.get_by_label('Nivel exacto STEP/GUID').select_option(str(idx['storey']['step_id']));v.get_by_label('Tipo de vista').select_option(mode)
                 for x in selected:v.locator('input[type=checkbox][value="'+str(x['step_id'])+'"]').check()
                 v.get_by_label('Rol de presentación (no clasifica IFC)').select_option(palette)
@@ -123,6 +123,11 @@ def run():
             expect(ar.get_by_label('Título de lámina',exact=True)).to_be_focused()
             assert len([url for url in urls if url.endswith('/mixed-compose-preview')])==before
             ar.get_by_label('Título de lámina',exact=True).fill('Training wall cut')
+            role_input=ar.get_by_label('ID de rol declarado, sin espacios (ej. arquitectura-corte)',exact=True)
+            role_input.fill('Corte de arquitectura');btn('Revisar candidata de vistas mixtas').click()
+            expect(page.locator('#mc-error')).to_contain_text('ID de rol declarado sin espacios')
+            expect(role_input).to_be_focused();assert len([url for url in urls if url.endswith('/mixed-compose-preview')])==before
+            role_input.fill('architecture-cut')
             ar.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();assert not ar_group.evaluate('e=>e.open')
             expect(ar_group.locator('summary')).to_be_focused()
             eqv.get_by_role('button',name='Contraer edición de esta vista',exact=True).click();expect(eq_group.locator('summary')).to_contain_text('EQ · 2 ocurrencias')
