@@ -9,6 +9,7 @@ import PlusHistoricalAerial from './PlusHistoricalAerial';
 import PlusRetailLayout from './PlusRetailLayout';
 import PlusRasterContext from './PlusRasterContext';
 import PlusScenarioComparison from './PlusScenarioComparison';
+import PlusPolygonScenario from './PlusPolygonScenario';
 import './PlusFeasibility.css';
 
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
@@ -211,6 +212,7 @@ export default function PlusFeasibility(){
   <Alert severity="warning">Piloto independiente del flujo de producción de planos. No descubre terrenos ni consulta mapas en vivo, precios, demanda, ventas, CIP o normativa. La imagen aérea histórica de referencia no corresponde a candidatos ni acredita condiciones actuales. La comparación usa solo candidatos declarados; las muestras censal y de nodos de Metro son referencias independientes y limitadas. No valida disponibilidad, rentabilidad, cumplimiento ni factibilidad profesional. Los datos son explícitos; no se guardan en el navegador ni se consultan servicios externos desde este formulario.</Alert>
   <PlusCandidateScreen onChoose={chooseSite} onWithdrawImported={withdrawImported}/>
   <Paper component="section" variant="outlined" sx={{p:{xs:1.5,sm:2}}}><PlusHistoricalAerial/></Paper>
+  <PlusPolygonScenario/>
   {source&&<Alert severity={source==='synthetic'?'warning':'info'}>{sourceLabel(source)}. {source==='synthetic'?'Los cambios a este formulario siguen siendo ficticios. Cambiar a datos declarados reinicia los campos.':'Documenta el origen y mantén como desconocido lo que no hayas confirmado.'}</Alert>}
   {notice&&<Alert severity="info">{notice}</Alert>}
   <Box id="plus-site-form" component="form" onSubmit={evaluate} noValidate>
