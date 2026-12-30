@@ -12,7 +12,7 @@ const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x!==null&&typeo
 const int=(n,max=2147483647)=>Number.isSafeInteger(n)&&n>=0&&n<=max,step=n=>int(n)&&n>0,guid=x=>typeof x==='string'&&/^[0-9A-Za-z_$]{22}$/.test(x),text=(x,n=250)=>typeof x==='string'&&x.length>0&&x.length<=n&&x.trim()===x&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x),handle=x=>typeof x==='string'&&/^[a-fA-F0-9]{1,16}$/.test(x);
 const plain=(x,n=250)=>text(x,n)&&!/(?:firm[aa]|signatur|signed|aprob|approv|certific|timbre|sello|seal|revisad[oa]|reviewed|checked|verificad[oa]|verified|autorizad[oa]|authorized|vistobueno|visto[ _-]+bueno)/i.test(x);
 const tuple=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e7),TOKEN=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/,CODE=/^[A-Za-z0-9_.-]{1,48}$/;
-const integerKeys=new Set(['bytes','step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','selected','emitted','selected_omitted','unselected','triangles','selected_iterator_count','opening_elements_excluded','nonopening_elements','segment_count','mesh_triangles','coplanar_faces_skipped','element_occurrences','source_tagged_segments','verified_sheets','verified_artifacts','line_occurrences','original_entities_verified','editable_attributes','selected_geometry','selected_labels','selected_fields','omitted_unselected_text','omitted_unbound_fields','scale']);
+const integerKeys=new Set(['bytes','step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','selected','emitted','selected_omitted','unselected','triangles','selected_iterator_count','opening_elements_excluded','nonopening_elements','segment_count','mesh_triangles','coplanar_faces_skipped','element_occurrences','source_tagged_segments','verified_sheets','verified_artifacts','line_occurrences','original_entities_verified','editable_attributes','selected_geometry','selected_labels','selected_fields','omitted_unselected_text','omitted_unbound_fields','scale','hop_index']);
 // Exact canonical lexical Python JSON, including float tokens. No lossy
 // stringify of returned plan/digest fields, no duplicate keys or extra data.
 function parse(raw){
@@ -154,7 +154,7 @@ function renderCount(){
 }
 $('storey').addEventListener('change',()=>{invalidate();selected.clear();page=0;$('filter').value='';renderSelection();});
 $('filter').addEventListener('input',()=>{page=0;renderSelection();});$('prev-page').addEventListener('click',()=>{page--;renderSelection();});$('next-page').addEventListener('click',()=>{page++;renderSelection();});
-const TRANSFER_REQUEST='large-selected-ifc-selection-transfer-request/v1',TRANSFER_REPORT='large-selected-ifc-selection-transfer-worklist/v1';
+const TRANSFER_REQUEST='large-selected-ifc-selection-transfer-request/v1',TRANSFER_REPORT='large-selected-ifc-selection-transfer-worklist/v2';
 const TRANSFER_LIMITATIONS=[
  'Supplied canonical inventory records and prior declaration only. Original IFC bytes were not reread or authenticated; hashes bind supplied records, not source truth.',
  'Candidate requires a unique exact GUID/class and authored storey and membership ancestry. Source-local STEP may differ; GUID continuity is not proof of object equivalence.',
@@ -184,7 +184,7 @@ function transferControls(){
 function clearTransferResult(){
  transferReport=null;transferChoices.clear();transferPage=0;show('transfer-result',false);$('transfer-confirm').checked=false;
  for(const id of ['transfer-status','transfer-summary','transfer-json','transfer-count','transfer-page'])$(id).textContent='';
- $('transfer-rows').replaceChildren();
+ $('transfer-rows').replaceChildren();$('transfer-ancestry-differences').replaceChildren();show('transfer-ancestry',false);
 }
 function clearTransferSelection(){
  clearTransferResult();transferPermission=false;priorInventoryFile=null;priorDeclarationFile=null;$('transfer-permission').checked=false;$('transfer-inventory').value='';$('transfer-declaration').value='';
@@ -284,7 +284,25 @@ function declaredPrior(d,old,evidence){
 function expectedTransfer(old,dec,newInv,currentRef){
  const a=transferEvidence(old),b=transferEvidence(newInv),prior=declaredPrior(dec,old,a),oldSt=dec.view.storey,st=newInv.storeys.get(currentRef.step_id);
  check(st?.eligible_explicit_storey&&eq(ref(st),currentRef)&&b.unique(currentRef.guid),'Nivel actual declarado no único.');
+ const priorChain=old.storeys.get(oldSt.step_id).terminal_storey_guard.aggregation_chain,currentChain=st.terminal_storey_guard.aggregation_chain;
+ check(priorChain.every(h=>Object.values(h).every(n=>a.unique(n.guid)))&&currentChain.every(h=>Object.values(h).every(n=>b.unique(n.guid))),'Ascendencia terminal elegida ambigua.');
  const sameTerminal=eq(a.terminal.get(oldSt.step_id),b.terminal.get(currentRef.step_id)),counts={},rows=[];
+ let storey_ancestry_abstention=null;
+ if(currentRef.guid===oldSt.guid&&!sameTerminal){
+  const differences=[];
+  for(let hop_index=0;hop_index<Math.max(priorChain.length,currentChain.length);hop_index++){
+   const x=priorChain[hop_index],y=currentChain[hop_index];let categories=[];
+   if(!y)categories=['prior_hop_not_observed_at_current_index'];
+   else if(!x)categories=['current_hop_not_observed_at_prior_index'];
+   else for(const k of ['child','aggregation_relationship','parent']){
+    if(x[k].guid!==y[k].guid)categories.push(k+'_guid_changed');
+    if(k!=='aggregation_relationship'&&x[k].type!==y[k].type)categories.push(k+'_class_changed');
+   }
+   if(categories.length)differences.push({hop_index,categories});
+  }
+  check(differences.length>0,'Abstención sin diferencia literal de ascendencia.');
+  storey_ancestry_abstention={schema:'large-selected-ifc-authored-storey-ancestry-abstention/v1',comparison:'ordered_hops_from_storey_no_equivalence',prior_chain:priorChain,current_chain:currentChain,differences};
+ }
  for(const p of prior){
   const matches=b.byGuid.get(p.guid)||[],r=matches[0],row={prior_occurrence:{...member(p),storey:p.storey,space:p.space},current_candidate:null,individual_confirmation_required:true};let status;
   if(currentRef.guid!==oldSt.guid)status='chosen_storey_guid_differs';
@@ -298,7 +316,7 @@ function expectedTransfer(old,dec,newInv,currentRef){
   else{status='candidate_requires_individual_review';row.current_candidate={...member(r),storey:r.storey,space:r.space,containment_relationship:r.containment_relationship};row.containment_relationship_guid_changed=p.containment_relationship.guid!==r.containment_relationship.guid;}
   row.status=status;rows.push(row);counts[status]=(counts[status]||0)+1;
  }
- return {rows,counts};
+ return {rows,counts,storey_ancestry_abstention};
 }
 async function authorizedRecord(f,cap,current){
  check(current()&&f instanceof File&&f.size>0&&f.size<=cap&&/\.json$/i.test(f.name)&&(!f.type||f.type==='application/json'),'Registro JSON vacío, formato no admitido o fuera del límite.');
@@ -306,8 +324,29 @@ async function authorizedRecord(f,cap,current){
 }
 async function validateTransferResponse(raw,expected,old,dec,inv,currentRef,inputs){
  const p=parse(raw),r=p.value;
- check(keys(r,['schema','status','inputs','prior_source_record','current_source_record','prior_storey','current_storey','rows','counts','original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval','limitations','report_sha256'])&&r.schema===TRANSFER_REPORT&&r.status==='individual_candidate_review_required'&&eq(r.inputs,inputs)&&eq(r.prior_source_record,old.value.source)&&eq(r.current_source_record,inv.value.source)&&eq(r.prior_storey,dec.view.storey)&&eq(r.current_storey,currentRef)&&eq(r.rows,expected.rows)&&eq(r.counts,expected.counts)&&['original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval'].every(k=>r[k]===false)&&eq(r.limitations,TRANSFER_LIMITATIONS)&&await self(p,'report_sha256'),'Informe de candidatas no reproduce los registros, ámbito, filas o límites exactos.');
+ check(keys(r,['schema','status','inputs','prior_source_record','current_source_record','prior_storey','current_storey','storey_ancestry_abstention','rows','counts','original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval','limitations','report_sha256'])&&r.schema===TRANSFER_REPORT&&r.status==='individual_candidate_review_required'&&eq(r.inputs,inputs)&&eq(r.prior_source_record,old.value.source)&&eq(r.current_source_record,inv.value.source)&&eq(r.prior_storey,dec.view.storey)&&eq(r.current_storey,currentRef)&&eq(r.storey_ancestry_abstention,expected.storey_ancestry_abstention)&&eq(r.rows,expected.rows)&&eq(r.counts,expected.counts)&&['original_sources_reread','selection_created','geometry_compared','alignment_verified','professional_approval'].every(k=>r[k]===false)&&eq(r.limitations,TRANSFER_LIMITATIONS)&&await self(p,'report_sha256'),'Informe de candidatas no reproduce los registros, ámbito, filas o límites exactos.');
  return p;
+}
+const ANCESTRY_REASONS={
+ child_guid_changed:'Cambió el GUID del hijo escrito',child_class_changed:'Cambió la clase del hijo escrito',
+ aggregation_relationship_guid_changed:'Cambió el GUID de la relación de agregación',
+ parent_guid_changed:'Cambió el GUID del padre escrito',parent_class_changed:'Cambió la clase del padre escrito',
+ prior_hop_not_observed_at_current_index:'Salto anterior no observado en este índice actual',
+ current_hop_not_observed_at_prior_index:'Salto actual no observado en este índice anterior'
+};
+function renderAncestryWitness(witness){
+ const container=$('transfer-ancestry-differences');container.replaceChildren();show('transfer-ancestry',!!witness);
+ if(!witness)return;
+ const describe=hop=>hop?['Hijo '+hop.child.type+' · '+hop.child.guid,'Relación '+hop.aggregation_relationship.type+' · '+hop.aggregation_relationship.guid,'Padre '+hop.parent.type+' · '+hop.parent.guid].join(' / '):'No observado en este índice';
+ for(const row of witness.differences){
+  const block=document.createElement('div');block.className='occurrence';
+  const heading=document.createElement('strong');heading.textContent='Salto '+(row.hop_index+1)+' desde el nivel';block.append(heading);
+  const reason=document.createElement('p');reason.textContent=row.categories.map(k=>ANCESTRY_REASONS[k]).join(' · ');block.append(reason);
+  for(const [label,hop] of [['Anterior',witness.prior_chain[row.hop_index]],['Actual',witness.current_chain[row.hop_index]]]){
+   const text=document.createElement('p');text.textContent=label+': '+describe(hop);block.append(text);
+  }
+  container.append(block);
+ }
 }
 function renderTransferRows(){
  const p=transferReport;if(!p)return;const rows=p.value.rows,size=50;
@@ -353,7 +392,7 @@ $('transfer-run').addEventListener('click',()=>{
   const checked=await validateTransferResponse(res.raw,expected,old,dec,inv,st,inputs);check(still());
   transferReport={...checked,inventory:inv,currentStorey:st};show('transfer-result',true);
   $('transfer-summary').textContent='Registro anterior '+old.value.source.name+' · SHA '+old.value.source.sha256+' / actual '+inv.value.source.name+' · SHA '+inv.value.source.sha256+' · '+checked.value.rows.length+' filas · '+(checked.value.counts.candidate_requires_individual_review||0)+' candidatas que requieren revisión y selección explícita.';
-  $('transfer-json').textContent=checked.text;$('transfer-status').textContent='Informe de registros exacto; no se ha cambiado ninguna selección ni generado declaración o plan.';renderTransferRows();
+  renderAncestryWitness(checked.value.storey_ancestry_abstention);$('transfer-json').textContent=checked.text;$('transfer-status').textContent='Informe de registros exacto; no se ha cambiado ninguna selección ni generado declaración o plan.';renderTransferRows();
  });
 });
 $('transfer-apply').addEventListener('click',()=>{

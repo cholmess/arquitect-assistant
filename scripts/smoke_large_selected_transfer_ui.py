@@ -24,7 +24,7 @@ from app.core import large_selected_ifc_native as native
 from app.core import large_selected_ifc_selection_transfer as transfer
 from test_declared_ifc_views import fixture
 from test_large_selected_ifc_views import choice
-from test_large_selected_ifc_selection_transfer import renumber
+from test_large_selected_ifc_selection_transfer import renumber, _authored_hierarchy
 from smoke_large_selected_portal_ui import neutral_template
 
 
@@ -48,6 +48,12 @@ def run():
     mb.by_id(hb["step_id"]).GlobalId=wb["guid"]
     ifcopenshell.api.run("spatial.assign_container",mb,products=[mb.by_id(gb["step_id"])],relating_structure=mb.by_id(fb["step_id"]))
     updatedb=mb.to_string().encode()
+    # Exact same occurrence/storey GUIDs, distinct authored hierarchy IDs.
+    mc,oldc,decc,fc,*_=_authored_hierarchy()
+    for hop in next(x for x in json.loads(oldc)["storeys"] if x["guid"]==fc["guid"])["terminal_storey_guard"]["aggregation_chain"]:
+        for k in ("parent","aggregation_relationship"):
+            mc.by_id(hop[k]["step_id"]).GlobalId=ifcopenshell.guid.new()
+    updatedc=mc.to_string().encode()
     template=neutral_template();token=secrets.token_urlsafe(32)
     sock=socket.socket();sock.bind(("127.0.0.1",0));sock.listen(128);port=sock.getsockname()[1];base=f"http://127.0.0.1:{port}"
     app=portal.create_app(hashlib.sha256(token.encode()).hexdigest(),port=port)
@@ -61,6 +67,8 @@ def run():
         with tempfile.TemporaryDirectory() as td,sync_playwright() as pw:
             d=Path(td);cur=d/"current.ifc";curb=d/"current-b.ifc";paper=d/"paper.dxf";pa=d/"prior_inventory.json";pd=d/"prior_declaration.json";pab=d/"prior_inventory_b.json";pdb=d/"prior_declaration_b.json"
             for p,b in [(cur,updated),(curb,updatedb),(paper,template),(pa,old),(pd,dec),(pab,oldb),(pdb,decb)]:p.write_bytes(b)
+            curc=d/"current-c.ifc";pac=d/"prior_inventory_c.json";pdc=d/"prior_declaration_c.json"
+            for p,b in [(curc,updatedc),(pac,oldc),(pdc,decc)]:p.write_bytes(b)
             opts={"headless":True}
             if os.environ.get("CHROMIUM_PATH"):opts["executable_path"]=os.environ["CHROMIUM_PATH"]
             browser=pw.chromium.launch(**opts);context=browser.new_context(viewport={"width":390,"height":844},accept_downloads=True)
@@ -169,10 +177,35 @@ def run():
             assert page.evaluate("()=>typeof window.releasePriorRead==='function'")
             before=list(posts);page.locator("#transfer-permission").uncheck();page.evaluate("()=>{window.releasePriorRead();delete File.prototype.arrayBuffer}")
             page.wait_for_timeout(300);assert posts==before and page.locator("#transfer-result").is_hidden() and page.locator("#transfer-apply").is_disabled()
+            page.locator("#forget").click();load(curc,fc);select_records(pac,pdc)
+            abstained=query();witness=abstained["storey_ancestry_abstention"]
+            assert abstained["schema"]==transfer.REPORT and abstained["counts"]=={"authored_storey_ancestry_changed":2}
+            assert [hop["parent"]["type"] for hop in witness["prior_chain"]]==["IfcBuilding","IfcSite","IfcProject"]
+            assert witness["differences"][0]["categories"]==["aggregation_relationship_guid_changed","parent_guid_changed"]
+            assert page.locator("#transfer-rows input").count()==0 and page.locator("#transfer-apply").is_disabled()
+            assert page.locator("#transfer-ancestry").is_visible()
+            visible=page.locator("#transfer-ancestry-differences").inner_text()
+            assert "Cambió el GUID de la relación de agregación" in visible and "Cambió el GUID del padre escrito" in visible
+            assert witness["prior_chain"][0]["parent"]["guid"] in visible and witness["current_chain"][0]["parent"]["guid"] in visible
+            # Coherent forged/resealed explanatory data is not accepted just
+            # because all row statuses and report digest still match.
+            for variant in ("wrong_parent","wrong_categories","wrong_step","missing_witness","legacy_v1"):
+                forged=copy.deepcopy(abstained)
+                if variant=="wrong_parent":forged["storey_ancestry_abstention"]["current_chain"][0]["parent"]["guid"]="0"*22
+                elif variant=="wrong_categories":forged["storey_ancestry_abstention"]["differences"][0]["categories"]=["parent_guid_changed"]
+                elif variant=="wrong_step":forged["storey_ancestry_abstention"]["prior_chain"][0]["child"]["step_id"]+=1
+                elif variant=="missing_witness":forged["storey_ancestry_abstention"]=None
+                else:
+                    forged["schema"]="large-selected-ifc-selection-transfer-worklist/v1";del forged["storey_ancestry_abstention"]
+                forged["report_sha256"]=views.proposal_id({k:v for k,v in forged.items() if k!="report_sha256"})
+                page.route(base+"/selection-transfer",lambda route:route.fulfill(status=200,content_type="application/json",body=views.work.canonical(forged)))
+                query(False);page.unroute(base+"/selection-transfer")
+                assert page.locator("#transfer-apply").is_disabled() and "0 seleccionadas" in page.locator("#selection-count").inner_text()
+                assert page.locator("#transfer-ancestry").is_hidden() and page.locator("#transfer-ancestry-differences").inner_text()==""
             assert page.evaluate("()=>localStorage.length===0") and page.evaluate("()=>document.documentElement.scrollWidth<=innerWidth+1")
             assert not external and not errors,(external,errors)
             browser.close()
-        print("PASS: real synthetic STEP-renumber/class/missing and duplicate/space transfer; explicit individual selection, fresh current-source plan only, forged/stale reject, no auto execute/storage")
+        print("PASS: real synthetic STEP-renumber/class/missing and duplicate/space transfer; explicit individual selection, fresh current-source plan only, forged/stale reject, actual hierarchy abstention + 5 resealed witness/legacy refusals, no auto execute/storage")
     finally:
         server.should_exit=True;worker.join(timeout=10);sock.close()
 

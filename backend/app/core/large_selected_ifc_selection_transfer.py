@@ -7,7 +7,8 @@ work=views.work
 require=work.require
 proposal_id=views.proposal_id
 REQUEST="large-selected-ifc-selection-transfer-request/v1"
-REPORT="large-selected-ifc-selection-transfer-worklist/v1"
+REPORT="large-selected-ifc-selection-transfer-worklist/v2"
+ANCESTRY_ABSTENTION="large-selected-ifc-authored-storey-ancestry-abstention/v1"
 MAX_REQUEST=4096
 MAX_REPORT=4*1024**2
 LIMITATIONS=[
@@ -175,6 +176,31 @@ def _scope(r,spaces):
             (r["space"]["guid"],spaces[r["space"]["step_id"]][1]))
 
 
+
+def _ancestry_abstention(prior_chain,current_chain):
+    """Explain already validated ordered terminal chains, never match ancestors.
+
+    STEP renumbering is not a semantic difference. A missing index is not an
+    asserted removed/created node. One bounded witness, independent of row count.
+    """
+    differences=[]
+    for index in range(max(len(prior_chain),len(current_chain))):
+        if index>=len(current_chain):
+            cats=["prior_hop_not_observed_at_current_index"]
+        elif index>=len(prior_chain):
+            cats=["current_hop_not_observed_at_prior_index"]
+        else:
+            a,b=prior_chain[index],current_chain[index];cats=[]
+            for key,label in (("child","child"),("aggregation_relationship","aggregation_relationship"),("parent","parent")):
+                if a[key]["guid"]!=b[key]["guid"]:cats.append(label+"_guid_changed")
+                # Both relationship nodes were already validated as IfcRelAggregates.
+                if key!="aggregation_relationship" and a[key]["type"]!=b[key]["type"]:cats.append(label+"_class_changed")
+        if cats:differences.append({"hop_index":index,"categories":cats})
+    require(bool(differences),"Ancestry abstention requires an actual semantic chain difference.")
+    return {"schema":ANCESTRY_ABSTENTION,"comparison":"ordered_hops_from_storey_no_equivalence",
+            "prior_chain":prior_chain,"current_chain":current_chain,"differences":differences}
+
+
 def transfer(prior_inventory_raw,prior_declaration_raw,current_inventory_raw,request_raw):
     """Return bounded candidate worklist only; no original source or geometry read."""
     require(all(isinstance(raw,bytes) and 0<len(raw)<=cap for raw,cap in (
@@ -198,7 +224,10 @@ def transfer(prior_inventory_raw,prior_declaration_raw,current_inventory_raw,req
                 "Explicit current authored eligible storey must be unique.")
         prior_terminal=of[prior_storey["step_id"]]["terminal_storey_guard"]["aggregation_chain"]
         current_terminal=nf[current_storey["step_id"]]["terminal_storey_guard"]["aggregation_chain"]
+        require(all(len(guids[node["guid"]])==1 for chain,guids in ((prior_terminal,og),(current_terminal,ng))
+                    for hop in chain for node in hop.values()),"Chosen authored terminal ancestry is ambiguous.")
         same_terminal=_chain(prior_terminal,{**prior_storey,"type":"IfcBuildingStorey"})==_chain(current_terminal,{**current_storey,"type":"IfcBuildingStorey"})
+        witness=None if same_terminal or current_storey["guid"]!=prior_storey["guid"] else _ancestry_abstention(prior_terminal,current_terminal)
         rows=[]
         for p in sorted(selected.values(),key=lambda x:x["step_id"]):
             g=p["guid"];matches=ni.get(g,[])
@@ -226,7 +255,7 @@ def transfer(prior_inventory_raw,prior_declaration_raw,current_inventory_raw,req
         "prior_inventory":work.ident(prior_inventory_raw),"prior_declaration":work.ident(prior_declaration_raw),
         "current_inventory":work.ident(current_inventory_raw),"request":work.ident(request_raw)},
         "prior_source_record":old["source"],"current_source_record":new["source"],"prior_storey":prior_storey,
-        "current_storey":current_storey,"rows":rows,"counts":dict(sorted(Counter(r["status"] for r in rows).items())),
+        "current_storey":current_storey,"storey_ancestry_abstention":witness,"rows":rows,"counts":dict(sorted(Counter(r["status"] for r in rows).items())),
         "original_sources_reread":False,"selection_created":False,"geometry_compared":False,"alignment_verified":False,
         "professional_approval":False,"limitations":LIMITATIONS}
     report["report_sha256"]=proposal_id(report)

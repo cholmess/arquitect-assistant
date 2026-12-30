@@ -67,7 +67,7 @@ function reseal(text){
 }
 test('rehashed false authority, wrong request, exact geometry and duplicate/raw digest faults fail closed',async()=>{
  const q=request('ready'),s=raw('ready'),h=sha(raw('ready',true));
- for(const [a,b] of [['"professional_approval":false','"professional_approval":true'],['"site_geometry_georeferenced":false','"site_geometry_georeferenced":true'],['"proposed_gross":"2448000000"','"proposed_gross":"2448000001"'],[/"request_sha256":"[a-f0-9]{64}"/,'"request_sha256":"'+'a'.repeat(64)+'"']]){
+ for(const [a,b] of [['"professional_approval":false','"professional_approval":true'],['"site_geometry_georeferenced":false','"site_geometry_georeferenced":true'],['"proposed_gross":"2448000000"','"proposed_gross":"2448000001"'],['"accepted_footprint":[[8.0,8.0]','"accepted_footprint":[[8.0000000000000001,8.0]'],[/"request_sha256":"[a-f0-9]{64}"/,'"request_sha256":"'+'a'.repeat(64)+'"']]){
   const changed=s.replace(a,b);expect(changed).not.toBe(s);await expect(readPolygonResponse(response(reseal(changed)),q,h)).rejects.toThrow();
  }
  await expect(readPolygonResponse(response(s,'a'.repeat(64)),q,h)).rejects.toThrow();
@@ -95,4 +95,13 @@ test('held request after edit or cancellation and 404 remain no result',async()=
  let resolve;global.fetch=jest.fn(()=>new Promise(r=>{resolve=r;}));render(<PlusPolygonScenario/>);open();example();evaluate();await waitFor(()=>expect(resolve).toBeDefined());
  fireEvent.change(screen.getByLabelText(/Retiro\ uniforme\ declarado\ \(m\)/),{target:{value:'6'}});await act(async()=>resolve(response(raw('ready'))));expect(screen.queryByRole('region',{name:'Resultado poligonal verificado'})).toBeNull();
  global.fetch=jest.fn(async()=>({ok:false,status:404}));evaluate();await screen.findByText(/no está habilitado/);
+});
+
+test('collapsed standalone scenario registers no competing fields or requests and keeps unsubmitted local draft only upon reopening',()=>{
+ global.fetch=jest.fn();render(<PlusPolygonScenario/>);
+ expect(screen.queryByLabelText(/Nombre del escenario poligonal/)).toBeNull();
+ open();expect(screen.getByLabelText(/Nombre del escenario poligonal/).value).toBe('');
+ example();const label=screen.getByLabelText(/Nombre del escenario poligonal/).value;
+ open();expect(screen.queryByLabelText(/Nombre del escenario poligonal/)).toBeNull();
+ open();expect(screen.getByLabelText(/Nombre del escenario poligonal/).value).toBe(label);expect(global.fetch).not.toHaveBeenCalled();
 });

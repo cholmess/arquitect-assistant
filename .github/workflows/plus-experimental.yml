@@ -19,6 +19,7 @@ on:
       - 'frontend/package-lock.json'
       - 'scripts/smoke_plus_experimental.py'
       - 'scripts/smoke_plus_raster_context.py'
+      - 'scripts/smoke_plus_polygon_scenario.py'
       - '.github/workflows/plus-experimental.yml'
   workflow_dispatch:
 permissions:
@@ -69,3 +70,4 @@ jobs:
           unset CHROMIUM_PATH
           python scripts/smoke_plus_experimental.py
           python scripts/smoke_plus_raster_context.py
+          python scripts/smoke_plus_polygon_scenario.py
