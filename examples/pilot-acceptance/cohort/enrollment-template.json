@@ -1,0 +1,48 @@
+{
+  "schema": "release-pilot-cohort-enrollment/v1",
+  "kind": "synthetic_exercise",
+  "enrollment_ref": "Fictional blank protocol template, no results",
+  "all_consecutive_episodes_declared": null,
+  "episodes": [
+    {
+      "episode": "E01",
+      "sequence": 1,
+      "office": "O01",
+      "project": "P01",
+      "authorization_status": "pending",
+      "authorization_ref": null,
+      "scope_sha256": null,
+      "baseline_method": null
+    },
+    {
+      "episode": "E02",
+      "sequence": 2,
+      "office": "O01",
+      "project": "P01",
+      "authorization_status": "pending",
+      "authorization_ref": null,
+      "scope_sha256": null,
+      "baseline_method": null
+    },
+    {
+      "episode": "E03",
+      "sequence": 3,
+      "office": "O02",
+      "project": "P02",
+      "authorization_status": "pending",
+      "authorization_ref": null,
+      "scope_sha256": null,
+      "baseline_method": null
+    },
+    {
+      "episode": "E04",
+      "sequence": 4,
+      "office": "O02",
+      "project": "P02",
+      "authorization_status": "pending",
+      "authorization_ref": null,
+      "scope_sha256": null,
+      "baseline_method": null
+    }
+  ]
+}

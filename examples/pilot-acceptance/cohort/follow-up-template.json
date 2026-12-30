@@ -1,0 +1,27 @@
+{
+  "schema": "release-pilot-cohort-follow-up/v1",
+  "enrollment_sha256": "93cc6896e043969132ce9a37337193addf520cab433b07f444d018dbb68a55ae",
+  "operator_input_sha256": null,
+  "episodes": [
+    {
+      "episode": "E01",
+      "status": "pending",
+      "reason_ref": "Blank template; no authorized episode or observed timing"
+    },
+    {
+      "episode": "E02",
+      "status": "pending",
+      "reason_ref": "Blank template; no authorized episode or observed timing"
+    },
+    {
+      "episode": "E03",
+      "status": "pending",
+      "reason_ref": "Blank template; no authorized episode or observed timing"
+    },
+    {
+      "episode": "E04",
+      "status": "pending",
+      "reason_ref": "Blank template; no authorized episode or observed timing"
+    }
+  ]
+}
