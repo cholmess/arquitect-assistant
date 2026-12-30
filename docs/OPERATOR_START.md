@@ -27,7 +27,10 @@ autorizado de la oficina.
    confundir el ejemplo con una aprobación o un proyecto del cliente.
 3. Para probar un cambio documental, usa los archivos ficticios LUMEN del
    [recorrido de oficina](PILOTO_OFICINA_PRIMER_CAMBIO.md). También puedes
-   seguir el [recorrido del agente documental](DEMO_DOCUMENTARY_AGENT_90S.md).
+   seguir el [recorrido del agente documental](DEMO_DOCUMENTARY_AGENT_90S.md). Para probar
+   láminas nativas desde un IFC mixto, crea los [insumos de entrenamiento
+   ficticios](MIXED_NATIVE_TRAINING.md); no contienen órdenes aprobadas
+   ni planos generados, y los ejemplos requieren confirmación explícita.
 4. Para operar trabajos exactos en el mismo equipo, inicia expresamente el
    [portal local](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md). El portal no está
    habilitado automáticamente en la aplicación ni se conecta a proyectos

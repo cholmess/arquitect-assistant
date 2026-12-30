@@ -10,6 +10,8 @@ Workspace de preparación y revisión de expedientes técnicos: registra entrega
 
 El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
 
+**Práctica de planos desde IFC:** [genera un ejercicio ficticio de dos vistas y papelería DXF](docs/MIXED_NATIVE_TRAINING.md). Fuentes originales sintéticas, Tags explícitos, pasos separados de revisión y confirmación; no requiere archivos de clientes ni incluye planos preparados.
+
 **Demostración técnica del operador documental:** [guion y preparación reproducible de 90 segundos](docs/DEMO_DOCUMENTARY_AGENT_90S.md), con fuentes ficticias LUMEN, plan bloqueado y confirmación exacta; no es una medición de rendimiento.
 
 Antes de usar fuentes reales, consulta el [checklist de compatibilidad documental para piloto](docs/PILOT_SOURCE_COMPATIBILITY.md): formatos, alcance, fuentes autorizadas, límites y revisión humana.
