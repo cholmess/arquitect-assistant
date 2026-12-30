@@ -119,7 +119,7 @@ def match_lines(expected,actual):
     require(not bins,'PDF nativo contiene trazos no reproducidos.')
 
 
-def verify(pdf,dxf_doc,component,paper_mm):
+def verify(pdf,dxf_doc,component,paper_mm,*,expected_palette_only=False):
     """Read actual generated/reuploaded PDF and DXF modelspace; never certify
     vector paths solely from expected in-memory geometry or manifest counts."""
     import fitz
@@ -140,6 +140,15 @@ def verify(pdf,dxf_doc,component,paper_mm):
         require(line.dxf.start.z==line.dxf.end.z==0,'Trazo DXF nativo no plano.')
         expected[ds[0]].append(_pair(point(line.dxf.start),point(line.dxf.end)))
     require(total>0,'Trazos de modelo DXF fuera de límite.')
+    # Distinct typed source-view drafts may restrict RGB matching to their
+    # exact, independently verified emitted DXF palette. Historic callers
+    # retain their previous all-palette matching contract. Two expected
+    # colors whose validation bands overlap are still ambiguous and refused.
+    palette=PDF_COLORS if not expected_palette_only else {d:PDF_COLORS[d] for d in expected}
+    if expected_palette_only:
+        colors=list(palette.values())
+        require(all(any(abs(a-b)>=.002 for a,b in zip(c,other)) for i,c in enumerate(colors) for other in colors[i+1:]),
+                'Paleta PDF nativa esperada ambigua para una lámina.')
     actual=defaultdict(list);actual_count=0
     with fitz.open(stream=pdf,filetype='pdf') as f:
         require(len(f)==1 and not f[0].rotation and abs(f[0].rect.width-pw*PT)<.05 and abs(f[0].rect.height-ph*PT)<.05,'Formato PDF nativo no coincide.')
@@ -153,7 +162,7 @@ def verify(pdf,dxf_doc,component,paper_mm):
             if r.x1<x1-TOL or r.x0>x2+TOL or r.y1<y1-TOL or r.y0>y2+TOL:continue
             require(r.x0>=x1-TOL and r.x1<=x2+TOL and r.y0>=y1-TOL and r.y1<=y2+TOL,'Trazo PDF nativo cruza viewport.')
             color=path.get('color')
-            ds=[d for d,c in PDF_COLORS.items() if color is not None and len(color)==3 and all(abs(a-b)<.001 for a,b in zip(color,c))]
+            ds=[d for d,c in palette.items() if color is not None and len(color)==3 and all(abs(a-b)<.001 for a,b in zip(color,c))]
             require(len(ds)==1 and ds[0] in expected and path.get('type')=='s' and path.get('fill') is None,'Trazo ajeno al modelo PDF en viewport nativo.')
             width=.7 if ds[0]=='arquitectura' else .85
             require(path.get('stroke_opacity')==1 and abs(path.get('width',0)-width)<.005 and path.get('dashes')=='[] 0'

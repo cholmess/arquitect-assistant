@@ -26,3 +26,49 @@ The operator spent about 67 seconds of active agent-operation wall time (about 2
 - A normal paper-format label such as A3 is not a professional signature or approval. Supporting it still requires an explicit field binding to the actual declared sheet format; it cannot be inherited arbitrarily from the source field.
 
 Re-run the same unchanged frozen brief after both blocking capabilities are genuinely available. A narrower successful diagnostic must be labeled as a subset, not as passing the original two-drawing request. Preserve rejection of ambiguous storeys and originals in every run. Commercial demand, office file prevalence, drafting quality, and time savings remain unverified.
+
+## Independent rerun after exact mixed-source and combined-stationery support
+
+A separate operator reran the **same frozen originals, brief and acceptance
+criteria**, using the documented CLIs without implementation or prepared
+author configuration. This was an independent rerun by the original
+fictional-input author, not a new human/customer blind test. The earlier 0/2
+result is retained above, not revised.
+
+**2/2 native draft pairs generated and independently checked; partial
+office acceptance.** For the architectural section the operator explicitly
+declared eight intersecting source occurrences, excluding the slab at the
+declaration stage. All eight matched the frozen independent rectangles,
+perimeters and opening gaps, with 64 source-tagged model lines. The earlier
+engineering test selected nine and reported a slab omission; the
+denominators differ. The equipment projection explicitly selected three
+authored occurrences (12 segments) and separately selected the eight
+architecture context occurrences (64 segments), 76 lines total. No
+upper-storey or extra shapes, inferred networks, or duplicate source.
+Actual DXF audits had zero errors. Both PDF pages were visually inspected
+and the native viewport and physical extent independently measured;
+1:50 A3 R0, six exact editable attributes each, exact original border/grid
+and static text coordinates, explicit nonprinting guide exclusion, visible
+documentary draft warning. The native sheet layout and block organization
+are reconstructed, not byte-identical to the stationery original.
+
+The ambiguous same-name storey request remained refused without generating
+either level. All four original source/instruction hashes remained
+unchanged. The exact private output archive was 22,119 bytes, with four
+native PDF/DXF artifacts, 140 tagged line occurrences, and separately
+verified received-documentary-review-required receipt. No professional
+approval, authenticated author, technical design, physical plot equivalence,
+or issue/submission.
+
+**Outstanding:** the three authored human-readable equipment Tag strings
+were independently linked to the output source GUID/STEP and geometry, but
+were not yet printed as visible labels in either draft. The brief requires
+original IDs when they exist; hence the result is partial, not full office
+acceptance. The operator spent 179 seconds of active synthetic agent-operation
+wall time including reading and diagnostics, not a measured human task or
+comparative ROI. The main avoidable friction was generic paper reserve
+envelope refusal (three attempts); exact missing-choice paths helped but
+the documented two-confirmation flow requires several JSON artifacts.
+Prioritized follow-ups are explicit source-bound literal tag annotations and
+clearer field/handle-specific layout diagnostics, never automatic relocation
+or approval. The raw sources, artifacts and acceptance oracle remain private.
