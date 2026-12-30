@@ -1,5 +1,6 @@
 """Local process for bounded IFC mesh extraction and documentary projection."""
 import json
+import hashlib
 import sys
 from plan_geometry import cut_triangles,band_outline,validate_vertices,room_polygon
 
@@ -29,7 +30,11 @@ def run():
     settings=ifcopenshell.geom.settings()
     settings.set('use-world-coords',True)
     settings.set('convert-back-units',False)
+    bound=cfg.get('bound_view_evidence') is True
     views=cfg.get('views') or [cfg]
+    if bound and (set(cfg)!={'views','include_rooms','bound_view_evidence'} or cfg['include_rooms'] is not False
+                  or not isinstance(views,list) or not all(isinstance(v,dict) and set(v)=={'mode','z','bottom','top'} and v['mode'] in ('section','projection') for v in views)):
+        raise ValueError("Invalid bound-view extraction request.")
     if not 1<=len(views)<=8:return {'error':'Máximo ocho niveles por modelo.'}
     results=[{'elements':[],'omitted':list(omitted),'segments':0,'rooms':[],'room_omissions':[{'guid':x.GlobalId,'step_id':x.id(),'reason':'no_representation'} for x in rooms if not x.Representation]} for _ in views]
     seen=set();triangles=0;total_segments=0
@@ -84,6 +89,18 @@ def run():
             for result in results:result['room_omissions' if ent.is_a('IfcSpace') else 'omitted'].append({'step_id':ent.id(),'guid':ent.GlobalId,'type':ent.is_a(),'reason':'kernel_no_output'})
     for result in results:
         result.update({'schema':model.schema,'input_elements':len(candidates),'input_rooms':len(rooms),'triangles':triangles,'coordinates':'IFC project world coordinates in SI metres, not map/geographic registration'})
+    if bound:
+        # Optional evidence-only transport. The legacy geometry/direct
+        # compiler result is unchanged. Bind the actual raw source and each
+        # returned result to its request/ordinal; no additional kernel pass.
+        def digest(result):
+            return hashlib.sha256(json.dumps(result,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+        source_sha256=hashlib.sha256(raw).hexdigest()
+        bound_views=[]
+        for i,(v,result) in enumerate(zip(views,results)):
+            binding={'index':i,'request':v,'result_sha256':digest(result)}
+            bound_views.append({**binding,'result':result,'binding_sha256':digest({'source_sha256':source_sha256,**binding})})
+        return {'schema':'ifc-bound-geometry-views/v1','source_sha256':source_sha256,'views':bound_views}
     return {'views':results} if 'views' in cfg else results[0]
 
 if __name__=='__main__':
