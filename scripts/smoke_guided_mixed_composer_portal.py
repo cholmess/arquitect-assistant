@@ -62,8 +62,36 @@ def run_bulk_scope(browser,base,token,generated):
     # existing height and other view must never be overwritten or inferred.
     tag2=ar.get_by_role('group',name='STEP '+str(other['step_id'])+' · Tag DEMO-E02',exact=True)
     assert not tag2.get_by_label('Incluir este Tag literal').is_checked()
-    tag2.get_by_label('Incluir este Tag literal').check();tag2.get_by_label('Modo de colocación').select_option('bbox_center_offset')
-    tag2.get_by_label('X (m)',exact=True).fill('0.34');tag2.get_by_label('Y (m)',exact=True).fill('0.66')
+    tag2.get_by_label('Incluir este Tag literal').check()
+    # Relative offset batch is explicitly entered for this view only. The
+    # existing absolute placement and all off-view choices are protected.
+    tag.get_by_label('Modo de colocación').select_option('absolute_xy')
+    mode2=tag2.get_by_label('Modo de colocación');x2=tag2.get_by_label('X (m)',exact=True);y2=tag2.get_by_label('Y (m)',exact=True)
+    assert mode2.input_value()==x2.input_value()==y2.input_value()==''
+    ox=ar.get_by_label('Desplazamiento común X respecto del centro de caja emitida (m)',exact=True)
+    oy=ar.get_by_label('Desplazamiento común Y respecto del centro de caja emitida (m)',exact=True)
+    op=ar.locator('.mc-tag-offset button')
+    # Partial coordinate and mode without coordinates both protect a row.
+    x2.fill('0.34');ox.fill('0.34');oy.fill('0.66');expect(op).to_be_disabled();assert y2.input_value()=='' and mode2.input_value()==''
+    x2.fill('');mode2.select_option('bbox_center_offset');ox.fill('0.34');oy.fill('0.66');expect(op).to_be_disabled();assert x2.input_value()==y2.input_value()==''
+    mode2.select_option('')
+    # Negative/zero are valid declared offsets; unsafe bound/underflow and
+    # missing values are not. Do not apply until both fresh values are valid.
+    ox.fill('5.01');oy.fill('0');expect(op).to_be_disabled()
+    ox.fill('-5');expect(op).to_be_enabled();ox.fill('1e-999');expect(op).to_be_disabled()
+    ox.fill('0.34');oy.fill('');expect(op).to_be_disabled()
+    oy.fill('0.66');expect(op).to_be_enabled();expect(op).to_have_text('Aplicar desplazamiento relativo a 1 Tags elegidos sin colocación')
+    ox.evaluate("el=>el.value='0.35'");op.click()
+    expect(page.locator('#mc-error')).to_contain_text('El desplazamiento o la lista de Tags cambió')
+    assert mode2.input_value()==x2.input_value()==y2.input_value()==''
+    ox.fill('0.34');oy.fill('0.66');project.get_by_label('Escala 1:n').select_option('100')
+    assert ox.input_value()==oy.input_value()=='';expect(op).to_be_disabled()
+    project.get_by_label('Escala 1:n').select_option('50')
+    ox.fill('0.34');oy.fill('0.66');op.press('Enter')
+    assert mode2.input_value()=='bbox_center_offset' and x2.input_value()=='0.34' and y2.input_value()=='0.66'
+    assert tag.get_by_label('Modo de colocación').input_value()=='absolute_xy' and tag.get_by_label('X (m)',exact=True).input_value()=='0.25'
+    assert tag2.get_by_label('Altura de texto (m)').input_value()=='' and eqtag.get_by_label('Modo de colocación').input_value()=='bbox_center_offset' and eqtag.get_by_label('X (m)',exact=True).input_value()=='0.25'
+    expect(op).to_be_disabled();assert ox.input_value()==oy.input_value()==''
     batch=ar.get_by_label('Altura común de texto para Tags sin altura (m)',exact=True)
     apply=ar.locator('.mc-tag-height button')
     batch.fill('0.01');expect(apply).to_be_disabled()
@@ -122,7 +150,7 @@ def run_bulk_scope(browser,base,token,generated):
     upload('mc-source','synthetic-pages.ifc',raw+b' ')
     assert page.locator('#mc-decisions').is_hidden() and page.locator('#mc-views > fieldset').count()==0
     page.close()
-    print('PASS mixed per-view page scope and height-only batch: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
+    print('PASS mixed per-view page scope, relative-offset and height-only batch: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
 
 def run(bulk_only=False):
     generated=public_training(False);source=generated['training-mixed.ifc'];template=generated['training-paper.dxf'];idx=json.loads(generated['SOURCE-INDEX.json'])
@@ -206,7 +234,17 @@ def run(bulk_only=False):
                 if j:
                     for i,x in enumerate(selected):
                         tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
-                        tag.get_by_label('Incluir este Tag literal').check();tag.get_by_label('Modo de colocación').select_option('bbox_center_offset');tag.get_by_label('X (m)',exact=True).fill('0.15');tag.get_by_label('Y (m)',exact=True).fill('0.65')
+                        tag.get_by_label('Incluir este Tag literal').check()
+                    # Explicit common relative offset, not a copied anchor.
+                    # The resulting raw choice values equal the previously
+                    # individually declared offsets; height remains separate.
+                    v.get_by_label('Desplazamiento común X respecto del centro de caja emitida (m)',exact=True).fill('0.15')
+                    v.get_by_label('Desplazamiento común Y respecto del centro de caja emitida (m)',exact=True).fill('0.65')
+                    v.get_by_role('button',name='Aplicar desplazamiento relativo a 2 Tags elegidos sin colocación',exact=True).click()
+                    for i,x in enumerate(selected):
+                        tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
+                        assert tag.get_by_label('Modo de colocación').input_value()=='bbox_center_offset' and tag.get_by_label('X (m)',exact=True).input_value()=='0.15' and tag.get_by_label('Y (m)',exact=True).input_value()=='0.65'
+                        assert tag.get_by_label('Altura de texto (m)').input_value()==''
                     v.get_by_label('Altura común de texto para Tags sin altura (m)',exact=True).fill('0.12')
                     v.get_by_role('button',name='Aplicar altura a 2 Tags elegidos sin altura',exact=True).click()
                     for i,x in enumerate(selected):

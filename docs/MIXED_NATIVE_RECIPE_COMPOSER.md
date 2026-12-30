@@ -44,6 +44,15 @@ choices are preselected.
   mode and X/Y are untouched. Changing the view selection or scale clears
   the pending batch value; applying invalidates the previous composition
   review and handoff and still requires the exact plan and confirmation.
+  Optional per-view common relative displacement fills only placements
+  of already chosen Tags whose mode, X and Y are all blank. Enter both
+  metre offsets explicitly (each −5 to 5 m) and review exact target
+  identities before applying the relative-to-emitted-bbox mode. Existing
+  absolute, relative and partial placements and all heights are unchanged.
+  No anchor, bbox or visibility is inferred here; final coordinates and
+  potential blockers are evaluated only during the exact plan. Any actual
+  decision/source change clears the draft batch; applying revokes prior
+  composition review and handoff, never confirms output.
 - Select the observed template INSERT/static handles, editable field roles,
   paper entity decisions (including exclusions), reserved regions and
   viewport. Choose the sample sheet and confirm neutral stationery.
