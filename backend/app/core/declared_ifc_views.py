@@ -168,7 +168,7 @@ def _geometry_rows(result,members,ifc_schema,mode):
     return actual,total
 
 
-def prove(name,blob,inventory_raw,declaration_raw):
+def prepare(name,blob,inventory_raw,declaration_raw):
     source=_source(name,blob)
     inv=work.decode(inventory_raw,MAX_JSON)
     require(isinstance(inv,dict) and inv.get("schema")==INVENTORY and inv.get("source")==source and
@@ -183,7 +183,7 @@ def prove(name,blob,inventory_raw,declaration_raw):
     require(work.exact(payload,("schema","source_sha256","views")) and payload["schema"]=="ifc-bound-geometry-views/v1"
             and payload["source_sha256"]==source["sha256"] and isinstance(payload["views"],list) and len(payload["views"])==len(views),
             "Bounded geometry response does not match exact source and view inventory.")
-    proved=[];total=0;triangles=None
+    proved=[];geometry_by_view={};total=0;triangles=None
     for index,(v,bound) in enumerate(zip(c["views"],payload["views"])):
         require(work.exact(bound,("index","request","result","result_sha256","binding_sha256")) and type(bound["index"]) is int and bound["index"]==index
                 and work.canonical(bound["request"])==work.canonical(views[index])
@@ -193,6 +193,7 @@ def prove(name,blob,inventory_raw,declaration_raw):
         r=bound["result"];actual,count=_geometry_rows(r,members,inv["ifc_schema"],v["mode"]);total+=count
         require(total<=MAX_SEGMENTS and (triangles is None or triangles==r["triangles"]),"Aggregate geometry cap or one-pass triangle evidence mismatch.")
         triangles=r["triangles"];selected=[];excluded=[];wanted={x["step_id"] for x in v["selected_occurrences"]}
+        geometry_by_view[v["view_id"]]=[row for row in r["elements"] if row["step_id"] in wanted]
         for step,m in sorted(members.items()):
             if step not in wanted:
                 reason=("not_explicitly_selected" if m["membership"]=="unique_direct_storey" and m["storey"]==v["storey"]
@@ -221,4 +222,8 @@ def prove(name,blob,inventory_raw,declaration_raw):
             "drawing_written":False,"professional_approval":False,"alignment_verified":False,"limitations":LIMITATIONS}
     result["proof_sha256"]=proposal_id(result)
     raw=work.canonical(result);require(len(raw)<=MAX_JSON,"View proof exceeds local report limit.")
-    return raw
+    return raw,geometry_by_view
+
+
+def prove(name,blob,inventory_raw,declaration_raw):
+    return prepare(name,blob,inventory_raw,declaration_raw)[0]
