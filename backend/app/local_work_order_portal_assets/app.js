@@ -211,7 +211,7 @@
  // JavaScript JSON.stringify (10.0, -0.0 and 1e-05 are distinct digests).
  // Strict duplicate detection at every object; reconstruct sorted compact
  // JSON from exact validated numeric lexemes, not a lossy JS number encoder.
- const dIntegerKeys=new Set(['bytes','storey_step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','element_count','room_labels','input_elements','included_elements','triangles','input_rooms','line_occurrences','verified_sheets','verified_artifacts','model_line_occurrences','original_entities_verified']);
+ const dIntegerKeys=new Set(['bytes','storey_step_id','source_step_entities','assignment_step_id','unit_step_id','dimensions_step_id','conversion_factor_step_id','component_unit_step_id','segments','element_count','room_labels','input_elements','included_elements','triangles','input_rooms','line_occurrences','verified_sheets','verified_artifacts','model_line_occurrences','original_entities_verified','editable_attributes']);
  function dParse(text,requireCanonical=false){
   let i=0;const fields=new Map(),sourceReports=new Map();
   const ws=()=>{while(i<text.length&&/[ \t\r\n]/.test(text[i]))i++;};
@@ -237,12 +237,30 @@
  }
  const dIdentity=(s,ext)=>dKeys(s,['name','bytes','sha256'])&&typeof s.name==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/.test(s.name)&&!s.name.endsWith('\n')&&s.name.toLowerCase().endsWith(ext)&&Number.isSafeInteger(s.bytes)&&s.bytes>0&&hex(s.sha256);
  const dOrderKeys=['schema','work_order_id','frame_declaration','sources','native_template','compiler_manifest'];
+ const D_COMBINED='office-native-titleblock-combined/v1',D_COMBINED_PLACEMENT='office-sheet-placement-combined/v1';
+ const dCombined=cfg=>cfg.native_titleblock?.request?.schema===D_COMBINED;
+ const dHandle=v=>typeof v==='string'&&/^[0-9A-Fa-f]{1,16}$/.test(v);
+ function dCombinedDeclaration(cfg){
+  const t=cfg.native_titleblock,r=t.request,p=t.placement,wh={A3:[420,297],A2:[594,420],A1:[841,594]}[cfg.paper];
+  const rect=x=>dTuple(x,4)&&0<=x[0]&&x[0]<x[2]&&x[2]<=wh[0]&&0<=x[1]&&x[1]<x[3]&&x[3]<=wh[1];
+  const separated=(a,b)=>Math.hypot(Math.max(0,a[0]-b[2],b[0]-a[2]),Math.max(0,a[1]-b[3],b[1]-a[3]))>=1;
+  check(dKeys(t,['schema','request','confirmation_sha256','placement'])&&t.schema==='ifc-office-template/v1'&&hex(t.confirmation_sha256)&&
+   dKeys(r,['schema','source_sha256','layout','insert_handle','static_text_handles','fields','confirm_blank_stationery','confirm_paper_mm','paper_geometry_handles','paper_static_text_handles','excluded_paper_handles','confirm_standard_font_substitution','confirm_discard_xdata','declared_paper'])&&wh&&r.declared_paper===cfg.paper&&dString(r.layout)&&dHandle(r.insert_handle)&&
+   r.confirm_blank_stationery===true&&r.confirm_paper_mm===true&&typeof r.confirm_standard_font_substitution==='boolean'&&typeof r.confirm_discard_xdata==='boolean'&&Array.isArray(r.fields)&&r.fields.length>=3&&r.fields.every(x=>dKeys(x,['tag','role','value'])&&/^[A-Za-z0-9_.-]{1,64}$/.test(x.tag)&&dString(x.role)&&dString(x.value))&&
+   ['sheet_id','revision','scale'].every(k=>r.fields.some(f=>f.role===k))&&new Set(r.fields.map(f=>f.role)).size===r.fields.length&&new Set(r.fields.map(f=>f.tag.toLowerCase())).size===r.fields.length&&r.fields.every(f=>f.role!=='paper'||f.value===cfg.paper),
+   'Declaración de papelería combinada no coincide con formato y campos explícitos.');
+  const handles=[r.static_text_handles,r.paper_geometry_handles,r.paper_static_text_handles,r.excluded_paper_handles];
+  check(handles.every(a=>Array.isArray(a)&&a.length<=1500&&a.every(dHandle))&&r.paper_geometry_handles.length>0&&new Set([r.insert_handle,...handles.flat()].map(h=>h.toUpperCase())).size===1+handles.flat().length,'Selección/exclusión de papelería combinada duplicada o inválida.');
+  check(dKeys(p,['schema','reserved_rect_mm','viewport_rect_mm','paper_reserved_rects_mm','draft_warning_insert_mm','confirm_reserved_area'])&&p.schema===D_COMBINED_PLACEMENT&&p.confirm_reserved_area===true&&rect(p.reserved_rect_mm)&&rect(p.viewport_rect_mm)&&Array.isArray(p.paper_reserved_rects_mm)&&p.paper_reserved_rects_mm.length>=1&&p.paper_reserved_rects_mm.length<=12&&p.paper_reserved_rects_mm.every(rect)&&new Set(p.paper_reserved_rects_mm.map(a=>JSON.stringify(a))).size===p.paper_reserved_rects_mm.length&&[p.reserved_rect_mm,...p.paper_reserved_rects_mm].every(x=>separated(x,p.viewport_rect_mm))&&dTuple(p.draft_warning_insert_mm,2)&&p.draft_warning_insert_mm.every((x,i)=>x>=0&&x<=wh[i]),'Regiones o posición de aviso de papelería combinada no admitidas.');
+ }
+
  function dEntries(o){
   check(dKeys(o,dOrderKeys)&&o.schema==='drawing-production-work-order/v1'&&dString(o.work_order_id)&&dKeys(o.frame_declaration,['reference','confirm_common_project_coordinates'])&&dString(o.frame_declaration.reference)&&o.frame_declaration.confirm_common_project_coordinates===true,'Usa una orden de dibujo existente con coordenadas comunes explícitas.');
   check(Array.isArray(o.sources)&&o.sources.length>=1&&o.sources.length<=6&&o.sources.every(s=>dKeys(s,['identity','discipline','level_bindings'])&&dIdentity(s.identity,'.ifc')&&dString(s.discipline)&&Array.isArray(s.level_bindings)&&s.level_bindings.length>0&&s.level_bindings.every(b=>dKeys(b,['level','storey_guid','storey_step_id'])&&dString(b.level)&&typeof b.storey_guid==='string'&&/^[0-9A-Za-z_$]{22}$/.test(b.storey_guid)&&Number.isSafeInteger(b.storey_step_id)&&b.storey_step_id>0))&&dIdentity(o.native_template,'.dxf'),'Identidades/vínculos IFC o plantilla no admitidos.');
   const e=[...o.sources.map(s=>s.identity),o.native_template],cfg=o.compiler_manifest;
   check(new Set(e.map(x=>x.name.toLowerCase())).size===e.length&&new Set(e.map(x=>x.sha256)).size===e.length&&e.reduce((n,x)=>n+x.bytes,0)<=MAX_SOURCES,'Fuentes duplicadas o superan 32 MiB del portal; usa CLI con sus límites.');
   check(cfg&&Array.isArray(cfg.levels)&&cfg.levels.length>0&&cfg.sheet_profile&&Array.isArray(cfg.sheet_profile.sheets)&&cfg.sheet_profile.sheets.length>0&&cfg.sheet_profile.sheets.length<=72&&cfg.native_titleblock?.request?.source_sha256===o.native_template.sha256,'Manifiesto de dibujo/perfil o plantilla no coincide.');
+  if(dCombined(cfg))dCombinedDeclaration(cfg);
   return e;
  }
  let dOrderFile=null,dFiles=[],dSelected=null,dPlan=null,dResult=null,dEpoch=0,dAbort=null;
@@ -255,8 +273,9 @@
   if(!dFiles.length){$('drawing-source-status').textContent='Selecciona exactamente los IFC y la plantilla enumerados.';return;}
   const selected=new Map(dFiles.map(x=>[x.name,x]));check(dFiles.length===entries.length&&selected.size===entries.length,'Selecciona sólo originales declarados, sin extras.');
   for(const e of entries){const x=selected.get(e.name);check(x&&x.size===e.bytes,'Nombre/tamaño distinto: '+e.name);const bytes=await x.arrayBuffer();check(bytes.byteLength===e.bytes&&await hash(bytes)===e.sha256,'Bytes SHA distintos: '+e.name);if(v!==dEpoch)return;}
-  const manifestSha=await hash(enc.encode(parsed.fields.get('compiler_manifest')));if(v!==dEpoch)return;
-  dSelected={order,raw,ordSha,manifestSha,entries,files:entries.map(e=>selected.get(e.name)),text};$('drawing-source-status').textContent='Originales de dibujo seleccionados: '+entries.length+' archivos exactos. Sin análisis todavía.';dButtons();
+  const manifestText=parsed.fields.get('compiler_manifest'),manifestSha=await hash(enc.encode(manifestText));
+  const templateRequestSha=dCombined(order.compiler_manifest)?await hash(enc.encode(dParse(dParse(manifestText).fields.get('native_titleblock')).fields.get('request'))):null;if(v!==dEpoch)return;
+  dSelected={order,raw,ordSha,manifestSha,templateRequestSha,entries,files:entries.map(e=>selected.get(e.name)),text};$('drawing-source-status').textContent='Originales de dibujo seleccionados: '+entries.length+' archivos exactos. Sin análisis todavía.';dButtons();
  }catch(e){if(v===dEpoch){dSelected=null;$('drawing-error').textContent=e.message;dButtons();}}}
  $('drawing-order').addEventListener('change',e=>{dOrderFile=e.target.files[0]||null;e.target.value='';dFiles=[];$('drawing-sources').value='';dInvalidate();dRead();});
  $('drawing-sources').addEventListener('change',e=>{dFiles=Array.from(e.target.files);e.target.value='';dInvalidate();dRead();});
@@ -285,8 +304,10 @@
   for(const sh of p.sheets){
    const k=dSheetId(sh),meta=expected.get(k),layout=sh.native_layout,tpl=cfg.native_titleblock;
    check(dKeys(sh,['level','discipline','content_sha256','native_model_sha256','file_prefix','segments','element_count','room_labels','sheet_metadata','native_layout'])&&meta&&!seen.has(k)&&dEq(sh.sheet_metadata,meta)&&hex(sh.content_sha256)&&hex(sh.native_model_sha256)&&/^planos(?:\/nivel-[0-9]{2})?$/.test(sh.file_prefix)&&[sh.segments,sh.element_count,sh.room_labels].every(dCount),'Lámina propuesta no coincide con registro declarado.');
-   const vals=Object.fromEntries(tpl.request.fields.map(x=>[x.role,x.role==='scale'?'1:'+cfg.scale:meta[x.role]]));
-   check(dKeys(layout,['reserved_rect_mm','scale','schema','source_sha256','template_confirmation_sha256','template_geometry_sha256','template_request_sha256','values','view_center_m','viewport_rect_mm'])&&layout.schema==='office-sheet-placement/v1'&&layout.source_sha256===s.order.native_template.sha256&&layout.template_confirmation_sha256===tpl.confirmation_sha256&&layout.scale===cfg.scale&&hex(layout.template_geometry_sha256)&&hex(layout.template_request_sha256)&&dEq(layout.values,vals)&&dTuple(layout.view_center_m,2)&&dTuple(layout.reserved_rect_mm,4)&&dTuple(layout.viewport_rect_mm,4)&&dEq(layout.reserved_rect_mm,tpl.placement.reserved_rect_mm)&&dEq(layout.viewport_rect_mm,tpl.placement.viewport_rect_mm),'Viñeta o viewport no coinciden con plantilla declarada.');
+   const combined=dCombined(cfg),vals=Object.fromEntries(tpl.request.fields.map(x=>[x.role,x.role==='scale'?'1:'+cfg.scale:combined&&x.role==='paper'?cfg.paper:meta[x.role]]));
+   const layoutKeys=['reserved_rect_mm','scale','schema','source_sha256','template_confirmation_sha256','template_geometry_sha256','template_request_sha256','values','view_center_m','viewport_rect_mm'];if(combined)layoutKeys.push('paper_reserved_rects_mm','draft_warning_insert_mm');
+   check(dKeys(layout,layoutKeys)&&layout.schema===(combined?D_COMBINED_PLACEMENT:'office-sheet-placement/v1')&&layout.source_sha256===s.order.native_template.sha256&&layout.template_confirmation_sha256===tpl.confirmation_sha256&&layout.scale===cfg.scale&&hex(layout.template_geometry_sha256)&&hex(layout.template_request_sha256)&&dEq(layout.values,vals)&&dTuple(layout.view_center_m,2)&&dTuple(layout.reserved_rect_mm,4)&&dTuple(layout.viewport_rect_mm,4)&&dEq(layout.reserved_rect_mm,tpl.placement.reserved_rect_mm)&&dEq(layout.viewport_rect_mm,tpl.placement.viewport_rect_mm),'Viñeta o viewport no coinciden con plantilla declarada.');
+   if(combined)check(layout.template_request_sha256===s.templateRequestSha&&dEq(layout.paper_reserved_rects_mm,tpl.placement.paper_reserved_rects_mm)&&dEq(layout.draft_warning_insert_mm,tpl.placement.draft_warning_insert_mm),'Regiones, aviso o SHA de selección combinada no coinciden con orden exacta.');
    seen.add(k);
   }
   const levels=new Set();
@@ -364,7 +385,9 @@
   const confirmed=new Map(p.report.projection.sheets.map(x=>[dSheetId(x),x])),receipts=new Map(r.sheets.map(x=>[dSheetId(x),x])),seenSheets=new Set();
   for(const sh of m.sheets){const k=dSheetId(sh),e=confirmed.get(k),q=receipts.get(k);
    dZipCheck(e&&q&&!seenSheets.has(k)&&dKeys(sh,['level','discipline','content_sha256','file_prefix','files','segments','element_count','room_labels','overlay_operation_ids','sheet_metadata','native_titleblock','native_model_sha256','native_pdf_emission'])&&['level','discipline','content_sha256','native_model_sha256','file_prefix','segments','element_count','room_labels','sheet_metadata'].every(x=>dEq(sh[x],e[x]))&&dEq(sh.files,q.files)&&dEq(sh.native_pdf_emission,q.pdf_emission)&&dEq(sh.native_titleblock?.content_signature_component,e.native_layout)&&Array.isArray(sh.overlay_operation_ids)&&sh.overlay_operation_ids.length===0&&sh.native_titleblock?.output_sha256===q.files[e.file_prefix+'/'+e.discipline+'.dxf']);
-   const a=sh.native_titleblock;dZipCheck(dKeys(a,['source_dxf_sha256','output_sha256','original_entities_verified','viewport_handle','native_insert_handle','editable_attributes','content_signature_component','template_confirmation_sha256','limitations'])&&hex(a.source_dxf_sha256)&&a.original_entities_verified===sh.segments+2*sh.room_labels+3&&a.template_confirmation_sha256===e.native_layout.template_confirmation_sha256&&dEq(a.limitations,['Validación de coordenadas y relectura, no ajuste preciso de texto, apariencia/CTB, impresión, equivalencia visual con PDF, normativa o aprobación.']));seenSheets.add(k);
+   const a=sh.native_titleblock;dZipCheck(dKeys(a,['source_dxf_sha256','output_sha256','original_entities_verified','viewport_handle','native_insert_handle','editable_attributes','content_signature_component','template_confirmation_sha256','limitations'])&&hex(a.source_dxf_sha256)&&a.original_entities_verified===sh.segments+2*sh.room_labels+3&&a.template_confirmation_sha256===e.native_layout.template_confirmation_sha256&&dEq(a.limitations,['Validación de coordenadas y relectura, no ajuste preciso de texto, apariencia/CTB, impresión, equivalencia visual con PDF, normativa o aprobación.']));
+   if(dCombined(cfg))dZipCheck(a.editable_attributes===cfg.native_titleblock.request.fields.length&&dHandle(a.viewport_handle)&&dHandle(a.native_insert_handle)&&a.viewport_handle.toUpperCase()!==a.native_insert_handle.toUpperCase()&&a.content_signature_component.schema===D_COMBINED_PLACEMENT&&a.content_signature_component.template_request_sha256===s.templateRequestSha);
+   seenSheets.add(k);
   }
   const seenLevels=new Set();for(const [levelIndex,l] of m.levels.entries()){const e=p.report.projection.levels.find(x=>x.level.level===l.level?.level);
    dZipCheck(e&&!seenLevels.has(l.level.level)&&dKeys(l,['level','source_models','sheets','extent_m','warnings'])&&dEq(l.level,e.level)&&dEq(l.extent_m,e.extent_m)&&dEq(l.warnings,e.warnings)&&Array.isArray(l.source_models)&&l.source_models.length===e.source_models.length&&Array.isArray(l.sheets)&&dEq(l.sheets,m.sheets.filter(x=>x.level===l.level.level)));
@@ -398,6 +421,7 @@
   line('Niveles IFC con identidad explícita: '+r.source_level_evidence.length+' · el nivel es identidad, no prueba cobertura o alineación.');
   for(const b of r.blockers)line('Bloqueo: '+b.reason,true);
   for(const l of r.projection?.levels||[]){line('Nivel: '+l.level.level+' · corte '+l.level.section_z+' m · banda '+l.level.band_bottom+'–'+l.level.band_top+' m.');for(const m of l.source_models){const omissions=Object.entries(m.omissions),rooms=Object.entries(m.room_omissions);line(m.file+' / '+m.discipline+' · '+m.included_elements+' de '+m.input_elements+' elementos · '+m.segments+' segmentos · omisiones: '+(omissions.length?omissions.map(([k,n])=>k+': '+n).join('; '):'ninguna reportada')+' · omisiones de recintos: '+(rooms.length?rooms.map(([k,n])=>k+': '+n).join('; '):'ninguna reportada'),!!(omissions.length||rooms.length));}for(const w of l.warnings)line('Advertencia: '+w.reason,true);}
+  if(dCombined(dSelected.order.compiler_manifest)){const c=dSelected.order.compiler_manifest,t=c.native_titleblock,q=t.request;line('Papelería combinada declarada '+c.paper+' · '+q.paper_geometry_handles.length+' geometrías de papel, '+q.paper_static_text_handles.length+' textos y '+q.excluded_paper_handles.length+' exclusiones explícitas; '+t.placement.paper_reserved_rects_mm.length+' regiones reservadas. No prueba impresión ni fidelidad visual.',true);}
   for(const sh of r.projection?.sheets||[])line('Borrador propuesto: '+sh.sheet_metadata.sheet_id+' rev '+sh.sheet_metadata.revision+' · '+sh.discipline+' · '+sh.segments+' trazos.');
   line('Revisión profesional pendiente: no prueba diseño, alineación, normativa, impresión ni totalidad de planta.',true);dButtons();
  }

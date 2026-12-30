@@ -172,3 +172,17 @@ y grosor 0,70 mm, el resolver CAD de la biblioteca observó negro/0,25 mm,
 pero la reconstrucción anterior lo habría convertido a rojo/0,70 mm. No
 se sustituye silenciosamente por BYLAYER. La muestra arquitectónica congelada
 sólo tenía BYLAYER en sus entidades de papel; no requiere esta sustitución.
+
+### Optional local drawing portal
+
+An already composed canonical drawing order with the explicit combined template
+can also be selected in the opt-in, loopback-only local drawing portal (see
+[local portal](LOCAL_DOCUMENTARY_WORK_ORDER_PORTAL.md)). Select the exact original
+IFC and DXF bytes, review the combined paper selections, exclusions, region
+declaration, and read-only plan; confirm the exact plan separately before
+generating a draft ZIP and receipt. The browser checks the combined layout
+schema, declared paper/fields, exact request hash, region and warning position,
+and the ZIP manifest, member hashes and native audit. This is not a template
+composer, geometry or print/appearance proof, professional approval, or
+submission. The architecture-only synthetic browser test does not establish
+support for a particular office's models or multidisciplinary coverage.
