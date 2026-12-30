@@ -43,16 +43,18 @@ function ProjectDialog({project,actor,onClose,onSave,initialDraft=null}){
   {error&&<Alert severity="error">{error}</Alert>}
  </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" disabled={pending||!draft.name.trim()||(!!project&&!reason.trim())||(needsRoute&&(!route.confirmed||!route.professional.trim()||!route.reference.trim()||!declaredActor.trim()))} onClick={()=>finishMutation(()=>onSave(needsRoute?{...draft,routeConfirmation:{confirmed:true,professional:route.professional.trim(),reference:route.reference.trim()}}:draft,reason,needsRoute?declaredActor.trim():actor),onClose,e=>setError(e.message),setPending)}>{project?'Guardar proyecto':'Crear proyecto'}</Button></DialogActions></Dialog>;
 }
-function LifeDialog({kind,project,actor,onClose,onConfirm,durable=false}){
+function LifeDialog({kind,project,actor,onClose,onConfirm,durable=false,memoryOnly=false}){
  const [text,setText]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState(''),[pending,setPending]=useState(false);
  const del=kind==='delete',archive=kind==='archive';
+ const deleteLabel=memoryOnly?'Eliminar solo de esta vista':durable?'Eliminar de cartera v2':'Eliminar de cartera local';
+ const deleteScope=memoryOnly?'Elimina los metadatos, evidencias e historial del proyecto solo de esta vista en memoria; no modifica la copia guardada previa. Si existe, el proyecto podría reaparecer al recargar. También descarta sus registros de dependencias e hitos de esta sesión.':durable?'Elimina los metadatos, evidencias e historial del proyecto de la cartera v2 activa, incluidas dependencias e hitos. La copia histórica v1 permanece independiente.':'Elimina los metadatos, evidencias e historial del proyecto de la cartera local activa y descarta sus registros de dependencias e hitos de esta sesión. Si el guardado falla, el proyecto permanece visible.';
  return <Dialog open onClose={pending?undefined:onClose} fullWidth maxWidth="sm"><DialogTitle>{del?'Eliminar proyecto local':archive?'Archivar proyecto':'Restaurar proyecto'}</DialogTitle><DialogContent><Stack spacing={1.5} sx={{pt:1}}>
   <Typography fontWeight={700}>{project.name}</Typography>
-  <Alert severity={del?'error':'warning'}>{del?'Elimina permanentemente sus metadatos locales, evidencias registradas e historial de esta cartera. No elimina archivos fuente. '+(durable?'También elimina su historial v2 de dependencias e hitos. Exporta la cartera completa antes.':'También descarta el grafo de dependencias de esta sesión. Exporta ambos registros antes si necesitas conservarlos.'):archive?'Archivar conserva checklist, evidencias e historial y deja el proyecto en modo lectura.':'Restaurar reactiva la edición del checklist y sus evidencias.'}</Alert>
+  <Alert severity={del?'error':'warning'}>{del?deleteScope+' No elimina archivos fuente, respaldos exportados ni copias de otros perfiles o servidores. Exporta antes si necesitas conservarlos.':archive?'Archivar conserva checklist, evidencias e historial y deja el proyecto en modo lectura.':'Restaurar reactiva la edición del checklist y sus evidencias.'}</Alert>
   {!del&&<TextField label="Nombre declarado para esta decisión" value={declaredActor} onChange={e=>setDeclaredActor(e.target.value)} helperText="Identidad no autenticada."/>}
   <TextField label={del?'Escribe el nombre exacto para eliminar':'Motivo de '+(archive?'archivo':'restauración')} value={text} onChange={e=>setText(e.target.value)} multiline={!del}/>
   {error&&<Alert severity="error">{error}</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" color={del?'error':'primary'} disabled={pending||(del?text!==project.name:!declaredActor.trim()||!text.trim())} onClick={()=>finishMutation(()=>onConfirm(text,declaredActor.trim()),onClose,e=>setError(e.message),setPending)}>{del?'Eliminar definitivamente':archive?'Confirmar archivo':'Confirmar restauración'}</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" color={del?'error':'primary'} disabled={pending||(del?text!==project.name:!declaredActor.trim()||!text.trim())} onClick={()=>finishMutation(()=>onConfirm(text,declaredActor.trim()),onClose,e=>setError(e.message),setPending)}>{del?deleteLabel:archive?'Confirmar archivo':'Confirmar restauración'}</Button></DialogActions></Dialog>;
 }
 function ProjectCard({d,onOpen,onEdit,onLife}){
  const report=deriveProject(d,localCivilDate()),s=report.summary,date=report.nextMilestone,p=d.project;
@@ -97,7 +99,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
   if(current.persist&&!current.conflict){
    try{writeLocalWorkspace(next,globalThis.localStorage,savedRef.current);savedRef.current=next;setError('');}
    catch(e){flags.current.conflict=true;setConflict(true);
-    if(strict){setError('No se guardó la nueva ficha; la cartera visible permanece intacta. '+e.message);throw new Error((context==='ejemplo'?'No se creó el ejemplo':'No se guardó el cambio')+': la copia local cambió o no pudo guardarse. '+e.message);}
+    if(strict){setError((context==='ejemplo'?'No se guardó la nueva ficha':'No se guardó el cambio')+'; la cartera visible permanece intacta. '+e.message);throw new Error((context==='ejemplo'?'No se creó el ejemplo':'No se guardó el cambio')+': la copia local cambió o no pudo guardarse. '+e.message);}
     setError('Cambios sólo en memoria: no se pudo guardar localmente. '+e.message+' Exporta antes de cerrar.');
    }
   }else if(current.persist&&current.conflict)setError('Cambios sólo en memoria por conflicto de almacenamiento. Exporta o recarga la copia guardada.');
@@ -208,7 +210,8 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
  function lifeAction(kind,d){setLife({kind,d});}
  function confirmLife(text,declaredActor){
   const {kind,d}=life,current=ref.current.projects.find(p=>p.project.id===d.project.id);
-  if(kind==='delete')commit(deleteProject(ref.current,current.project.id,text));
+  if(!current||projectKey(current)!==projectKey(d))throw new Error('El proyecto cambió desde que abriste esta confirmación. Vuelve a revisar.');
+  if(kind==='delete')commit(deleteProject(ref.current,current.project.id,text),{strict:flags.current.persist,context:'cambio'});
   else {commit(saveProject(ref.current,setProjectArchived(current,kind==='archive',declaredActor,text),{select:false}));setActor(declaredActor);}
  }
  async function prepareMigration(){
@@ -312,7 +315,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
    </>}{busy&&<LinearProgress/>}{migrationError&&<Alert severity="error">{migrationError}</Alert>}
   </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={cancelMigration}>Cancelar</Button>{migration.body&&<Button variant="contained" disabled={busy||!backupDownloaded||!acceptMigration||!!migration.unmigrated.length&&!acceptUnmigrated} onClick={activateMigration}>Activar v2 sin modificar v1</Button>}</DialogActions></Dialog>}
   {editing&&<ProjectDialog key={editing.project?.id||'new'} project={editing.project} initialDraft={editing.plusDraft} actor={actor} onClose={()=>setEditing(null)} onSave={(draft,reason,creationActor)=>{if(editing.project){const d=ref.current.projects.find(x=>x.project.id===editing.project.id);update(editProject(d,{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason));}else{create(createFromPlus(draft,creationActor,editing.plusDraft));setTab('checklist');}}}/>}
-  {life&&<LifeDialog key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={confirmLife}/>}
+  {life&&<LifeDialog memoryOnly={!persist} key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={confirmLife}/>}
   {confirm&&<Dialog open onClose={()=>setConfirm(null)} maxWidth="sm" fullWidth><DialogTitle>Confirmar acción local</DialogTitle><DialogContent><Alert severity="warning">{confirmText[confirm.kind]}</Alert></DialogContent><DialogActions><Button onClick={()=>setConfirm(null)}>Cancelar</Button><Button variant="contained" color={confirm.kind==='clear'?'error':'primary'} onClick={finishConfirm}>Confirmar</Button></DialogActions></Dialog>}
  </Stack>;
 }

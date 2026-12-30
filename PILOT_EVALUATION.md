@@ -29,6 +29,8 @@ Tres tipos de oficina en Chile, sin contactar por ahora:
 
 Cartas de intención o entrevistas no equivalen a pago. No utilizar ni transferir planos identificables de clientes sin autorización, condiciones de tratamiento y consentimiento de la oficina correspondiente. Preferir proyecto redactado de ejemplo suministrado por el profesional o fuente pública licenciada; no conservar en servicios remotos por defecto.
 
+**Puerta de infraestructura del piloto nativo.** Preguntar antes de incorporar un episodio si TI dispone de una estación Linux x86_64 confiable y calificada para [el operador local](docs/PILOTO_TI_INICIO.md), con la capacidad y flujo de archivos autorizados requeridos. El perfil Docker de cartera/cierre no ejecuta el operador nativo; Docker Desktop, WSL, Windows y macOS no están calificados para éste. Una oficina con estaciones Windows puede conservar su flujo CAD/BIM habitual y, sólo si TI autoriza una estación compatible, transferir exportaciones IFC/DXF mediante su propio procedimiento de custodia. Si la estación o ese flujo no existen, registrar limitación de elegibilidad y episodio bloqueado; no exigir migración, abrir acceso remoto ni omitirlo del aprendizaje comercial. Medir el setup inicial, exportación, traslado y cotejo en las comparaciones; una segunda estación o soporte del proveedor también tienen coste.
+
 ## Diseño comparativo
 
 - Mínimo 6 episodios reales retrospectivos (2 por tipo, dos profesionales independientes), con archivos de emisiones A/B y orden de cambio/decisión explícita. Separar preparación inicial (calibración, elección de capas y plantillas) de actualizaciones posteriores. Si no existen episodios reales, marcar prueba sintética y no afirmar ROI.

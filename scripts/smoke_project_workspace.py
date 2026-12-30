@@ -176,6 +176,40 @@ def run():
             assert page.get_by_text("Borrador manual no enviado:",exact=False).count()==0
             assert page.evaluate("JSON.stringify(localStorage)")==before
             print("PASS: project dispatcher, exact partial operator launcher and returned artifacts, mobile focus, cancel/accept unsent Cierre navigation without storage",flush=True)
+            # Separate clean context: disabling local persistence retains the
+            # previous stored copy; deletion must describe memory-only scope.
+            privacy=browser.new_page(viewport={"width":1440,"height":1000})
+            privacy.goto(base+WORKSPACE)
+            privacy.get_by_role("button",name="Crear primer proyecto").click()
+            dialog=privacy.get_by_role("dialog");dialog.get_by_label("Nombre del proyecto").fill("Proyecto ficticio privado")
+            dialog.get_by_role("button",name="Crear proyecto",exact=True).click()
+            privacy.get_by_role("heading",name="Proyecto ficticio privado").wait_for()
+            saved_raw=privacy.evaluate("JSON.stringify(localStorage)")
+            privacy.get_by_role("checkbox",name="Guardar metadatos en este navegador").click()
+            privacy.get_by_role("dialog").get_by_role("button",name="Confirmar",exact=True).click()
+            privacy.get_by_text("la copia previa guardada no se elimina",exact=False).wait_for()
+            privacy.get_by_role("button",name="Eliminar",exact=True).click()
+            dialog=privacy.get_by_role("dialog")
+            dialog.get_by_text("solo de esta vista en memoria; no modifica la copia guardada previa",exact=False).wait_for()
+            dialog.get_by_label("Escribe el nombre exacto para eliminar").fill("Proyecto ficticio privado")
+            dialog.get_by_role("button",name="Eliminar solo de esta vista",exact=True).click()
+            privacy.get_by_text("Aún no hay proyectos",exact=True).wait_for()
+            assert privacy.evaluate("JSON.stringify(localStorage)")==saved_raw
+            privacy.reload();privacy.get_by_role("heading",name="Proyecto ficticio privado").wait_for()
+            assert privacy.evaluate("JSON.stringify(localStorage)")==saved_raw
+            privacy.get_by_role("button",name="Eliminar",exact=True).click()
+            dialog=privacy.get_by_role("dialog");dialog.get_by_label("Escribe el nombre exacto para eliminar").fill("Proyecto ficticio privado")
+            # Deliberately fail only this synthetic local write; neither old
+            # copy nor visible project may change or claim deletion succeeded.
+            privacy.evaluate("""()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){throw new Error('synthetic storage failure')}}""")
+            dialog.get_by_role("button",name="Eliminar de cartera local",exact=True).click()
+            dialog.get_by_text("No se guardó el cambio: la copia local cambió o no pudo guardarse",exact=False).wait_for()
+            assert privacy.evaluate("JSON.stringify(localStorage)")==saved_raw
+            assert privacy.get_by_text("Aún no hay proyectos",exact=True).count()==0
+            dialog.get_by_role("button",name="Cancelar").click()
+            privacy.get_by_role("heading",name="Proyecto ficticio privado").wait_for()
+            privacy.close()
+            print("PASS: memory-only delete discloses exact retained copy, strict persisted failure retains visible and stored project",flush=True)
             browser.close();print("PASS: project lifecycle, exact byte SHA, portable digest, report/portfolio exports, Kanban/calendar, local reload, stale revision, mobile, keyboard, real pilot ZIP")
     finally:
         server.shutdown();thread.join(timeout=5)

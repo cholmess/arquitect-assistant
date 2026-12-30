@@ -59,12 +59,48 @@ test('archive restore and explicitly typed deletion of project',async()=>{
  fireEvent.click(within(modal).getByRole('button',{name:'Confirmar restauración'}));
  fireEvent.click(screen.getByRole('button',{name:'Eliminar',exact:true}));
  modal=screen.getByRole('dialog');
- const confirm=within(modal).getByRole('button',{name:'Eliminar definitivamente'});
+ const confirm=within(modal).getByRole('button',{name:'Eliminar de cartera local'});
  expect(confirm.disabled).toBe(true);
  fireEvent.change(within(modal).getByLabelText('Escribe el nombre exacto para eliminar'),{target:{value:'Bodega demo'}});
  fireEvent.click(confirm);
  await screen.findByText('Aún no hay proyectos');
  expect(readLocalWorkspace().projects.length).toBe(0);
+});
+
+test('memory-only deletion discloses retained saved copy and reload reopens it',async()=>{
+ const view=setup();newProject('Privado sintético');
+ const raw=localStorage.getItem(LOCAL_KEY);
+ fireEvent.click(screen.getByRole('checkbox',{name:'Guardar metadatos en este navegador'}));
+ fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Confirmar'}));
+ expect(screen.getByText(/la copia previa guardada no se elimina/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Eliminar',exact:true}));
+ const modal=screen.getByRole('dialog');
+ expect(within(modal).getByText(/solo de esta vista en memoria; no modifica la copia guardada previa/)).toBeTruthy();
+ expect(within(modal).queryByRole('button',{name:'Eliminar de cartera local'})).toBeNull();
+ fireEvent.change(within(modal).getByLabelText('Escribe el nombre exacto para eliminar'),{target:{value:'Privado sintético'}});
+ fireEvent.click(within(modal).getByRole('button',{name:'Eliminar solo de esta vista'}));
+ await screen.findByText('Aún no hay proyectos');
+ expect(localStorage.getItem(LOCAL_KEY)).toBe(raw);
+ expect(readLocalWorkspace().projects[0].project.name).toBe('Privado sintético');
+ view.unmount();setup();expect(screen.getByRole('heading',{name:'Privado sintético'})).toBeTruthy();
+});
+
+test('failed persisted deletion cannot remove visible project or claim stored deletion',async()=>{
+ setup();newProject('Persistido sintético');const raw=localStorage.getItem(LOCAL_KEY);
+ fireEvent.click(screen.getByRole('button',{name:'Eliminar',exact:true}));
+ const modal=screen.getByRole('dialog');
+ fireEvent.change(within(modal).getByLabelText('Escribe el nombre exacto para eliminar'),{target:{value:'Persistido sintético'}});
+ const original=Storage.prototype.setItem;
+ const failure=jest.spyOn(Storage.prototype,'setItem').mockImplementation(function(k,v){if(k===LOCAL_KEY)throw new Error('synthetic storage failure');return original.call(this,k,v);});
+ try{
+  fireEvent.click(within(modal).getByRole('button',{name:'Eliminar de cartera local'}));
+  await within(modal).findByText(/No se guardó el cambio: la copia local cambió o no pudo guardarse/);
+  expect(localStorage.getItem(LOCAL_KEY)).toBe(raw);
+  expect(readLocalWorkspace().projects[0].project.name).toBe('Persistido sintético');
+  expect(screen.queryByText('Aún no hay proyectos')).toBeNull();
+  fireEvent.click(within(modal).getByRole('button',{name:'Cancelar'}));
+  expect(screen.getByRole('heading',{name:'Persistido sintético'})).toBeTruthy();
+ }finally{failure.mockRestore();}
 });
 
 test('in-flight evidence hash cannot resurrect an explicitly deleted project',async()=>{
@@ -87,7 +123,7 @@ test('in-flight evidence hash cannot resurrect an explicitly deleted project',as
   fireEvent.click(within(card).getByRole('button',{name:'Eliminar'}));
   modal=screen.getByRole('dialog');
   fireEvent.change(within(modal).getByLabelText('Escribe el nombre exacto para eliminar'),{target:{value:'Temporal'}});
-  fireEvent.click(within(modal).getByRole('button',{name:'Eliminar definitivamente'}));
+  fireEvent.click(within(modal).getByRole('button',{name:'Eliminar de cartera local'}));
   await screen.findByText('Aún no hay proyectos');
   complete(Uint8Array.from(createHash('sha256').update('abc').digest()).buffer);
   await new Promise(r=>setTimeout(r,20));

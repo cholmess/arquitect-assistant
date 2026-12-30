@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from app.core.plus_feasibility import canonical, context_raw, evaluate_raw, screen_raw, sha, MAX_BODY
+from app.core.plus_feasibility import canonical, context_raw, decode_request, evaluate_raw, screen_raw, sha, MAX_BODY
 from app.api.plus_feasibility import mount_if_enabled
 
 
@@ -90,6 +90,53 @@ def test_impossible_geometry_no_silent_reduction():
 ])
 def test_malformed_raw_rejected(bad):
     with pytest.raises((ValueError,UnicodeError)):evaluate_raw(bad)
+
+
+@pytest.mark.parametrize("literal",[
+    "0.000999999999999999999", "1.00000000000000000001", "1e-400", "1e400",
+    "9.99999999999999999999", "0."+"0"*130+"1", "1e"+"9"*120,
+])
+def test_raw_json_numbers_do_not_round_before_validation(literal):
+    with pytest.raises(ValueError,match="sin redondear"):
+        decode_request(('{"number":'+literal+'}').encode())
+
+
+def test_exact_equivalent_decimal_forms_preserve_scenario_values_and_raw_identity():
+    raw=canonical(sample())
+    equivalent=raw.replace(b'"max_coverage_ratio":0.55',b'"max_coverage_ratio":5.500e-1')
+    assert equivalent!=raw
+    original=json.loads(evaluate_raw(raw));replayed=assert_report(equivalent,evaluate_raw(equivalent))
+    assert original["geometry"]==replayed["geometry"] and original["economics"]==replayed["economics"]
+    assert original["request_sha256"]!=replayed["request_sha256"]
+    assert decode_request(b'{"number":0.001000}')=={"number":.001}
+    assert decode_request(b'{"number":0.30000000000000004}')=={"number":0.30000000000000004}
+
+
+def test_raw_polygon_and_editable_retail_requests_reject_hidden_subgrid_rounding():
+    from app.core.plus_feasibility import polygon_scenario_raw, retail_layout_raw, retail_concept_export_raw
+    from test_plus_polygon_envelope import scenario, rect
+    from test_plus_retail_layout import site, program
+    from app.core.plus_feasibility import sha as digest
+    req=sample();req["schema"]="edivetra-plus-polygon-scenario/v1"
+    req["geometry"]=scenario(parcel=rect(.001,0,40,30))
+    req["geometry"]["parcel_vertices_m"][0][0]=.001
+    raw=canonical(req)
+    good=json.loads(polygon_scenario_raw(raw));assert good["geometry"]["status"]=="scenario_ready"
+    bad=raw.replace(b'[0.001,0]',b'[0.000999999999999999999,0]',1);assert bad!=raw
+    with pytest.raises(ValueError,match="sin redondear"):polygon_scenario_raw(bad)
+    endpoint="/api/v1/plus-feasibility/polygon-scenario"
+    # Raw first-party route must fail before a report or artifact is emitted.
+    response=asyncio.run(_http(True,"POST",endpoint,content=bad,headers={"content-type":"application/json"}))
+    assert response.status_code==422
+    for schema,producer,path in [("edivetra-plus-retail-layout-request/v1",retail_layout_raw,"retail-layout"),
+                                 ("edivetra-plus-retail-concept-export-request/v1",retail_concept_export_raw,"retail-concept-export")]:
+        request={"schema":schema,"source_status":"synthetic","parent_scenario_sha256":digest(b"fictional"),
+                 "geometry":site(),"program":program(unit_frontage_m=4.0)}
+        raw=canonical(request);assert producer(raw)
+        bad=raw.replace(b'"unit_frontage_m":4.0',b'"unit_frontage_m":4.00000000000000000001',1);assert bad!=raw
+        with pytest.raises(ValueError,match="sin redondear"):producer(bad)
+        response=asyncio.run(_http(True,"POST","/api/v1/plus-feasibility/"+path,content=bad,headers={"content-type":"application/json"}))
+        assert response.status_code==422 and response.headers.get("content-type","").startswith("application/json")
 
 
 def test_site_extra_or_unpaired_coordinate_rejected():

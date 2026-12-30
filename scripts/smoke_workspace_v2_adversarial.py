@@ -247,7 +247,7 @@ def run():
             assert marker.decode() not in page.evaluate('JSON.stringify({...sessionStorage})')
             assert get_raw(page,V1)==canonical(seed['workspace'])
             page.get_by_role('button',name='Eliminar',exact=True).click()
-            dialog=page.get_by_role('dialog');delete=dialog.get_by_role('button',name='Eliminar definitivamente')
+            dialog=page.get_by_role('dialog');delete=dialog.get_by_role('button',name='Eliminar de cartera v2')
             dialog.get_by_label('Escribe el nombre exacto para eliminar').fill('wrong')
             expect(delete).to_be_disabled()
             dialog.get_by_label('Escribe el nombre exacto para eliminar').fill(old_name)
@@ -282,8 +282,9 @@ def run():
             context,page=new_context(browser,base,seed)
             v1original=get_raw(page,V1);set_raw(page,V2,'{"schema":"project-workspace/v2","bad":true}')
             page.reload();page.get_by_text('Cartera v2 bloqueada',exact=True).wait_for()
+            page.get_by_text('El respaldo bruto incluye ambas claves locales v1/v2',exact=False).wait_for()
             with page.expect_download() as event:
-                page.get_by_role('button',name='Descargar copia v2 sin validar').click()
+                page.get_by_role('button',name='Descargar respaldo de ambas copias v1/v2 sin validar').click()
             recovery=json.loads(Path(event.value.path()).read_text())
             assert recovery['schema']=='workspace-local-raw-recovery/v1'
             assert {entry['key']:entry['raw'] for entry in recovery['keys']}=={V1:v1original,V2:get_raw(page)}
