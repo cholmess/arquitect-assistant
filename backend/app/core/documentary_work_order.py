@@ -132,7 +132,7 @@ def _match_links(order,files,gate_report):
         elif s["revision"]!=row["sheet_revision"]:reason="stale_or_conflicting_sheet_revision"
         elif checked.get(row["sheet_id"],{}).get("status")!="metadata_verified":reason="sheet_metadata_not_verified"
         if reason:blockers.append({"reason":reason,**row})
-    binding_index=gate.bindings(files[order["sources"]["bindings"]["name"]],expected)
+    binding_index=gate.bindings(files[order["sources"]["bindings"]["name"]],expected,selector_policy=order["gate_config"].get(gate.DXF_SELECTOR_FIELD))
     pinned={x["name"]:x["sha256"] for x in order["sources"]["sheets"]};used=set()
     for key,s in expected.items():
         binding=binding_index.get(key,{})

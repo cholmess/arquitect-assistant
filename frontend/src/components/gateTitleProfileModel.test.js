@@ -35,3 +35,13 @@ test('strict config mirrors backend normalized boxes, distinct literal CAD tags 
   expect(()=>validateTitleConfig(c)).toThrow();
  }
 });
+
+test('per-sheet selector profile is explicitly unsupported; no silent global conversion',async()=>{
+ const {dxf_block,...rest}=config;
+ const perSheet={...rest,dxf_selector_policy:'per-sheet-exact/v1'};
+ const selected={...report,config:perSheet};
+ expect(canExportGateTitleProfile(selected)).toBe(false);
+ await expect(exportGateTitleProfile(selected)).rejects.toThrow();
+ expect(()=>validateTitleConfig(perSheet)).toThrow(/sólo admiten bloque DXF global/);
+ expect(()=>validateTitleConfig({...perSheet,dxf_block})).toThrow(/sólo admiten bloque DXF global/);
+});

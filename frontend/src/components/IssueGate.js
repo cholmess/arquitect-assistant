@@ -108,7 +108,7 @@ export default function IssueGate(){
     const a=release?.state.demoInputs;if(!a)return;
     sourceChanged();reset();setBusy('demo');const epoch=configEpoch.current;
     try{
-      const c=JSON.parse(await readFile(a['gate-config.json'],true));
+      const c=validateTitleConfig(JSON.parse(await readFile(a['gate-config.json'],true)));
       if(epoch!==configEpoch.current)return;
       setRegister(a['sheet-register.csv']);setRegisterInfo(null);setBindings(a['sheet-bindings.csv']);
       const f=[a['local-017-planos.pdf'],a['local-017-planos.dxf']];setFiles(f);setPdfName(f[0].name);setCadName(f[1].name);

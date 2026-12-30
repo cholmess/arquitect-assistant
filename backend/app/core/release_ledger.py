@@ -276,9 +276,9 @@ def _display_box(raw,w,h,rotation):
             270:[y0,h-x1,y1,h-x0]}[rotation]
 
 
-def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY):
+def observed_evidence(ev, fmt, config, *, pdf_policy=gate.PDF_IDENTITY_POLICY,binding=None):
     """Require current gate evidence schema, not a pre-visibility-check receipt."""
-    if fmt == "dxf" and (not isinstance(ev.get("block_handle"),str) or not HANDLE.fullmatch(ev["block_handle"]) or ev.get("block", "").casefold() != config["dxf_block"].casefold()):
+    if fmt == "dxf" and (not isinstance(ev.get("block_handle"),str) or not HANDLE.fullmatch(ev["block_handle"]) or ev.get("block", "").casefold() != gate.dxf_block_for(config,binding).casefold()):
         fail("Evidencia CAD no identifica el bloque declarado.")
     if fmt=="pdf":
         w,h,rotation=ev.get("page_width_pt"),ev.get("page_height_pt"),ev.get("page_rotation")
@@ -370,8 +370,11 @@ def gate_report_contents(r, expected, *, allow_legacy_history=False):
         raise ValueError("Vínculos originales codificados no válidos.") from exc
     if closure.sha(binding_bytes)!=r["bindings_sha256"]:
         fail("Hash de vínculos no coincide con sus bytes originales.")
-    binding_index=gate.bindings(binding_bytes,expected)
-    gate.validate(r["config"])
+    config=gate.validate(r["config"])
+    selector=config.get(gate.DXF_SELECTOR_FIELD)
+    if selector is not None and policy!=gate.PDF_IDENTITY_POLICY:
+        fail("Un selector DXF por lámina requiere la política PDF estricta vigente.")
+    binding_index=gate.bindings(binding_bytes,expected,selector_policy=selector)
     file_index = {}
     for f in r["input_files"]:
         n = f["filename"]
@@ -459,7 +462,7 @@ def gate_report_contents(r, expected, *, allow_legacy_history=False):
                     elif ev["status"]=="observed_fields":
                         if ev.get("page" if fmt=="pdf" else "layout")!=loc:
                             fail("Evidencia de página/layout no coincide con su archivo/vínculo.")
-                        observed_evidence(ev, fmt, r["config"],pdf_policy=policy)
+                        observed_evidence(ev, fmt, config,pdf_policy=policy,binding=b)
                         if fmt=="dxf":
                             hs=[ev["block_handle"]]+[ev[field]["attribute_handle"] for field in ("code","revision") if ev[field]["status"]=="observed"]
                             for handle in hs:

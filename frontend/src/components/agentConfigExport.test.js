@@ -32,3 +32,11 @@ test('same-name replaced bytes and in-flight stale guard refuse both downloads',
 
 test.each([[closure,closureConfigBytes,'preview_sha256'],[gate,gateConfigBytes,'report_sha256']])('raw duplicate, digest and rehashed authority claims rejected',async(maker,verify,key)=>{const [f,r,raw]=maker();await expect(verify(f,r,guard,raw.replace('{','{"status":"fake",'))).rejects.toThrow();r[key]=h;await expect(verify(f,r,guard,JSON.stringify(r))).rejects.toThrow();r.professional_approval=true;await expect(verify(f,r,guard,seal(r,key))).rejects.toThrow();});
 test.each([r=>r.sheets[0].expected.revision='OLD',r=>r.sheets[0].evidence.pdf.page=2,r=>r.sheets[0].evidence.dxf.layout='L2',r=>r.artifact_inventory[0].page_count=2,r=>r.sheets[0].evidence.pdf.professional_approval=true])('rehashed inconsistent gate locator (%#)',async mutate=>{const[f,r]=gate();mutate(r);await expect(gateConfigBytes(f,r,guard,seal(r,'report_sha256'))).rejects.toThrow();});
+
+test('per-sheet selector cannot be silently exported as global agent config',async()=>{
+ const [f,r]=gate();
+ const {dxf_block,...rest}=r.config;
+ r.config={...rest,dxf_selector_policy:'per-sheet-exact/v1'};
+ f.set('config',JSON.stringify(r.config));
+ await expect(gateConfigBytes(f,r,guard,seal(r,'report_sha256'))).rejects.toThrow(/sólo admiten bloque DXF global/);
+});

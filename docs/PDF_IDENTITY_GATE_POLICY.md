@@ -67,3 +67,37 @@ This correction is a safety fix, not evidence of broad office PDF coverage.
 An updated documentary holdout benchmark will separately measure abstention
 and candidate OCR coverage on exact licensed external sources; no professional
 or commercial generalization follows from this synthetic regression suite.
+
+## Explicit per-sheet native DXF block selections (API/manual CSV)
+
+The existing global selector and five-column CSV remain the default. Their
+valid v2 receipts and exact-source replay are unchanged. Native PDF v2
+visibility checks are unchanged in either mode.
+
+For packages with different declared title-block names per layout, the
+existing verification endpoint accepts a separate opt-in config replacing
+`dxf_block` with `"dxf_selector_policy": "per-sheet-exact/v1"`; the other six
+PDF and attribute config fields remain identical. Use exactly the CSV
+columns `sheet_id,pdf_file,pdf_page,dxf_file,dxf_layout,dxf_block`.
+When a DXF is bound, explicitly declare its literal block name in its own
+row (1–80 characters, ASCII letters/digits/underscore/dot/hyphen/space,
+beginning with letter/digit/underscore, no leading/trailing space; no
+wildcard). When no DXF is bound, leave block and layout blank. Mixed
+global/row mode, guessing, fallback, anonymous or pattern selectors are
+not accepted. Block names are matched case-insensitively as DXF identifiers;
+the selected layout still must contain exactly one supported visible INSERT
+with the configured unique identity/revision attributes. Repeated names in
+distinct layouts can be legitimate; one layout cannot bind to two sheets.
+
+The report hashes already bind the exact config and original CSV bytes.
+The receipt inspector and ledger check row-selected block evidence against
+the embedded CSV; exact-source replay rereads the same originals. Additional
+unbound paper layouts and Model layouts with a declared block name or a
+configured title tag are inventoried conservatively, not auto-selected.
+No CAD-only metadata observation can pass a sheet lacking independent valid
+PDF fields, and no metadata gate approves technical design or release.
+
+This opt-in initially supports the manual API/CSV path only; guided browser
+binding table, candidate scan and portable title profile/config exports
+remain global-only and explicitly refuse the new mode. A new profile or UI
+must preserve per-sheet selections rather than reduce them to a global name.
