@@ -352,3 +352,23 @@ cambio seleccionado sigue demostrada por pruebas sintéticas, no por este
 holdout real. No se alteró el protocolo ni se eligió una tercera cohorte
 para obtener el resultado deseado. No mide aceptación de oficina,
 tiempo humano, ahorro o ROI.
+
+
+For each prior/current side, optionally select exactly six authorized files
+together (not a directory or additional files). Review the proposed roles:
+one unique ready canonical plan with its exact internal digest; IFC and
+template match the plan's name, size and hash; inventory, declaration and
+recipe match raw size/hash regardless of JSON filenames or selection order.
+A missing, ambiguous, excess or changed file blocks application. The
+proposal is not authorship or native replay verification. Explicit Apply
+selects only that side's file references; the authoritative assigned list
+shows them even when the individual input controls are empty. You can replace
+any role manually or discard a pending batch without replacing the existing
+assignment. New selections, another busy mode or cancellation invalidate a
+proposal/result; pair and frame decisions must be fresh. No files are sent
+before the explicit compare, whose original aggregate framing/file limits
+and independent server replay still apply. No browser storage, automatic
+pairs or attachment. Preserve the exact comparison JSON and both plan
+originals in the authorized office folder; if applicable, register the
+report as general received evidence for a manually chosen project requirement
+and revision, not as a native draft receipt or review.
