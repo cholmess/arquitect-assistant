@@ -378,14 +378,6 @@ def run(bulk_only=False):
             page.locator('#mixed-confirm').check();ticket=exec_control.arm();btn('Generar borradores de vistas confirmados').click();wait('#mixed-result-section');archive=dl('Descargar borradores de vistas ZIP');receipt=dl('Descargar recibo de vistas JSON exacto')
             wire=ticket.exact();n=struct.unpack('>I',wire[:4])[0];assert receipt==wire[4:4+n] and archive==wire[4+n:] and receipt==native.verify('training-mixed.ifc',source,inv_raw,decl_raw,template,recipe_raw,plan,p_report['confirmation_sha256'],archive)
             assert json.loads(receipt)['counts']=={'verified_sheets':2,'verified_artifacts':4,'source_tagged_segments':24,'verified_literal_tag_labels':2}
-            page.locator('#mixed-compose-panel > summary').click();page.locator('#mc-choices').fill(choices.decode()+' ')
-            expect(page.locator('#mc-result')).to_be_hidden();expect(page.locator('#mixed-plan-section')).to_be_hidden();expect(page.locator('#mixed-result-section')).to_be_hidden();expect(page.locator('#mixed-prepare')).to_be_disabled()
-            expect(input_scope).to_be_hidden();expect(page.locator('#mixed-input-download-pins')).to_be_empty()
-            for k in input_downloads:expect(page.locator('#mixed-download-input-'+k)).to_be_disabled()
-            # Even calling stale handlers directly cannot create a download.
-            page.evaluate("()=>{window.__staleDownloads=0;const make=URL.createObjectURL;URL.createObjectURL=function(...a){window.__staleDownloads++;return make.apply(this,a)};for(const k of ['inventory','declaration','recipe'])document.querySelector('#mixed-download-input-'+k).dispatchEvent(new Event('click'));}")
-            assert page.evaluate("window.__staleDownloads")==0
-
             # Feed the three actual downloaded JSONs + exact plan and
             # originals into the existing independent six-file batch UI.
             # Same exact plan on both sides is an intake/replay control, NOT
@@ -395,13 +387,28 @@ def run(bulk_only=False):
                 ('training-mixed.ifc',source),('training-paper.dxf',template),('plan-vistas.json',plan),
                 *[(input_downloads[k][2],data) for k,data in saved_inputs.items()]]]
             posts_before=[u for u in urls if u.endswith(REVISION_ROUTE)]
-            for side in ('prior','current'):
-                picker=page.locator('#mr-'+side+'-batch-files')
-                picker.locator('xpath=../..').locator('summary').first.click()
-                picker.set_input_files(lot)
-                page.locator('#mr-'+side+'-batch-review').click()
-                apply=page.locator('#mr-'+side+'-batch-apply');expect(apply).to_be_enabled()
-                apply.click();expect(page.locator('#mr-'+side+'-batch-status')).to_contain_text('Seis archivos aplicados')
+            picker=page.locator('#mr-prior-batch-files')
+            picker.locator('xpath=../..').locator('summary').first.click();picker.set_input_files(lot)
+            handoff=page.locator('#mixed-prepare-current-revision');expect(handoff).to_be_disabled()
+            page.locator('#mr-prior-batch-review').click()
+            apply=page.locator('#mr-prior-batch-apply');expect(apply).to_be_enabled()
+            apply.click();expect(page.locator('#mr-prior-batch-status')).to_contain_text('Seis archivos aplicados')
+            before_prior=page.locator('#mr-prior-assigned li').all_text_contents()
+            expect(page.locator('#mr-prior-assigned-title')).to_have_text('6/6 archivos asignados a este lado')
+            expect(page.locator('#mr-current-assigned-title')).to_have_text('0/6 archivos asignados a este lado')
+            expect(handoff).to_be_enabled();reads=page.evaluate('window.__downloadReads');before=list(urls)
+            handoff.click()
+            expect(page.locator('#mr-current-batch-status')).to_contain_text('preparados en memoria')
+            assert page.evaluate('window.__downloadReads')==reads and urls==before
+            expect(page.locator('#mr-current-batch-review')).to_be_enabled()
+            expect(page.locator('#mr-current-batch-apply')).to_be_disabled()
+            expect(page.locator('#mr-current-assigned-title')).to_have_text('0/6 archivos asignados a este lado')
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==before_prior
+            page.locator('#mr-current-batch-review').click();apply=page.locator('#mr-current-batch-apply');expect(apply).to_be_enabled()
+            expect(page.locator('#mr-current-assigned-title')).to_have_text('0/6 archivos asignados a este lado')
+            apply.click();expect(page.locator('#mr-current-batch-status')).to_contain_text('Seis archivos aplicados')
+            expect(page.locator('#mr-current-assigned-title')).to_have_text('6/6 archivos asignados a este lado')
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==before_prior
             expect(page.locator('#mr-frame')).not_to_be_checked()
             expect(page.locator('#mr-compare')).to_be_disabled()
             assert [u for u in urls if u.endswith(REVISION_ROUTE)]==posts_before
@@ -417,6 +424,41 @@ def run(bulk_only=False):
                 assert report[side]['plan']=={'bytes':len(plan),'sha256':native.sha(plan)}
             assert len([u for u in urls if u.endswith(REVISION_ROUTE)])==len(posts_before)+1
 
+            # A second handoff is a pending replacement only. Hold its
+            # actual apply read through a composer edit; stale source/plan
+            # clears proposal and cannot overwrite explicitly applied sides.
+            before_current=page.locator('#mr-current-assigned li').all_text_contents()
+            handoff.click();expect(page.locator('#mr-result')).to_be_hidden()
+            expect(page.locator('#mr-frame')).not_to_be_checked();expect(page.locator('#mr-pairs select')).to_have_count(0)
+            page.locator('#mr-current-batch-review').click();expect(apply).to_be_enabled()
+            page.evaluate("()=>{const original=File.prototype.arrayBuffer;window.__holdHandoff=true;File.prototype.arrayBuffer=async function(){const bytes=await original.call(this);if(window.__holdHandoff){window.__holdHandoff=false;await new Promise(resolve=>window.__releaseHandoff=resolve);}return bytes;}}")
+            apply.click()
+            for _ in range(200):
+                if page.evaluate("Boolean(window.__releaseHandoff)"):break
+                page.wait_for_timeout(25)
+            assert page.evaluate("Boolean(window.__releaseHandoff)")
+            expect(page.locator('#mr-current-batch-status')).to_contain_text('Recomprobando')
+            page.locator('#mixed-compose-panel > summary').click();page.locator('#mc-choices').fill(choices.decode()+' ')
+            expect(page.locator('#mc-result')).to_be_hidden();expect(page.locator('#mixed-plan-section')).to_be_hidden();expect(page.locator('#mixed-result-section')).to_be_hidden();expect(page.locator('#mixed-prepare')).to_be_disabled()
+            expect(input_scope).to_be_hidden();expect(page.locator('#mixed-input-download-pins')).to_be_empty()
+            for k in input_downloads:expect(page.locator('#mixed-download-input-'+k)).to_be_disabled()
+            # Even calling stale handlers directly cannot create a download.
+            page.evaluate("()=>{window.__staleDownloads=0;const make=URL.createObjectURL;URL.createObjectURL=function(...a){window.__staleDownloads++;return make.apply(this,a)};for(const k of ['inventory','declaration','recipe'])document.querySelector('#mixed-download-input-'+k).dispatchEvent(new Event('click'));}")
+            assert page.evaluate("window.__staleDownloads")==0
+
+
+            expect(page.locator('#mr-current-batch-status')).to_contain_text('El plan que preparó este lote cambió')
+            expect(page.locator('#mr-current-batch-review')).to_be_disabled();expect(apply).to_be_disabled()
+            page.evaluate("window.__releaseHandoff();window.__releaseHandoff=null")
+            expect(handoff).to_be_disabled()
+            handoff.evaluate("el=>el.dispatchEvent(new Event('click'))")
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==before_prior
+            assert page.locator('#mr-current-assigned li').all_text_contents()==before_current
+            expect(page.locator('#mr-compare')).to_be_disabled()
+            page.locator('#mr-current-batch-discard').click()
+            expect(page.locator('#mr-pairs select')).to_have_count(2)
+            expect(page.locator('#mr-frame')).not_to_be_checked();expect(page.locator('#mr-compare')).to_be_disabled()
+
             # A rehashed inventory false authority cannot become an input.
             forged=json.loads(first_inventory);forged['professional_approval']=True;forged.pop('inventory_sha256');forged['inventory_sha256']=proposal_id(forged)
             def inventory_route(route):route.fulfill(status=200,content_type='application/json',body=native.work.canonical(forged))
@@ -431,6 +473,6 @@ def run(bulk_only=False):
             expect(page.locator('#mc-decisions')).to_be_hidden()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0') and all(x.startswith(base+'/') for x in urls) and token not in '\n'.join(urls)
             b.close()
-        print('PASS guided public synthetic form-only scope→exact candidate→separate typed plan/consent→2 sheets/24 lines/2 literal Tags; advanced exact fallback and missing-decision diagnostics, 11 rehashed attacks, exact original-input downloads/stale revocation and actual comparison intake, stale held response and partial manual/composer handoff isolated, explicit keyboard collapse and missing-hidden-field focus, no storage/external/approval.')
+        print('PASS guided public synthetic form-only scope→exact candidate→separate typed plan/consent→2 sheets/24 lines/2 literal Tags; advanced exact fallback and missing-decision diagnostics, 11 rehashed attacks, exact original-input downloads/stale revocation and actual in-memory current handoff and comparison intake, stale held response and partial manual/composer handoff isolated, explicit keyboard collapse and missing-hidden-field focus, no storage/external/approval.')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run(bulk_only='--bulk-only' in sys.argv)
