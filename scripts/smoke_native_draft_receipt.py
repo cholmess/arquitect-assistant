@@ -314,4 +314,132 @@ def run():
         server.should_exit=True;thread.join(timeout=5)
 
 
-if __name__=="__main__":run()
+def run_v2_cas():
+    """Actual V2 UI, exact receipt API, real Web Lock wait and competing CAS."""
+    v1="arquitect-assistant:project-workspace:v1"
+    v2="arquitect-assistant:project-workspace:v2"
+    lock="arquitect-assistant:workspace-v2:exclusive"
+    raw=json.loads((ROOT/"frontend/src/components/__fixtures__/mixed-historical-current-review-receipt.json").read_text())["raw"].encode()
+    assert sha(raw)=="80bce755c8bdc649bf4f249e0355c4e837d8329b7fa4cfe976b18b8f42f7c55b"
+    observer=ReceiptOnlyRequest(app)
+    capture=ExactResponseCapture(observer,API,max_bytes=128*1024)
+    sock=socket.socket();sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
+    server=uvicorn.Server(uvicorn.Config(capture,log_level="warning"))
+    thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    try:
+        for _ in range(120):
+            if server.started:break
+            time.sleep(.05)
+        assert server.started
+        with sync_playwright() as pw:
+            opts={"headless":True}
+            if os.environ.get("CHROMIUM_PATH"):opts["executable_path"]=os.environ["CHROMIUM_PATH"]
+            browser=pw.chromium.launch(**opts)
+            context=browser.new_context(viewport={"width":1440,"height":1000},accept_downloads=True)
+            url=f"http://127.0.0.1:{port}/proyectos"
+            page=context.new_page();page.goto(url)
+            page.get_by_role("button",name="Crear primer proyecto").click()
+            d=page.get_by_role("dialog");d.get_by_label("Nombre del proyecto").fill("Fictional V2 receipt QA")
+            d.get_by_role("button",name="Crear proyecto",exact=True).click()
+            page.get_by_label("Tu nombre declarado").fill("QA synthetic")
+
+            def revise(tab,revision,wait=True):
+                tab.get_by_role("region",name=REQUIREMENT).get_by_role("button",name="Editar requisito").click()
+                dialog=tab.get_by_role("dialog")
+                dialog.get_by_label("Revisión esperada").fill(revision)
+                dialog.get_by_label("Motivo de edición").fill("Synthetic QA revision")
+                dialog.get_by_role("button",name="Guardar requisito").click()
+                if wait:dialog.wait_for(state="hidden",timeout=20000)
+
+            revise(page,"C")
+            legacy=page.evaluate("(k)=>localStorage.getItem(k)",v1)
+            page.get_by_role("button",name="Activar cartera v2 local").click()
+            d=page.get_by_role("dialog");d.get_by_label("Nombre declarado para migración").fill("QA synthetic")
+            d.get_by_role("button",name="Preparar migración y respaldo").click()
+            d.get_by_text("1 proyectos y 0 registros de extensión preparados.",exact=True).wait_for(timeout=20000)
+            with page.expect_download():d.get_by_role("button",name="Descargar respaldo completo v1 y sesión").click()
+            d.get_by_role("checkbox",name="Conservo el respaldo y elijo activar v2; entiendo que no se modifica la copia v1.").check()
+            d.get_by_role("button",name="Activar v2 sin modificar v1").click()
+            page.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for(timeout=20000)
+            page.get_by_label("Tu nombre declarado").fill("QA synthetic")
+
+            def stored():return page.evaluate("(k)=>localStorage.getItem(k)",v2)
+            def project(value):return json.loads(value)["workspace"]["projects"][0]
+            def record(value):return next(x for x in project(value)["items"] if x["id"]=="register")
+            def inspect(tab):
+                tab.get_by_role("region",name=REQUIREMENT).get_by_role("button",name="Inspeccionar recibo JSON").click()
+                dialog=tab.get_by_role("dialog")
+                dialog.get_by_label("Recibo JSON para inspección").set_input_files({"name":"historical-receipt.json","mimeType":"application/json","buffer":raw})
+                with tab.expect_response(lambda r:r.url.endswith(API),timeout=30000) as event:
+                    dialog.get_by_role("button",name="Inspeccionar JSON").click()
+                body=json.loads(capture.take(API,event.value,expected_status=200))
+                assert body["file_sha256"]==sha(raw) and body["kind"]=="mixed_historical_current_review"
+                observer.take("historical-receipt.json",raw)
+                dialog.get_by_text("Hash y estructura coherentes",exact=True).wait_for()
+                dialog.get_by_role("checkbox",name=DESTINATION).check()
+                expect(dialog.get_by_role("button",name="Adjuntar como recibido")).to_be_enabled()
+                return dialog
+            def hold():
+                holder=context.new_page();holder.goto(url)
+                holder.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for()
+                holder.evaluate("(name)=>{window.qaHeld=false;navigator.locks.request(name,async()=>{window.qaHeld=true;await new Promise(r=>window.qaRelease=r);});}",lock)
+                holder.wait_for_function("window.qaHeld===true")
+                return holder
+            def pending(count):
+                page.wait_for_function("([name,n])=>navigator.locks.query().then(x=>x.pending.filter(l=>l.name===name).length===n)",arg=[lock,count],timeout=20000)
+            def attach_pending(dialog,count):
+                dialog.get_by_role("button",name="Adjuntar como recibido").click()
+                page.get_by_label("Guardando cartera v2").wait_for(timeout=20000)
+                pending(count)
+                ack=dialog.get_by_role("checkbox",name=DESTINATION)
+                expect(ack).to_be_checked()
+                expect(ack).to_be_disabled()
+                expect(dialog.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+
+            before=stored();assert before and not record(before)["evidence"]
+            d=inspect(page);holder=hold()
+            attach_pending(d,1);assert stored()==before
+            holder.evaluate("window.qaRelease()")
+            d.wait_for(state="hidden",timeout=20000)
+            page.get_by_label("Guardando cartera v2").wait_for(state="hidden",timeout=20000)
+            after=stored();result=record(after)
+            assert after!=before and result["status"]=="received" and result["review"] is None and result["submission"] is None
+            assert len(result["evidence"])==1
+            assert {k:result["evidence"][0][k] for k in ("name","sha256","bytes","revision")}=={"name":"historical-receipt.json","sha256":sha(raw),"bytes":len(raw),"revision":"C"}
+            assert len(project(after)["history"])==len(project(before)["history"])+1
+            assert project(after)["history"][-1]["type"]=="evidence_attached"
+            assert page.evaluate("(k)=>localStorage.getItem(k)",v1)==legacy
+            holder.close()
+
+            # Queue another real tab's revision edit first behind the held
+            # lock; then queue selected receipt attachment on this stale
+            # snapshot. The peer wins CAS; the receipt must not commit.
+            revise(page,"D");baseline=stored()
+            peer=context.new_page();peer.goto(url)
+            peer.get_by_text("Guardado local v2 · no servidor",exact=True).wait_for()
+            peer.get_by_label("Tu nombre declarado").fill("QA competing tab")
+            d=inspect(page);holder=hold()
+            revise(peer,"E",wait=False)
+            peer.get_by_label("Guardando cartera v2").wait_for(timeout=20000);pending(1)
+            attach_pending(d,2);assert stored()==baseline
+            holder.evaluate("window.qaRelease()")
+            peer.get_by_role("dialog").wait_for(state="hidden",timeout=20000)
+            page.get_by_label("Guardando cartera v2").wait_for(state="hidden",timeout=20000)
+            page.get_by_text("Conflicto: sólo lectura",exact=True).wait_for(timeout=20000)
+            expect(d).to_be_visible()
+            expect(d.get_by_role("button",name="Adjuntar como recibido")).to_be_disabled()
+            final=stored()
+            assert final==peer.evaluate("(k)=>localStorage.getItem(k)",v2) and final!=baseline
+            assert record(final)["revision"]=="E" and record(final)["evidence"]==record(baseline)["evidence"]
+            assert len(project(final)["history"])==len(project(baseline)["history"])+1
+            assert project(final)["history"][-1]["type"]!="evidence_attached"
+            assert page.evaluate("(k)=>localStorage.getItem(k)",v1)==legacy
+            context.close();browser.close()
+        print("PASS: actual V2 typed receipt exact metadata, explicit destination retained while own real Web Lock waits; competing real tab wins CAS and stale receipt appends nothing; legacy V1 exact unchanged")
+    finally:
+        server.should_exit=True;thread.join(timeout=5)
+
+
+if __name__=="__main__":
+    if "--v2-cas-only" in sys.argv:run_v2_cas()
+    else:run()

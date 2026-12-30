@@ -37,7 +37,7 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   $('mc-compose').disabled=lock||!preview||!$('mc-confirm').checked;$('mc-use-bundle').disabled=lock||!bundle;
   $('mc-download-inventory').disabled=!inventory;$('mc-download-bundle').disabled=!bundle;
   const profileLock=lock||!inventory||!templateControls||$('mc-advanced').checked;
-  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;for(const v of views){occurrenceControls(v);tagHeightControls(v);}summaries();
+  $('mc-profile-panel').hidden=!templateControls||$('mc-advanced').checked;$('mc-profile-export').disabled=profileLock;$('mc-profile-import').disabled=profileLock;$('mc-profile-apply').disabled=profileLock||!pendingProfile;for(const v of views){occurrenceControls(v);tagHeightControls(v);tagOffsetControls(v);}summaries();
  }
  function clearReview(){invalidateHandoff();preview=bundle=null;$('mc-confirm').checked=false;$('mc-review-section').hidden=true;$('mc-result').hidden=true;$('mc-review-json').textContent='';$('mc-diagnostics').textContent='';$('mc-summary').textContent='';$('mc-confirm-sha').textContent='';}
  function clearProfile(){profileBusy=false;pendingProfile=null;$('mc-profile-preview').hidden=true;$('mc-profile-json').textContent='';$('mc-profile-status').textContent='';}
@@ -248,8 +248,46 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   for(const t of s.targets)t.a.h.value=s.raw;
   invalidate();v.heightStatus.textContent='Altura aplicada a '+s.targets.length+' Tags ya elegidos de esta vista. Se conservaron las demás alturas y decisiones; la colocación y altura final se revisan en el plan exacto.';
  }
-  function occurrenceList(v){
-  v.selected.clear();v.tagsMap.clear();v.tags.replaceChildren();if(v.heightInput){v.heightInput.value='';v.heightScope=null;}
+ // Optional common relative displacement only. No absolute anchor,
+ // coordinate inference or previously selected source placement is reused.
+ function tagOffsetBasis(v){
+  const chosen=[];
+  if(inventory&&views.includes(v)&&v.labelMode?.value==='some')for(const [k,a] of v.tagsMap){
+   const t=inventory.tagrows.get(k),m=inventory.members.get(k);
+   if(a.box.isConnected&&a.choose.checked&&v.selected.has(k)&&t?.status==='explicit_choice_required'&&m&&eq(ident(t),ident(m)))chosen.push({k,tag:t.tag,identity:ident(t),a,mode:a.p.value,x:a.x.value,y:a.y.value,badX:a.x.validity.badInput,badY:a.y.validity.badInput});
+  }
+  const basis=canon({epoch,inventory_sha256:inventory?.report.inventory_sha256??null,view:v.key,view_id:v.id?.value||'',storey:v.storey?.value||'',view_mode:v.mode?.value||'',plane:v.z?.value||'',bottom:v.lo?.value||'',top:v.hi?.value||'',label_mode:v.labelMode?.value||'',scope:[...v.selected].sort((a,b)=>a-b),chosen:chosen.map(({identity,tag,mode,x,y,badX,badY})=>({identity,tag,mode,x,y,badX,badY}))});
+  return {inventory,source,view:v,epoch,chosen,targets:chosen.filter(t=>t.mode===''&&t.x===''&&t.y===''&&!t.badX&&!t.badY),basis};
+ }
+ const validOffsetText=(el)=>{const raw=el.value,n=Number(raw);return raw!==''&&!el.validity.badInput&&Number.isFinite(n)&&Math.abs(n)<=5&&!(n===0&&/[1-9]/.test(raw.split(/[eE]/)[0]));};
+ function tagOffsetScope(v){
+  const b=tagOffsetBasis(v),x=v.offsetX.value,y=v.offsetY.value;
+  return {...b,x,y,valid:validOffsetText(v.offsetX)&&validOffsetText(v.offsetY),fingerprint:canon({basis:b.basis,x,y})};
+ }
+ function tagOffsetControls(v){
+  if(!v.offsetX)return;
+  const basis=tagOffsetBasis(v);
+  if(v.offsetScope&&v.offsetScope.basis!==basis.basis){v.offsetX.value='';v.offsetY.value='';}
+  const s=tagOffsetScope(v);v.offsetScope=s;
+  v.offsetBatch.hidden=v.labelMode.value!=='some';
+  v.offsetApply.textContent='Aplicar desplazamiento relativo a '+s.targets.length+' Tags elegidos sin colocación';
+  v.offsetApply.disabled=occurrenceLock()||!s.inventory||!s.targets.length||!s.valid;
+  v.offsetStatus.textContent=s.targets.length+' Tags elegidos de esta vista con modo, X e Y vacíos · '+(s.chosen.length-s.targets.length)+' con colocación total o parcial (no cambian). '+(s.valid?'Desplazamiento declarado: X '+s.x+' m · Y '+s.y+' m, respecto del centro de la caja emitida de cada Tag.':'Declara X e Y en metros, cada uno entre −5 y 5.');
+  v.offsetTargets.textContent=s.targets.map(t=>'STEP '+t.k+' · '+t.tag+' · '+t.identity.guid).join('\n')||'Ningún Tag elegido con colocación completamente vacía.';
+ }
+ function applyTagOffset(v){
+  if(v.offsetApply.disabled||occurrenceLock())return;
+  const old=v.offsetScope,s=tagOffsetScope(v);
+  if(!old||old.inventory!==inventory||old.source!==source||old.view!==v||old.epoch!==epoch||old.fingerprint!==s.fingerprint||!s.valid||!s.targets.length){
+   tagOffsetControls(v);$('mc-error').textContent='El desplazamiento o la lista de Tags cambió. Revisa la selección actual; no se aplicó ninguna colocación.';return;
+  }
+  // Exactly the blank placements explicitly selected in this current view.
+  // Preserve all partial, absolute, relative and height decisions.
+  for(const t of s.targets){t.a.p.value='bbox_center_offset';t.a.x.value=s.x;t.a.y.value=s.y;}
+  invalidate();v.offsetStatus.textContent='Desplazamiento relativo aplicado a '+s.targets.length+' Tags ya elegidos. Se conservaron las demás colocaciones y alturas. La caja emitida y el ancla final sólo se evalúan en el plan exacto; puede bloquear.';
+ }
+ function occurrenceList(v){
+  v.selected.clear();v.tagsMap.clear();v.tags.replaceChildren();if(v.heightInput){v.heightInput.value='';v.heightScope=null;}if(v.offsetX){v.offsetX.value='';v.offsetY.value='';v.offsetScope=null;}
   v.occPage=0;v.filter.value='';renderOccurrences(v);
  }
  function addView(){
@@ -279,7 +317,15 @@ window.setupMixedComposer=({access,token,enc,decode,hash,hex,check,readBounded,d
   const heightList=node('details'),heightSummary=node('summary',{textContent:'Ver identidades exactas de Tags sin altura'});v.heightTargets=node('pre');heightList.append(heightSummary,v.heightTargets);v.heightBatch.append(heightList);
   v.heightApply=button(v.heightBatch,'Aplicar altura a Tags elegidos sin altura',()=>applyTagHeight(v));v.heightApply.disabled=true;
   v.heightBatch.append(node('p',{textContent:'Sólo rellena la altura vacía de Tags que ya elegiste en esta vista. No cambia literal, inclusión, modo ni X/Y de colocación; no selecciona otros Tags, ni copia roles ni confirma el plan.'}));
-  v.tags=node('div',{hidden:true});editor.append(v.tags);v.labelMode.addEventListener('change',()=>{v.tags.hidden=v.labelMode.value!=='some';v.heightBatch.hidden=v.tags.hidden;if(v.tags.hidden){v.heightInput.value='';v.heightScope=null;for(const a of v.tagsMap.values()){a.choose.checked=false;a.choose.dispatchEvent(new Event('change'));}}});
+  v.offsetBatch=legend(editor,'Desplazamiento relativo común opcional · sólo Tags ya elegidos');v.offsetBatch.hidden=true;v.offsetBatch.className='mc-tag-offset';
+  v.offsetX=input(v.offsetBatch,'Desplazamiento común X respecto del centro de caja emitida (m)','number',{step:'any'});
+  v.offsetY=input(v.offsetBatch,'Desplazamiento común Y respecto del centro de caja emitida (m)','number',{step:'any'});
+  for(const e of [v.offsetX,v.offsetY]){e.addEventListener('input',ev=>{ev.stopPropagation();tagOffsetControls(v);});e.addEventListener('change',ev=>ev.stopPropagation());}
+  v.offsetStatus=node('p');v.offsetStatus.setAttribute('role','status');v.offsetBatch.append(v.offsetStatus);
+  const offsetList=node('details'),offsetSummary=node('summary',{textContent:'Ver identidades exactas de Tags sin colocación'});v.offsetTargets=node('pre');offsetList.append(offsetSummary,v.offsetTargets);v.offsetBatch.append(offsetList);
+  v.offsetApply=button(v.offsetBatch,'Aplicar desplazamiento relativo a Tags elegidos sin colocación',()=>applyTagOffset(v));v.offsetApply.disabled=true;
+  v.offsetBatch.append(node('p',{textContent:'Declara tú el mismo modo relativo al centro de la caja emitida, X e Y, sólo para Tags ya elegidos con los tres campos vacíos. No mueve objetos, no selecciona Tags ni cambia colocaciones parciales, absolutas, relativas o alturas. No calcula la caja ni el ancla final: se evalúan en el plan exacto y pueden bloquear.'}));
+  v.tags=node('div',{hidden:true});editor.append(v.tags);v.labelMode.addEventListener('change',()=>{v.tags.hidden=v.labelMode.value!=='some';v.heightBatch.hidden=v.offsetBatch.hidden=v.tags.hidden;if(v.tags.hidden){v.heightInput.value='';v.heightScope=null;v.offsetX.value='';v.offsetY.value='';v.offsetScope=null;for(const a of v.tagsMap.values()){a.choose.checked=false;a.choose.dispatchEvent(new Event('change'));}}});
   button(editor,'Quitar esta vista',()=>{views=views.filter(x=>x!==v);box.remove();contextOptions();invalidate();});closeGroup(groupView,'Contraer edición de esta vista');contextOptions();refresh();
  }
  const coords=(parent,name,n)=>{const f=legend(parent,name);f.className='mc-coords';return Array.from({length:n},(_,j)=>input(f,name+' '+['X mínima / X','Y mínima / Y','X máxima','Y máxima'][j]||'', 'number',{step:'any'}));};

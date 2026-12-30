@@ -204,7 +204,7 @@ async function bindSelectedDeclaration(report,selected){
  }
 }
 const STALE_REQUIREMENT="El expediente o el requisito cambió. Cierra esta inspección y vuelve a abrirla desde el requisito actual. No se adjuntó el recibo anterior.";
-export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,onNativeReceived,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false}){
+export default function ReceiptAttachmentDialog({item,project=null,onClose,onAttach,onNativeReceived,sessionReceipt=null,projectScopeCurrent=()=>true,projectReadOnly=false,projectScopeReadOnly=projectReadOnly}){
  const [agentMode,setAgentMode]=useState(false);
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[verified,setVerified]=useState(null);
  const [source,setSource]=useState(null),[attaching,setAttaching]=useState(false),[attachedOriginal,setAttachedOriginal]=useState(null);
@@ -216,14 +216,17 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
  function clearDestinationAcknowledgement(){acknowledgementRef.current=null;setDestinationAcknowledgement(null);}
  function destinationMatches(chosen,ack=acknowledgementRef.current){return !requiresDestination(chosen?.report.kind)||!!ack&&!!destinationRef.current&&ack.key===destinationRef.current&&chosen.scope.destination===destinationRef.current&&ack.version===chosen.version&&ack.sha256===chosen.meta.sha256;}
 
- const epoch=useRef(0),controller=useRef(null),mounted=useRef(true),selectedScope=useRef(null);
+ const epoch=useRef(0),controller=useRef(null),mounted=useRef(true),selectedScope=useRef(null),activeAttach=useRef(null);
  const liveScope=useRef(null);
- liveScope.current={id:item.id,revision:item.revision,current:projectScopeCurrent,readOnly:projectReadOnly};
+ liveScope.current={id:item.id,revision:item.revision,current:projectScopeCurrent,readOnly:projectReadOnly,scopeReadOnly:projectScopeReadOnly};
  const scopeStale=!projectScopeCurrent();
- useEffect(()=>{acknowledgementRef.current=null;setDestinationAcknowledgement(null);},[destinationKey,projectReadOnly,scopeStale]);
- function sameScope(expected,forAttachment=false){
+ useEffect(()=>{
+  if(scopeStale||projectScopeReadOnly||projectReadOnly&&!activeAttach.current)clearDestinationAcknowledgement();
+ },[projectReadOnly,projectScopeReadOnly,scopeStale]);
+ useEffect(()=>{clearDestinationAcknowledgement();},[destinationKey]);
+ function sameScope(expected,forAttachment=false,ownCommit=false){
   const current=liveScope.current;
-  return !!expected&&mounted.current&&current.id===expected.id&&current.revision===expected.revision&&current.current()&&(!forAttachment||!current.readOnly);
+  return !!expected&&mounted.current&&current.id===expected.id&&current.revision===expected.revision&&current.current()&&(!forAttachment||(!current.scopeReadOnly&&(ownCommit||!current.readOnly)));
  }
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;controller.current?.abort();};},[]);
  useEffect(()=>{
@@ -272,14 +275,19 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
   choose(sessionReceipt.file,sessionReceipt);run(sessionReceipt.file,sessionReceipt);
  }
  function attach(){
-  if(!verified||verified.version!==epoch.current||attaching)return;
+  if(!verified||verified.version!==epoch.current||attaching||activeAttach.current)return;
   const chosen=verified;
-  const guard=()=>chosen.version===epoch.current&&sameScope(chosen.scope,true)&&destinationMatches(chosen);
-  if(!guard()){setVerified(null);setError(STALE_REQUIREMENT);return;}
+  // A newly initiated mutation requires the fully writable UI. Only this
+  // exact in-flight attachment may tolerate the workspace's own busy flag;
+  // hard scope loss, stale epoch/destination/source and storage CAS still block.
+  if(!sameScope(chosen.scope,true)||!destinationMatches(chosen)){setVerified(null);setError(STALE_REQUIREMENT);return;}
+  activeAttach.current=chosen;
+  const guard=()=>activeAttach.current===chosen&&chosen.version===epoch.current&&sameScope(chosen.scope,true,true)&&destinationMatches(chosen);
   return finishMutation(()=>{
    if(!guard()||chosen.source&&!chosen.source.isCurrent())throw new Error('La sesión, proyecto o requisito cambió. No se adjuntó.');
    return isNativeDraftKind(chosen.report.kind)?onAttach(chosen.meta,chosen.source,guard):onAttach(chosen.meta,chosen.source);
   },()=>{
+   activeAttach.current=null;
    if(!mounted.current)return;
    if(chosen.source){
     setAttachedOriginal({file:chosen.source.file,sha256:chosen.meta.sha256,scopeCurrent:chosen.source.scopeCurrent});
@@ -288,7 +296,7 @@ export default function ReceiptAttachmentDialog({item,project=null,onClose,onAtt
     if(isNativeDraftKind(chosen.report.kind))onNativeReceived?.(chosen.meta,chosen.report.kind);
     close();
    }
-  },e=>{if(mounted.current){setError(e.message);setVerified(null);}},pending=>{if(mounted.current)setAttaching(pending);});
+  },e=>{activeAttach.current=null;if(mounted.current){clearDestinationAcknowledgement();setError(e.message);setVerified(null);}},pending=>{if(mounted.current)setAttaching(pending);});
  }
  function downloadOriginal(){
   if(!attachedOriginal?.scopeCurrent())return;

@@ -5,6 +5,7 @@ import uvicorn
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1];sys.path[:0]=[str(ROOT/'backend'),str(ROOT/'backend/tests')]
 from app.local_work_order_portal import create_app
+from app.local_mixed_revision_portal import ROUTE as REVISION_ROUTE
 from app.core import mixed_native_composer as composer,declared_ifc_native as native
 from app.core.cad_revision import proposal_id
 from generate_mixed_native_training import files as public_training
@@ -61,8 +62,36 @@ def run_bulk_scope(browser,base,token,generated):
     # existing height and other view must never be overwritten or inferred.
     tag2=ar.get_by_role('group',name='STEP '+str(other['step_id'])+' · Tag DEMO-E02',exact=True)
     assert not tag2.get_by_label('Incluir este Tag literal').is_checked()
-    tag2.get_by_label('Incluir este Tag literal').check();tag2.get_by_label('Modo de colocación').select_option('bbox_center_offset')
-    tag2.get_by_label('X (m)',exact=True).fill('0.34');tag2.get_by_label('Y (m)',exact=True).fill('0.66')
+    tag2.get_by_label('Incluir este Tag literal').check()
+    # Relative offset batch is explicitly entered for this view only. The
+    # existing absolute placement and all off-view choices are protected.
+    tag.get_by_label('Modo de colocación').select_option('absolute_xy')
+    mode2=tag2.get_by_label('Modo de colocación');x2=tag2.get_by_label('X (m)',exact=True);y2=tag2.get_by_label('Y (m)',exact=True)
+    assert mode2.input_value()==x2.input_value()==y2.input_value()==''
+    ox=ar.get_by_label('Desplazamiento común X respecto del centro de caja emitida (m)',exact=True)
+    oy=ar.get_by_label('Desplazamiento común Y respecto del centro de caja emitida (m)',exact=True)
+    op=ar.locator('.mc-tag-offset button')
+    # Partial coordinate and mode without coordinates both protect a row.
+    x2.fill('0.34');ox.fill('0.34');oy.fill('0.66');expect(op).to_be_disabled();assert y2.input_value()=='' and mode2.input_value()==''
+    x2.fill('');mode2.select_option('bbox_center_offset');ox.fill('0.34');oy.fill('0.66');expect(op).to_be_disabled();assert x2.input_value()==y2.input_value()==''
+    mode2.select_option('')
+    # Negative/zero are valid declared offsets; unsafe bound/underflow and
+    # missing values are not. Do not apply until both fresh values are valid.
+    ox.fill('5.01');oy.fill('0');expect(op).to_be_disabled()
+    ox.fill('-5');expect(op).to_be_enabled();ox.fill('1e-999');expect(op).to_be_disabled()
+    ox.fill('0.34');oy.fill('');expect(op).to_be_disabled()
+    oy.fill('0.66');expect(op).to_be_enabled();expect(op).to_have_text('Aplicar desplazamiento relativo a 1 Tags elegidos sin colocación')
+    ox.evaluate("el=>el.value='0.35'");op.click()
+    expect(page.locator('#mc-error')).to_contain_text('El desplazamiento o la lista de Tags cambió')
+    assert mode2.input_value()==x2.input_value()==y2.input_value()==''
+    ox.fill('0.34');oy.fill('0.66');project.get_by_label('Escala 1:n').select_option('100')
+    assert ox.input_value()==oy.input_value()=='';expect(op).to_be_disabled()
+    project.get_by_label('Escala 1:n').select_option('50')
+    ox.fill('0.34');oy.fill('0.66');op.press('Enter')
+    assert mode2.input_value()=='bbox_center_offset' and x2.input_value()=='0.34' and y2.input_value()=='0.66'
+    assert tag.get_by_label('Modo de colocación').input_value()=='absolute_xy' and tag.get_by_label('X (m)',exact=True).input_value()=='0.25'
+    assert tag2.get_by_label('Altura de texto (m)').input_value()=='' and eqtag.get_by_label('Modo de colocación').input_value()=='bbox_center_offset' and eqtag.get_by_label('X (m)',exact=True).input_value()=='0.25'
+    expect(op).to_be_disabled();assert ox.input_value()==oy.input_value()==''
     batch=ar.get_by_label('Altura común de texto para Tags sin altura (m)',exact=True)
     apply=ar.locator('.mc-tag-height button')
     batch.fill('0.01');expect(apply).to_be_disabled()
@@ -121,14 +150,14 @@ def run_bulk_scope(browser,base,token,generated):
     upload('mc-source','synthetic-pages.ifc',raw+b' ')
     assert page.locator('#mc-decisions').is_hidden() and page.locator('#mc-views > fieldset').count()==0
     page.close()
-    print('PASS mixed per-view page scope and height-only batch: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
+    print('PASS mixed per-view page scope, relative-offset and height-only batch: actual 107 eligible, keyboard, offpage ordered serialization, other view/Tags retained, stale display rejected, source reset, no native plan/generation or storage',flush=True)
 
 def run(bulk_only=False):
     generated=public_training(False);source=generated['training-mixed.ifc'];template=generated['training-paper.dxf'];idx=json.loads(generated['SOURCE-INDEX.json'])
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];token=secrets.token_urlsafe(32);base=f'http://127.0.0.1:{port}'
     app=create_app(hashlib.sha256(token.encode()).hexdigest(),port=port)
-    inv_control=ControlledResponse(app,'/mixed-inventory');review_control=ControlledResponse(inv_control,'/mixed-compose-preview');compose_control=ControlledResponse(review_control,'/mixed-compose');plan_control=ControlledResponse(compose_control,'/mixed-drawing-plan');exec_control=ControlledResponse(plan_control,'/mixed-drawing-execute')
-    server=uvicorn.Server(uvicorn.Config(exec_control,proxy_headers=False,access_log=False,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
+    inv_control=ControlledResponse(app,'/mixed-inventory');review_control=ControlledResponse(inv_control,'/mixed-compose-preview');compose_control=ControlledResponse(review_control,'/mixed-compose');plan_control=ControlledResponse(compose_control,'/mixed-drawing-plan');exec_control=ControlledResponse(plan_control,'/mixed-drawing-execute');revision_control=ControlledResponse(exec_control,REVISION_ROUTE)
+    server=uvicorn.Server(uvicorn.Config(revision_control,proxy_headers=False,access_log=False,log_level='warning'));thread=threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True);thread.start()
     try:
         for _ in range(150):
             if server.started:break
@@ -205,7 +234,17 @@ def run(bulk_only=False):
                 if j:
                     for i,x in enumerate(selected):
                         tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
-                        tag.get_by_label('Incluir este Tag literal').check();tag.get_by_label('Modo de colocación').select_option('bbox_center_offset');tag.get_by_label('X (m)',exact=True).fill('0.15');tag.get_by_label('Y (m)',exact=True).fill('0.65')
+                        tag.get_by_label('Incluir este Tag literal').check()
+                    # Explicit common relative offset, not a copied anchor.
+                    # The resulting raw choice values equal the previously
+                    # individually declared offsets; height remains separate.
+                    v.get_by_label('Desplazamiento común X respecto del centro de caja emitida (m)',exact=True).fill('0.15')
+                    v.get_by_label('Desplazamiento común Y respecto del centro de caja emitida (m)',exact=True).fill('0.65')
+                    v.get_by_role('button',name='Aplicar desplazamiento relativo a 2 Tags elegidos sin colocación',exact=True).click()
+                    for i,x in enumerate(selected):
+                        tag=v.get_by_role('group',name='STEP '+str(x['step_id'])+' · Tag DEMO-E0'+str(i+1),exact=True)
+                        assert tag.get_by_label('Modo de colocación').input_value()=='bbox_center_offset' and tag.get_by_label('X (m)',exact=True).input_value()=='0.15' and tag.get_by_label('Y (m)',exact=True).input_value()=='0.65'
+                        assert tag.get_by_label('Altura de texto (m)').input_value()==''
                     v.get_by_label('Altura común de texto para Tags sin altura (m)',exact=True).fill('0.12')
                     v.get_by_role('button',name='Aplicar altura a 2 Tags elegidos sin altura',exact=True).click()
                     for i,x in enumerate(selected):
@@ -317,11 +356,67 @@ def run(bulk_only=False):
             ticket=plan_control.arm();btn('Preparar plan de vistas de sólo lectura').click();wait('#mixed-plan-section');plan=dl('Descargar plan de vistas JSON exacto')
             assert plan==ticket.exact()==native.plan('training-mixed.ifc',source,inv_raw,decl_raw,template,recipe_raw)
             p_report=json.loads(plan);assert p_report['status']=='ready_for_exact_native_draft_confirmation';expect(page.locator('#mixed-execute')).to_be_disabled()
+            # Export the actual three submitted byte streams, not the larger
+            # composer inventory or a new JSON serialization. No source reads,
+            # network, approval or geometry operation on these downloads.
+            input_scope=page.locator('#mixed-input-downloads');expect(input_scope).to_be_visible()
+            input_downloads={
+                'inventory':('Descargar inventario fuente JSON exacto',inv_raw,'inventario-fuente-vistas.json'),
+                'declaration':('Descargar declaración de vistas JSON exacta',decl_raw,'declaracion-vistas.json'),
+                'recipe':('Descargar receta de vistas JSON exacta',recipe_raw,'receta-vistas.json')}
+            saved_inputs={};before_download_urls=list(urls)
+            page.evaluate("()=>{window.__downloadReads=0;const read=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){window.__downloadReads++;return read.call(this);};}")
+            for k,(label,expected,filename) in input_downloads.items():
+                with page.expect_download() as event:btn(label).click()
+                assert event.value.suggested_filename==filename
+                data=event.value.path().read_bytes();saved_inputs[k]=data
+                assert data==expected and p_report[k+'_raw']=={'bytes':len(data),'sha256':native.sha(data)}
+                expect(page.locator('#mixed-input-download-pins')).to_contain_text(filename+' · '+str(len(data))+' bytes · SHA-256 '+native.sha(data))
+            assert page.evaluate("window.__downloadReads")==0 and urls==before_download_urls
+            expect(page.locator('#mixed-confirm')).not_to_be_checked();expect(page.locator('#mixed-execute')).to_be_disabled()
+
             page.locator('#mixed-confirm').check();ticket=exec_control.arm();btn('Generar borradores de vistas confirmados').click();wait('#mixed-result-section');archive=dl('Descargar borradores de vistas ZIP');receipt=dl('Descargar recibo de vistas JSON exacto')
             wire=ticket.exact();n=struct.unpack('>I',wire[:4])[0];assert receipt==wire[4:4+n] and archive==wire[4+n:] and receipt==native.verify('training-mixed.ifc',source,inv_raw,decl_raw,template,recipe_raw,plan,p_report['confirmation_sha256'],archive)
             assert json.loads(receipt)['counts']=={'verified_sheets':2,'verified_artifacts':4,'source_tagged_segments':24,'verified_literal_tag_labels':2}
             page.locator('#mixed-compose-panel > summary').click();page.locator('#mc-choices').fill(choices.decode()+' ')
             expect(page.locator('#mc-result')).to_be_hidden();expect(page.locator('#mixed-plan-section')).to_be_hidden();expect(page.locator('#mixed-result-section')).to_be_hidden();expect(page.locator('#mixed-prepare')).to_be_disabled()
+            expect(input_scope).to_be_hidden();expect(page.locator('#mixed-input-download-pins')).to_be_empty()
+            for k in input_downloads:expect(page.locator('#mixed-download-input-'+k)).to_be_disabled()
+            # Even calling stale handlers directly cannot create a download.
+            page.evaluate("()=>{window.__staleDownloads=0;const make=URL.createObjectURL;URL.createObjectURL=function(...a){window.__staleDownloads++;return make.apply(this,a)};for(const k of ['inventory','declaration','recipe'])document.querySelector('#mixed-download-input-'+k).dispatchEvent(new Event('click'));}")
+            assert page.evaluate("window.__staleDownloads")==0
+
+            # Feed the three actual downloaded JSONs + exact plan and
+            # originals into the existing independent six-file batch UI.
+            # Same exact plan on both sides is an intake/replay control, NOT
+            # evidence of an independent changed-source revision benchmark.
+            page.locator('#mixed-revision-panel > summary').click()
+            lot=[{'name':name,'mimeType':'application/octet-stream','buffer':data} for name,data in [
+                ('training-mixed.ifc',source),('training-paper.dxf',template),('plan-vistas.json',plan),
+                *[(input_downloads[k][2],data) for k,data in saved_inputs.items()]]]
+            posts_before=[u for u in urls if u.endswith(REVISION_ROUTE)]
+            for side in ('prior','current'):
+                picker=page.locator('#mr-'+side+'-batch-files')
+                picker.locator('xpath=../..').locator('summary').first.click()
+                picker.set_input_files(lot)
+                page.locator('#mr-'+side+'-batch-review').click()
+                apply=page.locator('#mr-'+side+'-batch-apply');expect(apply).to_be_enabled()
+                apply.click();expect(page.locator('#mr-'+side+'-batch-status')).to_contain_text('Seis archivos aplicados')
+            expect(page.locator('#mr-frame')).not_to_be_checked()
+            expect(page.locator('#mr-compare')).to_be_disabled()
+            assert [u for u in urls if u.endswith(REVISION_ROUTE)]==posts_before
+            pairs=page.locator('#mr-pairs')
+            for v in [x['view_id'] for x in p_report['sheets']]:
+                pairs.locator('select[data-prior="'+v+'"]').select_option(v)
+            page.locator('#mr-frame').check();ticket=revision_control.arm();page.locator('#mr-compare').click();wait('#mr-result')
+            report=json.loads(ticket.exact())
+            assert report['counts']['paired_views']==2 and not report['professional_approval'] and not report['drawing_written']
+            for side in ('prior','current'):
+                assert report[side]['exact_plan_reproduced'] is True
+                for k,data in saved_inputs.items():assert report[side][k]=={'bytes':len(data),'sha256':native.sha(data)}
+                assert report[side]['plan']=={'bytes':len(plan),'sha256':native.sha(plan)}
+            assert len([u for u in urls if u.endswith(REVISION_ROUTE)])==len(posts_before)+1
+
             # A rehashed inventory false authority cannot become an input.
             forged=json.loads(first_inventory);forged['professional_approval']=True;forged.pop('inventory_sha256');forged['inventory_sha256']=proposal_id(forged)
             def inventory_route(route):route.fulfill(status=200,content_type='application/json',body=native.work.canonical(forged))
@@ -336,6 +431,6 @@ def run(bulk_only=False):
             expect(page.locator('#mc-decisions')).to_be_hidden()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth&&localStorage.length===0&&sessionStorage.length===0') and all(x.startswith(base+'/') for x in urls) and token not in '\n'.join(urls)
             b.close()
-        print('PASS guided public synthetic form-only scope→exact candidate→separate typed plan/consent→2 sheets/24 lines/2 literal Tags; advanced exact fallback and missing-decision diagnostics, 11 rehashed attacks, stale held response and partial manual/composer handoff isolated, explicit keyboard collapse and missing-hidden-field focus, no storage/external/approval.')
+        print('PASS guided public synthetic form-only scope→exact candidate→separate typed plan/consent→2 sheets/24 lines/2 literal Tags; advanced exact fallback and missing-decision diagnostics, 11 rehashed attacks, exact original-input downloads/stale revocation and actual comparison intake, stale held response and partial manual/composer handoff isolated, explicit keyboard collapse and missing-hidden-field focus, no storage/external/approval.')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run(bulk_only='--bulk-only' in sys.argv)

@@ -13,4 +13,4 @@
 
 #mixed-compose-panel .mc-occ-actions{display:flex;flex-wrap:wrap;gap:.35rem}#mixed-compose-panel .mc-occ-bulk{border:1px solid #b8c5ce;background:#f5f8fa;border-radius:.4rem;padding:.6rem;margin:.6rem 0}#mixed-compose-panel .mc-occ-bulk p{margin:.35rem 0;overflow-wrap:anywhere}#mixed-compose-panel .mc-occ-bulk p:first-child{font-weight:650}
 
-#mixed-compose-panel .mc-tag-height{border:1px solid #b8c5ce;background:#f5f8fa;border-radius:.4rem;padding:.65rem}#mixed-compose-panel .mc-tag-height p{overflow-wrap:anywhere;margin:.4rem 0}
+#mixed-compose-panel .mc-tag-height,#mixed-compose-panel .mc-tag-offset{border:1px solid #b8c5ce;background:#f5f8fa;border-radius:.4rem;padding:.65rem}#mixed-compose-panel .mc-tag-height p,#mixed-compose-panel .mc-tag-offset p{overflow-wrap:anywhere;margin:.4rem 0}

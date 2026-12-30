@@ -538,3 +538,29 @@ test('mixed historical review destination revision change revokes checked acknow
  const view=render(<ReceiptAttachmentDialog item={item} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de revisión histórica/actual · artefactos seleccionados');fireEvent.click(importedDestinationCheckbox());expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(false);
  view.rerender(<ReceiptAttachmentDialog item={{...item,revision:'C'}} project={importedDestinationProject} onClose={jest.fn()} onAttach={attach}/>);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
 });
+
+test('own V2 commit keeps exact destination declaration through UI busy but not hard scope invalidation',async()=>{
+ const {inspection}=importedDeltaFixture;global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));let guard,reject;
+ const attach=jest.fn((meta,source,provided)=>{guard=provided;return new Promise((_,rej)=>{reject=rej;});});
+ const props={item,project:importedDestinationProject,onClose:jest.fn(),onAttach:attach};
+ const view=render(<ReceiptAttachmentDialog {...props} projectReadOnly={false} projectScopeReadOnly={false}/>);
+ await inspectImportedDestination();fireEvent.click(importedDestinationCheckbox());fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(guard()).toBe(true);
+ view.rerender(<ReceiptAttachmentDialog {...props} projectReadOnly projectScopeReadOnly={false}/>);
+ expect(guard()).toBe(true);expect(importedDestinationCheckbox().checked).toBe(true);expect(importedDestinationCheckbox().disabled).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach).toHaveBeenCalledTimes(1);
+ view.rerender(<ReceiptAttachmentDialog {...props} projectReadOnly projectScopeReadOnly/>);
+ expect(guard()).toBe(false);expect(importedDestinationCheckbox().checked).toBe(false);
+ await act(async()=>reject(new Error('Conflict')));await screen.findByText('Conflict');
+ expect(guard()).toBe(false);expect(props.onClose).not.toHaveBeenCalled();
+});
+test('foreign V2 busy before own attachment invalidates acknowledgement and cannot start another mutation',async()=>{
+ const {inspection}=importedDeltaFixture;global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));
+ const props={item,project:importedDestinationProject,onClose:jest.fn(),onAttach:jest.fn()};
+ const view=render(<ReceiptAttachmentDialog {...props} projectReadOnly={false} projectScopeReadOnly={false}/>);
+ await inspectImportedDestination();fireEvent.click(importedDestinationCheckbox());
+ view.rerender(<ReceiptAttachmentDialog {...props} projectReadOnly projectScopeReadOnly={false}/>);
+ expect(importedDestinationCheckbox().checked).toBe(false);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(props.onAttach).not.toHaveBeenCalled();
+ view.rerender(<ReceiptAttachmentDialog {...props} projectReadOnly={false} projectScopeReadOnly={false}/>);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+});

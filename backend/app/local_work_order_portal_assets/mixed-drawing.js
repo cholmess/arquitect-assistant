@@ -118,8 +118,10 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   fail(!section&&!awaitSection&&entitiesSections===1&&found.size===expected.length);
  }
  const files={recipe:null,inventory:null,declaration:null,source:null,template:null};let epoch=0,selection=null,plan=null,result=null,busy=false,abort=null,fromComposer=false;
- function buttons(){const ready=access&&selection&&!busy&&!otherBusy();$('mixed-prepare').disabled=!ready;$('mixed-execute').disabled=!ready||!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked;}
- function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=plan=result=null;setBusy(false);$('mixed-plan-section').hidden=true;$('mixed-result-section').hidden=true;$('mixed-confirm').checked=false;$('mixed-source-status').textContent='';$('mixed-error').textContent='';$('mixed-operation').textContent='';$('mixed-pins').textContent='';for(const id of ['mixed-recipe-json','mixed-declaration-json','mixed-plan-json','mixed-confirm-hash','mixed-plan-status'])$(id).textContent='';$('mixed-steps').replaceChildren();buttons();}
+ const inputDownloads={inventory:'inventario-fuente-vistas.json',declaration:'declaracion-vistas.json',recipe:'receta-vistas.json'};
+ function currentPlanInputs(){return !!(access&&selection&&plan&&!busy&&!otherBusy()&&plan.report.status===GOOD&&inputMatch(plan.report,selection));}
+ function buttons(){const ready=access&&selection&&!busy&&!otherBusy();$('mixed-prepare').disabled=!ready;$('mixed-execute').disabled=!ready||!plan||plan.report.status!==GOOD||!$('mixed-confirm').checked;for(const k of Object.keys(inputDownloads))$('mixed-download-input-'+k).disabled=!currentPlanInputs();}
+ function invalidate(){epoch++;abort?.abort();abort=null;busy=false;selection=plan=result=null;setBusy(false);$('mixed-plan-section').hidden=true;$('mixed-input-downloads').hidden=true;$('mixed-input-download-pins').textContent='';$('mixed-result-section').hidden=true;$('mixed-confirm').checked=false;$('mixed-source-status').textContent='';$('mixed-error').textContent='';$('mixed-operation').textContent='';$('mixed-pins').textContent='';for(const id of ['mixed-recipe-json','mixed-declaration-json','mixed-plan-json','mixed-confirm-hash','mixed-plan-status'])$(id).textContent='';$('mixed-steps').replaceChildren();buttons();}
  async function validateInventory(parsed,source){
   const i=parsed.value;
    need(keys(i,'schema status source ifc_schema source_step_entities unit_evidence membership_worklist_sha256 storeys nonopening_elements counts geometry_evaluated selection_inferred professional_approval limitations inventory_sha256')&&i.schema==='declared-ifc-source-view-inventory/v1'&&i.status==='explicit_occurrence_choices_required'&&same(i.source,source)&&hex(i.inventory_sha256)&&await hash(enc.encode(parsed.without('inventory_sha256')))===i.inventory_sha256&&['geometry_evaluated','selection_inferred','professional_approval'].every(k=>i[k]===false)&&same(i.limitations,VIEW_LIMITS));
@@ -268,6 +270,8 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
  }
  function show(p,s){
   const r=p.report,ready=r.status===GOOD;$('mixed-plan-section').hidden=false;$('mixed-confirm-label').hidden=!ready;
+  $('mixed-input-downloads').hidden=!ready;
+  $('mixed-input-download-pins').textContent=ready?Object.keys(inputDownloads).map(k=>inputDownloads[k]+' · '+s.pins[k].bytes+' bytes · SHA-256 '+s.pins[k].sha256).join('\n'):'';
   $('mixed-plan-status').textContent=ready?'Plan de vistas listo para revisión explícita. No se ha escrito ningún borrador.':'Plan de vistas bloqueado; no se genera paquete parcial.';
   $('mixed-plan-status').className=ready?'':'warning';$('mixed-recipe-json').textContent=decode(s.raw.recipe);$('mixed-declaration-json').textContent=decode(s.raw.declaration);$('mixed-plan-json').textContent=p.text;$('mixed-confirm-hash').textContent='Confirmación exacta SHA-256: '+r.confirmation_sha256;
   const steps=$('mixed-steps');steps.replaceChildren();const line=(text,warn=false)=>{const e=document.createElement('p');e.textContent=text;if(warn)e.className='warning';steps.append(e);};
@@ -288,6 +292,11 @@ window.installMixedDrawingPortal=({$,access,token,enc,decode,hash,hex,check,read
   catch(e){if(v===epoch&&!c.signal.aborted)$('mixed-error').textContent=e.message;}finally{if(v===epoch){busy=false;abort=null;setBusy(false);$('mixed-operation').textContent='';buttons();}}
  }
  $('mixed-prepare').addEventListener('click',()=>run(false));$('mixed-execute').addEventListener('click',()=>run(true));
+ for(const [key,name] of Object.entries(inputDownloads))$('mixed-download-input-'+key).addEventListener('click',()=>{
+  // The exact same in-memory bytes were submitted and bound by the verified
+  // plan. No serialization, source reread, candidate reassembly or network.
+  if(currentPlanInputs())download(selection.raw[key],name,'application/json');
+ });
  $('mixed-download-plan').addEventListener('click',()=>download(plan?.raw,'plan-vistas.json','application/json'));$('mixed-download-package').addEventListener('click',()=>download(result?.zip,'borradores-vistas.zip','application/zip'));$('mixed-download-receipt').addEventListener('click',()=>download(result?.receipt,'recibo-vistas.json','application/json'));
  buttons.validateInventory=(raw,source)=>validateInventory(dParse(decode(raw),true),source);
  buttons.useCandidate=(candidate,originals)=>{

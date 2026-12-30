@@ -141,13 +141,64 @@ def run(pairing_only=False):
             batch('prior','discard').click();expect(batch('prior','apply')).to_be_disabled();expect(page.locator('#mr-prior-assigned')).not_to_contain_text('inventory-looking.json')
             select_batch('prior',lot('prior'));review_batch('prior')
             page.locator('#mr-prior-source').set_input_files(f('prior','source',a['source']+b'\n'));expect(batch('prior','apply')).to_be_disabled();expect(page.locator('#mr-prior-assigned')).to_contain_text(a['source_name'])
-            select_batch('prior',lot('prior'));review_batch('prior');apply_batch('prior');assert not posts
-            select_batch('current',lot('current'));review_batch('current');expect(page.locator('#mr-pairs select')).to_have_count(0);assert not posts
+            select_batch('prior',lot('prior'));review_batch('prior')
+            # Explicitly discard a pending application while its actual file
+            # read is held. The old manual assignment must survive, and the
+            # stale callback cannot add the other five files on release.
+            before_assignment=page.locator('#mr-prior-assigned li').all_text_contents()
+            expect(page.locator('#mr-prior-assigned-title')).to_have_text('1/6 archivos asignados a este lado')
+            page.evaluate("window.__holdBatchRead=true");batch('prior','apply').click()
+            for _ in range(200):
+                if page.evaluate("Boolean(window.__releaseBatchRead)"):break
+                page.wait_for_timeout(25)
+            assert page.evaluate("Boolean(window.__releaseBatchRead)")
+            batch('prior','discard').click();page.evaluate("window.__releaseBatchRead();window.__releaseBatchRead=null")
+            expect(batch('prior','apply')).to_be_disabled();expect(batch('current','files')).to_be_enabled()
+            expect(page.locator('#mr-prior-assigned-title')).to_have_text('1/6 archivos asignados a este lado')
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==before_assignment and not posts
+            select_batch('prior',lot('prior'));review_batch('prior')
+            expect(page.locator('#mr-prior-assigned-title')).to_have_text('1/6 archivos asignados a este lado')
+            assert page.locator('#mr-prior-assigned li').all_text_contents()==before_assignment
+            # Blind operator clicked Apply then immediately picked the other
+            # batch before recomputing hashes completed. Hold the actual
+            # original file read; both pickers must visibly lock until commit
+            # (or explicit discard), rather than silently losing intent.
+            page.evaluate("window.__holdBatchRead=true");batch('prior','apply').click()
+            for _ in range(200):
+                if page.evaluate("Boolean(window.__releaseBatchRead)"):break
+                page.wait_for_timeout(25)
+            assert page.evaluate("Boolean(window.__releaseBatchRead)")
+            expect(batch('prior','status')).to_contain_text('Espera a que aparezcan seis archivos asignados')
+            for side in ('prior','current'):
+                expect(batch(side,'files')).to_be_disabled()
+                for k in transport.KEYS:expect(page.locator('#mr-'+side+'-'+k)).to_be_disabled()
+            expect(batch('prior','discard')).to_be_enabled();expect(page.locator('#mr-compare')).to_be_disabled()
+            assert not posts
+            page.evaluate("window.__releaseBatchRead();window.__releaseBatchRead=null")
+            expect(batch('prior','status')).to_contain_text('Seis archivos aplicados')
+            expect(batch('current','files')).to_be_enabled()
+            prior_assigned=page.locator('#mr-prior-assigned');prior_title=page.locator('#mr-prior-assigned-title')
+            expect(prior_title).to_have_text('6/6 archivos asignados a este lado')
+            prior_list=prior_assigned.locator('li').all_text_contents();assert len(prior_list)==6
+            for name in ('inventory-looking.json','recipe-looking.json','plan-looking.json','other.json'):expect(prior_assigned).to_contain_text(name)
+            assert page.locator('#mr-prior input[type=file]').evaluate_all('xs=>xs.every(x=>!x.value)') and not page.locator('#mr-prior-manual').evaluate('e=>e.open')
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth') and not posts
+            select_batch('current',lot('current'))
+            expect(prior_title).to_have_text('6/6 archivos asignados a este lado')
+            expect(batch('prior','status')).to_contain_text('6/6 archivos asignados conservados')
+            assert prior_assigned.locator('li').all_text_contents()==prior_list
+            review_batch('current');expect(page.locator('#mr-pairs select')).to_have_count(0);assert not posts
+            expect(prior_title).to_have_text('6/6 archivos asignados a este lado')
+            assert prior_assigned.locator('li').all_text_contents()==prior_list
             # Source and template exact filenames/bytes; JSON names order
             # irrelevant. The authoritative assigned list reflects roles.
             expect(batch('current','proposal')).to_contain_text('Plan JSON exacto: inventory-looking.json')
             expect(batch('current','proposal')).to_contain_text('Inventario JSON exacto: recipe-looking.json')
             apply_batch('current');assert not posts
+            expect(prior_title).to_have_text('6/6 archivos asignados a este lado')
+            expect(page.locator('#mr-current-assigned-title')).to_have_text('6/6 archivos asignados a este lado')
+            assert prior_assigned.locator('li').all_text_contents()==prior_list
+            current_list=page.locator('#mr-current-assigned li').all_text_contents();assert len(current_list)==6
             panel=page.locator("#mr-pairs");expect(panel.locator("select")).to_have_count(2)
             go=page.locator("#mr-compare");frame=page.locator("#mr-frame");dl=page.locator("#mr-download")
             assert panel.locator("select").evaluate_all("xs=>xs.every(x=>!x.value)") and not posts
@@ -163,6 +214,15 @@ def run(pairing_only=False):
             raw=capture.take(ROUTE,event.value);r=json.loads(raw)
             expect(page.locator("#mr-result")).to_be_visible();expect(dl).to_be_enabled()
             assert r["counts"]["comparable_selected_scope_pairs"]==2 and all(r[k] is False for k in transport.FLAGS)
+            # Distinct actual A/B plans, not same-file placeholders.
+            # Both independently selected sides must retain their original
+            # raw bytes through opposite-side batch preview and apply.
+            for side,fixture in sides.items():
+                for k in ('inventory','declaration','recipe','plan'):assert r[side][k]==work.ident(fixture[k])
+                for k in ('source','template'):assert r[side][k]=={'name':fixture[k+'_name'],**work.ident(fixture[k])}
+                assert r[side]['exact_plan_reproduced'] is True
+            assert r['prior']['source']['sha256']!=r['current']['source']['sha256']
+
             assert any(x["status"]=="changed_observed_selected_endpoints" for v in r["view_pairs"] for x in v["selected_rows"])
             assert page.locator("#mr-report-sha").text_content().endswith(transport.op.native.sha(raw))
             cards=page.locator('#mr-pair-results > details');expect(cards).to_have_count(2)
@@ -198,6 +258,11 @@ def run(pairing_only=False):
             choose()
             select_batch('current',lot('current'));review_batch('current')
             expect(page.locator('#mr-result')).to_be_hidden();expect(cards).to_have_count(0);expect(page.locator('#mr-raw')).to_be_empty();expect(dl).to_be_disabled();expect(panel.locator('select')).to_have_count(0);assert not frame.is_checked() and len(posts)==1
+            expect(prior_title).to_have_text('6/6 archivos asignados a este lado')
+            expect(batch('prior','status')).to_contain_text('6/6 archivos asignados conservados')
+            assert prior_assigned.locator('li').all_text_contents()==prior_list
+            assert page.locator('#mr-current-assigned li').all_text_contents()==current_list
+
             batch('current','discard').click();expect(panel.locator('select')).to_have_count(2);assert not frame.is_checked() and panel.locator('select').evaluate_all('xs=>xs.every(x=>!x.value)')
             choose()
             # Cached actual worker-produced success, no repeated kernel
@@ -291,6 +356,6 @@ def run(pairing_only=False):
             assert page.evaluate("localStorage.length===0&&sessionStorage.length===0")
             assert all(("/mixed-plan-revision" in p or "/mixed-drawing-plan" in p) and "execute" not in p for p in posts)
             browser.close()
-        print("PASS: explicit two six-file batches by exact pins, pre-read cap/count/name, missing/duplicate/tampered/stale proposals and held local read cancellation, no auto compare; genuine comparable and abstained reports, exact download, forged report/other busy/cancel refused; manual replacement retained")
+        print("PASS: explicit two six-file batches by exact pins, held apply lock/explicit discard and retained opposite originals, pre-read cap/count/name, missing/duplicate/tampered/stale proposals and held local read cancellation, no auto compare; genuine comparable and abstained reports, exact download, forged report/other busy/cancel refused; manual replacement retained")
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=="__main__":run(pairing_only="--pairing-only" in sys.argv)
