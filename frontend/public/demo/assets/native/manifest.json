@@ -1,0 +1,100 @@
+{
+  "counts": {
+    "emitted": 1,
+    "segments": 8,
+    "selected": 2,
+    "selected_omitted": 1,
+    "unselected": 1
+  },
+  "declared_role": "synthetic-selected-section",
+  "files": {
+    "P-A01.dxf": {
+      "bytes": 29726,
+      "sha256": "d5d591c2e1b49c9f80aa6b1e6bfdb3851391c1c12c6d2cbeeb369fa75a8914f4"
+    },
+    "P-A01.pdf": {
+      "bytes": 9388,
+      "sha256": "8cc9511f2380681f635940367c918f01741cfc5c4c665721818694c48fd1ac34"
+    },
+    "P-A01.png": {
+      "bytes": 23583,
+      "sha256": "9ccf118b5e979cdbb07e3101aee5eccaf2e59227bd63290debea64fe62d00532"
+    },
+    "edivetra-neutral-a3-block.dxf": {
+      "bytes": 26886,
+      "sha256": "c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768"
+    },
+    "partial-selected-draft.zip": {
+      "bytes": 14776,
+      "sha256": "dbc34866589bd69b8cc977a39e432913c989c51d859ef0db42d2ab15f09e9dca"
+    },
+    "plan.json": {
+      "bytes": 9603,
+      "sha256": "ebafcaad3a8c56be38e6c9a71256548d2ff227ecfb1711cb07a4c70df6f85311"
+    },
+    "receipt.json": {
+      "bytes": 3472,
+      "sha256": "3c4d93d1ed9e121e3f9b18f1fae542f3fdd8090fde994802fc052290a1f9a586"
+    },
+    "training-mixed.ifc": {
+      "bytes": 4197,
+      "sha256": "50e77bd89cca8428ee51c6d4a9e4f96d78e364fd9855144ea0b6e732ddfde0d6"
+    }
+  },
+  "kind": "precomputed_synthetic_partial_native",
+  "limitations": [
+    "Precomputed actual synthetic native draft, not execution of a browser request or a real site. Small original IFC; no claim of large-model capacity.",
+    "Selected source occurrences only, with explicit omission and unselected count. No whole-level/model/design verification, alignment, quantities, BOM or engineering approval.",
+    "Verified artifact and exact received-only receipt; raster is full-page visualization only, not added native proof or CAD plotting equivalence."
+  ],
+  "live_execution": false,
+  "omission_reason": "outside_declared_cut_or_band",
+  "palette_role": "arquitectura",
+  "paper": "A3",
+  "precomputed": true,
+  "professional_approval": false,
+  "scale": 50,
+  "schema": "edivetra-static-native-witness/v1",
+  "scope": "PARTIAL SELECTED OCCURRENCES",
+  "sheet_id": "P-A01",
+  "source": {
+    "bytes": 4197,
+    "file": "training-mixed.ifc",
+    "fixture_sha256": "af898451e4e869a28ec4a8a5d5cf772808e58057c2ca47968e24faef8210dd9c",
+    "member": "training-mixed.ifc",
+    "public_fixture_path": "examples/native-training/vistas-mixtas-fuentes.zip",
+    "sha256": "50e77bd89cca8428ee51c6d4a9e4f96d78e364fd9855144ea0b6e732ddfde0d6"
+  },
+  "source_size_class": "small_synthetic_not_large_performance_test",
+  "synthetic": true,
+  "template": {
+    "bytes": 26886,
+    "file": "edivetra-neutral-a3-block.dxf",
+    "fixture_sha256": "55ba9c6b36584b968757449c4a68ce773831f94eb122c1dc20fb67fe47219e84",
+    "member": "edivetra-neutral-a3-block.dxf",
+    "public_fixture_path": "examples/neutral-stationery/edivetra-papeleria-neutra.zip",
+    "sha256": "c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768"
+  },
+  "verification": {
+    "alignment_verified": false,
+    "archive_bytes_reproduced": false,
+    "authorship_authenticated": false,
+    "design_inferred": false,
+    "legacy_reissue_compatible": false,
+    "native_artifacts_semantically_rechecked": true,
+    "professional_approval": false,
+    "source_plan_reproduced": true,
+    "source_tagged_endpoints_rechecked": true,
+    "submission_performed": false
+  },
+  "view_id": "AR",
+  "visualization": {
+    "derived_from": "P-A01.pdf",
+    "file": "P-A01.png",
+    "full_page": true,
+    "height_px": 849,
+    "native_artifact": false,
+    "pdf_sha256": "8cc9511f2380681f635940367c918f01741cfc5c4c665721818694c48fd1ac34",
+    "width_px": 1200
+  }
+}
