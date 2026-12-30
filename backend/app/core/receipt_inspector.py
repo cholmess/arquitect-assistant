@@ -839,6 +839,9 @@ def inspect(blob):
             from app.core.office_literal_reverify import strict_decode
             r=strict_decode(blob)
             out=literal_register_receipt(r) if schema=="office-literal-register/v1" else literal_reverification_receipt(r)
+        elif schema=="large-selected-ifc-native-receipt/v1":
+            from app.core.large_selected_native_receipt_inspection import inspect as selected_native_receipt
+            out=selected_native_receipt(blob)
         elif schema in ("drawing-production-work-order-receipt/v1","declared-ifc-native-receipt/v1","declared-ifc-native-literal-tags-receipt/v1"):
             from app.core.native_draft_receipt_inspection import inspect as native_receipt
             from app.core.drawing_production_work_order import MAX_RECEIPT,decode

@@ -237,3 +237,160 @@ dense-model performance, construction, permitting, office acceptance or
 ROI. Real licensed sources require their own explicit source/selection/
 stationery decisions and resource checks; do not retry with changed scopes
 or caps just to obtain a drawing.
+
+## Recibir un borrador nativo parcial en un expediente
+
+Después de preparar y verificar un borrador nativo seleccionado mediante la
+herramienta local dedicada `scripts/large_selected_ifc_native.py`, conserva
+el JSON canónico exacto del recibo
+`large-selected-ifc-native-receipt/v1` junto con el ZIP, plan, prueba
+geométrica, selección y originales autorizados. En el requisito y revisión
+correctos del proyecto, elige **Inspeccionar recibo JSON** y luego decide
+explícitamente **Adjuntar como recibido**. El flujo usa el alcance actual y
+guardado condicionado del expediente; no importa planos, no cambia
+aplicabilidad ni registra revisión/aprobación/presentación.
+
+La inspección de este formato es distinta de los recibos IFC ordinarios o
+mixtos: una lámina **parcial** declarada, dos artefactos y trazos seleccionados
+declarados. El recibo incluye las huellas de selección, prueba geométrica,
+plan y ZIP, pero no el detalle de ocurrencias incluidas, omitidas o fuera de
+alcance. Consulta la evidencia original para esas cifras y contrasta el
+borrador nativo con el requisito: no es cobertura de planta o sistema
+completo ni entrada de reemisión histórica. Aquí se valida sólo el JSON
+canónico y su estructura; no se releen los originales o los artefactos ni se
+verifica la correspondencia real con el proyecto o la revisión. El expediente
+conserva exclusivamente los metadatos de evidencia recibida y SHA del archivo.
+
+## Read-only two-plan selected revision register
+
+This is **not** drawing reissue, archive comparison, or an assessment of all
+geometry. The separate pure core
+`large_selected_ifc_native_revision.compare(prior, current, pairing_raw)`
+returns bounded canonical report bytes only. Each side is a dictionary with
+exact six original byte inputs `source`, `inventory`, `declaration`,
+`template`, `recipe`, `plan`, plus original `source_name` and
+`template_name`. Use authorized regular local sources and existing operator
+path/FD guards to capture input bytes; the core itself takes no paths and
+writes no files. The 240 MiB aggregate cap does not relax any individual
+existing IFC, inventory, declaration, template, recipe or plan limit.
+Independent selected-native plan replays run sequentially; no native drawing
+writer, archive verifier, reissue or automatic publication is invoked.
+
+The pairing is a new explicit JSON declaration, not inferred from matching
+sheet codes, levels, GUIDs, filename or project names:
+
+```json
+{
+  "schema":"large-selected-ifc-native-plan-pair/v1",
+  "prior_plan":{"bytes":123,"sha256":"<raw prior exact plan SHA>"},
+  "current_plan":{"bytes":456,"sha256":"<raw current exact plan SHA>"},
+  "prior_view_id":"AR","current_view_id":"AR",
+  "common_frame_reference":"<same explicit frame reference from both exact declarations>",
+  "confirm_same_project_frame_no_transform":true
+}
+```
+
+Both plans must reproduce byte for byte against their original selected IFC
+and office inputs; the plan semantic confirmation hash is used only as a
+reproduction witness, not a claim of execution permission. An exact blocked
+native plan may replay, but the register then abstains from selected endpoint
+comparison. Two independently isolated metadata-only source placement
+witnesses (96 MiB source cap, 45 s CPU, 50 s wall, 3 GiB AS, 128 KiB reply,
+shared kernel admission) check lexical STEP population, source hash, explicit
+unit, exact unique selected storey GUID/STEP and its composed local placement.
+No mesh evaluation in that witness; if missing, nonupright, contradictory or
+unverified, abstain.
+
+For comparable scope the declared common frame text, same storey GUID,
+observed SI origin and upright XY rotation (±180° equivalent), IFC schema,
+unit semantic evidence (ignore only documented local STEP references),
+declared/palette roles, section/projection mode, plane and band must agree.
+STEP IDs remain source-local. This is a limited scope guard, **not**
+georegistration/authenticated frame or independent alignment. Even identical
+storey observations do not warrant automatic comparison of two sources for
+which the operator has not declared the same frame.
+
+Selected row outcomes:
+- Same globally unique GUID and class in comparable authored membership,
+  both emitted: compare only exact existing endpoint multiset digest and
+  multiplicity, producing `same_observed_selected_endpoints` or
+  `changed_observed_selected_endpoints`. For space descendants, exact
+  authored space and aggregation GUID/class path (ignoring source-local
+  STEP IDs) must remain the same; direct/space scope or class change
+  abstains at that row. Containment relationship GUID changes are separately
+  reported for otherwise comparable membership.
+- Both selected but omitted on either side: record omission reason and
+  transition, never compare endpoints or claim unchanged geometry. A
+  single-side selection reports observed other-side inventory class,
+  ambiguity or absence, never creation/deletion. Changed class or membership
+  status also never claims geometry change.
+- Whole scope abstains if frame, role, plane, band, unit, storey or orientation
+  differs or cannot be verified, even if known world endpoints happened to
+  be identical.
+
+The report separately records original/plan hashes, exact replay status,
+scope/witness evidence, both selected preparation counts, selected row status
+counts and actual endpoint comparison count, unselected population/reason
+counts and exact unselected-ledger digest, and presentation/metadata
+differences. Unselected geometry is **never** compared. Same selected
+endpoint sets do not prove unchanged object geometry, model, PDF/DXF,
+safety, design or approval. Report maximum 8 MiB. No automatic real source
+pairing or capacity claim.
+
+Reproducible synthetic boundary and negative validation:
+```sh
+cd backend
+python -m pytest -q tests/test_large_selected_ifc_native_revision.py
+```
+Two original authored synthetic revisions padded with harmless trailing
+whitespace exceed the ordinary 16 MiB source limit. Their explicit selected
+wall/fixture scope includes a moved occurrence, an unchanged occurrence,
+an omission-to-emission transition and a representation-free selected
+omission. Another authored occurrence is moved outside the selected scope
+and is not compared. Independent tests use actual sources with changed
+storey orientation even while preserving world endpoints, changed frame,
+typed role, authored membership, class, selection and original source
+identity. No real source pair is automatically matched or inferred from the
+experimental larger-model geometry evidence.
+
+### Explicit local comparison CLI
+
+For a trusted local Linux operator, the read-only comparator also has a
+separate report-only command. All thirteen inputs are explicit file paths,
+never paths taken from JSON. The operator must explicitly authorize reading
+them; prior/current source, inventory, declaration, template, recipe and
+plan must be separate regular single-link files, even when a common
+stationery or other input has identical bytes in both directories. Use
+separate exact-byte copies rather than hardlinks or aliases. No source IFC
+is edited or split.
+
+```sh
+timeout -k 2s 300s python scripts/large_selected_ifc_native_revision.py \
+  --authorize-original-read \
+  --prior-source anterior/actual.ifc --prior-inventory anterior/inventory.json \
+  --prior-declaration anterior/declaration.json --prior-template anterior/office.dxf \
+  --prior-recipe anterior/recipe.json --prior-plan anterior/plan.json \
+  --current-source vigente/actual.ifc --current-inventory vigente/inventory.json \
+  --current-declaration vigente/declaration.json --current-template vigente/office.dxf \
+  --current-recipe vigente/recipe.json --current-plan vigente/plan.json \
+  --pairing pares.json --output registro-seleccion.json
+```
+
+The command preflights all exact individual limits and 240 MiB aggregate
+file sizes before any original byte read; it pins directories, refuses
+duplicate paths/inodes, symlinks, hardlinks, FIFOs and sparse oversized
+files, validates the opened file against its preflight identity before
+reading, then rechecks every original path and directory. All plan and pair
+identities are revalidated from captured bytes. Only the new private report
+file is atomically published, exclusively (no overwrite). It does not
+produce or reissue any native artifacts. A forced outer timeout during
+publication may leave a private staging `.drawing-order-*` entry, not a
+valid final report; use the status and exact output filename to assess the
+operation. The process-level CPU/AS limits and worker caps remain in force.
+The outer timeout is additional wall protection, not a capacity guarantee.
+
+Actual synthetic CLI, path/FD and permission/stale-input regression:
+```sh
+cd backend
+python -m pytest -q tests/test_large_selected_ifc_native_revision_cli.py
+```

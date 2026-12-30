@@ -121,6 +121,24 @@ def run():
             page.get_by_role("button",name="Consultar referencia de Metro").click()
             page.get_by_text("Fuera de la muestra · sin referencias",exact=True).wait_for()
             assert len(requests)==5
+            # Explicit multi-site snapshot comparison, no automatic additions/ranking.
+            comparison=page.get_by_role("region",name="Comparación de escenarios congelados")
+            assert comparison.get_by_text("0 de 6 alternativas.",exact=False).count()==1
+            page.get_by_role("button",name="Cargar ejemplo ficticio").click()
+            page.get_by_role("button",name="Evaluar supuestos declarados").click()
+            page.get_by_role("region",name="Resultado del escenario").wait_for()
+            comparison.get_by_label("Alternativa del informe actual").select_option("0")
+            comparison.get_by_role("button",name="Agregar alternativa congelada").click()
+            comparison.get_by_text("1 de 6 alternativas.",exact=False).wait_for()
+            page.get_by_label("Nombre del escenario").fill("Segundo ejemplo de comparación ficticio")
+            page.get_by_role("button",name="Evaluar supuestos declarados").click()
+            page.get_by_role("region",name="Resultado del escenario").wait_for()
+            comparison.get_by_label("Alternativa del informe actual").select_option("1")
+            comparison.get_by_role("button",name="Agregar alternativa congelada").click()
+            comparison.get_by_text("2 de 6 alternativas.",exact=False).wait_for()
+            comparison.get_by_text("Segundo ejemplo de comparación ficticio",exact=True).wait_for()
+            assert comparison.get_by_role("table").count()==1 and comparison.get_by_text("Strip center ficticio",exact=True).count()==1
+            assert len(requests)==7
             # Fictitious scenario on actual Python evaluator, exact download, manual project only.
             def evaluate_project(name=None):
                 page.get_by_role("button",name="Cargar ejemplo ficticio").click()
@@ -207,13 +225,13 @@ def run():
             v2=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",V2))
             assert len(v2["workspace"]["projects"])==2
             assert all("cookie" not in h and "referer" not in h for _,h,_ in requests),requests
-            assert len(requests)==11 and not external and not errors,(requests,external,errors)
+            assert len(requests)==13 and not external and not errors,(requests,external,errors)
             page.set_viewport_size({"width":390,"height":844})
             page.get_by_role("link",name="Plus experimental").click()
             page.get_by_role("heading",name="Hipótesis de terreno y viabilidad inicial").wait_for()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             browser.close()
-            print("PASS real Plus main API + browser: context/candidate/transit, two exact reports and explicit retail layouts, editable conceptual ZIPs and manual v1/v2 missing-only projects, no cookies/referrer/external requests; mobile.")
+            print("PASS real Plus main API + browser: context/candidate/transit, two exact reports and explicit retail layouts, frozen comparison, editable conceptual ZIPs and manual v1/v2 missing-only projects, no cookies/referrer/external requests; mobile.")
     finally:
         server.should_exit=True;worker.join(10);sock.close()
         assert not worker.is_alive()

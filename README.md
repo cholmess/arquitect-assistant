@@ -10,6 +10,8 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Interfaz experimental para agentes locales](docs/LOCAL_AGENT_JSONRPC.md):** seis herramientas de preparación/validación por stdin/stdout, sin ejecución ni acceso a fuentes. Protocolo JSON-RPC local, no MCP.
 
+**[Producción parcial IFC de mayor tamaño](docs/LARGE_SELECTED_IFC_GEOMETRY_PREPARATION.md):** operador local separado con selección literal y recibo independiente ([portal dedicado](docs/LOCAL_LARGE_SELECTED_IFC_PORTAL.md)); [evidencia técnica con IFC reales licenciados](docs/REAL_NATIVE_DIGITALHUB_HOLDOUT.md), sin garantía de planta completa ni validación de oficina.
+
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
 **Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas existentes y el módulo de cabidas siguen disponibles desde «Herramientas».

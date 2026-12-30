@@ -394,3 +394,68 @@ test('committed native receipt returns only to its exact requirement with manual
  expect(screen.getByRole('button',{name:'Confirmar registro'}).disabled).toBe(true);
  expect(current.history.length).toBe(before.history.length+1);
 });
+
+const largeSelectedFixture=require('./__fixtures__/large-selected-native-receipt.json');
+test('actual selected native receipt only attends explicit partial workflow and CAS guard',async()=>{
+ const {raw,inspection}=largeSelectedFixture,attach=jest.fn(),notify=jest.fn();
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));let current=true;
+ const view=render(<ReceiptAttachmentDialog item={item} project={{name:'Proyecto ficticio',code:'EX-01'}} onClose={jest.fn()} onAttach={attach} onNativeReceived={notify} projectScopeCurrent={()=>current}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText('Recibo de borrador IFC parcial · ocurrencias seleccionadas');
+ expect(screen.getByText(/no contiene conteos de ocurrencias seleccionadas/)).toBeTruthy();
+ expect(screen.getByText(/no equivale a planta, sistema ni especialidad completa/)).toBeTruthy();
+ expect(attach).not.toHaveBeenCalled();expect(notify).not.toHaveBeenCalled();
+ current=false;view.rerender(<ReceiptAttachmentDialog item={item} project={{name:'Proyecto ficticio',code:'EX-01'}} onClose={jest.fn()} onAttach={attach} onNativeReceived={notify} projectScopeCurrent={()=>current}/>);
+ expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(attach).not.toHaveBeenCalled();
+});
+test.each([
+ r=>{r.metrics[0].value=2;},
+ r=>{r.references[7].sha256='a'.repeat(64);},
+ r=>{r.scope=r.scope.replace('no planta completa','planta completa');},
+ r=>{r.kind='native_drawing_draft';},
+ r=>{r.professional_approval=true;}
+])('selected receipt coherent-looking display substitution refuses attach',async mutate=>{
+ const {raw,inspection}=largeSelectedFixture,r=JSON.parse(JSON.stringify(inspection));mutate(r);
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>r}));const attach=jest.fn();
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));
+ await screen.findByText(/La respuesta no coincide/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+test.each([
+ p=>{p.partial_scope='WHOLE LEVEL';},
+ p=>{p.source.bytes=96*1024**2+1;},
+ p=>{p.counts.verified_sheets=2;},
+ p=>{p.legacy_reissue_compatible=true;},
+ p=>{p.sheet.native_pdf_emission.pixel_visibility_verified=true;}
+])('selected receipt independently rejects resealed raw false scope or flags',async mutate=>{
+ const p=JSON.parse(largeSelectedFixture.raw),r=JSON.parse(JSON.stringify(largeSelectedFixture.inspection));mutate(p);
+ delete p.receipt_sha256;p.receipt_sha256=SHA(canonical(p));const raw=canonical(p);
+ r.file_sha256=SHA(raw);r.bytes=new TextEncoder().encode(raw).length;r.embedded_digest.sha256=p.receipt_sha256;
+ const attach=jest.fn();global.fetch=jest.fn(async()=>({ok:true,json:async()=>r}));
+ render(<ReceiptAttachmentDialog item={item} onClose={jest.fn()} onAttach={attach}/>);
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText(/recibo exacto de selección parcial IFC/);expect(screen.getByRole('button',{name:'Adjuntar como recibido'}).disabled).toBe(true);expect(attach).not.toHaveBeenCalled();
+});
+
+test('actual selected partial receipt applies received-only after guarded asynchronous dossier save',async()=>{
+ const {raw,inspection}=largeSelectedFixture;
+ let before=createDossier({id:'partial-native-test',name:'Parcial sintético'},'Ana');
+ // Use a current explicit revision with no automatic review.
+ const initial=before.items.find(i=>i.id==='register');
+ before=editItem(before,initial.id,{...Object.fromEntries(editable.map(k=>[k,initial[k]])),revision:'A',owner:'Ana'},'Ana','Declarar revisión');
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>inspection}));let current=before,release;
+ function Harness(){
+  const [state,setState]=React.useState(before);
+  return <MemoryRouter><DossierDashboard dossier={state} actor="Ana" onChange={(next,expected,guard)=>{
+   expect(expected).toBe(current);return new Promise(resolve=>{release=()=>{guard?.();current=next;setState(next);resolve(next);};});
+  }}/></MemoryRouter>;
+ }
+ render(<Harness/>);
+ const card=screen.getByRole('region',{name:before.items.find(i=>i.id==='register').title});
+ fireEvent.click(within(card).getByRole('button',{name:'Inspeccionar recibo JSON'}));
+ select(raw);fireEvent.click(screen.getByRole('button',{name:'Inspeccionar JSON'}));await screen.findByText('Recibo de borrador IFC parcial · ocurrencias seleccionadas');
+ fireEvent.click(screen.getByRole('button',{name:'Adjuntar como recibido'}));expect(current).toBe(before);
+ await act(async()=>release());await screen.findByText('Recibo IFC parcial recibido · revisión humana pendiente');
+ expect(current.items.find(i=>i.id==='register')).toMatchObject({status:'received',review:null,submission:null});
+ expect(current.history.at(-1).type).toBe('evidence_attached');expect(current.history.length).toBe(before.history.length+1);
+});
