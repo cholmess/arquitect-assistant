@@ -681,8 +681,14 @@ async function inflate(b,size,method,current){
 // rendering, endpoint or source authentication. Native source replay and
 // actual artifact semantics remain with the isolated local backend.
 function selectedDxf(bytes,plan){
+ // Bound the number of split entries before allocating decoded strings or
+ // an array: a small compressed member can expand to millions of LF bytes.
+ // CRLF counts once; a final LF has no retained empty line.
+ const maxLines=2600000;let count=0;
+ for(let i=0;i<bytes.length;i++)if(bytes[i]===10)check(++count<=maxLines,'Miembro DXF excede límite de líneas.');
+ check(count+(bytes.length>0&&bytes[bytes.length-1]!==10?1:0)<=maxLines,'Miembro DXF excede límite de líneas.');
  const text=decode(bytes),lines=text.split(/\r?\n/);if(lines.at(-1)==='')lines.pop();
- check(lines.length%2===0&&lines.length<=2600000&&!text.includes('\0'));
+ check(lines.length%2===0&&lines.length<=maxLines&&!text.includes('\0'));
  const rows=new Map(plan.geometry_proof.selected.filter(r=>r.result==='emitted').map(r=>[r.step_id,{row:r,n:0}]));
  const sh=plan.sheets[0],purpose=plan.native_titleblock.request.fields.find(f=>f.role==='purpose');
  check(purpose&&purpose.value===PARTIAL);

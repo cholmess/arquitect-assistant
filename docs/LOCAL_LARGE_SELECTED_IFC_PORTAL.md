@@ -284,3 +284,24 @@ holds a prior File read across permission withdrawal. It then prepares a
 real current-source selected plan only after an explicit current selection
 and fresh declarations. It does not execute or assert professional
 approval, revision equivalence or elapsed-time savings.
+
+### Guard de lectura del DXF en navegador
+
+El miembro nativo conserva el tope existente de 2.600.000 líneas físicas.
+Se comprueban primero delimitadores LF directamente en los bytes (CRLF
+cuenta una vez, sin línea vacía adicional al final), antes de decodificar y
+crear la tabla de líneas. Una prueba sintética no geométrica de 8 MiB
+compuesta sólo de LF demostró la amplificación anterior: unos 194 MiB de
+RSS adicional en Node antes del rechazo; el preconteo termina al exceder
+el tope sin materializar esa tabla. Es un límite del lector, no garantía de
+memoria del navegador ni sustituto de la verificación nativa del backend.
+La prueba conserva LF/CRLF y terminación exacta, y el smoke local de IFC
+sintético >16 MiB con recibo independiente permanece válido.
+
+Auditoría de mantenimiento: el portal ordinario y éste todavía mantienen
+guards de acceso separados, aunque comparten lector enmarcado/admisión y
+respuesta. La prueba local observó que el ordinario ignora cookies y bearer
+en GET estático, mientras el seleccionado los rechaza; ambos rechazan
+cabeceras de proxy y requieren bearer explícito en POST. No se observó
+bypass de autorización ni se cambió compatibilidad. Conviene conservar
+pruebas recíprocas si se unifican guardas en una futura revisión.
