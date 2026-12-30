@@ -33,6 +33,8 @@ import {ProjectReporting,PortfolioReporting} from './components/DossierReporting
 import WorkspaceNavigation from './components/WorkspaceNavigation';
 import ReleaseCase from './components/ReleaseCase';
 import {ReleaseSessionProvider,ReleaseSessionTool} from './components/ReleaseSession';
+import PlusFeasibility from './components/PlusFeasibility';
+import {plusEnabled} from './components/plusProjectDraft';
 import './App.css';
 
 const theme = createTheme({
@@ -95,6 +97,7 @@ function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/proyectos" replace />} />
               <Route path="/proyectos" element={<ProjectWorkspace ProjectReporting={ProjectReporting} PortfolioReporting={PortfolioReporting} />} />
+              {plusEnabled()&&<Route path="/plus" element={<PlusFeasibility/>}/>}
               <Route path="/caso-entrega" element={<ReleaseCase />} />
               <Route path="/flujo-entrega" element={<Navigate to="/caso-entrega" replace />} />
               <Route path="/proyecto" element={<ProjectReissue />} />

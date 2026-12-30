@@ -27,6 +27,10 @@ con el proyecto técnico que el equipo profesional decidirá desarrollar.
   demanda, disponibilidad de terrenos ni ventas. No se descarga cartografía
   SII para uso comercial sin autorización específica. No hay consulta
   satelital ni mapa de predios en vivo; el esquema no es un render real.
+- [Muestra histórica cartográfica de 36 nodos de Metro OSM](../examples/edivetra-plus-public/osm-santiago-metro/README.md),
+  ODbL, independiente del sitio: para coordenadas explícitas calcula distancias
+  rectas a tres **puntos de la muestra**, no a las estaciones realmente más cercanas.
+  No estima accesibilidad, tránsito, demanda ni áreas de influencia.
 
 ## Activación local explícita
 
@@ -42,11 +46,15 @@ Los escenarios son declaraciones y no autentican la fuente.
 
 `POST /api/v1/plus-feasibility/evaluate` devuelve un informe de escenario
 con huellas raw y de la solicitud; `POST /screen` sólo filtra hechos
-declarados; `GET /context` sólo expone la muestra pública atribuida.
+declarados; `GET /context` sólo expone la muestra pública atribuida. `POST /transit`
+expone la referencia cartográfica fija; fuera del rectángulo se abstiene.
 Descargar el JSON y conservar las fuentes/estimaciones en el sistema
 autorizado de la oficina. Convertir un escenario en un nuevo proyecto es
-otra decisión explícita de la persona; no verifica la relación entre
-informe, terreno y expediente ni registra revisión/permiso automáticamente.
+otra decisión explícita de la persona: propone el nombre en el formulario
+de nuevo proyecto y deja un requisito personalizado **faltante**, con la huella
+declarada del informe para una entrega manual posterior. No verifica la relación
+entre informe, terreno y expediente, no adjunta evidencia ni registra revisión/permiso.
+La navegación no crea el proyecto; cancelar lo descarta.
 
 ## Evaluación pendiente
 

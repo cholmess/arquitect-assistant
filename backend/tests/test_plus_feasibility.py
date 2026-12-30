@@ -155,3 +155,63 @@ def test_context_and_screen_are_also_opt_in():
         if enabled:assert r.headers["x-plus-report-sha256"]==sha(r.content)
         r=asyncio.run(_http(enabled,"POST","/api/v1/plus-feasibility/screen",json=screen_sample()))
         assert r.status_code==expected
+
+
+def test_transit_explicit_local_request_separate_from_scenario_and_source():
+    from app.core.plus_feasibility import transit_raw
+    req={"schema":"edivetra-plus-transit-request/v1","latitude":-33.41655,"longitude":-70.5972}
+    raw=canonical(req)
+    body=json.loads(transit_raw(raw))
+    assert body["schema"]=="edivetra-plus-transit-report/v1" and body["request_sha256"]==sha(raw)
+    assert body["reference"]["source"]["sample_count"]==36
+    assert len(body["reference"]["references"])==3
+    assert body["reference"]["site_recommendation"] is None
+    assert body["reference"]["complete_transit_inventory"] is False
+    path="/api/v1/plus-feasibility/transit"
+    assert asyncio.run(_http(False,"POST",path,json=req)).status_code==404
+    response=asyncio.run(_http(True,"POST",path,content=raw,headers={"content-type":"application/json"}))
+    assert response.status_code==200 and response.content==transit_raw(raw)
+    assert response.headers["x-plus-report-sha256"]==sha(response.content)
+    assert asyncio.run(_http(True,"POST",path,json=req,peer=("192.0.2.10",23456))).status_code==403
+    assert asyncio.run(_http(True,"POST",path,json={**req,"site_id":"x"})).status_code==422
+    outside=json.loads(transit_raw(canonical({**req,"latitude":-34})))["reference"]
+    assert outside["status"]=="outside_sample_bbox" and outside["references"]==[]
+
+
+def test_context_manifest_tamper_fails_closed(tmp_path,monkeypatch):
+    import app.core.plus_feasibility as core
+    import shutil
+    shutil.copy(core._CONTEXT/"comunas_sample.csv",tmp_path/"comunas_sample.csv")
+    m=json.loads((core._CONTEXT/"manifest.json").read_bytes())
+    m["publisher"]="Attribution forged";(tmp_path/"manifest.json").write_text(json.dumps(m))
+    monkeypatch.setattr(core,"_CONTEXT",tmp_path)
+    with pytest.raises(ValueError,match="Manifiesto"):core.context_raw()
+    assert asyncio.run(_http(True,"GET","/api/v1/plus-feasibility/context")).status_code==404
+@pytest.mark.parametrize("site",["cross-site","same-site","none","invalid"])
+def test_foreign_browser_fetch_metadata_without_origin_blocks(site):
+    for method,path,data in [
+        ("POST","evaluate",sample()),
+        ("POST","screen",screen_sample()),
+        ("GET","context",None),
+    ]:
+        kwargs={"headers":{"Sec-Fetch-Site":site}}
+        if data is not None:kwargs["json"]=data
+        r=asyncio.run(_http(True,method,"/api/v1/plus-feasibility/"+path,**kwargs))
+        assert r.status_code==403
+
+
+def test_duplicate_fetch_metadata_and_content_type_rejected():
+    route="/api/v1/plus-feasibility/evaluate"
+    for headers,status in [
+        ([("Content-Type","application/json"),("Content-Type","text/plain")],400),
+        ([("Content-Type","application/json"),("Content-Type","application/json")],400),
+        ([("Content-Type","application/json"),("Sec-Fetch-Site","same-origin"),("Sec-Fetch-Site","cross-site")],403),
+    ]:
+        r=asyncio.run(_http(True,"POST",route,headers=headers,content=canonical(sample())))
+        assert r.status_code==status
+    # Explicit browser same-origin metadata, no Origin on GET is legitimate.
+    for method,path,data in [("POST","evaluate",sample()),("GET","context",None)]:
+        kwargs={"headers":{"Sec-Fetch-Site":"same-origin"}}
+        if data is not None:kwargs["json"]=data
+        r=asyncio.run(_http(True,method,"/api/v1/plus-feasibility/"+path,**kwargs))
+        assert r.status_code==200

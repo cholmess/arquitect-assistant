@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
+import {createFromPlus} from './plusProjectDraft';
+import PlusProjectDraftBanner from './PlusProjectDraftBanner';
 import {useReleaseSession} from './ReleaseSession';
 import DossierDashboard,{saveJSON} from './DossierDashboard';
 import DossierDependencies from './DossierDependencies';
@@ -13,7 +15,7 @@ import WorkspaceImportButton from './WorkspaceImportButton';
 import ServerWorkspaceV2Sync from './ServerWorkspaceV2Sync';
 import {saveRemoteFromLocal,assertLocalRemoteBasis} from './workspaceV2RemoteModel';
 import {deriveProject,localCivilDate} from './dossierReportModel';
-import {LOCAL_KEY,SCHEMA,TEMPLATES,createDossier,editProject,setProjectArchived,saveProject,selectProject,exportWorkspace,importEnvelope,readFile} from './dossierModel';
+import {LOCAL_KEY,SCHEMA,TEMPLATES,editProject,setProjectArchived,saveProject,selectProject,exportWorkspace,importEnvelope,readFile} from './dossierModel';
 import {V2_LOCAL_KEY,appendWorkspaceExtension,updateWorkspaceV2Base,deleteWorkspaceV2Project,assertWorkspaceV2Forward,importWorkspaceVersioned,exportWorkspaceV2,MAX_V2_BYTES} from './workspaceExtensionsModel';
 import {readLocalV2,saveLocalV2,hasWorkspaceLock,rawRecoveryBackup} from './workspaceV2Storage';
 
@@ -21,7 +23,7 @@ function download(raw,name){
  const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 const key=d=>d.project.id+'|'+d.project.createdAt;
-export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,LifeDialog,ProjectReporting=null,PortfolioReporting=null}){
+export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,LifeDialog,ProjectReporting=null,PortfolioReporting=null,plusDraft=null,onDismissPlus}){
  const release=useReleaseSession();
  const [snapshot,setSnapshot]=useState(initialSnapshot),[loading,setLoading]=useState(!initialSnapshot),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[legacyChanged,setLegacyChanged]=useState(false),[busy,setBusy]=useState(false),[tab,setTab]=useState('checklist'),[actor,setActor]=useState(''),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[candidate,setCandidate]=useState(null),[rollback,setRollback]=useState(false),[generation,setGeneration]=useState(0),[archived,setArchived]=useState(false),[viewOverride,setViewOverride]=useState(undefined),[restoreDialog,setRestoreDialog]=useState(null),[focusAction,setFocusAction]=useState(null);
  const mounted=useRef(true),running=useRef(false),source=useRef(snapshot),conflictRef=useRef(false);source.current=snapshot;
@@ -169,6 +171,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   <Paper sx={{p:{xs:selected?2.5:w.projects.length?2:1.25,sm:3},bgcolor:'#102b47',color:'white',borderRadius:3}}><Typography variant="overline" sx={{color:'#c7d8e9'}}>{selected?'Cartera v2 local · historial durable':'Edivetra · Producción y control documental · Cartera v2 local'}</Typography><Typography component="h1" variant="h4" sx={selected?undefined:{fontSize:{xs:"1.5rem",sm:"2.125rem"},lineHeight:{xs:1.25,sm:1.235}}}>{selected?selected.project.name:'Proyectos y expedientes'}</Typography><Typography sx={{color:'#c7d8e9',my:{xs:!selected&&!w.projects.length ? .5:1,sm:1}}}>{selected?'Checklist, dependencias e hitos en un historial local.':'Prepara borradores, actualiza registros y verifica entregas con evidencia, responsables y pendientes claros. La revisión profesional sigue a cargo del equipo.'}</Typography>
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}>{selected&&<Button variant="outlined" color="inherit" disabled={busy} onClick={()=>run(()=>open(null))}>Volver a cartera</Button>}{selected&&!selected.project.archivedAt&&release&&<Button variant="outlined" color="inherit" disabled={blocked||viewOverride!==undefined} onClick={()=>{try{const current=source.current;if(!current||current.body.workspace.projects.find(p=>p.project.id===current.body.workspace.selectedId)!==selected)throw new Error('El proyecto activo cambió.');release.startProject(selected,{mode:'v2',raw:current.raw,persisted:true,conflict:conflictRef.current});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}<Button variant="contained" disabled={blocked} onClick={()=>setEditing({})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar cartera o proyecto JSON" disabled={blocked} onFile={intake}/>{selected&&<Button component={Link} to="/caso-entrega" variant="outlined" color="inherit">Flujo de entrega</Button>}</Stack>
   </Paper>
+  <PlusProjectDraftBanner draft={plusDraft} disabled={blocked} onPrepare={()=>{setEditing({plusDraft});onDismissPlus();}} onDismiss={onDismissPlus}/>
   <Stack spacing={1} component="section" aria-label="Estado de guardado">
    <Stack direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={1}>
     <Chip size="small" color={conflict?'error':'info'} label={conflict?'Conflicto: sólo lectura':'Guardado local v2 · no servidor'}/>
@@ -208,7 +211,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
    </Stack>
    {process.env.REACT_APP_ENABLE_SERVER_WORKSPACE_V2==='true'&&<ServerWorkspaceV2Sync snapshot={snapshot} blocked={blocked||viewOverride!==undefined} onSave={remoteSave} onLoad={remoteLoad}/>}
   </Stack></Paper>
-  {editing&&<ProjectDialog key={editing.id||'new'} project={editing.id?editing:null} actor={actor} onClose={()=>setEditing(null)} onSave={async(draft,reason,creationActor)=>{await applyBase(base=>editing.id?saveProject(base,editProject(base.projects.find(d=>d.project.id===editing.id),{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason)):saveProject(base,createDossier(draft,creationActor)));setTab('checklist');}}/>}
+  {editing&&<ProjectDialog key={editing.id||'new'} project={editing.id?editing:null} initialDraft={editing.plusDraft} actor={actor} onClose={()=>setEditing(null)} onSave={async(draft,reason,creationActor)=>{await applyBase(base=>editing.id?saveProject(base,editProject(base.projects.find(d=>d.project.id===editing.id),{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason)):saveProject(base,createFromPlus(draft,creationActor,editing.plusDraft)));setTab('checklist');}}/>}
   {life&&<LifeDialog durable key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={lifeAction}/>}
   {candidate&&<Dialog open onClose={busy?undefined:()=>setCandidate(null)}><DialogTitle>Importar historial validado</DialogTitle><DialogContent><Alert severity="warning">Sólo se admite un historial igual o que extienda el actual. No se eliminan proyectos ni extensiones por importación, ni se sobrescribe historia divergente. Un archivo v1 sólo aporta la base; sus extensiones actuales permanecen.</Alert></DialogContent><DialogActions><Button disabled={busy} onClick={()=>setCandidate(null)}>Cancelar</Button><Button variant="contained" disabled={busy} onClick={confirmImport}>Confirmar importación</Button></DialogActions></Dialog>}
   {rollback&&<Dialog open onClose={()=>setRollback(false)}><DialogTitle>Exportar base v1 para rollback</DialogTitle><DialogContent><Alert severity="warning">El JSON v1 contiene los expedientes e historial base exactos, pero NO contiene dependencias ni hitos v2. No se elimina ni modifica ninguna clave local. Conserva primero un respaldo v2 completo; para volver a v1, importa la base en otra instalación o perfil de navegador.</Alert></DialogContent><DialogActions><Button onClick={()=>setRollback(false)}>Cancelar</Button><Button onClick={exportV2}>Exportar respaldo v2</Button><Button variant="contained" onClick={exportV1}>Descargar base v1 sin extensiones</Button></DialogActions></Dialog>}

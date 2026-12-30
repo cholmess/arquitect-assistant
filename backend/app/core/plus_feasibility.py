@@ -119,6 +119,7 @@ def screen_raw(raw:bytes)->bytes:
 
 _CONTEXT=Path(__file__).resolve().parents[3]/"examples"/"edivetra-plus-public"/"ine-censo2024"
 _CONTEXT_SHA="7b28b36460692fef8db7a9225df594f6e7695de18b687a7c25d4527878896d5b"
+_CONTEXT_MANIFEST_SHA="a533ef3d119f698de593937f897d41f4b2e71bc5b5807fbeb6445e628bf71329"
 
 
 def context_raw()->bytes:
@@ -127,10 +128,13 @@ def context_raw()->bytes:
     manifest=_CONTEXT/"manifest.json"
     if not sample.is_file() or not manifest.is_file():
         raise FileNotFoundError("No se instaló la muestra territorial pública.")
-    raw=sample.read_bytes()
+    with sample.open("rb") as fd:raw=fd.read(382)
     if len(raw)!=381 or sha(raw)!=_CONTEXT_SHA:
         raise ValueError("Muestra territorial no coincide.")
-    m=json.loads(manifest.read_text(encoding="utf-8"),object_pairs_hook=_pairs)
+    with manifest.open("rb") as fd:metadata=fd.read(4097)
+    if len(metadata)>4096 or sha(metadata)!=_CONTEXT_MANIFEST_SHA:
+        raise ValueError("Manifiesto público local no coincide.")
+    m=json.loads(metadata.decode("utf-8"),object_pairs_hook=_pairs)
     if (m.get("sha256")!=_CONTEXT_SHA or m.get("license")!="CC-BY-SA-4.0"
         or m.get("not_a_site_candidate_dataset") is not True or m.get("geography")!="commune-level aggregate only; no geometry or parcel IDs"):
         raise ValueError("Manifiesto de procedencia no coincide.")
@@ -144,3 +148,14 @@ def context_raw()->bytes:
                            "Muestra transcrita de una fuente pública oficial. No incluye parcelas ni captura de imágenes satelitales. No consulta datos en tiempo real."]}
     result["report_sha256"]=sha(canonical(result))
     return canonical(result)
+
+
+def transit_raw(raw:bytes)->bytes:
+    """Only an explicit coordinate pair against the pinned local public sample."""
+    from app.core.plus_transit_reference import distances_to_sample
+    request=decode_request(raw)
+    if (type(request) is not dict or set(request)!={"schema","latitude","longitude"}
+            or request["schema"]!="edivetra-plus-transit-request/v1"):
+        raise ValueError("Esquema de referencia territorial incorrecto.")
+    return canonical({"schema":"edivetra-plus-transit-report/v1","request_sha256":sha(raw),
+                      "reference":distances_to_sample(request["latitude"],request["longitude"])})

@@ -1,0 +1,68 @@
+name: Verify experimental Plus opt-in
+on:
+  pull_request:
+    paths:
+      - 'backend/app/api/plus_*.py'
+      - 'backend/app/core/plus_*.py'
+      - 'backend/tests/test_plus_*.py'
+      - 'backend/main.py'
+      - 'backend/requirements.txt'
+      - 'examples/edivetra-plus-public/**'
+      - 'frontend/src/components/Plus*'
+      - 'frontend/src/components/plus*'
+      - 'frontend/src/components/ProjectWorkspace.js'
+      - 'frontend/src/components/WorkspaceV2Local.js'
+      - 'frontend/src/components/WorkspaceNavigation.js'
+      - 'frontend/src/App.js'
+      - 'frontend/public/examples/edivetra-plus-public/**'
+      - 'frontend/package-lock.json'
+      - 'scripts/smoke_plus_experimental.py'
+      - '.github/workflows/plus-experimental.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: plus-experimental-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  experimental:
+    name: Plus opt-in real local browser and API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install pinned backend and Chromium test dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt -r scripts/requirements-smoke.txt
+          python -m pip check
+          python -m playwright install --with-deps chromium
+      - name: Verify default main API does not mount Plus
+        env:
+          PYTHONPATH: backend
+          ARCHITECT_PLUS_ENABLED: 'false'
+        run: python -c 'from main import app; assert not any(r.path.startswith("/api/v1/plus-feasibility") for r in app.routes)'
+      - name: Build only the explicit Plus-enabled test SPA
+        working-directory: frontend
+        env:
+          CI: 'true'
+          REACT_APP_ENABLE_EDIVETRA_PLUS: 'true'
+          REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'
+          REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Actual loopback main API and Chromium Plus workflow
+        env:
+          PYTHONPATH: backend
+        run: |
+          unset CHROMIUM_PATH
+          python scripts/smoke_plus_experimental.py

@@ -3,7 +3,7 @@ import os
 import re
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
-from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,sha
+from app.core.plus_feasibility import MAX_BODY,evaluate_raw,screen_raw,context_raw,transit_raw,sha
 
 router=APIRouter()
 _HOST=re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?")
@@ -23,6 +23,12 @@ def _local(request):
     origins=[v.decode("ascii","strict") for k,v in headers if k.lower()==b"origin"]
     if len(origins)>1 or (origins and origins[0]!=request.url.scheme+"://"+hosts[0]):
         raise HTTPException(403,"Origen no autorizado para Plus experimental.")
+    # Fetch Metadata is an additional browser boundary, not client authentication.
+    # Direct local CLI/API clients need not emit it. An explicitly foreign
+    # browser site must not be accepted merely because Origin was omitted.
+    sites=[v for k,v in headers if k.lower()==b"sec-fetch-site"]
+    if sites and sites!=[b"same-origin"]:
+        raise HTTPException(403,"Sitio navegador no autorizado para Plus experimental.")
     if any(k.lower() in (b"content-encoding",b"transfer-encoding") for k,v in headers):
         raise HTTPException(400,"Encuadre experimental no admitido.")
 
@@ -30,7 +36,9 @@ def _local(request):
 async def _read(request:Request):
     try:_local(request)
     except UnicodeError:raise HTTPException(403,"Origen no admitido.")
-    if request.headers.get("content-type","").split(";",1)[0].strip().lower()!="application/json":
+    types=[v for k,v in request.scope.get("headers",[]) if k.lower()==b"content-type"]
+    if len(types)>1:raise HTTPException(400,"Tipo de contenido ambiguo.")
+    if len(types)!=1 or types[0].split(b";",1)[0].strip().lower()!=b"application/json":
         raise HTTPException(415,"Sólo JSON de escenario explícito.")
     lengths=[v for k,v in request.scope.get("headers",[]) if k.lower()==b"content-length"]
     if len(lengths)>1:raise HTTPException(400,"Longitud ambigua.")
@@ -68,6 +76,12 @@ async def evaluate(request:Request):
 @router.post("/screen")
 async def screen(request:Request):
     return await _calculate(request,screen_raw)
+
+
+@router.post("/transit")
+async def transit(request:Request):
+    try:return await _calculate(request,transit_raw)
+    except OSError:raise HTTPException(404,"Muestra pública de transporte no disponible.")
 
 
 @router.get("/context")

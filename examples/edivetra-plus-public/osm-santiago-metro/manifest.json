@@ -1,0 +1,32 @@
+{
+  "schema": "public-reference-sample/v1",
+  "data_file": "stations.csv",
+  "bytes": 3892,
+  "sha256": "76a026f712841b099277b8fed0e38544b2ff10bcaa5804cb3eacbc105e99b94b",
+  "row_count": 36,
+  "publisher": "OpenStreetMap contributors",
+  "source_service": "Overpass API",
+  "source_url": "https://overpass-api.de/api/interpreter",
+  "source_http_status": 200,
+  "source_response_bytes": 23778,
+  "source_response_sha256": "b6e08cee2b0c7a9b77d5517121d79ba3b069b93180dc137360daea0cfa49590c",
+  "source_raw_retained_in_repo": false,
+  "osm_snapshot_utc": "2026-12-30T00:46:24Z",
+  "query_file": "query.overpassql",
+  "query": "[out:json][timeout:15];node[\"railway\"=\"station\"][\"station\"=\"subway\"](-33.455,-70.66,-33.410,-70.55);out meta;",
+  "query_bbox_south_west_north_east": [
+    -33.455,
+    -70.66,
+    -33.41,
+    -70.55
+  ],
+  "license": "ODbL-1.0",
+  "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "attribution_url": "https://www.openstreetmap.org/copyright",
+  "changes": "Selected node ID, version, edit timestamp, name, WGS84 latitude/longitude and railway/station/network tags from all returned nodes; sorted by node ID; omitted mapper identity and other tags. No coordinate transformation.",
+  "coordinate_crs": "EPSG:4326",
+  "scope": "36 named subway station nodes returned by this query within one bounding box; not complete metro system, not entrances, platforms, all tags or other transport modes.",
+  "operational_status_verified": false,
+  "distance_interpretation": "straight-line distance to named reference only; not nearest transit, network distance, accessibility, footfall, or catchment.",
+  "not_a_site_candidate_dataset": true
+}

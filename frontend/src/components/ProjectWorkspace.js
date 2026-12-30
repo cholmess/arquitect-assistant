@@ -1,7 +1,9 @@
 import {useReleaseSession} from './ReleaseSession';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControlLabel,LinearProgress,Paper,Stack,Switch,TextField,Typography} from '@mui/material';
-import {Link} from 'react-router-dom';
+import {Link,useLocation,useNavigate} from 'react-router-dom';
+import {plusEnabled,validatePlusDraft,createFromPlus} from './plusProjectDraft';
+import PlusProjectDraftBanner from './PlusProjectDraftBanner';
 import {finishMutation} from './awaitMutation';
 import WorkspaceV2Local from './WorkspaceV2Local';
 import ProjectDeliveryPlan from './ProjectDeliveryPlan';
@@ -16,10 +18,10 @@ import DossierDependencies from './DossierDependencies';
 import ServerWorkspaceSync from './ServerWorkspaceSync';
 import {commitRemoteWorkspace} from './workspaceLocalApply';
 import {deriveProject,localCivilDate} from './dossierReportModel';
-import {TEMPLATES,STATUS,requiresRouteConfirmation,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,createDossier,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
+import {TEMPLATES,STATUS,requiresRouteConfirmation,emptyWorkspace,readLocalWorkspace,writeLocalWorkspace,LOCAL_KEY,MAX_IMPORT,WORKSPACE_SCHEMA,SCHEMA,editProject,setProjectArchived,saveProject,selectProject,deleteProject,exportWorkspace,importWorkspace,importEnvelope,readFile,validateWorkspace} from './dossierModel';
 
-function ProjectDialog({project,actor,onClose,onSave}){
- const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:'',code:'',owner:'',dueDate:'',template:'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
+function ProjectDialog({project,actor,onClose,onSave,initialDraft=null}){
+ const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:initialDraft?.name||'',code:'',owner:'',dueDate:'',template:'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
  const [route,setRoute]=useState({confirmed:false,professional:'',reference:''}),[declaredActor,setDeclaredActor]=useState(actor||'');
  const needsRoute=!project&&requiresRouteConfirmation(draft.template);
  const patch=(k,v)=>{if(k==='template')setRoute({confirmed:false,professional:'',reference:''});else if(!project)setRoute(r=>({...r,confirmed:false}));setDraft(d=>({...d,[k]:v}));};
@@ -74,7 +76,7 @@ function initial(){
  try{const present=globalThis.localStorage.getItem(LOCAL_KEY)!==null;return {workspace:readLocalWorkspace(),saved:present,persist:true,error:''};}
  catch(e){return {workspace:emptyWorkspace(),saved:false,persist:false,error:'No se pudo leer la cartera local. No se sobrescribirá automáticamente. '+e.message};}
 }
-function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,onActivateV2}){
+function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,onActivateV2,plusDraft=null,onDismissPlus}){
  const release=useReleaseSession();
  const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[checklistFocus,setChecklistFocus]=useState(null),[workPlanFocus,setWorkPlanFocus]=useState(null),[showArchive,setShowArchive]=useState(false),[migration,setMigration]=useState(null),[migrationActor,setMigrationActor]=useState(''),[migrationError,setMigrationError]=useState(''),[backupDownloaded,setBackupDownloaded]=useState(false),[acceptMigration,setAcceptMigration]=useState(false),[acceptUnmigrated,setAcceptUnmigrated]=useState(false),[v2External,setV2External]=useState(false),[restoreDialog,setRestoreDialog]=useState(null);
  const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null),mounted=useRef(true),flags=useRef({persist,conflict,busy}),externalV2=useRef(false),migrationLock=useRef(false);
@@ -247,6 +249,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
    <Typography sx={{color:'#c7d8e9'}}>{selected?'Checklist, evidencias, responsables y avance documental de este proyecto.':'Prepara borradores, actualiza registros y verifica entregas con evidencia, responsables y pendientes claros. La revisión profesional sigue a cargo del equipo.'}</Typography>
    <Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:{xs:!selected&&!w.projects.length ? .75:2,sm:2}}}>{selected&&<Button color="inherit" variant="outlined" onClick={()=>open(null)}>Volver a cartera</Button>}{selected&&!selected.project.archivedAt&&release&&<Button color="inherit" variant="outlined" disabled={!persist||conflict||busy} onClick={()=>{try{release.startProject(selected,{persisted:flags.current.persist,conflict:flags.current.conflict});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}<Button variant="contained" onClick={()=>setEditing({project:null})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar proyecto o cartera" disabled={busy} onFile={importFile}/>{selected&&<Button component={Link} to="/caso-entrega" color="inherit" variant="outlined">Flujo de entrega</Button>}</Stack>
   </Paper>
+  <PlusProjectDraftBanner draft={plusDraft} disabled={busy||conflict} onPrepare={()=>{setEditing({project:null,plusDraft});onDismissPlus();}} onDismiss={onDismissPlus}/>
   <Stack spacing={1} component="section" aria-label="Estado de guardado">
    <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" spacing={1}>
     <Chip size="small" color={conflict?'error':persist?'info':'default'} label={conflict?'Sin guardar: conflicto':persist?'Cartera local · sin sincronizar':'Sólo memoria'}/>
@@ -308,14 +311,23 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
     {!!migration.unmigrated.length&&<FormControlLabel control={<Checkbox checked={acceptUnmigrated} disabled={!backupDownloaded||busy} onChange={e=>setAcceptUnmigrated(e.target.checked)}/>} label="Conservo los registros sin testigos únicos en el respaldo y acepto volver a declarar los hitos o dependencias no migrados."/>}
    </>}{busy&&<LinearProgress/>}{migrationError&&<Alert severity="error">{migrationError}</Alert>}
   </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={cancelMigration}>Cancelar</Button>{migration.body&&<Button variant="contained" disabled={busy||!backupDownloaded||!acceptMigration||!!migration.unmigrated.length&&!acceptUnmigrated} onClick={activateMigration}>Activar v2 sin modificar v1</Button>}</DialogActions></Dialog>}
-  {editing&&<ProjectDialog key={editing.project?.id||'new'} project={editing.project} actor={actor} onClose={()=>setEditing(null)} onSave={(draft,reason,creationActor)=>{if(editing.project){const d=ref.current.projects.find(x=>x.project.id===editing.project.id);update(editProject(d,{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason));}else{create(createDossier(draft,creationActor));setTab('checklist');}}}/>}
+  {editing&&<ProjectDialog key={editing.project?.id||'new'} project={editing.project} initialDraft={editing.plusDraft} actor={actor} onClose={()=>setEditing(null)} onSave={(draft,reason,creationActor)=>{if(editing.project){const d=ref.current.projects.find(x=>x.project.id===editing.project.id);update(editProject(d,{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason));}else{create(createFromPlus(draft,creationActor,editing.plusDraft));setTab('checklist');}}}/>}
   {life&&<LifeDialog key={life.kind+'-'+life.d.project.id} kind={life.kind} project={life.d.project} actor={actor} onClose={()=>setLife(null)} onConfirm={confirmLife}/>}
   {confirm&&<Dialog open onClose={()=>setConfirm(null)} maxWidth="sm" fullWidth><DialogTitle>Confirmar acción local</DialogTitle><DialogContent><Alert severity="warning">{confirmText[confirm.kind]}</Alert></DialogContent><DialogActions><Button onClick={()=>setConfirm(null)}>Cancelar</Button><Button variant="contained" color={confirm.kind==='clear'?'error':'primary'} onClick={finishConfirm}>Confirmar</Button></DialogActions></Dialog>}
  </Stack>;
 }
 
 export default function ProjectWorkspace(props){
+ const location=useLocation(),navigate=useNavigate();
+ const [plusDraft,setPlusDraft]=useState(null);
+ useEffect(()=>{
+  if(!plusEnabled()||!location.state||!Object.hasOwn(location.state,'plusDraft'))return;
+  setPlusDraft(validatePlusDraft(location.state.plusDraft));
+  // Consume transient router state without carrying report inputs into the URL/history.
+  navigate(location.pathname+location.search+location.hash,{replace:true,state:null});
+ },[location,navigate]);
+ const dismissPlus=()=>setPlusDraft(null);
  const [version,setVersion]=useState(()=>{try{return globalThis.localStorage.getItem(V2_LOCAL_KEY)!==null?2:1;}catch{return 1;}}),[initialV2,setInitialV2]=useState(null);
- if(version===2)return <WorkspaceV2Local {...props} initialSnapshot={initialV2} ProjectDialog={ProjectDialog} LifeDialog={LifeDialog}/>;
- return <LegacyProjectWorkspace {...props} onActivateV2={saved=>{setInitialV2(saved);setVersion(2);}}/>;
+ if(version===2)return <WorkspaceV2Local {...props} plusDraft={plusDraft} onDismissPlus={dismissPlus} initialSnapshot={initialV2} ProjectDialog={ProjectDialog} LifeDialog={LifeDialog}/>;
+ return <LegacyProjectWorkspace {...props} plusDraft={plusDraft} onDismissPlus={dismissPlus} onActivateV2={saved=>{setInitialV2(saved);setVersion(2);}}/>;
 }
