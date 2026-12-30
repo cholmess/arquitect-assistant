@@ -7,6 +7,7 @@ import json
 import math
 import re
 import unicodedata
+from decimal import Decimal, InvalidOperation
 
 from app.core.plus_site_envelope import evaluate_envelope
 from app.core.plus_site_economics import evaluate_economics
@@ -45,6 +46,21 @@ def _constant(value):
     raise ValueError("JSON contiene un número no finito.")
 
 
+def _exact_float(literal):
+    # Geometry/economics validate Decimal(str(float)) and bounded scalar
+    # assumptions downstream. Refuse raw JSON numbers that would silently
+    # change before those checks (including sub-grid precision and underflow).
+    # Numerically equal forms, e.g. 1.000 or 1e-3, remain admissible.
+    try:
+        if len(literal)>128:raise ValueError
+        declared=Decimal(literal)
+        value=float(literal)
+        if not math.isfinite(value) or declared!=Decimal(str(value)):raise ValueError
+    except (ValueError, OverflowError, InvalidOperation):
+        raise ValueError("Número decimal no representable sin redondear la declaración JSON.") from None
+    return value
+
+
 def _text(value,field,maximum,nullable=False):
     if nullable and value is None:return None
     if (not isinstance(value,str) or not 1<=len(value)<=maximum
@@ -79,7 +95,7 @@ def _site(site):
 
 def decode_request(raw):
     if not isinstance(raw,bytes) or not 0<len(raw)<=MAX_BODY:raise ValueError("Solicitud experimental fuera de 32 KiB.")
-    return json.loads(raw.decode("utf-8","strict"),object_pairs_hook=_pairs,parse_constant=_constant)
+    return json.loads(raw.decode("utf-8","strict"),object_pairs_hook=_pairs,parse_constant=_constant,parse_float=_exact_float)
 
 
 def evaluate_raw(raw:bytes)->bytes:

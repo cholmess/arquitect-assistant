@@ -147,7 +147,8 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
  }
  if(loading)return <Stack spacing={2}><Typography variant="h5">Abriendo cartera v2 local</Typography><LinearProgress/></Stack>;
  if(!snapshot)return <Stack spacing={2}><Typography variant="h5">Cartera v2 bloqueada</Typography><Alert severity="error">{error||'No se pudo validar la cartera local v2.'} No se abrió v1 automáticamente y no se modificó ninguna copia.</Alert>
-  <Button variant="outlined" onClick={()=>{try{saveJSON(rawRecoveryBackup(globalThis.localStorage.getItem(LOCAL_KEY),globalThis.localStorage.getItem(V2_LOCAL_KEY)),'respaldo-claves-locales-raw.json');}catch(e){setError(e.message);}}}>Descargar copia v2 sin validar</Button>
+  <Alert severity="warning">El respaldo bruto incluye ambas claves locales v1/v2, incluso copias históricas o dañadas y metadatos de proyectos eliminados de la cartera activa. Consérvalo solo en una ubicación autorizada.</Alert>
+  <Button variant="outlined" onClick={()=>{try{saveJSON(rawRecoveryBackup(globalThis.localStorage.getItem(LOCAL_KEY),globalThis.localStorage.getItem(V2_LOCAL_KEY)),'respaldo-claves-locales-raw.json');}catch(e){setError(e.message);}}}>Descargar respaldo de ambas copias v1/v2 sin validar</Button>
   <Button variant="contained" disabled={!lockAvailable} onClick={()=>{try{setRestoreDialog({expectedV1Raw:globalThis.localStorage.getItem(LOCAL_KEY),expectedV2Raw:globalThis.localStorage.getItem(V2_LOCAL_KEY)});}catch(e){setError(e.message);}}}>Restaurar respaldo v2 validado</Button><Button onClick={reload}>Reintentar lectura</Button>
   {restoreDialog&&<WorkspaceV2RestoreDialog {...restoreDialog} onClose={()=>setRestoreDialog(null)} beforeWrite={()=>{if(!mounted.current||source.current!==null)throw new Error('La vista cambió durante la recuperación.');}} onRestore={saved=>{source.current=saved;setSnapshot(saved);setRestoreDialog(null);setError('');conflictRef.current=false;setConflict(false);setGeneration(v=>v+1);setViewOverride(undefined);setTab('checklist');}}/>}
  </Stack>;
@@ -175,7 +176,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   <Stack spacing={1} component="section" aria-label="Estado de guardado">
    <Stack direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={1}>
     <Chip size="small" color={conflict?'error':'info'} label={conflict?'Conflicto: sólo lectura':'Guardado local v2 · no servidor'}/>
-    <Typography variant="caption" color="text.secondary">4 MB de metadatos locales, sin archivos fuente ni respaldo remoto. Evita equipos compartidos.</Typography>
+    <Typography variant="caption" color="text.secondary">4 MB de metadatos locales, sin archivos fuente ni respaldo remoto automático. Evita equipos compartidos.</Typography>
     <Button size="small" component="a" href="#configuracion-cartera">Configuración y copias locales</Button>
    </Stack>
    {!lockAvailable&&<Alert severity="warning">Web Locks no disponible: puedes consultar y exportar, pero no guardar.</Alert>}
@@ -204,7 +205,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   </Stack>}
   <Paper id="configuracion-cartera" tabIndex={-1} component="section" aria-label="Configuración y copias locales" variant="outlined" sx={{p:1.5,scrollMarginTop:12}}><Stack spacing={1}>
    <Typography component="h2" variant="h6">Configuración y copias locales</Typography>
-   <Alert severity="info">La v1 permanece como copia histórica independiente. No se escribe en ella. No existe sincronización v2 con servidor ni trabajo colaborativo; exporta la cartera completa y conserva los archivos fuente aparte.</Alert>
+   <Alert severity="info">La v1 permanece como copia histórica independiente. No se escribe en ella. No hay sincronización automática ni trabajo colaborativo. Si habilitaste guardado manual remoto, esa copia es independiente; eliminar aquí no la elimina. Exporta la cartera completa y conserva los archivos fuente aparte.</Alert>
    <Stack direction={{xs:'column',sm:'row'}} useFlexGap flexWrap="wrap" spacing={1}>
     <Button variant="outlined" disabled={busy} onClick={exportV2}>Exportar cartera v2 JSON</Button>
     <Button disabled={busy} onClick={()=>setRollback(true)}>Exportar base v1 (rollback)</Button><Button disabled={busy} onClick={reload}>Recargar copia v2</Button>

@@ -95,7 +95,7 @@ def run():
             assert all("dossier-dependencies/v1" not in v for v in page.evaluate("Object.values(localStorage)"))
             page.get_by_role("button",name="Eliminar",exact=True).click()
             dialog=page.get_by_role("dialog");dialog.get_by_label("Escribe el nombre exacto para eliminar").fill("Proyecto dependencias A")
-            dialog.get_by_role("button",name="Eliminar definitivamente").click()
+            dialog.get_by_role("button",name="Eliminar de cartera local").click()
             page.get_by_role("heading",name="Cartera de proyectos").wait_for()
             page.get_by_label("Importar proyecto o cartera").set_input_files(str(dossier))
             page.get_by_role("dialog").get_by_role("button",name="Confirmar",exact=True).click()

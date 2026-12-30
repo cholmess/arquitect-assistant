@@ -89,6 +89,10 @@ de loopback, Host/origen local y sin cabeceras de proxy. No usar proxy o
 túnel, ni publicarla como servicio. No se consulta la web, ni se persisten
 los datos o se ejecuta diseño. La entrada JSON tiene límite de 32 KiB,
 claves exactas, números finitos y controles de identidad de la respuesta.
+Antes de evaluar, rechaza decimales cuya conversión cambiaría el valor
+literal declarado, incluidos subdesbordamiento y precisión oculta; las
+formas numéricamente iguales (por ejemplo, 0.001000 y 1e-3) se admiten.
+No se redondea una coordenada para hacerla pasar por la grilla exigida.
 Los escenarios son declaraciones y no autentican la fuente.
 
 `POST /api/v1/plus-feasibility/evaluate` devuelve un informe de escenario

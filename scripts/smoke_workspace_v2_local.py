@@ -103,7 +103,7 @@ def run():
             # Legacy v1 writes from another browser tab surface warning but never merge.
             stale.evaluate("([k,raw])=>localStorage.setItem(k,raw+' ')",[V1,legacy_raw]);page.get_by_text("Otra pestaña cambió la copia histórica v1.",exact=False).wait_for()
             # Typed deletion prunes extension atomically.
-            page.get_by_role("button",name="Eliminar",exact=True).click();dialog=page.get_by_role("dialog");dialog.get_by_label("Escribe el nombre exacto para eliminar").fill("Piloto durable");dialog.get_by_role("button",name="Eliminar definitivamente").click()
+            page.get_by_role("button",name="Eliminar",exact=True).click();dialog=page.get_by_role("dialog");dialog.get_by_label("Escribe el nombre exacto para eliminar").fill("Piloto durable");dialog.get_by_role("button",name="Eliminar de cartera v2").click()
             page.get_by_role("heading",name="Cartera de proyectos").wait_for()
             saved=json.loads(page.evaluate("(k)=>localStorage.getItem(k)",V2));assert saved["workspace"]["projects"]==[] and saved["extensions"]==[]
             # Bad stored v2 is blocked, never auto-fallback to a valid v1.

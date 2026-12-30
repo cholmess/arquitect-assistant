@@ -5,6 +5,7 @@
 ## Antes de cargar, confirmar
 
 - [ ] Autorización para procesar archivos y derivados, incluidos originales del ZIP de cierre. Custodiarlos en repositorio autorizado, sin publicarlos.
+- [ ] Para producción nativa, estación Linux x86_64 confiable calificada por TI y custodia local autorizada. El perfil web Docker no habilita el operador nativo; no se promete compatibilidad Windows/WSL/Docker Desktop/macOS. Ver [inicio TI](PILOTO_TI_INICIO.md); si falta infraestructura, registrar bloqueo en vez de abrir proxy o traslado no autorizado.
 - [ ] Proyecto, disciplina/rol, responsable, código de lámina, revisión esperada y versiones anterior/vigente. Registrar SHA-256 exacto, no sólo nombre de archivo.
 - [ ] Por cambio: ID estable, campo, anterior/nuevo, unidad, roles, aprobación y responsable declarados, no autenticados.
 - [ ] Mapeos exactos; si faltan roles, hay duplicados, revisión desactualizada o ambigüedad, detener y revisar.
