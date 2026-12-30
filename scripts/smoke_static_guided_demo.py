@@ -8,6 +8,9 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def ident(b):return {"bytes":len(b),"sha256":digest(b)}
 def load(path):return json.loads(path.read_bytes())
 def verify_assets():
+    from static_patio_loop_exhibit import verify_static as verify_loop
+    assert sum(p.stat().st_size for p in STATIC.rglob("*") if p.is_file())<2*1024*1024
+    loop=verify_loop();assert loop["synthetic"] and len(loop["transitions"])==2 and loop["advanced_BC_review"]["historical_B_exact_members"]==2 and loop["BC_declared_receipt_link"]["receipt_only"]
     from static_patio_review_exhibit import verify_static as verify_review
     assert verify_review()["historical_bytes_are_current_source"] is False
     from static_patio_revision_exhibit import verify_static as verify_revision
@@ -89,7 +92,7 @@ def run():
                 revision=page.locator("#patio-revision details");assert revision.get_attribute("open") is None
                 rv_summary=revision.locator("summary");rv_summary.focus();rv_summary.press("Enter")
                 assert revision.get_attribute("open") is not None
-                assert page.locator("#patio-revision img").count()==2 and page.locator("#patio-revision img").evaluate_all("xs=>xs.every(i=>i.complete&&i.naturalWidth===1429&&i.naturalHeight===1011)")
+                assert page.locator("#patio-revision .patio-revision-images img").count()==2 and page.locator("#patio-revision .patio-revision-images img").evaluate_all("xs=>xs.every(i=>i.complete&&i.naturalWidth===1429&&i.naturalHeight===1011)")
                 assert page.get_by_text("0 bytes de artefactos históricos conservados como actuales",exact=False).is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 for label,filename in (("Patio A/B · registro exacto de comparación","revision-register.json"),("Patio B · archivo nuevo","current/native-demo.zip"),("Patio A/B · manifiesto y procedencia","revision-exhibit.json")):
@@ -107,6 +110,13 @@ def run():
                 for label,filename in (("Patio A/B · ZIP de revisión por origen","review.zip"),("Recibo de revisión exacto","review-receipt.json"),("Manifiesto de origen exacto","review-manifest.json")):
                     with review_page.expect_download() as dl:review_page.get_by_role("link",name=label,exact=True).click()
                     assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio-review"/filename).read_bytes()
+                assert review_page.get_by_role("heading",name="Patio Norte A → B → C: cambio documental repetido").is_visible()
+                assert review_page.locator("#patio-loop img").count()==3
+                assert review_page.locator("#patio-loop img").evaluate_all("xs=>xs.every(i=>i.complete&&i.naturalWidth===720&&i.naturalHeight===360)")
+                assert review_page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                for label,filename in (("Patio A/B/C · manifiesto exacto y procedencia","manifest.json"),("B/C · tres copias y evidencia","BC/literal-verified.zip"),("B/C · comparación exacta","BC/comparison.json"),("B/C · ZIP de revisión por origen","BC-review/review.zip"),("Testigo de consistencia declarada exacto","BC/declared-link-witness.json")):
+                    with review_page.expect_download() as dl:review_page.get_by_role("link",name=label,exact=True).click()
+                    assert Path(dl.value.path()).read_bytes()==(STATIC/"assets/patio-loop"/filename).read_bytes()
                 assert review_page.evaluate("Object.keys(localStorage).length+Object.keys(sessionStorage).length")==0
                 review_page.close()
                 rv_summary.focus();rv_summary.press("Enter");assert revision.get_attribute("open") is None
@@ -117,6 +127,6 @@ def run():
                     page.goto(base+"/");page.screenshot(path=f"/tmp/edivetra-static-{width}.png",full_page=True)
                 page.close()
             browser.close()
-        print("PASS: static synthetic evidence hashes, Patio exact three-sheet and A/B revision archive, actual v1 received-only replay, desktop/mobile keyboard navigation, byte-exact downloads, no requests outside static origin, no storage")
+        print("PASS: static synthetic evidence hashes, Patio exact three-sheet, A/B revision and A/B/C loop plus advanced review, actual v1 received-only replay, desktop/mobile keyboard navigation, byte-exact downloads, no requests outside static origin, no storage")
     finally:server.shutdown();t.join(timeout=5)
 if __name__=="__main__":run()

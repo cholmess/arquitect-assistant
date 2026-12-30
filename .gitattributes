@@ -1,0 +1,4 @@
+# Exact precomputed synthetic witness bytes; do not normalize line endings.
+frontend/public/demo/assets/patio-loop/** -text
+# Original CSV files use intentional CRLF; preserve exact archive provenance.
+frontend/public/demo/assets/patio-loop/**/*.csv -diff
