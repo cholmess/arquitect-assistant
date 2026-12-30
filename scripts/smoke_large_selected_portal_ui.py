@@ -33,7 +33,116 @@ def neutral_template():
     s=io.StringIO();d.write(s);return s.getvalue().encode(d.output_encoding)
 
 
-def run():
+def run_bulk_pages(browser,base,token,fixture,template):
+    """Small actual authored synthetic inventory, >2 pages. Never generate."""
+    import ifcopenshell,ifcopenshell.api
+    raw,floor,wall,gear,high,upstairs=fixture()
+    model=ifcopenshell.file.from_string(raw.decode())
+    # Add explicit unique contained occurrences without representations. The
+    # existing semantics allow selection with omission; no invented geometry.
+    extras=[ifcopenshell.api.run("root.create_entity",model,ifc_class="IfcWall",name="Synthetic occurrence %03d"%i) for i in range(104)]
+    ifcopenshell.api.run("spatial.assign_container",model,products=extras,relating_structure=model.by_id(floor["step_id"]))
+    raw=model.to_string().encode()
+    context=browser.new_context(viewport={"width":390,"height":844},accept_downloads=True)
+    calls=[];external=[];errors=[]
+    def guard(route):
+        if not route.request.url.startswith(base+"/"):external.append(route.request.url);route.abort()
+        else:route.continue_()
+    context.route("**/*",guard)
+    page=context.new_page()
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.on("request",lambda r:calls.append(r.url.removeprefix(base)) if r.method=="POST" else None)
+    page.goto(base+"/#"+token)
+    page.get_by_text("Sesión local de selección parcial habilitada.",exact=True).wait_for()
+    page.locator("#permission").check()
+    def choose_source(data):
+        page.locator("#source").set_input_files({"name":"Synthetic-pages.ifc","mimeType":"application/octet-stream","buffer":data})
+    choose_source(raw)
+    page.locator("#template").set_input_files({"name":"paper.dxf","mimeType":"application/octet-stream","buffer":template})
+    page.locator("#inventory-read").click();page.locator("#selection").wait_for(timeout=90000)
+    assert calls==["/inventory","/template-inventory"]
+    page.locator("#storey").select_option(str(floor["step_id"]))
+    add=page.locator("#bulk-add-page");remove=page.locator("#bulk-remove-page")
+    def shown():return {int(x) for x in page.locator("#occurrences input[data-step]").evaluate_all("xs=>xs.map(x=>x.dataset.step)")}
+    def checked():return {int(x) for x in page.locator("#occurrences input[data-step]:checked").evaluate_all("xs=>xs.map(x=>x.dataset.step)")}
+    def selected():return {int(line.split(" · ")[0][1:]) for line in page.locator("#selected-rows").text_content().splitlines() if line}
+    first=shown();assert len(first)==50 and not selected() and remove.is_disabled()
+    page.locator("#occurrences input").first.check()
+    manual=selected();assert len(manual)==1 and checked()==manual
+    assert "49 no seleccionadas" in add.inner_text() and "1 seleccionadas" in remove.inner_text()
+    add.press("Enter");assert selected()==first and checked()==first and add.is_disabled()
+    assert "50 seleccionadas" in remove.inner_text()
+    # A second page is initially entirely unselected; one bulk action is local.
+    page.locator("#next-page").press("Enter");second=shown()
+    assert len(second)==50 and not (second&first) and not checked() and selected()==first
+    add.click();assert selected()==first|second and checked()==second
+    page.locator("#next-page").click();third=shown();assert len(third)==7 and not checked()
+    add.click();assert selected()==first|second|third and len(selected())==107
+    # Remove this page only, and another page only; invisible selections remain.
+    remove.press("Space");assert selected()==first|second and not checked()
+    page.locator("#prev-page").click();remove.click();assert selected()==first and not checked()
+    # Filter exact current class, then partial page add/remove with outside IDs.
+    page.locator("#filter").fill("IfcSanitaryTerminal");only=shown()
+    assert only=={gear["step_id"]} and selected()==first
+    if gear["step_id"] in first:remove.click();assert selected()==first-only
+    else:add.click();assert selected()==first|only
+    retained=selected()
+    # A changed filter that has not been rendered must not apply the old scope.
+    page.locator("#filter").evaluate("el=>{el.value='IfcWall'}")
+    old_button=add if not checked() else remove
+    old_button.click()
+    assert selected()==retained and "La página o selección mostrada cambió" in page.locator("#error").inner_text()
+    assert len(shown())==50
+    # Changed DOM row identity likewise cannot be acted on by stale display.
+    current=selected()
+    page.locator("#occurrences input").first.evaluate("(el)=>{el.dataset.step='999999'}")
+    (remove if checked() else add).click()
+    assert selected()==current and "La página o selección mostrada cambió" in page.locator("#error").inner_text()
+    # Explicit level change resets all, no previous page/role transferred.
+    page.locator("#storey").select_option(str(model.by_id(upstairs["step_id"]).ContainedInStructure[0].RelatingStructure.id()))
+    assert not selected()
+    page.locator("#storey").select_option(str(floor["step_id"]))
+    assert not selected() and not checked()
+    # Select exact represented wall + high item via manual/filter, prepare
+    # a genuine read-only plan, then bulk remove one selected filtered row.
+    page.locator("#filter").fill(wall["guid"]);page.locator("#bulk-add-page").click()
+    page.locator("#filter").fill(high["guid"]);page.locator("#bulk-add-page").click()
+    assert selected()=={wall["step_id"],high["step_id"]}
+    for id,value in {"view-id":"AR","role":"selected-bulk-test","plane":"1.2","bottom":"0","top":"3","frame":"Synthetic SI no transform",
+        "recipe-id":"SELECTED-BULK","project-code":"P01","project-title":"Synthetic page selection","office":"Synthetic","level":"Ground",
+        "sheet-id":"P-A01","title":"Selected wall cut","revision":"R1","date":"2000-01-01","prepared-by":"Synthetic",
+        "reserved-0":"255","reserved-1":"2","reserved-2":"405","reserved-3":"55","viewport-0":"15","viewport-1":"65","viewport-2":"405","viewport-3":"250"}.items():page.locator("#"+id).fill(value)
+    for id,value in {"palette":"arquitectura","mode":"section","paper":"A3","scale":"50","insert":"0"}.items():page.locator("#"+id).select_option(value)
+    for tag,role in {"ID":"sheet_id","REV":"revision","SCALE":"scale","PURPOSE":"purpose"}.items():page.locator(f'select[data-tag="{tag}"]').select_option(role)
+    page.locator("#mapping input[data-handle]").first.check()
+    for id in ["frame-confirm","partial","neutral","mm","reserved"]:page.locator("#"+id).check()
+    page.locator("#template-preview").click()
+    page.locator("#preview-section").wait_for(timeout=90000)
+    page.locator("#preview-confirm").check();page.locator("#prepare").click()
+    page.locator("#plan-section").wait_for(timeout=150000)
+    plan=json.loads(page.locator("#plan-json").text_content())
+    assert plan["status"]=="ready_for_exact_selected_native_confirmation"
+    assert plan["geometry_proof"]["counts"]["selected"]==2 and plan["professional_approval"] is False
+    assert page.locator("#execute").is_disabled()
+    # No mutation from merely filtering to another visible page; new explicit
+    # selection action revokes preview, plan, consent and output authority.
+    page.locator("#filter").fill(wall["guid"]);assert page.locator("#plan-section").is_visible()
+    old_calls=list(calls);remove.click();assert selected()=={high["step_id"]}
+    assert page.locator("#plan-section").is_hidden() and page.locator("#preview-section").is_hidden() and page.locator("#execute").is_disabled()
+    assert not page.locator("#confirm").is_checked() and calls==old_calls
+    # Same-name replacement revokes permission and prior exact scope.
+    choose_source(raw+b" ");assert not page.locator("#permission").is_checked() and page.locator("#selection").is_hidden()
+    assert add.is_disabled() and remove.is_disabled() and not selected()
+    page.locator("#permission").check();page.locator("#inventory-read").click();page.locator("#selection").wait_for(timeout=90000)
+    page.locator("#storey").select_option(str(floor["step_id"]));assert not selected() and not checked()
+    assert "/execute" not in calls and "/verify" not in calls and not external and not errors,(calls,external,errors)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    assert page.evaluate("Object.keys(localStorage).length===0&&Object.keys(sessionStorage).length===0")
+    context.close()
+    print("Selected explicit page bulk: actual 107 eligible rows, page/filter and outside retention, stale display, keyboard, read-only actual plan invalidation, replacement permission, no generation PASS",flush=True)
+
+
+def run(bulk_only=False):
     # During isolated integration only this points at the independent backend
     # candidate; committed integration runs the same checkout by default.
     backend=Path(os.environ.get("LARGE_SELECTED_BACKEND",ROOT/"backend"))
@@ -61,7 +170,11 @@ def run():
         with sync_playwright() as pw:
             options={"headless":True}
             if os.environ.get("CHROMIUM_PATH"):options["executable_path"]=os.environ["CHROMIUM_PATH"]
-            browser=pw.chromium.launch(**options);context=browser.new_context(viewport={"width":390,"height":844},accept_downloads=True)
+            browser=pw.chromium.launch(**options)
+            run_bulk_pages(browser,base,token,fixture,template)
+            if bulk_only:
+                browser.close();return
+            context=browser.new_context(viewport={"width":390,"height":844},accept_downloads=True)
             calls=[];external=[];errors=[]
             def guard(route):
                 if not route.request.url.startswith(base+"/"):external.append(route.request.url);route.abort()
@@ -254,4 +367,4 @@ def run():
         server.should_exit=True;worker.join(timeout=10);sock.close();local_files.cleanup()
 
 
-if __name__=="__main__":run()
+if __name__=="__main__":run(bulk_only="--bulk-only" in sys.argv)

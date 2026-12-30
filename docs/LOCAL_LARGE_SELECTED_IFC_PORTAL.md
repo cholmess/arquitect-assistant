@@ -129,7 +129,13 @@ The standalone local portal now has a source-first form, without reusing the
 ordinary portal token, sources or limits. Authorize the two named originals,
 then explicitly read the IFC occurrence inventory and DXF title-block
 catalogue. Choose an eligible storey by GUID and STEP, then individual
-occurrence checkboxes (50 visible per page, filter is not selection). The
+occurrence checkboxes (50 visible per page, filter is not selection). After
+reviewing a page, the explicit add/remove buttons act only on its displayed
+eligible rows, showing how many will change; previously selected rows on
+other pages or outside the filter remain unchanged. The 3500-selection cap
+is all-or-nothing for adding a page; a stale displayed page is refused. Each
+actual mutation revokes the previous preview, plan and confirmation. No
+whole-source or whole-storey select-all, and no automatic role assignment. The
 explicit role, presentation palette, frame, cut/band, sheet identity and
 scale are separate decisions. All controls start blank/unselected. Selecting
 a replacement original invalidates prior results and permission; declare
