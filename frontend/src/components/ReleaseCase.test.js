@@ -9,7 +9,7 @@ import {createHash} from 'crypto';
 function setup(){return render(<MemoryRouter><ReleaseCase/></MemoryRouter>);}
 test('full workflow declares only preparation, never approval, and links evidence through human QA',()=>{
  setup();
- expect(screen.getByRole('heading',{name:'De una decisión declarada a un expediente revisable'})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'De un cambio a una entrega revisable'})).toBeTruthy();
  expect(screen.getByText('0 de 3 entregables marcados como preparados (declaración personal)')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Comparar revisiones IFC'}).getAttribute('href')).toBe('/productos-ifc-revision');
  expect(screen.getByRole('link',{name:'Abrir cierre de cambios'}).getAttribute('href')).toBe('/cierre-cambios');

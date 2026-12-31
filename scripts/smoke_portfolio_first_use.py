@@ -72,6 +72,7 @@ def run():
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                     if os.environ.get('PORTFOLIO_SCREENSHOTS'):page.screenshot(path=f'/tmp/portfolio-empty-v{version}-{width}.png')
                     create(page,'Crear primer proyecto','Oficina A')
+                    page.get_by_role('button',name='Volver a cartera').click()
                     create(page,'Nuevo proyecto','Oficina B')
                     page.get_by_role('button',name='Volver a cartera').click()
                     page.get_by_role('heading',name='Cartera de proyectos').wait_for()

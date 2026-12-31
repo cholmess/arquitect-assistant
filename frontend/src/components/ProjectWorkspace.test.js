@@ -155,7 +155,7 @@ test('conditional receipt stays pending applicability until explicit named decis
  fireEvent.change(within(modal).getByLabelText('Revisión esperada'),{target:{value:'A'}});
  fireEvent.change(within(modal).getByLabelText('Motivo de edición'),{target:{value:'Definir revisión'}});
  fireEvent.click(within(modal).getByRole('button',{name:'Guardar requisito'}));
- fireEvent.change(within(region).getByLabelText('Adjuntar evidencia Estudios y especialidades aplicables'),{target:{files:[new File(['abc'],'estudio.pdf')]}});
+ fireEvent.change(await within(region).findByLabelText('Adjuntar evidencia Estudios y especialidades aplicables'),{target:{files:[new File(['abc'],'estudio.pdf')]}});
  await within(region).findByText('Recibido · sin revisar');
  expect(within(region).getByText('Aplicabilidad por confirmar')).toBeTruthy();
  fireEvent.click(within(region).getByRole('button',{name:'Registrar estado'}));
@@ -173,7 +173,8 @@ test('conditional receipt stays pending applicability until explicit named decis
  fireEvent.change(within(modal).getByLabelText('Justificación de no aplicabilidad'),{target:{value:'Cambio de alcance documentado'}});
  fireEvent.click(within(modal).getByRole('button',{name:'Confirmar registro'}));
  await within(region).findByText('No aplica · justificado');
- expect(within(region).getByLabelText('Adjuntar evidencia Estudios y especialidades aplicables').disabled).toBe(true);
+ expect(within(region).queryByLabelText('Adjuntar evidencia Estudios y especialidades aplicables')).toBeNull();
+ expect(within(region).getByText('Reabre el requisito para adjuntar evidencia.')).toBeTruthy();
 });
 
 test('portfolio reporting receives archived dossiers as well as active ones',()=>{
@@ -232,7 +233,8 @@ test('portfolio-only explicit sample creates separate missing dossier without fe
  expect(global.fetch).not.toHaveBeenCalled();
  expect(screen.queryByRole('button',{name:'Crear proyecto de ejemplo'})).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Volver a cartera'}));
- expect(screen.getByRole('button',{name:'Crear proyecto de ejemplo'}).disabled).toBe(true);
+ expect(screen.getByRole('region',{name:'DEMO · Local 017 retail MEP (sintético)'})).toBeTruthy();
+ expect(screen.queryByRole('button',{name:'Crear proyecto de ejemplo'})).toBeNull();
 });
 test('optional six exact sample files are received metadata only on actual portfolio mount',async()=>{
  const fs=require('fs'),path=require('path');

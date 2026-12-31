@@ -171,8 +171,7 @@ export function ProjectReporting({dossier,asOf,onOpenApplicability}){
 export function PortfolioReporting({dossiers,asOf,onSelectProject,onSelectApplicability}){
   const [date,setDate]=useCutoff(asOf),[window,setWindow]=useState(7),[filter,setFilter]=useState('active');
   const report=useMemo(()=>civilDay(date)===null?null:derivePortfolio(dossiers,date,window),[dossiers,date,window]);
-  return <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
-    <Typography variant="h6">Dashboard maestro del portafolio</Typography>
+  return <Box><Stack spacing={2}>
     <Controls date={date} setDate={setDate} window={window} setWindow={setWindow} onExport={report?()=>saveHTML(portfolioReportHTML(report),'informe-portafolio.html'):null}/>
     {!report?<Alert severity="error">Selecciona una fecha de corte válida.</Alert>:<>
       <Typography variant="body2">{report.activeProjects} proyectos activos · {report.archivedProjects} archivados · {report.projectsWithBlockers} activos con bloqueos · {report.overdueProjects} objetivos vencidos</Typography>
@@ -191,5 +190,5 @@ export function PortfolioReporting({dossiers,asOf,onSelectProject,onSelectApplic
         </TableRow>)}</TableBody></Table></TableContainer>
       <Typography variant="caption">Avance ponderado por documentos requeridos, no promedio de porcentajes. Los proyectos archivados no participan en agregados. El informe imprimible incluye todos los proyectos y separa estados; no certifica aprobación técnica.</Typography>
     </>}
-  </Stack></Paper>;
+  </Stack></Box>;
 }
