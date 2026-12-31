@@ -23,7 +23,7 @@ function zip(files){
 
 const sheet=(code,title)=>({code,title,drawings:[title],pdf:`pdf/${code}.pdf`,dxf:`dxf/${code}.dxf`,preview:`vista-previa/${code}.svg`});
 const manifest={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],sections:{A:{offset_m:6.2,range_m:9.9},B:{offset_m:7,range_m:11.2}},
-  skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
+  skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},occupancy:{mode:'vivienda',persons:5,pending:[],proposed:{},uses:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
 let live;
 beforeEach(()=>{
   live=new Set();let n=0;
@@ -71,7 +71,7 @@ test('a refused model keeps the form and explains why',async()=>{
 });
 
 test('a floor that cannot be measured is said, not hidden',async()=>{
-  const areas={gross_m2:null,floors:[{level:'Piso 1',gross_m2:null,notes:['el contorno de muros no cierra']}]};
+  const areas={gross_m2:null,floors:[{level:'Piso 1',gross_m2:null,rooms:[],notes:['el contorno de muros no cierra']}]};
   const data=zip({'manifest.json':JSON.stringify({...manifest,areas}),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
   global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
   open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));

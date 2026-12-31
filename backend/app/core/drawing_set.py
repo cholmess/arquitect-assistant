@@ -18,7 +18,7 @@ from shapely.affinity import translate
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-from app.core import drawing_areas, drawing_dimensions
+from app.core import drawing_areas, drawing_dimensions, drawing_occupancy
 from app.core.cad_revision import sha
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 
@@ -28,7 +28,7 @@ PT = 72 / 25.4
 PAPERS = {'A3': (420, 297), 'A2': (594, 420), 'A1': (841, 594), 'A0': (1189, 841)}
 SCALES = (20, 25, 50, 75, 100, 200, 500)
 DETAILS = {'address': 'Dirección', 'owner': 'Propietario', 'architect': 'Arquitecto'}
-OPTIONS = {'scale', 'paper', 'cut_height_m', 'sections', 'project', 'office', 'dimensions', *DETAILS}
+OPTIONS = {'scale', 'paper', 'cut_height_m', 'sections', 'project', 'office', 'dimensions', 'occupancy', *DETAILS}
 MARGIN, BAND, CAPTION, GAP = 10, 26, 14, 16
 INK, GREY, LIGHT = (.09, .1, .11), (.42, .44, .46), (.62, .64, .66)
 TONE, GLASS = (.90, .91, .92), (.88, .91, .93)
@@ -74,7 +74,7 @@ def validate_options(raw):
         if not isinstance(raw.get(key, ''), str) or len(raw.get(key, '')) > 80:
             raise ValueError('Los textos de la viñeta admiten hasta 80 caracteres.')
         texts[key] = latin(raw.get(key, ''))
-    return {'scale': scale, 'paper': paper, 'cut_height_m': height, 'sections': sections, 'dimensions': raw.get('dimensions', True), **texts}
+    return {'scale': scale, 'paper': paper, 'cut_height_m': height, 'sections': sections, 'dimensions': raw.get('dimensions', True), 'occupancy': drawing_occupancy.validate(raw.get('occupancy', {})), **texts}
 
 
 def meters(value):
@@ -360,11 +360,16 @@ def pack(drawings, scale, paper):
     for sheet in sheets:
         heights = [max(i['h'] for i in r) for r in sheet['rows']]
         space = (height - sum(heights)) / (len(heights) + 1)
-        y = bottom + height
+        y, edge = bottom + height, None
         for row, h in zip(sheet['rows'], heights):
             y -= space + h
-            gap = (width - sum(i['w'] for i in row)) / (len(row) + 1)
-            x = left + gap
+            free = width - sum(i['w'] for i in row)
+            gap = free / (len(row) + 1)
+            if sheet['group'] == 'areas' and edge is not None and free >= edge + GAP * (len(row) - 1):
+                # Tables line up on the left with the row above.
+                x, gap = left + edge, GAP if len(row) == 1 else min(edge, (free - edge) / (len(row) - 1))
+            else:
+                x, edge = left + gap, gap if edge is None else edge
             for item in row:
                 item['at'] = (x, y + CAPTION)  # paper mm of the lower left of the drawing
                 x += item['w'] + gap
@@ -374,7 +379,8 @@ def pack(drawings, scale, paper):
 def area_drawings(model, scale):
     small = next((s for s in (100, 200, 500, 1000) if s >= 2 * scale), 1000)
     schemes = [drawing_areas.scheme(v, small, lambda title: Drawing(latin(title, 70), 'areas', small), text_width) for v in model['views'] if v['kind'] == 'plan']
-    return drawing_areas.tables(model['areas'], scale, lambda title: Drawing(title, 'areas', note='sin escala')) + [d for d in schemes if d]
+    new = lambda title: Drawing(title, 'areas', note='sin escala')
+    return drawing_areas.tables(model['areas'], scale, new) + [d for d in schemes if d] + drawing_occupancy.tables(model['occupancy'], scale, new)
 
 
 def layout(model, options):
@@ -598,6 +604,7 @@ def compile_set(name, blob, raw_options):
     options = validate_options(raw_options)
     model = extract(blob, options)
     model['areas'] = drawing_areas.schedule(model)
+    model['occupancy'] = drawing_occupancy.schedule(model['areas'], options['occupancy'])
     scale, paper, sheets, omitted = layout(model, options)
     details = {key: options[key] for key in DETAILS}
     project, office = options['project'] or latin(model['project']), options['office']
@@ -606,7 +613,7 @@ def compile_set(name, blob, raw_options):
         for n, sheet in enumerate(sheets, 1):
             sheet['code'] = f'A-{n:02}'
             titles = [i['drawing'].title for r in sheet['rows'] for i in r]
-            sheet['title'] = titles[0] if len(titles) == 1 else {'section': 'Cortes', 'areas': 'Cuadro de superficies'}.get(sheet['group'], 'Elevaciones')
+            sheet['title'] = titles[0] if len(titles) == 1 else {'section': 'Cortes', 'areas': 'Superficies y carga de ocupación'}.get(sheet['group'], 'Elevaciones')
             base = f"{sheet['code']}-{slug(sheet['title'])}"
             write_pdf(whole, sheet, project, office, scale, paper, details=details)
             files[f'pdf/{base}.pdf'] = None
@@ -622,17 +629,20 @@ def compile_set(name, blob, raw_options):
                 files[record['pdf']] = one.tobytes(garbage=3, deflate=True)
         files['juego-completo.pdf'] = whole.tobytes(garbage=3, deflate=True)
     files['superficies.csv'] = drawing_areas.as_csv(model['areas'])
+    files['carga-de-ocupacion.csv'] = drawing_occupancy.as_csv(model['occupancy'])
     manifest = {
         'schema': SCHEMA, 'status': 'borrador_para_revision_profesional', 'source': {'file': latin(name, 120), 'sha256': sha(blob), 'ifc_schema': model['schema']},
         'project': project, 'office': office, 'scale': scale, 'paper': paper, 'paper_mm': PAPERS[paper], 'cut_height_m': options['cut_height_m'],
-        'areas': model['areas'], 'dimensions': options['dimensions'],
+        'areas': model['areas'], 'occupancy': model['occupancy'], 'dimensions': options['dimensions'],
         'levels': model['levels'], 'skipped_levels': model['skipped_levels'], 'sections': model['sections'],
         'true_north': model['true_north'], 'rotation_deg': model['angle_deg'], 'sheets': records,
         'counts': {'elements': model['elements'], 'triangles': model['triangles']},
         'omitted_elements': model['omitted'], 'omitted_services': model['services'], 'omitted_labels': omitted,
         'files': {k: sha(v) for k, v in files.items()},
         'limitations': [
-            'Dibujo de la geometría del modelo. No incluye terreno, deslindes, rasantes ni carga de ocupación.',
+            'Dibujo de la geometría del modelo. No incluye terreno, deslindes ni rasantes.',
+            'La carga de ocupación aplica la tabla de OGUC 4.2.4. La vivienda se calcula por unidad y los demás destinos por recinto, con su superficie interior y sin circulaciones, baños ni cocinas (DDU 137). El uso se propone por el nombre del recinto y debe confirmarlo un profesional.',
+            'La tabla no fija cómo redondear: aquí se suman decimales y sólo el total sube al entero siguiente.',
             'Las cotas miden la geometría modelada, sin distinguir obra gruesa de terminaciones.',
             'La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos reconocidos en las losas. No descuenta ductos cerrados ni zonas de menos de 1,60 m de altura, y no suma lo cubierto y abierto, que se informa aparte.',
             'Los muros y las losas en corte se unen y se rellenan; no se distinguen capas ni materiales.',

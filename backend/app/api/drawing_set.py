@@ -16,7 +16,7 @@ async def generate(file: UploadFile = File(...), options: str = Form('{}')):
         blob = await file.read(MAX_FILE + 1)
         if len(blob) > MAX_FILE:
             raise HTTPException(413, 'El IFC supera 16 MB. Exporta sólo arquitectura, con menos detalle.')
-        if len(options) > 4096:
+        if len(options) > 131072:
             raise ValueError('Opciones del juego no válidas.')
         try:
             chosen = json.loads(options)

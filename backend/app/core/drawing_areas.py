@@ -17,11 +17,9 @@ def number(value):
 def schedule(model):
     """Areas per floor. Totals add the rounded figures, so that the table adds up."""
     floors = []
-    for view in model['views']:
-        if view['kind'] != 'plan':
-            continue
+    for index, view in enumerate(v for v in model['views'] if v['kind'] == 'plan'):
         floor = view['floor']
-        rooms = [{'number': r.get('name') or '', 'name': r.get('label') or r.get('name') or 'Recinto sin nombre', 'm2': round(r['area_m2'], 2)} for r in view['rooms'] if r.get('area_m2')]
+        rooms = [{'id': r.get('guid') or f'{index}-{n}', 'number': r.get('name') or '', 'name': r.get('label') or r.get('name') or 'Recinto sin nombre', 'm2': round(r['area_m2'], 2)} for n, r in enumerate(view['rooms']) if r.get('area_m2')]
         floors.append({'level': view['level']['name'], 'z': view['level']['z'], 'gross_m2': None if floor['gross_m2'] is None else round(floor['gross_m2'], 2),
                        'rooms': sorted(rooms, key=lambda r: (r['number'] == '', r['number'], r['name'])), 'rooms_m2': round(sum(r['m2'] for r in rooms), 2),
                        'voids_m2': round(sum(Polygon(v[0], v[1:]).area for v in floor['voids']), 2),

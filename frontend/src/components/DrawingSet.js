@@ -3,6 +3,7 @@ import {Link,useLocation} from 'react-router-dom';
 import {Alert,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography,Box} from '@mui/material';
 import {failure,request} from './studio/engineRequest';
 import {readZipEntries} from './studio/planGeometry';
+import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
@@ -29,11 +30,12 @@ export default function DrawingSet(){
   const [file,setFile]=useState(null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
+  const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY);
   const [cuts,setCuts]=useState({A:'',B:''});
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null),[made,setMade]=useState(''),[shown,setShown]=useState(0);
   const mounted=useRef(true),view=useRef(null),current=useRef(null),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
-  const options=()=>({scale,paper,dimensions,...written({project,office,...details}),
+  const options=()=>({scale,paper,dimensions,...occupancyOptions(occupancy),...written({project,office,...details}),
     sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))]))});
   const badCut=Object.entries(cuts).find(([k,v])=>{
     if(v.trim()==='')return false;
@@ -43,7 +45,7 @@ export default function DrawingSet(){
   const stale=!!result&&made!==JSON.stringify(options());
   const release=()=>{current.current?.urls.forEach(u=>URL.revokeObjectURL(u));current.current=null;};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;release();};},[]);
-  function choose(next,isExample=false){release();setResult(null);setError('');setCuts({A:'',B:''});setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown(0);}
+  function choose(next,isExample=false){release();setResult(null);setError('');setCuts({A:'',B:''});setOccupancy(EMPTY_OCCUPANCY);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown(0);}
 
   async function draw(model=file,chosen=options()){
     if(working.current)return;
@@ -83,7 +85,7 @@ export default function DrawingSet(){
     ...(manifest.omitted_services?[`${manifest.omitted_services} tramos de instalaciones`]:[])]:[];
   const unknown=manifest?manifest.areas.floors.filter(f=>f.gross_m2===null).map(f=>`en ${f.level}, ${f.notes.join(' y ')}`).join('; ')+'.':'';
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Juego de planos</Typography><Typography color="text.secondary">Carga el modelo de arquitectura y recibe todas las plantas, dos cortes, cuatro elevaciones, la cubierta y el cuadro de superficies, acotados y montados en láminas. Los niveles se leen del modelo.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Juego de planos</Typography><Typography color="text.secondary">Carga el modelo de arquitectura y recibe todas las plantas, dos cortes, cuatro elevaciones, la cubierta y los cuadros de superficies y carga de ocupación, acotados y montados en láminas. Los niveles se leen del modelo.</Typography></Box>
     <div className="compiler">
       <div className="compiler-form">
         <section><h2>Modelo</h2><Stack spacing={2}>
@@ -113,8 +115,10 @@ export default function DrawingSet(){
             error={badCut?.[0]===k} helperText={`Entre 0 y ${metres(manifest.sections[k].range_m)} m`} onChange={e=>setCuts(c=>({...c,[k]:e.target.value}))}/>)}</div>
         </Stack></section>}
 
+        {manifest&&<OccupancyLoad load={manifest.occupancy} areas={manifest.areas} value={occupancy} onChange={setOccupancy} disabled={busy} stale={stale}/>}
+
         <div className="compiler-go">
-          {(!result||stale)&&<Button variant="contained" size="large" disabled={!file||busy||!!badCut} onClick={()=>draw()}>{result?'Actualizar láminas':'Dibujar juego de planos'}</Button>}
+          {(!result||stale)&&<Button variant="contained" size="large" disabled={!file||busy||!!badCut||badOccupancy(occupancy)} onClick={()=>draw()}>{result?'Actualizar láminas':'Dibujar juego de planos'}</Button>}
           {busy?<Typography variant="body2" color="text.secondary" role="status">Dibujando. Una casa tarda segundos; un edificio, un par de minutos.</Typography>
             :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
           {result&&!stale&&!busy&&<>
@@ -140,6 +144,6 @@ export default function DrawingSet(){
     </div>
 
     <section className="compiler-scope"><Typography component="h2" variant="h6">Qué revisar antes de usar estos planos</Typography>
-      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento, rasantes ni carga de ocupación. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte. Para una planta por especialidad, usa <Link to="/produccion">Producción IFC</Link>.</Typography></section>
+      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento ni rasantes. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte. Para una planta por especialidad, usa <Link to="/produccion">Producción IFC</Link>.</Typography></section>
   </Stack>;
 }
