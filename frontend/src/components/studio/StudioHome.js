@@ -8,8 +8,7 @@ import plan from './casaPatioDrawing.json';
 import './StudioHome.css';
 
 const STARTS=[
-  ['Un modelo de arquitectura','Plantas, cortes, elevaciones y cubierta, montados en láminas DXF y PDF.','/juego','Dibujar el juego'],
-  ['Un modelo con estructura e instalaciones','Una lámina por especialidad y piso, con simbología y cantidades.','/especialidades','Dibujar especialidades'],
+  ['Un modelo IFC','Arquitectura y las especialidades que traiga, en láminas DXF y PDF, con superficies y cantidades.','/juego','Dibujar los planos'],
   ['Un IFC por cada especialidad','Todos los modelos sobre la misma planta, en DXF editable y PDF a escala.','/produccion','Producir por especialidad'],
   ['Un plano en DXF','Copias por especialidad dibujadas sobre tu plano, con el original intacto.','/cad-base','Dibujar sobre el plano'],
   ['Un cambio ya decidido','Cuadros, presupuesto y especificaciones actualizados, y la lista de láminas por revisar.','/caso-entrega','Actualizar documentos'],
@@ -21,8 +20,7 @@ export const TOOL_NOTES={
   '/productos-ifc':'Lista de productos, medidas y recintos del modelo.',
   '/productos-ifc-revision':'Qué productos cambiaron entre dos modelos.',
   '/revision-proyecto':'Pendientes de una emisión hecha aquí.',
-  '/juego':'Plantas, cortes, elevaciones y cubierta desde el modelo.',
-  '/especialidades':'Estructura e instalaciones que ya trae el modelo.',
+  '/juego':'Arquitectura, estructura e instalaciones de un solo modelo.',
   '/produccion':'Plantas por especialidad desde el modelo.',
   '/contrato':'Láminas desde medidas y símbolos ya definidos.',
   '/anclajes':'Un símbolo repetido en los recintos que elijas.',

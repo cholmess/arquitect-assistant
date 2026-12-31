@@ -1,14 +1,16 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Link,useLocation} from 'react-router-dom';
+import {useLocation} from 'react-router-dom';
 import {Alert,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography,Box} from '@mui/material';
 import {failure,request} from './studio/engineRequest';
-import {openPackage,save} from './studio/drawingPackage';
+import {joinPackages,openPackage,save} from './studio/drawingPackage';
+import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
-const EXAMPLE='/examples/casa-dos-pisos/casa-dos-pisos.ifc';
+const EXAMPLE='/examples/casa-dos-pisos/casa-especialidades.ifc';
 const SCALES=[20,25,50,75,100,200,500],PAPERS=['A3','A2','A1','A0'];
 const DETAILS=[['address','Dirección'],['owner','Propietario'],['architect','Arquitecto']],EMPTY={address:'',owner:'',architect:''};
+const list=names=>names.length>1?names.slice(0,-1).join(', ')+' ni '+names[names.length-1]:names[0];
 const metres=v=>v.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});
 
 export default function DrawingSet(){
@@ -17,116 +19,162 @@ export default function DrawingSet(){
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
   const [cuts,setCuts]=useState({A:'',B:''});
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null),[made,setMade]=useState(''),[shown,setShown]=useState(0);
-  const mounted=useRef(true),view=useRef(null),current=useRef(null),working=useRef(false);
+  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[shown,setShown]=useState('');
+  // One entry per set: the options it was drawn with, and its sheets or the reason there are none.
+  const [sets,setSets]=useState({});
+  const mounted=useRef(true),view=useRef(null),current=useRef({}),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
   const options=()=>({scale,paper,dimensions,...written({project,office,...details}),
     sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))]))});
   const badCut=Object.entries(cuts).find(([k,v])=>{
     if(v.trim()==='')return false;
-    const n=Number(v.replace(',','.')),range=result?.manifest.sections[k].range_m;
+    const n=Number(v.replace(',','.')),range=sets.arquitectura?.pack?.manifest.sections[k].range_m;
     return !Number.isFinite(n)||n<=0||(range&&n>=range);
   });
-  const stale=!!result&&made!==JSON.stringify(options());
-  const release=()=>{current.current?.urls.forEach(u=>URL.revokeObjectURL(u));current.current=null;};
+  const pending=PLAN_SETS.filter(p=>sets[p.id]?.made!==optionsFor(p,options()));
+  const stale=pending.some(p=>sets[p.id]),drawn=PLAN_SETS.filter(p=>sets[p.id]?.pack),complete=!!drawn.length&&!pending.length;
+  const free=entry=>entry?.pack?.urls.forEach(u=>URL.revokeObjectURL(u));
+  const keep=next=>{current.current=next;setSets(next);};
+  const release=()=>{Object.values(current.current).forEach(free);current.current={};};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;release();};},[]);
-  function choose(next,isExample=false){release();setResult(null);setError('');setCuts({A:'',B:''});setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown(0);}
+  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
 
-  async function draw(model=file,chosen=options()){
+  // The engine draws one model at a time, so the sets are asked for in turn and
+  // each one is shown as soon as it arrives.
+  async function draw(model=file,chosen=options(),again=''){
     if(working.current)return;
-    working.current=true;setBusy(true);setError('');
+    working.current=true;setError('');
+    let seen=false;
     try{
-      const f=new FormData();f.append('file',model);f.append('options',JSON.stringify(chosen));
-      const r=await request('/api/v1/drawing-set/generate',{method:'POST',body:f});
-      if(!r.ok)throw await failure(r,'No se pudo dibujar el juego de planos.');
-      const blob=await r.blob();
-      let next;
-      try{next=await openPackage(blob,'juego-completo.pdf','superficies.csv');}catch{throw new Error('Este navegador no pudo abrir las láminas. Actualízalo y vuelve a intentar.');}
-      if(!mounted.current){next.urls.forEach(u=>URL.revokeObjectURL(u));return;}
-      release();current.current=next;
-      setResult(next);setMade(JSON.stringify(chosen));setShown(n=>Math.min(n,next.sheets.length-1));
-      requestAnimationFrame(()=>{const box=view.current?.getBoundingClientRect?.();if(box&&(box.top<0||box.top>window.innerHeight*.6))view.current.scrollIntoView?.({block:'start'});});
-    }catch(e){if(mounted.current)setError(e.message);}finally{working.current=false;if(mounted.current)setBusy(false);}
+      for(const set of PLAN_SETS){
+        const made=optionsFor(set,chosen);
+        if(set.id!==again&&current.current[set.id]?.made===made)continue;
+        setBusy(set.working);
+        const f=new FormData();f.append('file',model);f.append('options',made);
+        const r=await request(set.url,{method:'POST',body:f});
+        if(!mounted.current)return;
+        let entry;
+        if(r.ok){
+          const blob=await r.blob();
+          try{entry={made,pack:await openPackage(blob,set.pdf,set.table)};}catch{throw new Error('Este navegador no pudo abrir las láminas. Actualízalo y vuelve a intentar.');}
+          if(!mounted.current){free(entry);return;}
+        }else{
+          const reason=await failure(r,set.fallback);
+          if(r.status!==422)throw reason;
+          entry={made,reason:reason.message};
+        }
+        free(current.current[set.id]);
+        keep({...current.current,[set.id]:entry});
+        if(entry.pack&&!seen){seen=true;reveal();}
+      }
+      const refused=Object.values(current.current);
+      if(refused.every(e=>!e.pack)){keep({});throw new Error(refused[0].reason);}
+    }catch(e){if(mounted.current)setError(e.message);}finally{working.current=false;if(mounted.current)setBusy('');}
+  }
+  // Bring the sheet into view when it is above or mostly below the window, as on a phone.
+  const reveal=()=>requestAnimationFrame(()=>{const box=view.current?.getBoundingClientRect?.();if(box&&(box.top<0||box.top>window.innerHeight*.6))view.current.scrollIntoView?.({block:'start'});});
+  function saveAll(){
+    const url=URL.createObjectURL(joinPackages(drawn.map(p=>({folder:p.id,data:sets[p.id].pack.data}))));
+    save(url,'planos.zip');setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
   async function drawExample(){
     if(working.current)return;
-    setBusy(true);setError('');
+    setBusy('Abriendo la casa de ejemplo.');setError('');
     try{
       const r=await fetch(EXAMPLE),data=r.ok?await r.arrayBuffer():new ArrayBuffer(0);
       if(new TextDecoder().decode(data.slice(0,12))!=='ISO-10303-21')throw new Error('No se pudo cargar la casa de ejemplo.');
       if(!mounted.current)return;
-      const model=new File([data],'casa-dos-pisos.ifc');
+      const model=new File([data],'casa-especialidades.ifc');
       choose(model,true);setScale('auto');setPaper('auto');
       await draw(model,{scale:'auto',paper:'auto',dimensions,...written({office,architect:details.architect}),sections:{}});
-    }catch(e){if(mounted.current)setError(e.message);}finally{if(mounted.current)setBusy(false);}
+    }catch(e){if(mounted.current)setError(e.message);}finally{if(mounted.current)setBusy('');}
   }
   const started=useRef(false);
   useEffect(()=>{if(wantsExample&&!started.current){started.current=true;drawExample();}},[wantsExample]);
 
-  const manifest=result?.manifest,sheet=result?.sheets[shown]||null;
+  const manifest=sets.arquitectura?.pack?.manifest,specialties=sets.especialidades?.pack?.manifest;
+  const groups=sheetGroups(sets),sheets=groups.flatMap(g=>g.sheets),at=Math.max(0,sheets.findIndex(s=>s.key===shown)),sheet=sheets[at];
+  const old=!!sheet&&pending.some(p=>p.id===sheet.set);
+  const step=n=>setShown(sheets[at+n].key);
   const missing=manifest?[...manifest.skipped_levels.map(l=>`una planta del nivel «${l.level}» (${l.reason})`),
     ...(manifest.omitted_elements.length?[`${manifest.omitted_elements.length} elementos sin geometría utilizable`]:[]),
     ...(manifest.omitted_labels.length?[`${manifest.omitted_labels.length} etiquetas o cotas que no cabían o no tenían nombre`]:[]),
-    ...(manifest.omitted_services?[`${manifest.omitted_services} tramos de instalaciones`]:[])]:[];
+    ...(manifest.omitted_services?[`${manifest.omitted_services} tramos de instalaciones, que no van en las láminas de arquitectura`]:[])]:[];
+  const missingSpecialties=specialties?[...(specialties.omitted_elements.length?[`${specialties.omitted_elements.length} elementos sin geometría utilizable`]:[]),
+    ...(specialties.omitted_labels.length?[`${specialties.omitted_labels.length} textos que no cabían o no tenían nombre`]:[])]:[];
+  const refused=PLAN_SETS.filter(p=>sets[p.id]?.reason);
   const unknown=manifest?manifest.areas.floors.filter(f=>f.gross_m2===null).map(f=>`en ${f.level}, ${f.notes.join(' y ')}`).join('; ')+'.':'';
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Juego de planos</Typography><Typography color="text.secondary">Carga el modelo de arquitectura y recibe todas las plantas, dos cortes, cuatro elevaciones, la cubierta y el cuadro de superficies, acotados y montados en láminas. Los niveles se leen del modelo.</Typography></Box>
-    <div className="compiler">
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta y superficies, y además una lámina por cada especialidad que el modelo ya traiga.</Typography></Box>
+    <div className="compiler set-layout">
       <div className="compiler-form">
         <section><h2>Modelo</h2><Stack spacing={2}>
           <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}>
-            <Button component="label" variant={file?'outlined':'contained'} disabled={busy}>{file?'Cambiar IFC':'Cargar IFC'}<input aria-label="Modelo IFC de arquitectura" type="file" hidden accept=".ifc" onChange={e=>{const next=e.target.files[0];e.target.value='';if(next)choose(next);}}/></Button>
-            {!file&&<Button disabled={busy} onClick={drawExample}>Usar la casa de ejemplo</Button>}
+            <Button component="label" variant={file?'outlined':'contained'} disabled={!!busy}>{file?'Cambiar IFC':'Cargar IFC'}<input aria-label="Modelo IFC" type="file" hidden accept=".ifc" onChange={e=>{const next=e.target.files[0];e.target.value='';if(next)choose(next);}}/></Button>
+            {!file&&<Button disabled={!!busy} onClick={drawExample}>Usar la casa de ejemplo</Button>}
           </Stack>
-          <Typography variant="body2" color="text.secondary" className="set-file">{file?example?'Casa de dos pisos, un modelo ficticio.':file.name:'Un solo archivo IFC, de hasta 16 MB, con sus pisos definidos.'}</Typography>
+          <Typography variant="body2" color="text.secondary" className="set-file">{file?example?'Casa de dos pisos con estructura e instalaciones, un modelo ficticio.':file.name:'Un solo archivo IFC, de hasta 16 MB, con sus pisos definidos. Puede traer estructura e instalaciones.'}</Typography>
         </Stack></section>
 
         <section><h2>Lámina</h2><Stack spacing={2}>
-          <TextField size="small" label="Proyecto" value={project} placeholder={manifest?.project||'Se lee del modelo'} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={busy} onChange={e=>setProject(e.target.value)}/>
-          <TextField size="small" label="Oficina (opcional)" value={office} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={busy} onChange={e=>setOffice(e.target.value)}/>
+          <TextField size="small" label="Proyecto" value={project} placeholder={(manifest||specialties)?.project||'Se lee del modelo'} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={!!busy} onChange={e=>setProject(e.target.value)}/>
+          <TextField size="small" label="Oficina (opcional)" value={office} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={!!busy} onChange={e=>setOffice(e.target.value)}/>
           <div className="compiler-pair">
-            <TextField select size="small" label="Escala" value={scale} disabled={busy} onChange={e=>setScale(e.target.value)}><MenuItem value="auto">Automática</MenuItem>{SCALES.map(n=><MenuItem key={n} value={n}>1:{n}</MenuItem>)}</TextField>
-            <TextField select size="small" label="Formato" value={paper} disabled={busy} onChange={e=>setPaper(e.target.value)}><MenuItem value="auto">Automático</MenuItem>{PAPERS.map(n=><MenuItem key={n} value={n}>{n}</MenuItem>)}</TextField>
+            <TextField select size="small" label="Escala" value={scale} disabled={!!busy} onChange={e=>setScale(e.target.value)}><MenuItem value="auto">Automática</MenuItem>{SCALES.map(n=><MenuItem key={n} value={n}>1:{n}</MenuItem>)}</TextField>
+            <TextField select size="small" label="Formato" value={paper} disabled={!!busy} onChange={e=>setPaper(e.target.value)}><MenuItem value="auto">Automático</MenuItem>{PAPERS.map(n=><MenuItem key={n} value={n}>{n}</MenuItem>)}</TextField>
           </div>
-          <FormControlLabel className="set-dimensions" control={<Checkbox size="small" checked={dimensions} disabled={busy} onChange={e=>setDimensions(e.target.checked)}/>} label="Con cotas"/>
+          <FormControlLabel className="set-dimensions" control={<Checkbox size="small" checked={dimensions} disabled={!!busy} onChange={e=>setDimensions(e.target.checked)}/>} label="Con cotas"/>
           <details className="set-details"><summary>Más datos para la viñeta</summary><Stack spacing={2}>
-            {DETAILS.map(([key,label])=><TextField key={key} size="small" label={label} value={details[key]} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={busy} onChange={e=>setDetails(d=>({...d,[key]:e.target.value}))}/>)}
+            {DETAILS.map(([key,label])=><TextField key={key} size="small" label={label} value={details[key]} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={!!busy} onChange={e=>setDetails(d=>({...d,[key]:e.target.value}))}/>)}
           </Stack></details>
         </Stack></section>
 
         {manifest&&<section><h2>Cortes</h2><Stack spacing={2}>
           <Typography variant="body2" color="text.secondary">Se ubicaron solos, buscando la escalera y los vanos. Para moverlos, escribe la distancia en metros desde el borde inferior (A) o izquierdo (B) de la planta.</Typography>
-          <div className="compiler-pair">{['A','B'].map(k=><TextField key={k} size="small" label={`Corte ${k}-${k}'`} value={cuts[k]} placeholder={metres(manifest.sections[k].offset_m)} InputLabelProps={{shrink:true}} inputProps={{inputMode:'decimal'}} disabled={busy}
+          <div className="compiler-pair">{['A','B'].map(k=><TextField key={k} size="small" label={`Corte ${k}-${k}'`} value={cuts[k]} placeholder={metres(manifest.sections[k].offset_m)} InputLabelProps={{shrink:true}} inputProps={{inputMode:'decimal'}} disabled={!!busy}
             error={badCut?.[0]===k} helperText={`Entre 0 y ${metres(manifest.sections[k].range_m)} m`} onChange={e=>setCuts(c=>({...c,[k]:e.target.value}))}/>)}</div>
         </Stack></section>}
 
         <div className="compiler-go">
-          {(!result||stale)&&<Button variant="contained" size="large" disabled={!file||busy||!!badCut} onClick={()=>draw()}>{result?'Actualizar láminas':'Dibujar juego de planos'}</Button>}
-          {busy?<Typography variant="body2" color="text.secondary" role="status">Dibujando. Una casa tarda segundos; un edificio, un par de minutos.</Typography>
+          {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
+          {busy?<Typography variant="body2" color="text.secondary" role="status">{busy}</Typography>
             :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
-          {result&&!stale&&!busy&&<>
-            <Button variant="contained" size="large" onClick={()=>save(result.whole,'juego-completo.pdf')}>Descargar PDF completo</Button>
-            <Button variant="outlined" onClick={()=>save(result.zip,'juego-de-planos.zip')}>Descargar todo, con DXF</Button>
+          {complete&&!busy&&<>
+            <Button variant="contained" size="large" onClick={saveAll}>Descargar todo</Button>
+            <Typography variant="body2" color="text.secondary">{sheets.length} láminas en PDF y DXF, con sus cuadros, en un ZIP.</Typography>
+            <div className="set-pdfs">{drawn.map(p=><a key={p.id} href={sets[p.id].pack.whole} download={p.pdf}>Sólo el PDF de {p.name}</a>)}</div>
           </>}
         </div>
         {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
+        {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{!/sólo trae arquitectura/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
       </div>
 
       <div className="compiler-view" ref={view}>
         {sheet?<>
-          <a className="set-sheet" href={sheet.pdfUrl} target="_blank" rel="noreferrer" aria-label={`Abrir ${sheet.code} en PDF`}><img src={sheet.image} alt={`Lámina ${sheet.code}: ${sheet.drawings.join(', ')}`} width={manifest.paper_mm[0]} height={manifest.paper_mm[1]}/></a>
+          <a className="set-sheet" href={sheet.pdfUrl} target="_blank" rel="noreferrer" aria-label={`Abrir ${sheet.code} en PDF`}><img src={sheet.image} alt={`Lámina ${sheet.code}: ${sheet.drawings.join('; ')}`} width={sheet.manifest.paper_mm[0]} height={sheet.manifest.paper_mm[1]}/></a>
           <div className="set-caption">
-            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{sheet.kind==='areas'?'Escala indicada':`1:${manifest.scale}`} en {manifest.paper}</span>
-            {!stale&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
+            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{sheet.kind==='areas'?'Escala indicada':`1:${sheet.manifest.scale}`} en {sheet.manifest.paper}</span>
+            {!old&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
           </div>
-          <div className="set-index" role="group" aria-label="Láminas del juego">{result.sheets.map((s,i)=><button type="button" key={s.code} aria-pressed={i===shown} onClick={()=>setShown(i)}><img src={s.image} alt="" width={manifest.paper_mm[0]} height={manifest.paper_mm[1]}/><span><b>{s.code}</b> {s.title}</span></button>)}</div>
-          <Typography className="set-areas">{manifest.areas.gross_m2===null?<span>La superficie edificada no se pudo calcular: {unknown}</span>:<span>Superficie edificada: <strong>{metres(manifest.areas.gross_m2)} m²</strong></span>}{!stale&&<a href={result.table} download="superficies.csv">Descargar cuadro en CSV</a>}</Typography>
-          {!!missing.length&&<Typography variant="body2" color="text.secondary">Quedó fuera: {missing.join('; ')}.</Typography>}
+          <div className="set-step"><Button size="small" disabled={!at} onClick={()=>step(-1)}>Anterior</Button><span>Lámina {at+1} de {sheets.length}</span><Button size="small" disabled={at===sheets.length-1} onClick={()=>step(1)}>Siguiente</Button></div>
         </>:<><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás cada lámina antes de descargarla.</Typography></>}
       </div>
+      {sheet&&<div className="set-review">
+        <section><h2>Láminas</h2><div className="set-groups">{groups.map(g=><div key={g.title} role="group" aria-label={g.title}><h3>{g.title}</h3>
+          <div>{g.sheets.map(s=><button type="button" key={s.key} aria-pressed={s===sheet} onClick={()=>{setShown(s.key);reveal();}}><b>{s.code}</b> <span>{s.title}</span></button>)}</div></div>)}</div></section>
+        <section><h2>Cantidades y omisiones</h2><Stack spacing={1.5}>
+          {manifest&&<Typography className="set-areas">{manifest.areas.gross_m2===null?<span>La superficie edificada no se pudo calcular: {unknown}</span>:<span>Superficie edificada: <strong>{metres(manifest.areas.gross_m2)} m²</strong></span>}{!stale&&<a href={sets.arquitectura.pack.table} download="superficies.csv">Descargar cuadro en CSV</a>}</Typography>}
+          {specialties&&!stale&&<Typography className="set-areas"><span>Largos, unidades y volúmenes de las especialidades</span><a href={sets.especialidades.pack.table} download="cubicacion.csv">Descargar cantidades en CSV</a></Typography>}
+          {!!specialties?.unclassified_elements&&<Alert severity="warning">{specialties.unclassified_elements===1?'Un elemento no dice':`${specialties.unclassified_elements} elementos no dicen`} a qué sistema pertenece{specialties.unclassified_elements===1?'':'n'}. Están en «Otras instalaciones», sin clasificar. Asígnales un sistema en tu programa y vuelve a exportar.</Alert>}
+          {!!specialties?.absent_specialties.length&&<Typography variant="body2" color="text.secondary">El modelo no trae {list(specialties.absent_specialties.map(s=>s.toLowerCase()))}.</Typography>}
+          {!!missing.length&&<Typography variant="body2" color="text.secondary">Quedó fuera de arquitectura: {missing.join('; ')}.</Typography>}
+          {!!missingSpecialties.length&&<Typography variant="body2" color="text.secondary">Quedó fuera de especialidades: {missingSpecialties.join('; ')}.</Typography>}
+        </Stack></section>
+      </div>}
     </div>
 
     <section className="compiler-scope"><Typography component="h2" variant="h6">Qué revisar antes de usar estos planos</Typography>
-      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento, rasantes ni carga de ocupación. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte. Si el modelo trae estructura o instalaciones, dibújalas en <Link to="/especialidades">Especialidades</Link>.</Typography></section>
+      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento, rasantes ni carga de ocupación. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte.</Typography>
+      <Typography color="text.secondary" sx={{mt:1.5}}>En estructura e instalaciones dibuja y mide lo que alguien ya modeló. No calcula la estructura, no diseña circuitos ni redes, y no agrega nada que falte. Tampoco hace memorias, cuadros de cargas ni diagramas unilineales. Cada especialidad la proyecta y la firma un profesional o instalador autorizado.</Typography></section>
   </Stack>;
 }

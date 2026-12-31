@@ -2,6 +2,7 @@ import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {TextDecoder,TextEncoder} from 'util';
 import DrawingSet from './DrawingSet';
+import {readZipEntries} from './studio/planGeometry';
 Object.assign(global,{TextDecoder,TextEncoder});
 
 // Smallest uncompressed ZIP that the page's own reader accepts.
@@ -24,56 +25,102 @@ function zip(files){
 const sheet=(code,title)=>({code,title,drawings:[title],pdf:`pdf/${code}.pdf`,dxf:`dxf/${code}.dxf`,preview:`vista-previa/${code}.svg`});
 const manifest={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],sections:{A:{offset_m:6.2,range_m:9.9},B:{offset_m:7,range_m:11.2}},
   skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
-let live;
+const special=(code,title,specialty,specialty_title)=>({...sheet(code,title),specialty,specialty_title});
+const specialties={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],omitted_elements:[],omitted_labels:[],absent_specialties:['Gas','Climatización'],unclassified_elements:3,
+  sheets:[special('E-01','Fundaciones','estructura','Estructura'),special('E-02','Estructura, cielo de Piso 1','estructura','Estructura'),special('EL-01','Electricidad, Piso 1','electricidad','Electricidad')]};
+const pack=(m,...extra)=>zip({'manifest.json':JSON.stringify(m),...Object.fromEntries([...extra,...m.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview])].map(k=>[k,k]))});
+const good=data=>({ok:true,status:200,blob:async()=>({arrayBuffer:async()=>data})}),bad=(status,detail)=>({ok:false,status,json:async()=>({detail})});
+const onlyArchitecture=bad(422,'El modelo sólo trae arquitectura: no tiene vigas.');
+const engine=(architecture,services)=>{global.fetch=jest.fn(async url=>url.includes('specialty')?services:architecture);};
+const first=()=>good(pack(manifest,'juego-completo.pdf','superficies.csv')),second=()=>good(pack(specialties,'especialidades.pdf','cubicacion.csv'));
+let live,blobs;
 beforeEach(()=>{
-  live=new Set();let n=0;
-  URL.createObjectURL=jest.fn(()=>{const u='blob:'+n++;live.add(u);return u;});URL.revokeObjectURL=jest.fn(u=>live.delete(u));
-  const data=zip({'manifest.json':JSON.stringify(manifest),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
-  global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
+  live=new Set();blobs=new Map();let n=0;
+  URL.createObjectURL=jest.fn(b=>{const u='blob:'+n++;live.add(u);blobs.set(u,b);return u;});URL.revokeObjectURL=jest.fn(u=>live.delete(u));
+  engine(first(),second());
 });
 const open=()=>render(<MemoryRouter><DrawingSet/></MemoryRouter>);
-const load=()=>fireEvent.change(screen.getByLabelText('Modelo IFC de arquitectura'),{target:{files:[new File(['a'],'mi-casa.ifc')]}});
-const sent=i=>JSON.parse(global.fetch.mock.calls[i][1].body.get('options'));
+const load=()=>fireEvent.change(screen.getByLabelText('Modelo IFC'),{target:{files:[new File(['a'],'mi-casa.ifc')]}});
+const go=(name='Dibujar los planos')=>fireEvent.click(screen.getByRole('button',{name}));
+const calls=()=>global.fetch.mock.calls.map(([url,o])=>[url.split('/')[3],JSON.parse(o.body.get('options'))]);
+const bytes=blob=>new Promise(done=>{const r=new FileReader();r.onload=()=>done(r.result);r.readAsArrayBuffer(blob);});
 
-test('one file gives every sheet on screen, and moving a section redraws the set',async()=>{
+test('one model gives architecture and specialties, reviewed together and downloaded once',async()=>{
   const page=open();
-  expect(screen.getByRole('button',{name:'Dibujar juego de planos'}).disabled).toBe(true);
-  load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
+  expect(screen.getByRole('button',{name:'Dibujar los planos'}).disabled).toBe(true);
+  load();go();
   await screen.findByRole('img',{name:'Lámina A-01: Planta Primer piso'});
-  expect(global.fetch.mock.calls[0][0]).toBe('/api/v1/drawing-set/generate');
-  expect(sent(0)).toEqual({scale:'auto',paper:'auto',dimensions:true,sections:{}});
-  expect(screen.getByText(/nivel «Cubierta» \(sin recintos\)/)).toBeTruthy();
+  await screen.findByRole('button',{name:'Descargar todo'});
+  expect(calls()).toEqual([['drawing-set',{scale:'auto',paper:'auto',dimensions:true,sections:{}}],['specialty-set',{scale:'auto',paper:'auto'}]]);
+  expect(screen.getAllByRole('group').map(g=>g.getAttribute('aria-label')).filter(Boolean)).toEqual(['Arquitectura','Estructura','Electricidad']);
   expect(screen.getByText('149,76 m²')).toBeTruthy();
-  expect(screen.getByRole('link',{name:'Descargar cuadro en CSV'}).download).toBe('superficies.csv');
-  fireEvent.click(screen.getByRole('button',{name:'A-02 Cortes'}));
-  expect(screen.getByRole('img',{name:'Lámina A-02: Cortes'})).toBeTruthy();
+  expect(screen.getByText(/nivel «Cubierta» \(sin recintos\)/)).toBeTruthy();
+  expect(screen.getByText('El modelo no trae gas ni climatización.')).toBeTruthy();
+  expect(screen.getByText(/3 elementos no dicen a qué sistema pertenecen/)).toBeTruthy();
+  // Paging crosses from one set to the next.
+  fireEvent.click(screen.getByRole('button',{name:'Siguiente'}));fireEvent.click(screen.getByRole('button',{name:'Siguiente'}));
+  expect(screen.getByRole('img',{name:'Lámina E-01: Fundaciones'})).toBeTruthy();
+  expect(screen.getByText('Lámina 3 de 5')).toBeTruthy();
+  const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+  fireEvent.click(screen.getByRole('button',{name:'Descargar todo'}));click.mockRestore();
+  const files=await readZipEntries(await bytes([...blobs.values()].pop()));
+  expect(files.size).toBe(3*5+2*3);
+  expect(new TextDecoder().decode(files.get('especialidades/pdf/E-01.pdf'))).toBe('pdf/E-01.pdf');
+  expect(JSON.parse(new TextDecoder().decode(files.get('arquitectura/manifest.json')))).toEqual(manifest);
+  page.unmount();expect(live.size).toBe(1); // The download itself, released a minute later.
+});
+
+test('moving a section redraws the architecture only, and old files are not offered',async()=>{
+  const page=open();load();go();await screen.findByRole('button',{name:'Descargar todo'});
   const cut=screen.getByLabelText("Corte A-A'");
   fireEvent.change(cut,{target:{value:'12'}});
   expect(screen.getByRole('button',{name:'Actualizar láminas'}).disabled).toBe(true);
   fireEvent.change(cut,{target:{value:'3,5'}});
-  // Files that lack the last change are not offered.
-  expect(screen.queryByRole('button',{name:'Descargar PDF completo'})).toBeNull();
-  fireEvent.click(screen.getByLabelText('Con cotas'));
+  expect(screen.queryByRole('button',{name:'Descargar todo'})).toBeNull();
+  go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
+  expect(calls().slice(2)).toEqual([['drawing-set',{scale:'auto',paper:'auto',dimensions:true,sections:{A:3.5}}]]);
   fireEvent.change(screen.getByLabelText('Propietario'),{target:{value:' Ana '}});
-  fireEvent.click(screen.getByRole('button',{name:'Actualizar láminas'}));
-  await screen.findByRole('button',{name:'Descargar PDF completo'});
-  expect(sent(1)).toEqual({scale:'auto',paper:'auto',dimensions:false,owner:'Ana',sections:{A:3.5}});
-  expect(live.size).toBe(9);
+  go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
+  expect(calls().slice(3).map(c=>c[0])).toEqual(['drawing-set','specialty-set']);
+  expect(calls()[4][1]).toEqual({scale:'auto',paper:'auto',owner:'Ana'});
   page.unmount();expect(live.size).toBe(0);
 });
 
+test('a model with architecture only is complete, and says so',async()=>{
+  engine(first(),onlyArchitecture);open();load();go();
+  await screen.findByText(/Sin láminas de especialidades\. El modelo sólo trae arquitectura/);
+  expect(screen.getByRole('button',{name:'Descargar todo'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Reintentar'})).toBeNull();
+});
+
+test('a model whose architecture is refused still gives its specialties',async()=>{
+  engine(bad(422,'Motor IFC ocupado.'),second());open();load();go();
+  await screen.findByText(/Sin láminas de arquitectura\. Motor IFC ocupado\./);
+  expect(screen.getByRole('img',{name:'Lámina E-01: Fundaciones'})).toBeTruthy();
+  engine(first(),second());go('Reintentar');
+  await screen.findByText('149,76 m²');expect(calls().map(c=>c[0])).toEqual(['drawing-set']);
+});
+
+test('a stopped engine keeps what was drawn and offers to finish',async()=>{
+  engine(first(),{ok:false,status:503,json:async()=>{throw new Error();}});open();load();go();
+  await screen.findByText(/El motor de planos no responde/);
+  expect(screen.getByRole('img',{name:'Lámina A-01: Planta Primer piso'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Descargar todo'})).toBeNull();
+  engine(first(),second());go('Completar las láminas');
+  await screen.findByRole('button',{name:'Descargar todo'});expect(calls().map(c=>c[0])).toEqual(['specialty-set']);
+});
+
 test('a refused model keeps the form and explains why',async()=>{
-  global.fetch=jest.fn(async()=>({ok:false,status:422,json:async()=>({detail:'El modelo no declara niveles.'})}));
-  open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
+  engine(bad(422,'El modelo no declara niveles.'),bad(422,'Otro motivo.'));
+  open();load();go();
   await screen.findByText('El modelo no declara niveles.');
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Dibujar juego de planos'}).disabled).toBe(false));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Dibujar los planos'}).disabled).toBe(false));
   expect(screen.getByText('mi-casa.ifc')).toBeTruthy();
 });
 
 test('a floor that cannot be measured is said, not hidden',async()=>{
   const areas={gross_m2:null,floors:[{level:'Piso 1',gross_m2:null,notes:['el contorno de muros no cierra']}]};
-  const data=zip({'manifest.json':JSON.stringify({...manifest,areas}),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
-  global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
-  open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
+  engine(good(pack({...manifest,areas},'juego-completo.pdf','superficies.csv')),onlyArchitecture);
+  open();load();go();
   await screen.findByText(/no se pudo calcular: en Piso 1, el contorno de muros no cierra\./);
 });

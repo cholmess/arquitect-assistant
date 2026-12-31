@@ -6,10 +6,43 @@ export function save(url,name){const a=document.createElement('a');a.href=url;a.
 
 // Every address made for a package is released together with it.
 export async function openPackage(blob,whole,table){
-  const files=await readZipEntries(await blob.arrayBuffer());
+  const data=await blob.arrayBuffer(),files=await readZipEntries(data);
   const manifest=JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
-  const urls=[],url=(data,type)=>{const u=URL.createObjectURL(new Blob([data],{type}));urls.push(u);return u;};
+  const urls=[],url=(content,type)=>{const u=URL.createObjectURL(new Blob([content],{type}));urls.push(u);return u;};
   const link=name=>url(files.get(name),TYPES[name.split('.').pop()]);
-  return {manifest,zip:url(blob,'application/zip'),whole:link(whole),table:link(table),urls,
+  return {manifest,data,whole:link(whole),table:link(table),urls,
     sheets:manifest.sheets.map(s=>({...s,image:link(s.preview),pdfUrl:link(s.pdf),dxfUrl:link(s.dxf)}))};
+}
+
+// One ZIP with each package in its own folder. The compressed bytes are copied
+// as they came from the engine, so every file stays identical to the original.
+export function joinPackages(packages){
+  const parts=[],index=[];let at=0,size=0,count=0;
+  for(const {folder,data} of packages){
+    const view=new DataView(data),bytes=new Uint8Array(data);
+    let end=bytes.length-22;
+    while(end>=0&&view.getUint32(end,true)!==0x06054b50)end--;
+    if(end<0)throw new Error('El paquete no es un ZIP legible.');
+    let from=view.getUint32(end+16,true);
+    for(let i=view.getUint16(end+10,true);i>0;i--){
+      const packed=view.getUint32(from+20,true),length=view.getUint16(from+28,true),source=view.getUint32(from+42,true);
+      const prefix=new TextEncoder().encode(folder+'/'),name=new Uint8Array(prefix.length+length);
+      name.set(prefix);name.set(bytes.subarray(from+46,from+46+length),prefix.length);
+      const start=source+30+view.getUint16(source+26,true)+view.getUint16(source+28,true);
+      const local=new DataView(new ArrayBuffer(30)),entry=new DataView(new ArrayBuffer(46));
+      new Uint8Array(entry.buffer).set(bytes.subarray(from,from+46));
+      // Sizes and checksum go in the local header, so no data descriptor follows.
+      entry.setUint16(8,view.getUint16(from+8,true)&~8,true);
+      entry.setUint16(28,name.length,true);entry.setUint16(30,0,true);entry.setUint16(32,0,true);entry.setUint32(42,at,true);
+      local.setUint32(0,0x04034b50,true);
+      new Uint8Array(local.buffer).set(new Uint8Array(entry.buffer,6,22),4);
+      local.setUint16(26,name.length,true);
+      parts.push(local.buffer,name,bytes.subarray(start,start+packed));index.push(entry.buffer,name);
+      at+=30+name.length+packed;size+=46+name.length;count++;
+      from+=46+length+view.getUint16(from+30,true)+view.getUint16(from+32,true);
+    }
+  }
+  const close=new DataView(new ArrayBuffer(22));
+  close.setUint32(0,0x06054b50,true);close.setUint16(8,count,true);close.setUint16(10,count,true);close.setUint32(12,size,true);close.setUint32(16,at,true);
+  return new Blob([...parts,...index,close.buffer],{type:'application/zip'});
 }
