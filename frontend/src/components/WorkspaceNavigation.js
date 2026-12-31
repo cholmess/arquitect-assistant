@@ -16,7 +16,7 @@ export const TOOL_GROUPS = [
     ['Revisión de proyecto','/revision-proyecto'],
   ]},
   {label:'Producir y actualizar', links:[
-    ['Producción IFC','/produccion'], ['Producción por contrato','/contrato'],
+    ['Juego de planos','/juego'], ['Producción IFC','/produccion'], ['Producción por contrato','/contrato'],
     ['Anclajes','/anclajes'], ['Producción CAD','/cad-base'], ['Viñeta de oficina','/vineta-cad'],
     ['CAD','/cad'], ['Cuadros','/cuadros'], ['Normalizar DXF','/cad-normalizar'],
     ['Anotaciones DXF','/cad-anotaciones'],
@@ -33,7 +33,7 @@ export default function WorkspaceNavigation() {
   const [open,setOpen]=useState(false);
   useEffect(()=>{setOpen(false);},[pathname]);
   const groups=cabidasEnabled() ? TOOL_GROUPS.map((g,i)=>i===0?{...g,links:[['Cabidas experimental','/cabidas'],...g.links]}:g) : TOOL_GROUPS;
-  const activeTool=pathname!=='/produccion'&&groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
+  const activeTool=pathname!=='/juego'&&groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
   const projects=pathname.startsWith('/proyectos');
   const routeButton=(label,to,selected)=>(
     <Button component={Link} to={to} className="studio-nav-link" aria-current={selected?'page':undefined}>{label}</Button>
@@ -47,7 +47,7 @@ export default function WorkspaceNavigation() {
       </Stack>
       <nav aria-label="Navegación principal" className="studio-navigation-main">
         {routeButton('Inicio','/',pathname==='/')}
-        {routeButton('Planos','/produccion',pathname==='/produccion')}
+        {routeButton('Planos','/juego',pathname==='/juego')}
         {routeButton('Cartera','/proyectos',projects)}
         {routeButton('Flujo de entrega','/caso-entrega',pathname==='/caso-entrega')}
         {plusEnabled()&&routeButton('Plus experimental','/plus',pathname==='/plus')}

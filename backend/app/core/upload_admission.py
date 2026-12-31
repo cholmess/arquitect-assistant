@@ -37,6 +37,7 @@ ROUTE_LIMITS = {
     '/api/v1/plan-compiler/native-reissue/inspect': 52*MIB,
     '/api/v1/plan-compiler/native-reissue/preview': 192*MIB,
     '/api/v1/plan-compiler/native-reissue/export': 192*MIB,
+    '/api/v1/drawing-set': 18*MIB,
     '/api/v1/cad-base': 24*MIB,
     '/api/v1/anchor-revision': 40*MIB,
     '/api/v1/issue-assembly': 100*MIB,
@@ -67,6 +68,7 @@ ROUTE_LIMITS = {
 # ENTIRE document budget before multipart parsing for these routes. Anchor
 # export's optional build flag is in the body, so treat it conservatively.
 HEAVY_ROUTES = frozenset({
+    '/api/v1/drawing-set/generate',
     '/api/v1/plan-compiler/generate',
     '/api/v1/plan-compiler/generate-hybrid',
     '/api/v1/plan-compiler/anchors/export',

@@ -18,7 +18,7 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
-**Empieza en `/`:** la portada lleva a producir planos desde un IFC (`/produccion`) y explica cada herramienta. «Probar con esta casa» carga tres IFC ficticios (`scripts/generate_casa_patio_example.py`) y muestra en pantalla las láminas que genera el motor.
+**Empieza en `/`:** la portada lleva a dibujar el juego de planos desde un IFC (`/juego`) y explica cada herramienta. «Probar con esta casa» carga tres IFC ficticios (`scripts/generate_casa_patio_example.py`) y muestra en pantalla las láminas que genera el motor.
 
 **Usa `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». El laboratorio de Cabidas se mantiene separado del flujo documental; permite revisar fuentes y escenarios cuantitativos sin afirmar aprobación urbanística.
 
@@ -280,6 +280,8 @@ En `/reemision` carga el ZIP descargado de CAD o Cuadros y las impresiones PDF g
 CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), pruebas frontend, build y smoke Chromium. Local: instala `backend/requirements.txt` en un entorno limpio, ejecuta `python -m pytest -q` desde backend, `npm ci`, `CI=true npm test -- --watchAll=false --runInBand` y `CI=true npm run build` desde frontend. Para el smoke instala `scripts/requirements-smoke.txt` y Chromium con `python -m playwright install chromium` y ejecuta `python scripts/smoke_coordination.py` desde raíz. No usa cuentas, secretos ni despliegue.
 
 ### Producción de láminas desde geometría IFC
+
+`/juego` dibuja el juego de arquitectura desde un solo IFC (hasta 16 MB, 3.500 elementos y 8 niveles): plantas de cada nivel leído del modelo, cubierta, cortes A y B, y cuatro elevaciones, en láminas PDF y DXF (modelo en metros y layout a escala). Escala 1:50, o 1:100 sobre 50 m, y formato se eligen solos; los cortes buscan escalera y vanos y se pueden mover. Las líneas ocultas las calcula IfcOpenShell. No incluye cotas, superficies, terreno ni rasantes; `manifest.json` enumera lo omitido. Ejemplo ficticio: `scripts/generate_casa_dos_pisos_example.py`.
 
 `/produccion` compila un paquete de borradores documentales desde hasta seis IFC con coordenadas comunes confirmadas. Define hasta ocho niveles (corte horizontal y banda vertical), escala y papel A3/A2/A1. Cada especialidad se combina con la sección arquitectónica; estructura seccionada, otras geometrías proyectadas en banda sin visibilidad ni simbología técnica inferida. DXF contiene líneas, capas por clase/especialidad, etiquetas de recintos cuando caben dentro del polígono y un layout nominal; PDF vectorial a escala nominal. El manifiesto registra los objetos fuente, SHA, STEP IDs, elementos/etiquetas omitidos y advertencias. No genera diseño técnico, no valida registro geométrico ni DWG nativo, y no autoriza planos.
 

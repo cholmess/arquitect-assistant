@@ -8,7 +8,8 @@ import plan from './casaPatioDrawing.json';
 import './StudioHome.css';
 
 const STARTS=[
-  ['Un modelo IFC','Plantas por especialidad en DXF editable y PDF a escala.','/produccion','Producir planos'],
+  ['Un modelo de arquitectura','Plantas, cortes, elevaciones y cubierta, montados en láminas DXF y PDF.','/juego','Dibujar el juego'],
+  ['Modelos por especialidad','Una planta por especialidad, en DXF editable y PDF a escala.','/produccion','Producir por especialidad'],
   ['Un plano en DXF','Copias por especialidad dibujadas sobre tu plano, con el original intacto.','/cad-base','Dibujar sobre el plano'],
   ['Un cambio ya decidido','Cuadros, presupuesto y especificaciones actualizados, y la lista de láminas por revisar.','/caso-entrega','Actualizar documentos'],
   ['Láminas de otros equipos','Código y revisión de cada PDF y DXF contrastados con tu registro.','/control-entrega','Revisar láminas'],
@@ -19,6 +20,7 @@ export const TOOL_NOTES={
   '/productos-ifc':'Lista de productos, medidas y recintos del modelo.',
   '/productos-ifc-revision':'Qué productos cambiaron entre dos modelos.',
   '/revision-proyecto':'Pendientes de una emisión hecha aquí.',
+  '/juego':'Plantas, cortes, elevaciones y cubierta desde el modelo.',
   '/produccion':'Plantas por especialidad desde el modelo.',
   '/contrato':'Láminas desde medidas y símbolos ya definidos.',
   '/anclajes':'Un símbolo repetido en los recintos que elijas.',
@@ -47,9 +49,9 @@ export default function StudioHome(){
     <header className="home-head">
       <h1>Del modelo a la lámina</h1>
       <div>
-        <p>Carga un IFC y obtén plantas por especialidad en DXF editable y PDF. Cuando el proyecto cambie, actualiza sólo lo que cambió.</p>
+        <p>Carga un IFC y obtén plantas, cortes, elevaciones y cubierta en láminas DXF editables y PDF. Cuando el proyecto cambie, actualiza sólo lo que cambió.</p>
         <div className="home-actions">
-          <Button component={Link} to="/produccion" variant="contained" size="large">Producir planos</Button>
+          <Button component={Link} to="/juego" variant="contained" size="large">Producir planos</Button>
           <Button component={Link} to="/produccion?ejemplo=casa-patio" variant="outlined" size="large">Probar con esta casa</Button>
         </div>
       </div>

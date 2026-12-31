@@ -306,6 +306,7 @@ jobs:
           python scripts/smoke_v1_memory_navigation.py
           python scripts/smoke_first_use.py
           python scripts/smoke_plan_studio.py
+          python scripts/smoke_drawing_set.py
           python scripts/smoke_retail_templates.py
       - name: Archived review and received-only receipt intake browser
         if: matrix.group == 'workspace'
