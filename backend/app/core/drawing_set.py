@@ -30,7 +30,9 @@ SCALES = (20, 25, 50, 75, 100, 200, 500)
 DETAILS = {'address': 'Dirección', 'owner': 'Propietario', 'architect': 'Arquitecto'}
 OPTIONS = {'scale', 'paper', 'cut_height_m', 'sections', 'project', 'office', 'dimensions', 'occupancy', 'site', *DETAILS}
 MARGIN, BAND, CAPTION, GAP = 10, 26, 14, 16
+NOTE = 2.2  # capital height of the notes above the title block
 INK, GREY, LIGHT = (.09, .1, .11), (.42, .44, .46), (.62, .64, .66)
+ALERT = (.70, .15, .12)  # what a sheet assumes and nobody has confirmed
 TONE, GLASS = (.90, .91, .92), (.88, .91, .93)
 # layer: (line weight mm, PDF colour, DXF colour index, dash in paper mm)
 LAYERS = {
@@ -40,7 +42,7 @@ LAYERS = {
     'A-OTROS-CORTE': (.18, INK, 7, None), 'A-PROYECCION': (.13, INK, 7, None), 'A-ESCALERA': (.18, INK, 7, None),
     'A-COTA': (.13, INK, 7, None), 'A-COTA-MARCA': (.3, INK, 7, None), 'A-SUPERFICIE-CONTORNO': (.3, INK, 7, None),
     'A-TEXTO': (.18, INK, 7, None), 'A-NIVEL': (.13, GREY, 8, None), 'A-LINEA-CORTE': (.18, INK, 7, (6, 1.5, 1, 1.5)),
-    'A-LAMINA': (.18, INK, 7, None), **site_sheet.LAYERS,
+    'A-LAMINA': (.18, INK, 7, None), 'A-SUPUESTO': (.18, ALERT, 1, None), **site_sheet.LAYERS,
 }
 HALIGN = {'left': TextEntityAlignment.LEFT, 'center': TextEntityAlignment.CENTER, 'right': TextEntityAlignment.RIGHT}
 
@@ -316,7 +318,8 @@ def view_drawing(view, model, scale, dimensions=True):
         shapes = [r for r in view['outline']] or [p['rings'][0] for p in view['filled']]
         low, high = min((p[1] for r in shapes for p in r), default=y0), max((p[1] for r in shapes for p in r), default=y1)
         if kind == 'section':
-            high = max(high, *(p[1] for line in view['edges'] for p in line)) if view['edges'] else high
+            # The ridge may only be seen beyond the cut: both sections give the same height.
+            high = max([high, *(p[1] for line in view['edges'] + view['lines'] for p in line)])
         stops = drawing_dimensions.distinct([low, high, *(l['z'] for l in model['storeys'] if low < l['z'] < high)], .02)
         rows = ([stops] if len(stops) > 2 else []) + [stops[:1] + stops[-1:]]
         for n, row in enumerate(rows):
@@ -343,10 +346,37 @@ def view_drawing(view, model, scale, dimensions=True):
     return d, omitted
 
 
-def pack(drawings, scale, paper):
+def sheet_notes(sheet, model, paper):
+    """Lines for the foot of a sheet whose model came from a 2D plan."""
+    kinds = {i['drawing'].kind for r in sheet['rows'] for i in r}
+    if kinds & {'site', 'rasantes'}:  # measured on the outline, the roof and the heights of the building
+        kinds |= {'plan', 'roof', 'elevation'}
+    width, lines = PAPERS[paper][0] - 2 * MARGIN - 12, []
+    for confirmed, title, color in ((False, 'SUPUESTO, SIN CONFIRMAR: ', ALERT), (True, 'Indicado por el arquitecto, no figura en el plano de origen: ', GREY)):
+        texts = [s['text'] for s in (model.get('origin') or {}).get('statements', []) if s['confirmed'] == confirmed and kinds & set(s['views'])]
+        line = title
+        for word in latin(' '.join(texts), 2000).split() if texts else ():
+            if text_width(line + word, NOTE) > width:
+                lines.append((line.rstrip(), color))
+                line = ''
+            line += word + ' '
+        if texts:
+            lines.append((line.rstrip(), color))
+    return lines
+
+
+def note_height(model, paper):
+    """Room every sheet keeps for its notes, so that all drawings share one scale."""
+    if not (model.get('origin') or {}).get('statements'):
+        return 0
+    every = {'rows': [[{'drawing': Drawing('', kind)}] for kind in ('plan', 'roof', 'section', 'elevation', 'areas')]}
+    return 4 * len(sheet_notes(every, model, paper)) + 2
+
+
+def pack(drawings, scale, paper, reserved=0):
     """Place drawings on sheets at one scale; None when one does not fit."""
     pw, ph = PAPERS[paper]
-    width, height = pw - 2 * MARGIN - 16, ph - 2 * MARGIN - BAND - 12
+    width, height = pw - 2 * MARGIN - 16, ph - 2 * MARGIN - BAND - 12 - reserved
     sheets = []
     for d in drawings:
         own = d.scale or scale
@@ -366,7 +396,7 @@ def pack(drawings, scale, paper):
                 sheet['rows'].append([item])
                 continue
         sheets.append({'group': group, 'rows': [[item]]})
-    left, bottom = MARGIN + 8, MARGIN + BAND + 6
+    left, bottom = MARGIN + 8, MARGIN + BAND + 6 + reserved
     for sheet in sheets:
         heights = [max(i['h'] for i in r) for r in sheet['rows']]
         space = (height - sum(heights)) / (len(heights) + 1)
@@ -393,11 +423,11 @@ def area_drawings(model, scale):
     return drawing_areas.tables(model['areas'], scale, new) + [d for d in schemes if d] + drawing_occupancy.tables(model['occupancy'], scale, new)
 
 
-def site_sheets(model, options, scale, paper):
+def site_sheets(model, options, scale, paper, reserved):
     """The site at the largest usual scale that fits the paper of the set."""
     new = lambda title, kind, own, note='': Drawing(latin(title, 70), kind, own, note)
     for own in site_sheet.SCALES:
-        if sheets := pack(site_sheet.drawings(model, options['site'], scale, own, new, text_width), scale, paper):
+        if sheets := pack(site_sheet.drawings(model, options['site'], scale, own, new, text_width), scale, paper, reserved):
             return sheets
     return None
 
@@ -410,9 +440,9 @@ def layout(model, options):
         rows = [view_drawing(v, model, scale, options['dimensions']) for v in model['views']]
         drawings = [d for d, _ in rows if d] + area_drawings(model, scale)
         omitted = [o for _, group in rows for o in group]
-        fits = {paper: sheets for paper in (PAPERS if options['paper'] == 'auto' else (options['paper'],)) if (sheets := pack(drawings, scale, paper))}
+        fits = {paper: sheets for paper in (PAPERS if options['paper'] == 'auto' else (options['paper'],)) if (sheets := pack(drawings, scale, paper, note_height(model, paper)))}
         if fits and options['site']:
-            fits = {paper: lot + sheets for paper, sheets in fits.items() if (lot := site_sheets(model, options, scale, paper))}
+            fits = {paper: lot + sheets for paper, sheets in fits.items() if (lot := site_sheets(model, options, scale, paper, note_height(model, paper)))}
             if not fits:
                 raise ValueError('El terreno no cabe en el formato elegido. Usa un formato mayor.')
         if fits:
@@ -457,6 +487,8 @@ def band(sheet, project, office, scale, paper, details=None):
     for n, (label, value) in enumerate(given):
         value, small = fitted(value, 2.4, c1 - c0 - 32)
         texts += [(label, (c0 + 6, y - 7 - 6.5 * n), 1.7, GREY), (value, (c0 + 28, y - 7 - 6.5 * n), small, INK)]
+    notes = sheet.get('notes', [])
+    texts += [(value, (MARGIN + 6, y + 2.5 + 4 * (len(notes) - 1 - n)), NOTE, color) for n, (value, color) in enumerate(notes)]
     return lines, texts
 
 
@@ -612,7 +644,7 @@ def write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=None)
     for a, b in lines:
         lay.add_line(a, b, dxfattribs={'layer': 'A-LAMINA'})
     for value, at, height, color in texts:
-        text(lay, value, at, height, 'left', 'A-TEXTO' if color == INK else 'A-NIVEL')
+        text(lay, value, at, height, 'left', {INK: 'A-TEXTO', ALERT: 'A-SUPUESTO'}.get(color, 'A-NIVEL'))
     doc.layouts.set_active_layout('LAMINA')
     out = io.StringIO()
     doc.write(out)
@@ -651,6 +683,7 @@ def compile_set(name, blob, raw_options):
             sheet['code'] = f'A-{n:02}'
             titles = [i['drawing'].title for r in sheet['rows'] for i in r]
             sheet['title'] = titles[0] if len(titles) == 1 else {'section': 'Cortes', 'areas': 'Superficies y carga de ocupación', 'site': 'Emplazamiento', 'rasantes': 'Rasantes y distanciamientos'}.get(sheet['group'], 'Elevaciones')
+            sheet['notes'] = sheet_notes(sheet, model, paper)
             base = f"{sheet['code']}-{slug(sheet['title'])}"
             write_pdf(whole, sheet, project, office, scale, paper, details=details)
             files[f'pdf/{base}.pdf'] = None
@@ -680,7 +713,7 @@ def compile_set(name, blob, raw_options):
         'omitted_elements': model['omitted'], 'omitted_services': model['services'], 'omitted_labels': omitted,
         'site': None if comparison is None else {'rule': site_sheet.SOURCE, 'declared': options['site'], 'fences_not_measured': model['site']['fences'], 'height': model['site']['height'], 'profiles': len(model['site']['profiles']),
                                                  **comparison, 'zoning_compliance_verified': False, 'professional_approval': False},
-        'site_context': site_sheet.context(model),
+        'site_context': site_sheet.context(model), 'origin': model['origin'],
         'files': {k: sha(v) for k, v in files.items()},
         'limitations': [
             *(site_sheet.LIMITS if comparison else ['Dibujo de la geometría del modelo. No incluye terreno, deslindes ni rasantes.']),

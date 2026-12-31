@@ -9,6 +9,7 @@ import './StudioHome.css';
 
 const STARTS=[
   ['Un modelo IFC','Arquitectura y las especialidades que traiga, en láminas DXF y PDF, con superficies y cantidades.','/juego','Dibujar los planos'],
+  ['Un DWG o un croquis, sin modelo','Las mismas láminas de arquitectura, después de que revises escala, alturas y vanos.','/desde-plano','Partir del plano'],
   ['Un IFC por cada especialidad','Todos los modelos sobre la misma planta, en DXF editable y PDF a escala.','/produccion','Producir por especialidad'],
   ['Un plano en DXF','Copias por especialidad dibujadas sobre tu plano, con el original intacto.','/cad-base','Dibujar sobre el plano'],
   ['Un cambio ya decidido','Cuadros, presupuesto y especificaciones actualizados, y la lista de láminas por revisar.','/caso-entrega','Actualizar documentos'],
@@ -21,6 +22,7 @@ export const TOOL_NOTES={
   '/productos-ifc-revision':'Qué productos cambiaron entre dos modelos.',
   '/revision-proyecto':'Pendientes de una emisión hecha aquí.',
   '/juego':'Arquitectura, estructura e instalaciones de un solo modelo.',
+  '/desde-plano':'Láminas de arquitectura a partir de un DWG o un croquis.',
   '/produccion':'Plantas por especialidad desde el modelo.',
   '/contrato':'Láminas desde medidas y símbolos ya definidos.',
   '/anclajes':'Un símbolo repetido en los recintos que elijas.',

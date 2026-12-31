@@ -142,3 +142,15 @@ test('a declared lot is sent with the architecture alone, and an unfinished one 
   expect(calls().slice(2).map(c=>c[0])).toEqual(['drawing-set']);
   expect(calls()[2][1].site.lot).toEqual([[-4,-7],[16,-7],[16,23],[-4,23]]);
 });
+
+test('a model made from a plan is drawn at once, asks for no specialties and lists what nobody confirmed',async()=>{
+  const origin={source:'dwg',statements:[{text:'Altura de piso a cielo: 2,40 m',confirmed:false},{text:'Cubierta plana',confirmed:true}]};
+  engine(good(pack({...manifest,origin},'juego-completo.pdf','superficies.csv')),second());
+  const back=jest.fn();
+  render(<MemoryRouter><DrawingSet model={{file:new File(['a'],'casa.ifc'),from:'casa.dwg',warnings:['Revisa la escalera.']}} onBack={back}/></MemoryRouter>);
+  expect(await screen.findByText('Altura de piso a cielo: 2,40 m')).toBeTruthy();
+  await screen.findByRole('button',{name:'Descargar todo'});expect(calls().map(c=>c[0])).toEqual(['drawing-set']);
+  expect(screen.queryByText('Cubierta plana')).toBeNull();expect(screen.queryByLabelText('Modelo IFC')).toBeNull();
+  expect(screen.getByText('Construido desde casa.dwg.')).toBeTruthy();expect(screen.getByText('Revisa la escalera.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Volver al plano'}));expect(back).toHaveBeenCalled();
+});

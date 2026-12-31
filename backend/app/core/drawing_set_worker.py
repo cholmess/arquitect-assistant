@@ -394,6 +394,19 @@ def hosts_of(model, meshes):
     return out
 
 
+def plan_statements(model):
+    """Statements a model made from a 2D plan carries about what the plan did not say."""
+    for building in model.by_type('IfcBuilding')[:20]:
+        for definition in getattr(building, 'IsDefinedBy', None) or ():
+            pset = getattr(definition, 'RelatingPropertyDefinition', None)
+            if pset is None or not pset.is_a('IfcPropertySet') or pset.Name != 'Edivetra_Origen':
+                continue
+            rows = [(p.Name or '', p.Description or '', str(p.NominalValue.wrappedValue)) for p in pset.HasProperties or () if p.is_a('IfcPropertySingleValue') and p.NominalValue]
+            return {'source': next((v for n, _, v in rows if n == 'Fuente'), ''),
+                    'statements': [{'text': v[:240], 'views': d.split(','), 'confirmed': n.startswith('Indicado')} for n, d, v in rows if n.startswith(('Indicado', 'Supuesto'))][:12]}
+    return None
+
+
 def run():
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (280, 280))
@@ -665,7 +678,7 @@ def run():
     return {'schema': model.schema, 'project': name[:80], 'levels': levels, 'storeys': marks, 'skipped_levels': skipped, 'sections': cuts, 'angle_deg': angle,
             'extent': [*map(float, extent[0]), *map(float, extent[1])], 'height': [low, high], 'true_north': true_north(model), 'views': views,
             'site': site, 'terrain': None if terrain is None else {'low': float(terrain[:, :, 2].min()), 'high': float(terrain[:, :, 2].max()), 'outline': site_geometry.lot_candidate(terrain)},
-            'services': len(services), 'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
+            'origin': plan_statements(model), 'services': len(services), 'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
 
 
 if __name__ == '__main__':

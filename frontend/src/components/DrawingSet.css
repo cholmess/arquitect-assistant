@@ -40,3 +40,7 @@
 .load-room input{grid-column:2}
 .load-room [aria-invalid=true]{border-color:#b3261e}
 @media(max-width:480px){.load-room select,.load-room input{font-size:16px}}
+.set-assumed{margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.5}
+.set-action{display:grid;gap:16px}
+.set-layout .compiler-view .set-action{border-top:1px solid var(--studio-line);padding-top:20px}
+@media(max-width:1080px){.set-layout .compiler-view .set-action{order:-1;border:0;padding:0 0 16px}}

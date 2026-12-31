@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {useLocation} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
 import {Alert,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography,Box} from '@mui/material';
 import {failure,request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
@@ -15,9 +15,10 @@ const DETAILS=[['address','Dirección'],['owner','Propietario'],['architect','Ar
 const list=names=>names.length>1?names.slice(0,-1).join(', ')+' ni '+names[names.length-1]:names[0];
 const metres=v=>v.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});
 
-export default function DrawingSet(){
+// model: an IFC made here from a 2D plan, as {file, from, warnings}; onBack returns to that plan.
+export default function DrawingSet({model=null,onBack}){
   const wantsExample=new URLSearchParams(useLocation().search).get('ejemplo')==='casa-dos-pisos';
-  const [file,setFile]=useState(null),[example,setExample]=useState(false);
+  const [file,setFile]=useState(model?.file||null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
   const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY);
@@ -27,6 +28,8 @@ export default function DrawingSet(){
   const [sets,setSets]=useState({});
   const mounted=useRef(true),view=useRef(null),current=useRef({}),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
+  // A model traced from a floor plan has walls and openings only.
+  const wanted=model?PLAN_SETS.filter(p=>p.id==='arquitectura'):PLAN_SETS;
   const options=()=>({scale,paper,dimensions,...occupancyOptions(occupancy),...written({project,office,...details}),
     sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))])),...(lot.site?{site:lot.site}:{})});
   const badCut=Object.entries(cuts).find(([k,v])=>{
@@ -34,8 +37,8 @@ export default function DrawingSet(){
     const n=Number(v.replace(',','.')),range=sets.arquitectura?.pack?.manifest.sections[k].range_m;
     return !Number.isFinite(n)||n<=0||(range&&n>=range);
   });
-  const pending=PLAN_SETS.filter(p=>sets[p.id]?.made!==optionsFor(p,options()));
-  const stale=pending.some(p=>sets[p.id]),drawn=PLAN_SETS.filter(p=>sets[p.id]?.pack),complete=!!drawn.length&&!pending.length;
+  const pending=wanted.filter(p=>sets[p.id]?.made!==optionsFor(p,options()));
+  const stale=pending.some(p=>sets[p.id]),drawn=wanted.filter(p=>sets[p.id]?.pack),complete=!!drawn.length&&!pending.length;
   const free=entry=>entry?.pack?.urls.forEach(u=>URL.revokeObjectURL(u));
   const keep=next=>{current.current=next;setSets(next);};
   const release=()=>{Object.values(current.current).forEach(free);current.current={};};
@@ -44,16 +47,16 @@ export default function DrawingSet(){
 
   // The engine draws one model at a time, so the sets are asked for in turn and
   // each one is shown as soon as it arrives.
-  async function draw(model=file,chosen=options(),again=''){
+  async function draw(source=file,chosen=options(),again=''){
     if(working.current)return;
     working.current=true;setError('');
     let seen=false;
     try{
-      for(const set of PLAN_SETS){
+      for(const set of wanted){
         const made=optionsFor(set,chosen);
         if(set.id!==again&&current.current[set.id]?.made===made)continue;
         setBusy(set.working);
-        const f=new FormData();f.append('file',model);f.append('options',made);
+        const f=new FormData();f.append('file',source);f.append('options',made);
         const r=await request(set.url,{method:'POST',body:f});
         if(!mounted.current)return;
         let entry;
@@ -94,30 +97,51 @@ export default function DrawingSet(){
   }
   const started=useRef(false);
   useEffect(()=>{if(wantsExample&&!started.current){started.current=true;drawExample();}},[wantsExample]);
+  useEffect(()=>{if(model&&!started.current){started.current=true;draw(model.file);}},[model]);
 
   const manifest=sets.arquitectura?.pack?.manifest,specialties=sets.especialidades?.pack?.manifest;
   const groups=sheetGroups(sets),sheets=groups.flatMap(g=>g.sheets),at=Math.max(0,sheets.findIndex(s=>s.key===shown)),sheet=sheets[at];
   const old=!!sheet&&pending.some(p=>p.id===sheet.set);
   const step=n=>setShown(sheets[at+n].key);
-  const missing=manifest?[...manifest.skipped_levels.map(l=>`una planta del nivel «${l.level}» (${l.reason})`),
+  const missing=manifest?[...manifest.skipped_levels.filter(l=>!model||l.level!=='Cubierta').map(l=>`una planta del nivel «${l.level}» (${l.reason})`),
     ...(manifest.omitted_elements.length?[`${manifest.omitted_elements.length} elementos sin geometría utilizable`]:[]),
     ...(manifest.omitted_labels.length?[`${manifest.omitted_labels.length} etiquetas o cotas que no cabían o no tenían nombre`]:[]),
     ...(manifest.omitted_services?[`${manifest.omitted_services} tramos de instalaciones, que no van en las láminas de arquitectura`]:[])]:[];
   const missingSpecialties=specialties?[...(specialties.omitted_elements.length?[`${specialties.omitted_elements.length} elementos sin geometría utilizable`]:[]),
     ...(specialties.omitted_labels.length?[`${specialties.omitted_labels.length} textos que no cabían o no tenían nombre`]:[])]:[];
-  const refused=PLAN_SETS.filter(p=>sets[p.id]?.reason);
+  const refused=wanted.filter(p=>sets[p.id]?.reason);
+  const assumed=(manifest?.origin?.statements||[]).filter(s=>!s.confirmed);
   const unknown=manifest?manifest.areas.floors.filter(f=>f.gross_m2===null).map(f=>`en ${f.level}, ${f.notes.join(' y ')}`).join('; ')+'.':'';
+  const action=<div className="set-action">
+      <div className="compiler-go">
+        {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut||badOccupancy(occupancy)||!!lot.error} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
+        {busy?<Typography variant="body2" color="text.secondary" role="status">{busy}</Typography>
+          :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
+        {complete&&!busy&&<>
+          <Button variant="contained" size="large" onClick={saveAll}>Descargar todo</Button>
+          <Typography variant="body2" color="text.secondary">{sheets.length} láminas en PDF y DXF, con sus cuadros, en un ZIP.</Typography>
+          <div className="set-pdfs">{drawn.map(p=><a key={p.id} href={sets[p.id].pack.whole} download={p.pdf}>Sólo el PDF de {p.name}</a>)}</div>
+        </>}
+      </div>
+      {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
+      {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{!/sólo trae arquitectura/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
+    </div>;
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además las especialidades que el modelo ya traiga. Si declaras el terreno, también el emplazamiento y las rasantes.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, desde el plano que revisaste. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.':'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además las especialidades que el modelo ya traiga. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography></Box>
     <div className="compiler set-layout">
       <div className="compiler-form">
-        <section><h2>Modelo</h2><Stack spacing={2}>
+        {model?<section><h2>Modelo</h2><Stack spacing={2}>
+          <Typography variant="body2" className="set-file">Construido desde {model.from}.</Typography>
+          {model.warnings.map(w=><Typography key={w} variant="body2">{w}</Typography>)}
+          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}><Button variant="outlined" onClick={onBack}>Volver al plano</Button><Button onClick={()=>{const url=URL.createObjectURL(model.file);save(url,model.file.name);setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Descargar el IFC</Button></Stack>
+        </Stack></section>:<section><h2>Modelo</h2><Stack spacing={2}>
           <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}>
             <Button component="label" variant={file?'outlined':'contained'} disabled={!!busy}>{file?'Cambiar IFC':'Cargar IFC'}<input aria-label="Modelo IFC" type="file" hidden accept=".ifc" onChange={e=>{const next=e.target.files[0];e.target.value='';if(next)choose(next);}}/></Button>
             {!file&&<Button disabled={!!busy} onClick={drawExample}>Usar la casa de ejemplo</Button>}
           </Stack>
           <Typography variant="body2" color="text.secondary" className="set-file">{file?example?'Casa de dos pisos con estructura e instalaciones, un modelo ficticio.':file.name:'Un solo archivo IFC, de hasta 16 MB, con sus pisos definidos. Puede traer estructura e instalaciones.'}</Typography>
-        </Stack></section>
+          {!file&&<Typography variant="body2">¿Sin modelo? Parte <Link to="/desde-plano">desde un DWG o un croquis</Link>.</Typography>}
+        </Stack></section>}
 
         <section><h2>Lámina</h2><Stack spacing={2}>
           <TextField size="small" label="Proyecto" value={project} placeholder={(manifest||specialties)?.project||'Se lee del modelo'} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={!!busy} onChange={e=>setProject(e.target.value)}/>
@@ -142,18 +166,7 @@ export default function DrawingSet(){
 
         {manifest?.site_context&&<SiteForm key={models} context={manifest.site_context} example={example} busy={!!busy} onChange={setLot}/>}
 
-        <div className="compiler-go">
-          {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut||badOccupancy(occupancy)||!!lot.error} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
-          {busy?<Typography variant="body2" color="text.secondary" role="status">{busy}</Typography>
-            :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
-          {complete&&!busy&&<>
-            <Button variant="contained" size="large" onClick={saveAll}>Descargar todo</Button>
-            <Typography variant="body2" color="text.secondary">{sheets.length} láminas en PDF y DXF, con sus cuadros, en un ZIP.</Typography>
-            <div className="set-pdfs">{drawn.map(p=><a key={p.id} href={sets[p.id].pack.whole} download={p.pdf}>Sólo el PDF de {p.name}</a>)}</div>
-          </>}
-        </div>
-        {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
-        {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{!/sólo trae arquitectura/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
+        {!sheet&&action}
       </div>
 
       <div className="compiler-view" ref={view}>
@@ -164,6 +177,7 @@ export default function DrawingSet(){
             {!old&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
           </div>
           <div className="set-step"><Button size="small" disabled={!at} onClick={()=>step(-1)}>Anterior</Button><span>Lámina {at+1} de {sheets.length}</span><Button size="small" disabled={at===sheets.length-1} onClick={()=>step(1)}>Siguiente</Button></div>
+          {action}
         </>:<><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás cada lámina antes de descargarla.</Typography></>}
       </div>
       {sheet&&<div className="set-review">
@@ -174,6 +188,7 @@ export default function DrawingSet(){
           {specialties&&!stale&&<Typography className="set-areas"><span>Largos, unidades y volúmenes de las especialidades</span><a href={sets.especialidades.pack.table} download="cubicacion.csv">Descargar cantidades en CSV</a></Typography>}
           {!!specialties?.unclassified_elements&&<Alert severity="warning">{specialties.unclassified_elements===1?'Un elemento no dice':`${specialties.unclassified_elements} elementos no dicen`} a qué sistema pertenece{specialties.unclassified_elements===1?'':'n'}. Están en «Otras instalaciones», sin clasificar. Asígnales un sistema en tu programa y vuelve a exportar.</Alert>}
           {!!specialties?.absent_specialties.length&&<Typography variant="body2" color="text.secondary">El modelo no trae {list(specialties.absent_specialties.map(s=>s.toLowerCase()))}.</Typography>}
+          {!!assumed.length&&<Box><Typography variant="body2"><strong>Supuestos sin confirmar, escritos en las láminas:</strong></Typography><ul className="set-assumed">{assumed.map(s=><li key={s.text}>{s.text}</li>)}</ul></Box>}
           {!!missing.length&&<Typography variant="body2" color="text.secondary">Quedó fuera de arquitectura: {missing.join('; ')}.</Typography>}
           {!!missingSpecialties.length&&<Typography variant="body2" color="text.secondary">Quedó fuera de especialidades: {missingSpecialties.join('; ')}.</Typography>}
         </Stack></section>
