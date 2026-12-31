@@ -14,8 +14,11 @@ import ezdxf
 import fitz
 from ezdxf.enums import TextEntityAlignment
 from shapely.geometry import LineString, Polygon, box
+from shapely.affinity import translate
+from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from app.core import drawing_areas, drawing_dimensions
 from app.core.cad_revision import sha
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 
@@ -24,14 +27,18 @@ MAX_FILE = 16 * 1024 * 1024
 PT = 72 / 25.4
 PAPERS = {'A3': (420, 297), 'A2': (594, 420), 'A1': (841, 594), 'A0': (1189, 841)}
 SCALES = (20, 25, 50, 75, 100, 200, 500)
-OPTIONS = {'scale', 'paper', 'cut_height_m', 'sections', 'project', 'office'}
+DETAILS = {'address': 'Dirección', 'owner': 'Propietario', 'architect': 'Arquitecto'}
+OPTIONS = {'scale', 'paper', 'cut_height_m', 'sections', 'project', 'office', 'dimensions', *DETAILS}
 MARGIN, BAND, CAPTION, GAP = 10, 26, 14, 16
 INK, GREY, LIGHT = (.09, .1, .11), (.42, .44, .46), (.62, .64, .66)
+TONE, GLASS = (.90, .91, .92), (.88, .91, .93)
 # layer: (line weight mm, PDF colour, DXF colour index, dash in paper mm)
 LAYERS = {
-    'A-MURO-CORTE': (.5, INK, 7, None), 'A-LOSA-CORTE': (.5, INK, 7, None), 'A-CONTORNO': (.4, INK, 7, None),
-    'A-PUERTA': (.25, INK, 7, None), 'A-VENTANA': (.25, INK, 7, None), 'A-MOBILIARIO': (.13, GREY, 8, None),
-    'A-OTROS-CORTE': (.25, INK, 7, None), 'A-PROYECCION': (.18, INK, 7, None),
+    'A-VIDRIO': (.05, GLASS, 254, None), 'A-SUPERFICIE': (.05, TONE, 254, None),
+    'A-MURO-CORTE': (.5, INK, 7, None), 'A-LOSA-CORTE': (.5, INK, 7, None), 'A-CONTORNO': (.5, INK, 7, None),
+    'A-ARISTA': (.25, INK, 7, None), 'A-PUERTA': (.18, INK, 7, None), 'A-VENTANA': (.18, INK, 7, None), 'A-MOBILIARIO': (.13, GREY, 8, None),
+    'A-OTROS-CORTE': (.18, INK, 7, None), 'A-PROYECCION': (.13, INK, 7, None), 'A-ESCALERA': (.18, INK, 7, None),
+    'A-COTA': (.13, INK, 7, None), 'A-COTA-MARCA': (.3, INK, 7, None), 'A-SUPERFICIE-CONTORNO': (.3, INK, 7, None),
     'A-TEXTO': (.18, INK, 7, None), 'A-NIVEL': (.13, GREY, 8, None), 'A-LINEA-CORTE': (.18, INK, 7, (6, 1.5, 1, 1.5)),
     'A-LAMINA': (.18, INK, 7, None),
 }
@@ -60,12 +67,14 @@ def validate_options(raw):
     sections = raw.get('sections', {})
     if not isinstance(sections, dict) or set(sections) - {'A', 'B'} or not all(number(v) and 0 < v < 1e4 for v in sections.values()):
         raise ValueError('La posición de un corte debe ser una distancia en metros.')
+    if not isinstance(raw.get('dimensions', True), bool):
+        raise ValueError('Opciones del juego no válidas.')
     texts = {}
-    for key in ('project', 'office'):
+    for key in ('project', 'office', *DETAILS):
         if not isinstance(raw.get(key, ''), str) or len(raw.get(key, '')) > 80:
-            raise ValueError('El nombre del proyecto y de la oficina admiten hasta 80 caracteres.')
+            raise ValueError('Los textos de la viñeta admiten hasta 80 caracteres.')
         texts[key] = latin(raw.get(key, ''))
-    return {'scale': scale, 'paper': paper, 'cut_height_m': height, 'sections': sections, **texts}
+    return {'scale': scale, 'paper': paper, 'cut_height_m': height, 'sections': sections, 'dimensions': raw.get('dimensions', True), **texts}
 
 
 def meters(value):
@@ -83,9 +92,11 @@ def compass(facing, north):
 
 class Drawing:
     """One view in metres: polygons, lines and texts, each on a named layer."""
-    def __init__(self, title, kind):
+    def __init__(self, title, kind, scale=None, note=''):
         self.title, self.kind = title, kind
-        self.fills, self.paths, self.texts = [], [], []
+        self.scale, self.note = scale, note  # its own scale, when it is not the scale of the set
+        self.fills, self.paths, self.texts, self.dims = [], [], [], []
+        self.under = {'A-VIDRIO', 'A-SUPERFICIE'}  # fills that go below the lines
 
     def fill(self, layer, rings):
         self.fills.append((layer, rings))
@@ -103,6 +114,10 @@ class Drawing:
             width, h = text_width(value, height) * scale / 1000, height * scale / 1000
             left = x - {'left': 0, 'center': width / 2, 'right': width}[align]
             points += [(left, y), (left + width, y + h)]
+        for dim in self.dims:
+            lines, _, value, (x, y), _ = drawing_dimensions.parts(dim, scale / 1000, text_width)
+            half = (text_width(value, drawing_dimensions.TEXT) / 2 + 1) * scale / 1000
+            points += [p for line in lines for p in line] + [(x - half, y - half), (x + half, y + half)]
         return min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
 
 
@@ -119,6 +134,8 @@ def room_labels(rooms, scale, avoid=(), furniture=()):
     rows = []
     for room in rooms:
         lines = [v for v in dict.fromkeys(latin(room.get(key), 40) for key in ('label', 'name')) if v]
+        if lines and room.get('area_m2'):
+            lines.append(drawing_areas.number(room['area_m2']) + ' m²')
         polygon = Polygon(room['polygon']) if room.get('polygon') else None
         if not lines or polygon is None or not polygon.is_valid or polygon.area < .05:
             omitted.append({'guid': room['guid'], 'reason': 'sin nombre' if not lines else 'contorno no cerrado'})
@@ -143,17 +160,48 @@ def room_labels(rooms, scale, avoid=(), furniture=()):
     return placed, omitted
 
 
-def view_drawing(view, model, scale):
+def broken_stairs(view):
+    """Stairs cut by a plan end in a break line; what lies past it is not drawn."""
+    parts = [p for p in view['open'] if p['type'].startswith('IfcStair')]
+    if not parts:
+        return view, []
+    lines, breaks = [LineString(line) for line in view['lines']], []
+    for part in parts:
+        ring = Polygon(part['rings'][0])
+        path = next((s['path'] for s in view['stairs'] if s['word'] == 'sube' and LineString(s['path']).distance(ring) < 1), None)
+        if path is None:
+            continue
+        (px, py), (qx, qy) = path[-2], path[-1]
+        size = math.hypot(qx - px, qy - py)
+        ux, uy = (qx - px) / size, (qy - py) / size
+        along = [x * ux + y * uy for x, y in ring.exterior.coords]
+        across = [-x * uy + y * ux for x, y in ring.exterior.coords]
+        near, left, right = min(along), min(across), max(across)
+        at = lambda s, t: (s * ux - t * uy, s * uy + t * ux)
+        lean = .3 * (right - left)
+        past = Polygon([at(near, left - .02), at(near + lean, right + .02), at(max(along) + .8, right + .02), at(max(along) + .8, left - .02)])
+        lines = [line.difference(past) for line in lines]
+        breaks += [[at(near + d, left - .06), at(near + lean + d, right + .06)] for d in (0, .06)]
+    kept = [list(g.coords) for line in lines for g in getattr(line, 'geoms', [line]) if g.length > .005]
+    return {**view, 'lines': kept, 'open': [p for p in view['open'] if p not in parts]}, breaks
+
+
+def view_drawing(view, model, scale, dimensions=True):
     """Turn worker geometry into a drawing with its annotations."""
     k = scale / 1000  # metres per paper millimetre
     kind = view['kind']
+    breaks = []
+    if kind == 'plan':
+        view, breaks = broken_stairs(view)
     names = {i: compass(v['facing'], model['true_north']) for v in model['views'] if v['kind'] == 'elevation' for i in [v['number']]}
     if len(set(names.values())) < 4:
         names = {}
     title = {'plan': lambda: 'Planta ' + view['level']['name'], 'roof': lambda: 'Planta de cubierta',
              'section': lambda: f"Corte {view['mark']}-{view['mark']}'",
              'elevation': lambda: 'Elevación ' + (names.get(view['number']) or str(view['number']))}[kind]()
-    d = Drawing(latin(title, 70), kind)
+    d = Drawing(latin(title, 70), kind, note='N.P.T. ' + meters(view['level']['z']) if kind == 'plan' else '')
+    for rings in view.get('glass', []):
+        d.fill('A-VIDRIO', rings)
     for part in view['filled']:
         d.fill('A-MURO-CORTE' if part['group'] == 'muros' else 'A-LOSA-CORTE', part['rings'])
     for part in view['open']:
@@ -164,6 +212,8 @@ def view_drawing(view, model, scale):
             d.path(layer, ring[:-1] if ring[0] == ring[-1] else ring, ring[0] == ring[-1])
     for line in view['lines']:
         d.path('A-PROYECCION', line)
+    for line in view['edges']:
+        d.path('A-ARISTA', line)
     for ring in view['outline']:
         d.path('A-CONTORNO', ring[:-1], True)
     if not d.paths and not d.fills:
@@ -172,14 +222,47 @@ def view_drawing(view, model, scale):
     x0, y0, x1, y1 = d.bounds(scale)
     if kind == 'plan':
         a, b = model['sections']['A']['position'], model['sections']['B']['position']
+        chains, lost, used = drawing_dimensions.around(view, (x0, y0, x1, y1), k, text_width) if dimensions else ([], [], [0] * 4)
+        d.dims += drawing_dimensions.sidestep(chains, {'x': b, 'y': a}, k, text_width)
+        fx0, fy0, fx1, fy1 = (max(12, u + 4) * k for u in used)
+        lines_a, lines_b = ((x0 - fx0, a), (x1 + fx1, a)), ((b, y0 - fy0), (b, y1 + fy1))
+        solids = unary_union([Polygon(p['rings'][0], p['rings'][1:]) for p in view['filled']])
+        clutter = [LineString(line) for line in view['lines'] + view['edges']] + [LineString(r) for p in view['open'] for r in p['rings']] + [LineString(p) for p in view['swings']]
+        for line in breaks:
+            d.path('A-ESCALERA', line)
+        for stair in view['stairs']:
+            path = stair['path']
+            clutter.append(LineString(path).buffer(1.5 * k).exterior)
+            d.path('A-ESCALERA', path)
+            (px, py), (qx, qy) = path[-2], path[-1]
+            size = math.hypot(qx - px, qy - py) or 1
+            ux, uy = (qx - px) / size, (qy - py) / size
+            d.fill('A-ESCALERA', [[(qx, qy), (qx - (2.6 * ux + .8 * uy) * k, qy - (2.6 * uy - .8 * ux) * k), (qx - (2.6 * ux - .8 * uy) * k, qy - (2.6 * uy + .8 * ux) * k)]])
+            sx, sy = path[0]
+            ring = [(sx + .8 * k * math.cos(t * math.pi / 8), sy + .8 * k * math.sin(t * math.pi / 8)) for t in range(16)]
+            d.path('A-ESCALERA', ring, True)
+            vx, vy = path[1][0] - sx, path[1][1] - sy
+            size = math.hypot(vx, vy) or 1
+            word = box(-text_width(stair['word'], 1.8) / 2 * k - k, -.9 * k, text_width(stair['word'], 1.8) / 2 * k + k, .9 * k)
+            reach = 3.6 + (text_width(stair['word'], 1.8) / 2 + 1) * abs(vx / size) + 1.2 * abs(vy / size)
+            wx, wy = sx - vx / size * reach * k, sy - vy / size * reach * k
+            if not any(translate(word, wx, wy).intersects(shape) for shape in [solids]):
+                d.text(stair['word'], (wx, wy - .9 * k), 1.8)
+                clutter.append(translate(word, wx, wy))
+        placed, omitted = room_labels(view['rooms'], scale, (LineString(lines_a), LineString(lines_b)), clutter)
+        if dimensions:
+            labels = [box(min(p[0] for p in points) - max(text_width(v, size) for v in lines) / 2 * k - k, min(p[1] for p in points) - k,
+                          max(p[0] for p in points) + max(text_width(v, size) for v in lines) / 2 * k + k, max(p[1] for p in points) + (size + 1) * k) for lines, points, size in placed]
+            clear, tight = drawing_dimensions.inside(view['rooms'], solids, clutter, [*labels, LineString(lines_a), LineString(lines_b)], k, text_width)
+            d.dims += clear
+            omitted += [{'level': view['level']['name'], 'reason': f'la cota {v} no cabe'} for v in lost] + [{'level': view['level']['name'], 'reason': f'no cabe una cota interior de {latin(v, 40)}'} for v in tight]
+        x0, y0, x1, y1 = x0 - fx0 + 12 * k, y0 - fy0 + 12 * k, x1 + fx1 - 12 * k, y1 + fy1 - 12 * k
         far = 12 * k
-        placed, omitted = room_labels(view['rooms'], scale, (LineString([(x0 - far, a), (x1 + far, a)]), LineString([(b, y0 - far), (b, y1 + far)])),
-                                      [LineString(line) for line in view['lines']] + [LineString(r) for p in view['open'] for r in p['rings']] + [LineString(p) for p in view['swings']])
         for points in view['swings']:
             d.path('A-PUERTA', points)
         for lines, points, size in placed:
             for i, (value, point) in enumerate(zip(lines, points)):
-                d.text(value, point, size, layer='A-TEXTO' if i == 0 else 'A-NIVEL')
+                d.text(value, point, size if i == 0 else size * .85, layer='A-TEXTO' if i == 0 else 'A-NIVEL')
         # Section lines with the arrow pointing to what the section shows.
         for points, look, mark in ((((x0 - far, a), (x1 + far, a)), (0, 1), 'A'), (((b, y0 - far), (b, y1 + far)), (-1, 0), 'B')):
             d.path('A-LINEA-CORTE', points)
@@ -193,7 +276,7 @@ def view_drawing(view, model, scale):
         if not names and view['id'] == 'plan-0':
             near = lambda c, cut: c + 14 * k if abs(c - cut) < 12 * k else c
             cx, cy = near((x0 + x1) / 2, b), near((y0 + y1) / 2, a)
-            for number, (px, py), look in ((1, (cx, y0 - 8 * k), (0, 1)), (2, (x1 + 8 * k, cy), (-1, 0)), (3, (cx, y1 + 8 * k), (0, -1)), (4, (x0 - 8 * k, cy), (1, 0))):
+            for number, (px, py), look in ((1, (cx, y0 - 12 * k), (0, 1)), (2, (x1 + 12 * k, cy), (-1, 0)), (3, (cx, y1 + 12 * k), (0, -1)), (4, (x0 - 12 * k, cy), (1, 0))):
                 side = (abs(look[1]), abs(look[0]))
                 d.path('A-TEXTO', [(px - side[0] * 2 * k, py - side[1] * 2 * k), (px + side[0] * 2 * k, py + side[1] * 2 * k), (px + look[0] * 3 * k, py + look[1] * 3 * k)], True)
                 d.text(f'Elev. {number}', (px - look[0] * 2 * k, py - look[1] * 5 * k - 1.1 * k) if look[1] else (px - look[0] * 2.5 * k, py - 1.1 * k), 2.2, 'center' if look[1] else 'right' if look[0] > 0 else 'left')
@@ -207,10 +290,37 @@ def view_drawing(view, model, scale):
             d.path('A-TEXTO', [tail, tip])
             d.fill('A-TEXTO', [[tip, (c[0] + ny * 2 * k, c[1] - nx * 2 * k), c]])
             d.text('N', (tip[0] + nx * 3.5 * k, tip[1] + ny * 3.5 * k - 1.25 * k), 2.5)
+    if kind == 'roof':
+        for slope in view['slopes']:
+            (x, y), (ux, uy) = slope['at'], slope['direction']
+            half = min(9 * k, math.sqrt(slope['area']) * .3)
+            tail, tip = (x - ux * half, y - uy * half), (x + ux * half, y + uy * half)
+            d.path('A-TEXTO', [tail, tip])
+            d.fill('A-TEXTO', [[tip, (tip[0] - (2.6 * ux + .8 * uy) * k, tip[1] - (2.6 * uy - .8 * ux) * k), (tip[0] - (2.6 * ux - .8 * uy) * k, tip[1] - (2.6 * uy + .8 * ux) * k)]])
+            label = f"{slope['percent']:.0f} %"
+            d.text(label, (x + (abs(uy) * (text_width(label, 2.2) / 2 + 2)) * k, y + (abs(ux) * 1.6 - abs(uy) * 1.1) * k), 2.2)
+        if dimensions and view['outline']:
+            made, lost = drawing_dimensions.outline([[r] for r in view['outline']], Polygon(), (x0, y0, x1, y1), k, text_width)
+            d.dims += made
+            omitted += [{'level': 'Cubierta', 'reason': f'la cota {v} no cabe'} for v in lost]
+    if kind in ('section', 'elevation') and dimensions:
+        solids = unary_union([Polygon(p['rings'][0], p['rings'][1:]) for p in view['filled']])
+        shapes = [r for r in view['outline']] or [p['rings'][0] for p in view['filled']]
+        low, high = min((p[1] for r in shapes for p in r), default=y0), max((p[1] for r in shapes for p in r), default=y1)
+        if kind == 'section':
+            high = max(high, *(p[1] for line in view['edges'] for p in line)) if view['edges'] else high
+        stops = drawing_dimensions.distinct([low, high, *(l['z'] for l in model['storeys'] if low < l['z'] < high)], .02)
+        rows = ([stops] if len(stops) > 2 else []) + [stops[:1] + stops[-1:]]
+        for n, row in enumerate(rows):
+            made, lost = drawing_dimensions.chain('y', row, x1 + (drawing_dimensions.FIRST + n * drawing_dimensions.ROW) * k, {'*': x1}, 1, k, text_width)
+            d.dims += made
+            omitted += [{'level': d.title, 'reason': f'la cota {v} no cabe'} for v in lost]
+        if kind == 'section' and not solids.is_empty:
+            d.dims += drawing_dimensions.heights(solids, [l['z'] for l in model['levels']], [LineString(line) for line in view['lines'] + view['edges']] + [LineString(r) for p in view['open'] for r in p['rings']], solids.bounds, k, text_width)
     if kind in ('section', 'elevation'):
         last = {}
         for level in model['storeys']:
-            side = 'left' if level['z'] - last.get('left', -math.inf) >= 7 * k else 'right' if level['z'] - last.get('right', -math.inf) >= 7 * k else None
+            side = 'left' if level['z'] - last.get('left', -math.inf) >= 7 * k else 'right' if not dimensions and level['z'] - last.get('right', -math.inf) >= 7 * k else None
             if side is None:
                 omitted.append({'level': level['name'], 'reason': 'la cota de nivel no cabe'})
                 continue
@@ -229,11 +339,12 @@ def pack(drawings, scale, paper):
     width, height = pw - 2 * MARGIN - 16, ph - 2 * MARGIN - BAND - 12
     sheets = []
     for d in drawings:
-        x0, y0, x1, y1 = d.bounds(scale)
-        w, h = (x1 - x0) * 1000 / scale, (y1 - y0) * 1000 / scale + CAPTION
+        own = d.scale or scale
+        x0, y0, x1, y1 = d.bounds(own)
+        w, h = (x1 - x0) * 1000 / own, (y1 - y0) * 1000 / own + CAPTION
         if w > width or h > height:
             return None
-        item = {'drawing': d, 'bounds': (x0, y0, x1, y1), 'w': w, 'h': h}
+        item = {'drawing': d, 'bounds': (x0, y0, x1, y1), 'w': w, 'h': h, 'scale': own}
         group = 'plan' + str(len(sheets)) if d.kind in ('plan', 'roof') else d.kind
         sheet = sheets[-1] if sheets and sheets[-1]['group'] == group else None
         if sheet:
@@ -260,18 +371,24 @@ def pack(drawings, scale, paper):
     return sheets
 
 
+def area_drawings(model, scale):
+    small = next((s for s in (100, 200, 500, 1000) if s >= 2 * scale), 1000)
+    schemes = [drawing_areas.scheme(v, small, lambda title: Drawing(latin(title, 70), 'areas', small), text_width) for v in model['views'] if v['kind'] == 'plan']
+    return drawing_areas.tables(model['areas'], scale, lambda title: Drawing(title, 'areas', note='sin escala')) + [d for d in schemes if d]
+
+
 def layout(model, options):
     """Smallest paper where every drawing fits; 1:50, or 1:100 beyond 50 m."""
     e = model['extent']
     automatic = (100, 200, 500) if max(e[2] - e[0], e[3] - e[1]) > 50 else (50, 100, 200, 500)
     for scale in automatic if options['scale'] == 'auto' else (options['scale'],):
-        rows = [view_drawing(v, model, scale) for v in model['views']]
-        drawings = [d for d, _ in rows if d]
+        rows = [view_drawing(v, model, scale, options['dimensions']) for v in model['views']]
+        drawings = [d for d, _ in rows if d] + area_drawings(model, scale)
         omitted = [o for _, group in rows for o in group]
         fits = [(paper, sheets) for paper in (PAPERS if options['paper'] == 'auto' else (options['paper'],)) if (sheets := pack(drawings, scale, paper))]
         if fits:
             # At most two sheets of sections and two of elevations when a larger paper allows it.
-            grouped = lambda sheets: len(sheets) <= sum(d.kind in ('plan', 'roof') for d in drawings) + 4
+            grouped = lambda sheets: sum(s['group'] != 'areas' for s in sheets) <= sum(d.kind in ('plan', 'roof') for d in drawings) + 4
             paper = next((p for p, sheets in fits if grouped(sheets) and p != 'A0'), fits[0][0])
             return scale, paper, pack(drawings, scale, paper), omitted
     if options['scale'] == 'auto':
@@ -279,14 +396,18 @@ def layout(model, options):
     raise ValueError(f"El edificio no cabe a escala 1:{options['scale']} en {'A0' if options['paper'] == 'auto' else options['paper']}. Elige otra escala o formato.")
 
 
-def band(sheet, project, office, scale, paper):
+def band(sheet, project, office, scale, paper, details=None):
     """Title block primitives in paper millimetres."""
     pw, ph = PAPERS[paper]
     y = MARGIN + BAND
     lines = [((MARGIN, MARGIN), (pw - MARGIN, MARGIN)), ((pw - MARGIN, MARGIN), (pw - MARGIN, ph - MARGIN)), ((pw - MARGIN, ph - MARGIN), (MARGIN, ph - MARGIN)),
              ((MARGIN, ph - MARGIN), (MARGIN, MARGIN)), ((MARGIN, y), (pw - MARGIN, y))]
-    c1, c2, c3 = MARGIN + (pw - 2 * MARGIN) * .36, pw - MARGIN - 92, pw - MARGIN - 46
-    lines += [((x, MARGIN), (x, y)) for x in (c1, c2, c3)]
+    given = [(label, details[key]) for key, label in DETAILS.items() if (details or {}).get(key)]
+    c1, c2, c3 = MARGIN + (pw - 2 * MARGIN) * (.27 if given else .36), pw - MARGIN - 92, pw - MARGIN - 46
+    c0 = c1  # the optional column with address, owner and architect
+    if given:
+        c1 = MARGIN + (pw - 2 * MARGIN) * .52
+    lines += [((x, MARGIN), (x, y)) for x in sorted({c0, c1, c2, c3})]
 
     def fitted(value, size, width):
         while value and text_width(value, size) > width:
@@ -296,65 +417,86 @@ def band(sheet, project, office, scale, paper):
                 value = value[:-4].rstrip() + '...' if len(value) > 6 else ''
         return value, size
     texts = []
-    for x, right, label, value, size, foot in ((MARGIN + 6, c1, 'Proyecto', project, 4, office or 'Borrador para revisión profesional'), (c1 + 6, c2, 'Contenido', sheet['title'], 4, 'Borrador para revisión profesional' if office else ''),
-                                               (c2 + 6, c3, 'Escala', f'1:{scale}', 4, f'{paper}, imprimir al 100 %'), (c3 + 6, pw - MARGIN, 'Lámina', sheet['code'], 8, '')):
+    for x, right, label, value, size, foot in ((MARGIN + 6, c0, 'Proyecto', project, 4, office or 'Borrador para revisión profesional'), (c1 + 6, c2, 'Contenido', sheet['title'], 4, 'Borrador para revisión profesional' if office else ''),
+                                               (c2 + 6, c3, 'Escala', 'Indicada' if any(i['drawing'].scale for r in sheet['rows'] for i in r) else f'1:{scale}', 4, f'{paper}, imprimir al 100 %'), (c3 + 6, pw - MARGIN, 'Lámina', sheet['code'], 8, '')):
         texts.append((label, (x, y - 6.5), 1.7, GREY))
         value, size = fitted(value, size, right - x - 4)
         texts.append((value, (x, y - (13.5 if size < 6 else 18)), size, INK))
         if foot:
             foot, small = fitted(foot, 2, right - x - 4)
             texts.append((foot, (x, MARGIN + 5), small, GREY))
+    for n, (label, value) in enumerate(given):
+        value, small = fitted(value, 2.4, c1 - c0 - 32)
+        texts += [(label, (c0 + 6, y - 7 - 6.5 * n), 1.7, GREY), (value, (c0 + 28, y - 7 - 6.5 * n), small, INK)]
     return lines, texts
 
 
 def captions(item, scale):
     x, y = item['at']
-    w = max(item['w'] * .3, text_width(item['drawing'].title, 3.2) + 16)
-    return ((x, y - 6), (x + w, y - 6)), [(item['drawing'].title, (x, y - 11.5), 3.2, 'left', INK), (f'1:{scale}', (x + w, y - 11.5), 2.2, 'right', GREY)]
+    d = item['drawing']
+    aside = d.note if d.note == 'sin escala' else f"{d.note + '   ' if d.note else ''}1:{d.scale or scale}"
+    w = max(item['w'] * .3, text_width(d.title, 3.2) + text_width(aside, 2.2) + 8)
+    return ((x, y - 6), (x + w, y - 6)), [(d.title, (x, y - 11.5), 3.2, 'left', INK), (aside, (x + w, y - 11.5), 2.2, 'right', GREY)]
 
 
-def write_pdf(doc, sheet, project, office, scale, paper):
+def write_pdf(doc, sheet, project, office, scale, paper, layers=LAYERS, details=None):
     pw, ph = PAPERS[paper]
     page = doc.new_page(width=pw * PT, height=ph * PT)
-    f = 1000 / scale
 
-    def text(value, at, height, align, color):
-        if value:
+    def text(value, at, height, align, color, angle=0):
+        if value and angle:  # centred on the point and read from the right
+            x, y = at[0] + height / 2, at[1] - text_width(value, height) / 2
+            page.insert_text((x * PT, (ph - y) * PT), value, fontsize=height * PT / .718, fontname='helv', color=color, rotate=90)
+        elif value:
             x = at[0] - {'left': 0, 'center': .5, 'right': 1}[align] * text_width(value, height)
             page.insert_text((x * PT, (ph - at[1]) * PT), value, fontsize=height * PT / .718, fontname='helv', color=color)
     for item in [i for r in sheet['rows'] for i in r]:
         d, (x0, y0, _, _), (ax, ay) = item['drawing'], item['bounds'], item['at']
+        f = 1000 / (d.scale or scale)
         point = lambda p: fitz.Point((ax + (p[0] - x0) * f) * PT, (ph - ay - (p[1] - y0) * f) * PT)
-        for layer in sorted({p[0] for p in d.paths}, key=lambda name: LAYERS[name][0]):
-            weight, color, _, dash = LAYERS[layer]
-            for closed in (False, True):
+
+        def fill(rows):
+            for layer, rings in rows:
                 shape = page.new_shape()
-                rows = [p for name, p, c in d.paths if name == layer and c == closed]
-                for points in rows:
-                    shape.draw_polyline([point(p) for p in (points + points[:1] if closed else points)])
-                if rows:
-                    shape.finish(color=color, width=weight * PT, lineCap=1, lineJoin=1, closePath=False, dashes='[' + ' '.join(f'{v * PT:.2f}' for v in dash) + '] 0' if dash else None)
-                    shape.commit()
-        for layer, rings in d.fills:
+                for ring in rings:
+                    shape.draw_polyline([point(p) for p in ring] + [point(ring[0])])
+                shape.finish(color=layers[layer][1], fill=layers[layer][1], width=.05 * PT, even_odd=True, closePath=False)
+                shape.commit()
+
+        def draw(layer, rows, closed=False):
+            weight, color, _, dash = layers[layer]
             shape = page.new_shape()
-            for ring in rings:
-                shape.draw_polyline([point(p) for p in ring] + [point(ring[0])])
-            shape.finish(color=INK, fill=INK, width=.05 * PT, even_odd=True, closePath=False)
-            shape.commit()
+            for points in rows:
+                shape.draw_polyline([point(p) for p in (points + points[:1] if closed else points)])
+            if rows:
+                shape.finish(color=color, width=weight * PT, lineCap=1, lineJoin=1, closePath=False, dashes='[' + ' '.join(f'{v * PT:.2f}' for v in dash) + '] 0' if dash else None)
+                shape.commit()
+        fill([row for row in d.fills if row[0] in d.under])
+        for layer in sorted({p[0] for p in d.paths}, key=lambda name: layers[name][0]):
+            for closed in (False, True):
+                draw(layer, [p for name, p, c in d.paths if name == layer and c == closed], closed)
+        fill([row for row in d.fills if row[0] not in d.under])
+        for dim in d.dims:
+            thin, ticks, value, (x, y), angle = drawing_dimensions.parts(dim, 1 / f, text_width)
+            draw('A-COTA', [list(line) for line in thin])
+            draw('A-COTA-MARCA', [list(line) for line in ticks])
+            height = drawing_dimensions.TEXT
+            at = (ax + (x - x0) * f, ay + (y - y0) * f)
+            text(value, at if angle else (at[0], at[1] - height / 2), height, 'center', layers['A-COTA'][1], angle)
         for layer, value, at, height, align in d.texts:
-            text(value, (ax + (at[0] - x0) * f, ay + (at[1] - y0) * f), height, align, LAYERS[layer][1])
+            text(value, (ax + (at[0] - x0) * f, ay + (at[1] - y0) * f), height, align, layers[layer][1])
         rule, rows = captions(item, scale)
         page.draw_line(*[fitz.Point(p[0] * PT, (ph - p[1]) * PT) for p in rule], color=INK, width=.35 * PT)
         for value, at, height, align, color in rows:
             text(value, at, height, align, color)
-    lines, texts = band(sheet, project, office, scale, paper)
+    lines, texts = band(sheet, project, office, scale, paper, details)
     for a, b in lines:
         page.draw_line(fitz.Point(a[0] * PT, (ph - a[1]) * PT), fitz.Point(b[0] * PT, (ph - b[1]) * PT), color=INK, width=.18 * PT)
     for value, at, height, color in texts:
         text(value, at, height, 'left', color)
 
 
-def write_dxf(sheet, project, office, scale, paper):
+def write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=None):
     """Drawings in metres in model space; the sheet is a layout with one viewport each."""
     pw, ph = PAPERS[paper]
     doc = ezdxf.new('R2018')
@@ -362,10 +504,22 @@ def write_dxf(sheet, project, office, scale, paper):
     doc.header['$LTSCALE'] = 1
     doc.header['$LWDISPLAY'] = 1
     doc.styles.new('EDIVETRA', dxfattribs={'font': 'arial.ttf'})
-    doc.linetypes.add('EDV_CORTE', pattern=[10 * scale / 1000, 6 * scale / 1000, -1.5 * scale / 1000, 1 * scale / 1000, -1.5 * scale / 1000], description='Linea de corte')
-    for name, (weight, _, color, dash) in LAYERS.items():
-        doc.layers.new(name, dxfattribs={'color': color, 'lineweight': round(weight * 100), **({'linetype': 'EDV_CORTE'} if dash else {})})
+    for name, (weight, _, color, dash) in layers.items():
+        linetype = {}
+        if dash:
+            linetype = {'linetype': 'EDV_' + name.replace('-', '_')}
+            doc.linetypes.add(linetype['linetype'], pattern=[sum(dash) * scale / 1000, *((-v if i % 2 else v) * scale / 1000 for i, v in enumerate(dash))], description=name)
+        doc.layers.new(name, dxfattribs={'color': color, 'lineweight': round(weight * 100), **linetype})
+    # Tones keep their value when the office plots with a black-only pen table.
+    for name in {layer for r in sheet['rows'] for i in r for layer, _ in i['drawing'].fills if layers[layer][1] != INK}:
+        doc.layers.get(name).rgb = tuple(round(255 * v) for v in layers[name][1])
     doc.layers.new('A-VENTANA-GRAFICA', dxfattribs={'color': 8, 'plot': 0})
+    for own in {i['drawing'].scale or scale for r in sheet['rows'] for i in r if i['drawing'].dims}:
+        k = own / 1000
+        # Architectural ticks, comma decimals and paper sizes held at the drawing scale.
+        doc.dimstyles.new(f'EDV_{own}', dxfattribs={
+            'dimtxsty': 'EDIVETRA', 'dimtxt': drawing_dimensions.TEXT, 'dimscale': k, 'dimtsz': drawing_dimensions.TICK, 'dimgap': .8, 'dimexo': 1.5, 'dimexe': 1.5, 'dimfxlon': 1, 'dimfxl': drawing_dimensions.REACH,
+            'dimtad': 1, 'dimtih': 0, 'dimtoh': 0, 'dimtix': 1, 'dimtofl': 1, 'dimdec': 2, 'dimzin': 0, 'dimdsep': ord(','), 'dimlfac': 1, 'dimclrd': 256, 'dimclre': 256, 'dimclrt': 256, 'dimtmove': 2})
     msp, lay = doc.modelspace(), doc.layouts.new('LAMINA')
     # Dashes are already sized for this scale; the viewport must not scale them again.
     doc.header['$PSLTSCALE'] = 0
@@ -384,7 +538,7 @@ def write_dxf(sheet, project, office, scale, paper):
         item['model_offset_m'] = [round(dx, 4), 0]
         move = lambda p: (p[0] + dx, p[1])
         for layer, rings in d.fills:
-            hatch = msp.add_hatch(dxfattribs={'layer': layer, 'color': 256})
+            hatch = msp.add_hatch(color=256, dxfattribs={'layer': layer})
             for i, ring in enumerate(rings):
                 hatch.paths.add_polyline_path([move(p) for p in ring], is_closed=True, flags=1 if i == 0 else 16)
                 msp.add_lwpolyline([move(p) for p in (ring[:-1] if ring[0] == ring[-1] else ring)], close=True, dxfattribs={'layer': layer})
@@ -394,16 +548,24 @@ def write_dxf(sheet, project, office, scale, paper):
             else:
                 msp.add_lwpolyline([move(p) for p in points], close=closed, dxfattribs={'layer': layer})
         for layer, value, at, height, align in d.texts:
-            text(msp, value, move(at), height * scale / 1000, align, layer)
+            text(msp, value, move(at), height * (d.scale or scale) / 1000, align, layer)
+        own = d.scale or scale
+        for dim in d.dims:
+            _, _, _, middle, angle = drawing_dimensions.parts(dim, own / 1000, text_width)
+            place = (lambda s, t: move((s, t))) if dim['axis'] == 'x' else (lambda s, t: move((t, s)))
+            start = dim['starts'] or (dim['at'], dim['at'])
+            msp.add_linear_dim(base=place(dim['a'], dim['at']), p1=place(dim['a'], start[0]), p2=place(dim['b'], start[1]), angle=angle, dimstyle=f'EDV_{own}',
+                               location=move(middle) if dim['text'] else None, text_rotation=angle if dim['text'] else None,
+                               override={} if dim['starts'] else {'dimse1': 1, 'dimse2': 1}, dxfattribs={'layer': 'A-COTA'}).render()
         w, h = item['w'], item['h'] - CAPTION
-        viewport = lay.add_viewport(center=(ax + w / 2, ay + h / 2), size=(w + 1, h + 1), view_center_point=((x0 + x1) / 2 + dx, (y0 + y1) / 2), view_height=(h + 1) * scale / 1000)
+        viewport = lay.add_viewport(center=(ax + w / 2, ay + h / 2), size=(w + 1, h + 1), view_center_point=((x0 + x1) / 2 + dx, (y0 + y1) / 2), view_height=(h + 1) * own / 1000)
         viewport.dxf.layer = 'A-VENTANA-GRAFICA'
         viewport.dxf.flags |= 16384
         rule, rows = captions(item, scale)
         lay.add_line(*rule, dxfattribs={'layer': 'A-LAMINA', 'lineweight': 35})
         for value, at, height, align, color in rows:
             text(lay, value, at, height, align, 'A-TEXTO' if color == INK else 'A-NIVEL')
-    lines, texts = band(sheet, project, office, scale, paper)
+    lines, texts = band(sheet, project, office, scale, paper, details)
     for a, b in lines:
         lay.add_line(a, b, dxfattribs={'layer': 'A-LAMINA'})
     for value, at, height, color in texts:
@@ -435,18 +597,20 @@ def extract(blob, options):
 def compile_set(name, blob, raw_options):
     options = validate_options(raw_options)
     model = extract(blob, options)
+    model['areas'] = drawing_areas.schedule(model)
     scale, paper, sheets, omitted = layout(model, options)
+    details = {key: options[key] for key in DETAILS}
     project, office = options['project'] or latin(model['project']), options['office']
     files, records = {}, []
     with fitz.open() as whole:
         for n, sheet in enumerate(sheets, 1):
             sheet['code'] = f'A-{n:02}'
             titles = [i['drawing'].title for r in sheet['rows'] for i in r]
-            sheet['title'] = titles[0] if len(titles) == 1 else ('Cortes' if sheet['group'] == 'section' else 'Elevaciones')
+            sheet['title'] = titles[0] if len(titles) == 1 else {'section': 'Cortes', 'areas': 'Cuadro de superficies'}.get(sheet['group'], 'Elevaciones')
             base = f"{sheet['code']}-{slug(sheet['title'])}"
-            write_pdf(whole, sheet, project, office, scale, paper)
+            write_pdf(whole, sheet, project, office, scale, paper, details=details)
             files[f'pdf/{base}.pdf'] = None
-            files[f'dxf/{base}.dxf'] = write_dxf(sheet, project, office, scale, paper)
+            files[f'dxf/{base}.dxf'] = write_dxf(sheet, project, office, scale, paper, details=details)
             files[f'vista-previa/{base}.svg'] = whole[n - 1].get_svg_image(text_as_path=True).encode()
             records.append({'code': sheet['code'], 'title': sheet['title'], 'kind': sheet['group'] if not sheet['group'].startswith('plan') else sheet['rows'][0][0]['drawing'].kind,
                             'drawings': titles, 'pdf': f'pdf/{base}.pdf', 'dxf': f'dxf/{base}.dxf', 'preview': f'vista-previa/{base}.svg',
@@ -457,16 +621,20 @@ def compile_set(name, blob, raw_options):
                 one.insert_pdf(whole, from_page=n, to_page=n)
                 files[record['pdf']] = one.tobytes(garbage=3, deflate=True)
         files['juego-completo.pdf'] = whole.tobytes(garbage=3, deflate=True)
+    files['superficies.csv'] = drawing_areas.as_csv(model['areas'])
     manifest = {
         'schema': SCHEMA, 'status': 'borrador_para_revision_profesional', 'source': {'file': latin(name, 120), 'sha256': sha(blob), 'ifc_schema': model['schema']},
         'project': project, 'office': office, 'scale': scale, 'paper': paper, 'paper_mm': PAPERS[paper], 'cut_height_m': options['cut_height_m'],
+        'areas': model['areas'], 'dimensions': options['dimensions'],
         'levels': model['levels'], 'skipped_levels': model['skipped_levels'], 'sections': model['sections'],
         'true_north': model['true_north'], 'rotation_deg': model['angle_deg'], 'sheets': records,
         'counts': {'elements': model['elements'], 'triangles': model['triangles']},
-        'omitted_elements': model['omitted'], 'omitted_labels': omitted,
+        'omitted_elements': model['omitted'], 'omitted_services': model['services'], 'omitted_labels': omitted,
         'files': {k: sha(v) for k, v in files.items()},
         'limitations': [
-            'Dibujo de la geometría del modelo. No incluye cotas, superficies, terreno, deslindes ni rasantes.',
+            'Dibujo de la geometría del modelo. No incluye terreno, deslindes, rasantes ni carga de ocupación.',
+            'Las cotas miden la geometría modelada, sin distinguir obra gruesa de terminaciones.',
+            'La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos reconocidos en las losas. No descuenta ductos cerrados ni zonas de menos de 1,60 m de altura, y no suma lo cubierto y abierto, que se informa aparte.',
             'Los muros y las losas en corte se unen y se rellenan; no se distinguen capas ni materiales.',
             'Las curvas se dibujan con tramos rectos.',
             'Los nombres de las elevaciones usan el norte declarado en el modelo; sin norte declarado se numeran.',

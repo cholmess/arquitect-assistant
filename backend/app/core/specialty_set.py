@@ -15,7 +15,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 from app.core.cad_revision import sha
-from app.core.drawing_set import (GREY, INK, LAYERS as BASE, MAX_FILE, PAPERS, Drawing, latin, pack, room_labels, slug, text_width,
+from app.core.drawing_set import (DETAILS, GREY, INK, LAYERS as BASE, MAX_FILE, PAPERS, Drawing, latin, pack, room_labels, slug, text_width,
                                   validate_options, write_dxf, write_pdf)
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 
@@ -629,12 +629,13 @@ def register(model):
 
 
 def compile_specialties(name, blob, raw_options):
-    if isinstance(raw_options, dict) and 'sections' in raw_options:
+    if isinstance(raw_options, dict) and {'sections', 'dimensions'} & set(raw_options):
         raise ValueError('Opciones del juego no válidas.')
     options = validate_options(raw_options)
     model = extract(blob, options)
     scale, paper, packed, omitted = layout(model, options)
     project, office = options['project'] or latin(model['project']), options['office']
+    details = {key: options[key] for key in DETAILS}
     meta = {f[0]: f for f in FAMILIES}
     files, records, count = {}, [], {}
     with fitz.open() as whole:
@@ -646,9 +647,9 @@ def compile_specialties(name, blob, raw_options):
                 titles = [i['drawing'].title for r in sheet['rows'] for i in r]
                 sheet['title'] = titles[0] if len(titles) == 1 else latin(f"{family_title}, {model['levels'][index]['name']}")
                 base = f"{sheet['code']}-{slug(sheet['title'])}"
-                write_pdf(whole, sheet, project, office, scale, paper, layers=LAYERS)
+                write_pdf(whole, sheet, project, office, scale, paper, layers=LAYERS, details=details)
                 files[f'pdf/{base}.pdf'] = None
-                files[f'dxf/{base}.dxf'] = write_dxf(sheet, project, office, scale, paper, layers=LAYERS)
+                files[f'dxf/{base}.dxf'] = write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=details)
                 files[f'vista-previa/{base}.svg'] = whole[-1].get_svg_image(text_as_path=True).encode()
                 records.append({'code': sheet['code'], 'title': sheet['title'], 'specialty': family, 'specialty_title': family_title, 'drawings': titles,
                                 'pdf': f'pdf/{base}.pdf', 'dxf': f'dxf/{base}.dxf', 'preview': f'vista-previa/{base}.svg', 'model_offsets_m': [i['model_offset_m'] for r in sheet['rows'] for i in r]})

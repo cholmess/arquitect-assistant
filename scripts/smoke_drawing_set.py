@@ -38,7 +38,8 @@ def run():
                 first=page.get_by_role('img',name='Lámina A-01: Planta Primer piso');expect(first).to_be_visible(timeout=60000);expect(first).to_be_in_viewport()
                 assert first.evaluate('i=>i.complete&&i.naturalWidth>0')
                 if shots:page.wait_for_timeout(300);page.screenshot(path=f'{shots}/juego-{name}.png',full_page=True)
-                assert page.get_by_role('group',name='Láminas del juego').get_by_role('button').count()==6
+                assert page.get_by_role('group',name='Láminas del juego').get_by_role('button').count()==7
+                expect(page.get_by_text('149,76 m²')).to_be_visible()
                 page.get_by_role('button',name='A-04 Cortes').click();expect(page.get_by_role('img',name="Corte A-A', Corte B-B'",exact=False)).to_be_visible()
                 if shots:page.screenshot(path=f'{shots}/cortes-{name}.png')
                 page.get_by_label("Corte B-B'").fill('2');expect(page.get_by_role('button',name='Descargar PDF completo')).to_have_count(0)
@@ -53,6 +54,6 @@ def run():
                 assert fits() and not errors,errors
                 page.close()
             browser.close()
-        print('PASS: example house, six sheets on screen, moved section, exact downloads, refused model explained; desktop and mobile')
+        print('PASS: example house, seven sheets and the built area on screen, moved section, exact downloads, refused model explained; desktop and mobile')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run()
