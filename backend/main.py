@@ -1,4 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
@@ -6,6 +7,7 @@ from app.api import cabida_density_rules, cabida_planar_rules
 from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid, office_mapping_profile, office_format_triage
 from app.core.config import settings
 from app.core.upload_admission import DocumentAdmissionMiddleware
+from app.core.validation_errors import request_validation_error
 from app.core.local_browser_origin import DEV_ORIGINS, LocalBrowserOriginMiddleware
 
 app = FastAPI(
@@ -13,6 +15,8 @@ app = FastAPI(
     description="Producción y control documental; laboratorio de cabidas preliminares sin validación urbanística.",
     version="1.0.0"
 )
+
+app.add_exception_handler(RequestValidationError, request_validation_error)
 
 # Limitar cargas documentales antes de parsear multipart; CORS queda por fuera.
 app.add_middleware(DocumentAdmissionMiddleware)
