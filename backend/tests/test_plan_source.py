@@ -229,7 +229,8 @@ def test_a_stair_with_two_flights_reaches_the_next_floor():
     model, settings, tops = ifcopenshell.file.from_string(ifc.decode()), geom.settings(), {}
     settings.set('use-world-coords', True)
     for s in model.by_type('IfcStair'):
-        z = geom.create_shape(settings, s).geometry.verts[2::3]
+        shape = geom.create_shape(settings, s)  # must outlive its geometry
+        z = shape.geometry.verts[2::3]
         tops[s.Name] = (min(z), max(z))
     rise = 2.55 / 18
     assert tops['Escalera tramo 1'] == pytest.approx((0, 8 * rise)) and tops['Descanso'][1] == pytest.approx(9 * rise) and tops['Escalera tramo 2'][1] == pytest.approx(17 * rise)
