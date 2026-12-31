@@ -3,7 +3,7 @@ import {render,screen,fireEvent,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import axios from 'axios';
 import Upload,{CabidasUnavailable} from './Upload';
-jest.mock('axios');
+vi.mock('axios');
 const certificate={superficie_terreno:1250.5,altura_maxima:24,coeficiente_constructibilidad:2,porcentaje_ocupacion:60,zona:'Z-D'};
 const result={compliance_status:'ESTIMACION_PRELIMINAR',professional_approval:false,zoning_compliance_verified:false,total_surface:1250.5,max_height:21,requested_floors:3,allowed_floors:3,floor_height_m:3.2,zone_type:'residencial',source_zone:'Z-D',min_dwelling_area:40,constructibility_limit_surface:2125.85,max_occupation_surface:687.775,occupation_floor_limit_surface:2063.325,max_building_surface:2063.325,constructibility_utilization:97.05882352941177,dwelling_units_max:51,input_sources:{superficie_terreno:'certificate_extracted',altura_maxima:'operator_declared',coeficiente_constructibilidad:'operator_declared',porcentaje_ocupacion:'operator_declared'},limitations:['Escenario no verificado']};
 beforeEach(()=>jest.resetAllMocks());

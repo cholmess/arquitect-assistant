@@ -93,7 +93,7 @@ new same-run arrangement is still required before claiming benefit.
 | Job | Coverage |
 |---|---|
 | Backend | Existing full `python -m pytest -q`, pinned Python 3.12 setup, Spanish/English OCR installation, backend `pip check`. |
-| Frontend | Existing `npm ci`, full `npm test -- --watchAll=false --runInBand`, default `npm run build` with `CI=true`, explicitly `REACT_APP_ENABLE_SERVER_WORKSPACE=false`. One build artifact uploaded. |
+| Frontend | Existing `npm ci`, full `npm test`, default `npm run build` with `CI=true`, explicitly `REACT_APP_ENABLE_SERVER_WORKSPACE=false`. One build artifact uploaded. |
 | Browser `coordination-ifc` | `smoke_coordination.py`, `smoke_ifc_products.py`, `smoke_ifc_product_delta.py`, `smoke_ifc_closure_verification.py`. |
 | Browser `release-cad` | `smoke_release_ledger.py` with original `LEDGER_NATIVE=1`, `LEDGER_GATE_BROWSER=1`, then `smoke_original_source_analysis.py` and `smoke_receipt_inspector.py`. Original CAD smoke now receives the installed Playwright browser path explicitly instead of depending on incidental `/usr/bin/chromium`. |
 | Browser `workspace` | `smoke_project_review.py`, `smoke_project_workspace.py`, `smoke_example_onboarding.py`, `smoke_contract_milestones.py`. |

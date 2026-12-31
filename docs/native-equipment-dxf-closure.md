@@ -52,6 +52,6 @@ El ZIP mixto incorpora explícitamente el DXF original inalterado para que Exped
 
 `cd backend && python -m pytest -q tests/test_release_dxf.py tests/test_release_closure.py tests/test_release_ledger.py tests/test_release_worker_isolation.py tests/test_release_xlsx.py tests/test_release_docx.py`
 
-`cd frontend && CI=true npm test -- --watchAll=false --runInBand src/components/ReleaseClosure.test.js src/components/ReleaseLedger.test.js`
+`cd frontend && CI=true npm test -- src/components/ReleaseClosure.test.js src/components/ReleaseLedger.test.js`
 
 El caso de integración usa los activos demo reales, el worker multipart y el comprobador de expediente. Los casos adversarios incluyen IDs, arrays, capa no imprimible/oculta, xref/anidado, dependencia, fórmula, valor/unidad incorrectos y modificación no autorizada de geometría con hashes de recibo recalculados.
