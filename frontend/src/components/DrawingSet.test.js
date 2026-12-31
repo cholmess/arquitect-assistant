@@ -77,3 +77,15 @@ test('a floor that cannot be measured is said, not hidden',async()=>{
   open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
   await screen.findByText(/no se pudo calcular: en Piso 1, el contorno de muros no cierra\./);
 });
+
+test('a model made from a plan is drawn at once and lists what nobody confirmed',async()=>{
+  const said={...manifest,origin:{source:'dwg',statements:[{text:'Altura de piso a cielo: 2,40 m',confirmed:false},{text:'Cubierta plana',confirmed:true}]}};
+  const data=zip({'manifest.json':JSON.stringify(said),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
+  global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
+  const back=jest.fn();
+  render(<MemoryRouter><DrawingSet model={{file:new File(['a'],'casa.ifc'),from:'casa.dwg',warnings:['Revisa la escalera.']}} onBack={back}/></MemoryRouter>);
+  expect(await screen.findByText('Altura de piso a cielo: 2,40 m')).toBeTruthy();
+  expect(screen.queryByText('Cubierta plana')).toBeNull();expect(screen.queryByLabelText('Modelo IFC de arquitectura')).toBeNull();
+  expect(screen.getByText('Construido desde casa.dwg.')).toBeTruthy();expect(screen.getByText('Revisa la escalera.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Volver al plano'}));expect(back).toHaveBeenCalled();
+});

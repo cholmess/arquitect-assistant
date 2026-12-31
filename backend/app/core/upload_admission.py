@@ -39,6 +39,7 @@ ROUTE_LIMITS = {
     '/api/v1/plan-compiler/native-reissue/export': 192*MIB,
     '/api/v1/drawing-set': 18*MIB,
     '/api/v1/specialty-set': 18*MIB,
+    '/api/v1/plan-source': 18*MIB,
     '/api/v1/cad-base': 24*MIB,
     '/api/v1/anchor-revision': 40*MIB,
     '/api/v1/issue-assembly': 100*MIB,

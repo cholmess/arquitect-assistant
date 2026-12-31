@@ -359,6 +359,19 @@ def true_north(model):
     return None
 
 
+def plan_statements(model):
+    """Statements a model made from a 2D plan carries about what the plan did not say."""
+    for building in model.by_type('IfcBuilding')[:20]:
+        for definition in getattr(building, 'IsDefinedBy', None) or ():
+            pset = getattr(definition, 'RelatingPropertyDefinition', None)
+            if pset is None or not pset.is_a('IfcPropertySet') or pset.Name != 'Edivetra_Origen':
+                continue
+            rows = [(p.Name or '', p.Description or '', str(p.NominalValue.wrappedValue)) for p in pset.HasProperties or () if p.is_a('IfcPropertySingleValue') and p.NominalValue]
+            return {'source': next((v for n, _, v in rows if n == 'Fuente'), ''),
+                    'statements': [{'text': v[:240], 'views': d.split(','), 'confirmed': n.startswith('Indicado')} for n, d, v in rows if n.startswith(('Indicado', 'Supuesto'))][:12]}
+    return None
+
+
 def run():
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (280, 280))
@@ -606,7 +619,7 @@ def run():
     name = next((n.strip() for n in (getattr(project, 'LongName', None), getattr(project, 'Name', None), getattr(building, 'Name', None)) if n and n.strip()), 'Proyecto')
     return {'schema': model.schema, 'project': name[:80], 'levels': levels, 'storeys': marks, 'skipped_levels': skipped, 'sections': cuts, 'angle_deg': angle,
             'extent': [*map(float, extent[0]), *map(float, extent[1])], 'height': [low, high], 'true_north': true_north(model), 'views': views,
-            'services': len(services), 'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
+            'origin': plan_statements(model), 'services': len(services), 'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
 
 
 if __name__ == '__main__':

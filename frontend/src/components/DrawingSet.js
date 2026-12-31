@@ -11,9 +11,10 @@ const SCALES=[20,25,50,75,100,200,500],PAPERS=['A3','A2','A1','A0'];
 const DETAILS=[['address','Dirección'],['owner','Propietario'],['architect','Arquitecto']],EMPTY={address:'',owner:'',architect:''};
 const metres=v=>v.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});
 
-export default function DrawingSet(){
+// model: an IFC made here from a 2D plan, as {file, from, warnings}; onBack returns to that plan.
+export default function DrawingSet({model=null,onBack}){
   const wantsExample=new URLSearchParams(useLocation().search).get('ejemplo')==='casa-dos-pisos';
-  const [file,setFile]=useState(null),[example,setExample]=useState(false);
+  const [file,setFile]=useState(model?.file||null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
   const [cuts,setCuts]=useState({A:'',B:''});
@@ -63,23 +64,31 @@ export default function DrawingSet(){
   const started=useRef(false);
   useEffect(()=>{if(wantsExample&&!started.current){started.current=true;drawExample();}},[wantsExample]);
 
+  useEffect(()=>{if(model&&!started.current){started.current=true;draw(model.file);}},[model]);
+
   const manifest=result?.manifest,sheet=result?.sheets[shown]||null;
-  const missing=manifest?[...manifest.skipped_levels.map(l=>`una planta del nivel «${l.level}» (${l.reason})`),
+  const missing=manifest?[...manifest.skipped_levels.filter(l=>!model||l.level!=='Cubierta').map(l=>`una planta del nivel «${l.level}» (${l.reason})`),
     ...(manifest.omitted_elements.length?[`${manifest.omitted_elements.length} elementos sin geometría utilizable`]:[]),
     ...(manifest.omitted_labels.length?[`${manifest.omitted_labels.length} etiquetas o cotas que no cabían o no tenían nombre`]:[]),
     ...(manifest.omitted_services?[`${manifest.omitted_services} tramos de instalaciones`]:[])]:[];
+  const assumed=(manifest?.origin?.statements||[]).filter(s=>!s.confirmed);
   const unknown=manifest?manifest.areas.floors.filter(f=>f.gross_m2===null).map(f=>`en ${f.level}, ${f.notes.join(' y ')}`).join('; ')+'.':'';
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Juego de planos</Typography><Typography color="text.secondary">Carga el modelo de arquitectura y recibe todas las plantas, dos cortes, cuatro elevaciones, la cubierta y el cuadro de superficies, acotados y montados en láminas. Los niveles se leen del modelo.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Juego de planos</Typography><Typography color="text.secondary">{model?'Todas las plantas, dos cortes, cuatro elevaciones, la cubierta y el cuadro de superficies, desde el plano que revisaste. Lo que no confirmaste va escrito como supuesto.':<>Carga el modelo de arquitectura y recibe todas las plantas, dos cortes, cuatro elevaciones, la cubierta y el cuadro de superficies, acotados y montados en láminas. Los niveles se leen del modelo.</>}</Typography></Box>
     <div className="compiler">
       <div className="compiler-form">
-        <section><h2>Modelo</h2><Stack spacing={2}>
+        {model?<section><h2>Modelo</h2><Stack spacing={2}>
+          <Typography variant="body2" className="set-file">Construido desde {model.from}.</Typography>
+          {model.warnings.map(w=><Typography key={w} variant="body2">{w}</Typography>)}
+          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}><Button variant="outlined" onClick={onBack}>Volver al plano</Button><Button onClick={()=>{const url=URL.createObjectURL(model.file);save(url,model.file.name);setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Descargar el IFC</Button></Stack>
+        </Stack></section>:<section><h2>Modelo</h2><Stack spacing={2}>
           <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}>
             <Button component="label" variant={file?'outlined':'contained'} disabled={busy}>{file?'Cambiar IFC':'Cargar IFC'}<input aria-label="Modelo IFC de arquitectura" type="file" hidden accept=".ifc" onChange={e=>{const next=e.target.files[0];e.target.value='';if(next)choose(next);}}/></Button>
             {!file&&<Button disabled={busy} onClick={drawExample}>Usar la casa de ejemplo</Button>}
           </Stack>
           <Typography variant="body2" color="text.secondary" className="set-file">{file?example?'Casa de dos pisos, un modelo ficticio.':file.name:'Un solo archivo IFC, de hasta 16 MB, con sus pisos definidos.'}</Typography>
-        </Stack></section>
+          {!file&&<Typography variant="body2">¿Sin modelo? Parte <Link to="/desde-plano">desde un DWG o un croquis</Link>.</Typography>}
+        </Stack></section>}
 
         <section><h2>Lámina</h2><Stack spacing={2}>
           <TextField size="small" label="Proyecto" value={project} placeholder={manifest?.project||'Se lee del modelo'} InputLabelProps={{shrink:true}} inputProps={{maxLength:80}} disabled={busy} onChange={e=>setProject(e.target.value)}/>
@@ -121,6 +130,7 @@ export default function DrawingSet(){
           </div>
           <div className="set-index" role="group" aria-label="Láminas del juego">{result.sheets.map((s,i)=><button type="button" key={s.code} aria-pressed={i===shown} onClick={()=>setShown(i)}><img src={s.image} alt="" width={manifest.paper_mm[0]} height={manifest.paper_mm[1]}/><span><b>{s.code}</b> {s.title}</span></button>)}</div>
           <Typography className="set-areas">{manifest.areas.gross_m2===null?<span>La superficie edificada no se pudo calcular: {unknown}</span>:<span>Superficie edificada: <strong>{metres(manifest.areas.gross_m2)} m²</strong></span>}{!stale&&<a href={result.table} download="superficies.csv">Descargar cuadro en CSV</a>}</Typography>
+          {!!assumed.length&&<Box><Typography variant="body2"><strong>Supuestos sin confirmar, escritos en las láminas:</strong></Typography><ul className="set-assumed">{assumed.map(s=><li key={s.text}>{s.text}</li>)}</ul></Box>}
           {!!missing.length&&<Typography variant="body2" color="text.secondary">Quedó fuera: {missing.join('; ')}.</Typography>}
         </>:<><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás cada lámina antes de descargarla.</Typography></>}
       </div>

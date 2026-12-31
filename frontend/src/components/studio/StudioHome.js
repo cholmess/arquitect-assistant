@@ -9,6 +9,7 @@ import './StudioHome.css';
 
 const STARTS=[
   ['Un modelo de arquitectura','Plantas, cortes, elevaciones y cubierta, montados en láminas DXF y PDF.','/juego','Dibujar el juego'],
+  ['Un DWG o un croquis, sin modelo','El mismo juego de planos, después de que revises escala, alturas y vanos.','/desde-plano','Partir del plano'],
   ['Un modelo con estructura e instalaciones','Una lámina por especialidad y piso, con simbología y cantidades.','/especialidades','Dibujar especialidades'],
   ['Un IFC por cada especialidad','Todos los modelos sobre la misma planta, en DXF editable y PDF a escala.','/produccion','Producir por especialidad'],
   ['Un plano en DXF','Copias por especialidad dibujadas sobre tu plano, con el original intacto.','/cad-base','Dibujar sobre el plano'],
@@ -22,6 +23,7 @@ export const TOOL_NOTES={
   '/productos-ifc-revision':'Qué productos cambiaron entre dos modelos.',
   '/revision-proyecto':'Pendientes de una emisión hecha aquí.',
   '/juego':'Plantas, cortes, elevaciones y cubierta desde el modelo.',
+  '/desde-plano':'El juego completo a partir de un DWG o un croquis.',
   '/especialidades':'Estructura e instalaciones que ya trae el modelo.',
   '/produccion':'Plantas por especialidad desde el modelo.',
   '/contrato':'Láminas desde medidas y símbolos ya definidos.',

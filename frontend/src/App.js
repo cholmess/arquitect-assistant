@@ -10,6 +10,7 @@ import CadRevision from './components/CadRevision';
 import ScheduleRevision from './components/ScheduleRevision';
 import ReissueReview from './components/ReissueReview';
 import DrawingSet from './components/DrawingSet';
+import PlanSource from './components/PlanSource';
 import SpecialtySet from './components/SpecialtySet';
 import PlanCompiler from './components/PlanCompiler';
 import DraftContract from './components/DraftContract';
@@ -120,6 +121,7 @@ function App() {
               <Route path="/cuadros" element={<ScheduleRevision />} />
               <Route path="/reemision" element={<ReissueReview />} />
               <Route path="/juego" element={<DrawingSet />} />
+              <Route path="/desde-plano" element={<PlanSource />} />
               <Route path="/especialidades" element={<SpecialtySet />} />
               <Route path="/produccion" element={<PlanCompiler />} />
               <Route path="/productos-ifc" element={<IfcProductRegister />} />
