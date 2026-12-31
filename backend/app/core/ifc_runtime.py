@@ -93,6 +93,7 @@ _WORKERS = {
     'identity_products': ('ifc_identity_products_worker.py',40,40*1024**2),
     'identity_authored': ('ifc_identity_authored_worker.py',40,40*1024**2),
     'geometry': ('plan_ifc_worker.py',90,64*1024**2),
+    'specialty_set': ('specialty_set_worker.py',180,64*1024**2),
     'drawing_set': ('drawing_set_worker.py',300,64*1024**2),
 }
 IFC_ENV = {

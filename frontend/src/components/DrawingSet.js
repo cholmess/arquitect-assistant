@@ -2,26 +2,13 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {Alert,Button,LinearProgress,MenuItem,Stack,TextField,Typography,Box} from '@mui/material';
 import {failure,request} from './studio/engineRequest';
-import {readZipEntries} from './studio/planGeometry';
+import {openPackage,save} from './studio/drawingPackage';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
 const EXAMPLE='/examples/casa-dos-pisos/casa-dos-pisos.ifc';
 const SCALES=[20,25,50,75,100,200,500],PAPERS=['A3','A2','A1','A0'];
-const TYPES={svg:'image/svg+xml',pdf:'application/pdf',dxf:'application/dxf'};
 const metres=v=>v.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});
-
-function save(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}
-
-// Every address made for a package is released together with it.
-async function openPackage(blob){
-  const files=await readZipEntries(await blob.arrayBuffer());
-  const manifest=JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
-  const urls=[],url=(data,type)=>{const u=URL.createObjectURL(new Blob([data],{type}));urls.push(u);return u;};
-  const link=name=>url(files.get(name),TYPES[name.split('.').pop()]);
-  return {manifest,zip:url(blob,'application/zip'),whole:link('juego-completo.pdf'),urls,
-    sheets:manifest.sheets.map(s=>({...s,image:link(s.preview),pdfUrl:link(s.pdf),dxfUrl:link(s.dxf)}))};
-}
 
 export default function DrawingSet(){
   const wantsExample=new URLSearchParams(useLocation().search).get('ejemplo')==='casa-dos-pisos';
@@ -51,7 +38,7 @@ export default function DrawingSet(){
       if(!r.ok)throw await failure(r,'No se pudo dibujar el juego de planos.');
       const blob=await r.blob();
       let next;
-      try{next=await openPackage(blob);}catch{throw new Error('Este navegador no pudo abrir las láminas. Actualízalo y vuelve a intentar.');}
+      try{next=await openPackage(blob,'juego-completo.pdf');}catch{throw new Error('Este navegador no pudo abrir las láminas. Actualízalo y vuelve a intentar.');}
       if(!mounted.current){next.urls.forEach(u=>URL.revokeObjectURL(u));return;}
       release();current.current=next;
       setResult(next);setMade(JSON.stringify(chosen));setShown(n=>Math.min(n,next.sheets.length-1));
