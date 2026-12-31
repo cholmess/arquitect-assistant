@@ -64,6 +64,13 @@ def run():
                         assert all(hashlib.sha256(z.read(f'{folder}/{k}')).hexdigest()==v for k,v in manifest['files'].items())
                 with page.expect_download() as event:page.get_by_role('link',name='Sólo el PDF de especialidades').click()
                 assert Path(event.value.path()).read_bytes().startswith(b'%PDF-')
+                page.get_by_role('button',name='Agregar terreno').click();expect(page.get_by_text('Completa las medidas del terreno.')).to_be_visible()
+                page.get_by_role('button',name='Usar un terreno de ejemplo').click();expect(page.get_by_role('img',name='El edificio en su terreno')).to_be_visible();assert fits()
+                if shots:page.locator('.site-form').screenshot(path=f'{shots}/terreno-{name}.png')
+                page.get_by_role('button',name='Actualizar láminas').click();expect(page.get_by_role('button',name='A-01 Emplazamiento')).to_be_visible(timeout=60000)
+                assert page.get_by_role('group',name='Arquitectura').get_by_role('button').count()==9
+                page.get_by_role('button',name='A-02 Rasantes y distanciamientos').click();expect(page.get_by_role('img',name='Lámina A-02',exact=False)).to_be_visible();expect(everything).to_be_visible()
+                if shots:page.wait_for_timeout(300);page.screenshot(path=f'{shots}/rasantes-{name}.png',full_page=True)
                 model=page.get_by_label('Modelo IFC');draw=page.get_by_role('button',name='Dibujar los planos')
                 model.set_input_files(BUILD/'examples/casa-dos-pisos/casa-dos-pisos.ifc');draw.click()
                 expect(page.get_by_text('sólo trae arquitectura',exact=False)).to_be_visible(timeout=60000);expect(everything).to_be_visible()
@@ -73,6 +80,6 @@ def run():
                 assert fits() and not errors,errors
                 page.close()
             browser.close()
-        print('PASS: one model, twenty-one sheets on one screen, moved section, one exact download, architecture-only and refused models explained; desktop and mobile')
+        print('PASS: one model, twenty-one sheets on one screen, moved section, site plan from a declared lot, one exact download, architecture-only and refused models explained; desktop and mobile')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run()

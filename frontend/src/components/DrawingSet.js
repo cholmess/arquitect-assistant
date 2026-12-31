@@ -5,6 +5,7 @@ import {failure,request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
+import SiteForm from './SiteForm';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
@@ -20,14 +21,14 @@ export default function DrawingSet(){
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
   const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY);
-  const [cuts,setCuts]=useState({A:'',B:''});
+  const [cuts,setCuts]=useState({A:'',B:''}),[lot,setLot]=useState({site:null,error:''}),[models,setModels]=useState(0);
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[shown,setShown]=useState('');
   // One entry per set: the options it was drawn with, and its sheets or the reason there are none.
   const [sets,setSets]=useState({});
   const mounted=useRef(true),view=useRef(null),current=useRef({}),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
   const options=()=>({scale,paper,dimensions,...occupancyOptions(occupancy),...written({project,office,...details}),
-    sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))]))});
+    sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))])),...(lot.site?{site:lot.site}:{})});
   const badCut=Object.entries(cuts).find(([k,v])=>{
     if(v.trim()==='')return false;
     const n=Number(v.replace(',','.')),range=sets.arquitectura?.pack?.manifest.sections[k].range_m;
@@ -39,7 +40,7 @@ export default function DrawingSet(){
   const keep=next=>{current.current=next;setSets(next);};
   const release=()=>{Object.values(current.current).forEach(free);current.current={};};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;release();};},[]);
-  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setOccupancy(EMPTY_OCCUPANCY);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
+  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setOccupancy(EMPTY_OCCUPANCY);setLot({site:null,error:''});setModels(n=>n+1);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
 
   // The engine draws one model at a time, so the sets are asked for in turn and
   // each one is shown as soon as it arrives.
@@ -107,7 +108,7 @@ export default function DrawingSet(){
   const refused=PLAN_SETS.filter(p=>sets[p.id]?.reason);
   const unknown=manifest?manifest.areas.floors.filter(f=>f.gross_m2===null).map(f=>`en ${f.level}, ${f.notes.join(' y ')}`).join('; ')+'.':'';
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además una lámina por cada especialidad que el modelo ya traiga.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además las especialidades que el modelo ya traiga. Si declaras el terreno, también el emplazamiento y las rasantes.</Typography></Box>
     <div className="compiler set-layout">
       <div className="compiler-form">
         <section><h2>Modelo</h2><Stack spacing={2}>
@@ -139,8 +140,10 @@ export default function DrawingSet(){
 
         {manifest&&<OccupancyLoad load={manifest.occupancy} areas={manifest.areas} value={occupancy} onChange={setOccupancy} disabled={!!busy} stale={pending.some(p=>p.id==='arquitectura')}/>}
 
+        {manifest?.site_context&&<SiteForm key={models} context={manifest.site_context} example={example} busy={!!busy} onChange={setLot}/>}
+
         <div className="compiler-go">
-          {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut||badOccupancy(occupancy)} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
+          {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut||badOccupancy(occupancy)||!!lot.error} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
           {busy?<Typography variant="body2" color="text.secondary" role="status">{busy}</Typography>
             :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
           {complete&&!busy&&<>
@@ -157,7 +160,7 @@ export default function DrawingSet(){
         {sheet?<>
           <a className="set-sheet" href={sheet.pdfUrl} target="_blank" rel="noreferrer" aria-label={`Abrir ${sheet.code} en PDF`}><img src={sheet.image} alt={`Lámina ${sheet.code}: ${sheet.drawings.join('; ')}`} width={sheet.manifest.paper_mm[0]} height={sheet.manifest.paper_mm[1]}/></a>
           <div className="set-caption">
-            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{sheet.kind==='areas'?'Escala indicada':`1:${sheet.manifest.scale}`} en {sheet.manifest.paper}</span>
+            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{['areas','site','rasantes'].includes(sheet.kind)?'Escala indicada':`1:${sheet.manifest.scale}`} en {sheet.manifest.paper}</span>
             {!old&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
           </div>
           <div className="set-step"><Button size="small" disabled={!at} onClick={()=>step(-1)}>Anterior</Button><span>Lámina {at+1} de {sheets.length}</span><Button size="small" disabled={at===sheets.length-1} onClick={()=>step(1)}>Siguiente</Button></div>
@@ -178,7 +181,7 @@ export default function DrawingSet(){
     </div>
 
     <section className="compiler-scope"><Typography component="h2" variant="h6">Qué revisar antes de usar estos planos</Typography>
-      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento ni rasantes. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte.</Typography>
+      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo. El emplazamiento usa los deslindes, niveles y exigencias que tú declaras y la tabla del artículo 2.6.3 de la OGUC para edificación aislada: revísalos con el certificado de informaciones previas, porque el plan regulador puede exigir más. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte.</Typography>
       <Typography color="text.secondary" sx={{mt:1.5}}>En estructura e instalaciones dibuja y mide lo que alguien ya modeló. No calcula la estructura, no diseña circuitos ni redes, y no agrega nada que falte. Tampoco hace memorias, cuadros de cargas ni diagramas unilineales. Cada especialidad la proyecta y la firma un profesional o instalador autorizado.</Typography></section>
   </Stack>;
 }

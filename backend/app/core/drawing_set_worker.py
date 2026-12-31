@@ -12,6 +12,7 @@ import sys
 
 import numpy as np
 from drawing_plan_geometry import FURNITURE, floor_plan, polygons, roof_slopes, stair_paths
+import site_geometry
 from plan_geometry import cut_triangles, room_polygon
 
 MAX_ELEMENTS = 3500
@@ -359,6 +360,40 @@ def true_north(model):
     return None
 
 
+def modelled_ground(model, settings):
+    """Triangles of the terrain in metres, or None. Never needed to draw the building."""
+    import ifcopenshell.geom as geom
+    found = [e for e in model.by_type('IfcSite') if e.Representation]
+    if model.schema != 'IFC2X3':
+        found += [e for e in model.by_type('IfcGeographicElement') if e.Representation and getattr(e, 'PredefinedType', None) == 'TERRAIN']
+    rows, count = [], 0
+    for item in found[:20]:
+        try:
+            made = geom.create_shape(settings, item)  # held: its geometry is freed with it
+        except RuntimeError:
+            continue
+        shape = made.geometry
+        v, f = np.array(shape.verts, dtype=float).reshape(-1, 3), np.array(shape.faces, dtype=int).reshape(-1, 3)
+        count += len(f)
+        if count > MAX_TRIANGLES or not np.isfinite(v).all():
+            return None
+        if len(f):
+            rows.append(v[f])
+    return np.concatenate(rows) if rows else None
+
+
+def hosts_of(model, meshes):
+    """Wall or roof that holds each window and door."""
+    by_step, out = {m['step']: m for m in meshes}, {}
+    for fill in model.by_type('IfcRelFillsElement'):
+        cut = fill.RelatingOpeningElement
+        for void in getattr(cut, 'VoidsElements', ()) or ():
+            host = by_step.get(void.RelatingBuildingElement.id())
+            if host is not None:
+                out[fill.RelatedBuildingElement.id()] = host
+    return out
+
+
 def run():
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (280, 280))
@@ -370,7 +405,7 @@ def run():
     from shapely.geometry import LineString, Polygon
     from shapely.ops import unary_union
     from shapely.prepared import prep
-    config = json.loads(sys.stdin.buffer.readline(4096))
+    config = json.loads(sys.stdin.buffer.readline(32768))
     raw = sys.stdin.buffer.read(16 * 1024 * 1024 + 1)
     text = raw.decode('utf-8-sig')
     if len(raw) > 16 * 1024 * 1024 or not text.lstrip().startswith('ISO-10303-21;') or not text.rstrip().endswith('END-ISO-10303-21;'):
@@ -409,7 +444,7 @@ def run():
                 if entity.is_a('IfcSpace'):
                     rooms.append({**row, 'name': entity.Name, 'label': entity.LongName})
                 else:
-                    meshes.append(row)
+                    meshes.append({**row, 'name': entity.Name, 'predefined': getattr(entity, 'PredefinedType', None)})
             if not iterator.next():
                 break
     done = {m['step'] for m in meshes}
@@ -417,6 +452,7 @@ def run():
     if not meshes:
         raise InputError('El motor no pudo leer la geometría del modelo.')
     scale = unit.calculate_unit_scale(model)
+    terrain = modelled_ground(model, settings)
     levels, skipped = storeys(model, scale, [*meshes, *rooms])
     height = config['cut_height_m']
     marks = [{'name': l['name'], 'z': l['z']} for l in levels]
@@ -601,11 +637,34 @@ def run():
         if plane['kind'] == 'elevation':
             view['number'], view['facing'] = plane['number'], [float(plane['n'][0]), float(plane['n'][1])]
         views.append(view)
+    site, wanted = None, config.get('site')
+    turn = np.stack([e1, e2], axis=1)
+    if wanted:
+        contours = []
+        for view in views:
+            if view['kind'] == 'plan':
+                shape = unary_union([Polygon(r[0], r[1:]) for r in view['floor']['contour']])
+                for ring in view['floor']['patios']:
+                    shape = shape.difference(Polygon(ring[0]))
+                if not shape.is_empty:
+                    contours.append((view['level']['cut'], shape))
+        try:
+            site = site_geometry.analyse({**wanted, 'cut': height}, meshes, terrain, turn, contours, [m['z'] for m in marks], hosts_of(model, meshes))
+        except ValueError as exc:
+            raise InputError(str(exc))
+        ground = site.pop('ground')
+        for view in views:  # natural ground on the line of each section
+            if view['kind'] == 'section':
+                along = 0 if view['mark'] == 'A' else 1
+                line = np.linspace(float(extent[0][along]) - .3, float(extent[1][along]) + .3, 2 if ground.level is not None else 60)
+                at = np.full(len(line), cuts[view['mark']]['position'])
+                view['ground'] = [[round(float(x), 4), round(float(z), 4)] for x, z in zip(line, ground.z(np.stack([line, at] if along == 0 else [at, line], axis=1)))]
     project = (model.by_type('IfcProject') or [None])[0]
     building = (model.by_type('IfcBuilding') or [None])[0]
     name = next((n.strip() for n in (getattr(project, 'LongName', None), getattr(project, 'Name', None), getattr(building, 'Name', None)) if n and n.strip()), 'Proyecto')
     return {'schema': model.schema, 'project': name[:80], 'levels': levels, 'storeys': marks, 'skipped_levels': skipped, 'sections': cuts, 'angle_deg': angle,
             'extent': [*map(float, extent[0]), *map(float, extent[1])], 'height': [low, high], 'true_north': true_north(model), 'views': views,
+            'site': site, 'terrain': None if terrain is None else {'low': float(terrain[:, :, 2].min()), 'high': float(terrain[:, :, 2].max()), 'outline': site_geometry.lot_candidate(terrain)},
             'services': len(services), 'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
 
 
