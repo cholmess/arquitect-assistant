@@ -106,7 +106,7 @@ export default function PlanCompiler(){
             {!files.length&&<Button disabled={busy} onClick={loadExample}>Usar la casa de ejemplo</Button>}
           </Stack>
           {example&&<Typography variant="body2" color="text.secondary">Casa Patio, tres modelos ficticios con las coordenadas ya confirmadas. Sólo falta generar.</Typography>}
-          {files.map((f,i)=><div className="compiler-model" key={i}><span>{f.name}</span><TextField select size="small" label={<>Especialidad<span className="visually-hidden"> {f.name}</span></>} value={disc[f.name]||''} disabled={busy} onChange={e=>{setDisc(p=>({...p,[f.name]:e.target.value}));setConfirmed(false);}}>
+          {files.map((f,i)=><div className="compiler-model" key={i}><span>{f.name}</span><TextField select size="small" label={<>Especialidad{" "}<span className="visually-hidden">{f.name}</span></>} value={disc[f.name]||''} disabled={busy} onChange={e=>{setDisc(p=>({...p,[f.name]:e.target.value}));setConfirmed(false);}}>
             <MenuItem value="">Seleccionar</MenuItem>{DISCIPLINES.map(d=><MenuItem key={d.id} value={d.id}>{d.label}</MenuItem>)}
           </TextField></div>)}
           {!!files.length&&<FormControlLabel control={<Checkbox disabled={busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>} label="Confirmo que los IFC comparten las coordenadas del proyecto y que puedo usar su geometría."/>}
