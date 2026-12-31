@@ -4,6 +4,7 @@ import {Alert,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,Tex
 import {failure,request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
+import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
@@ -18,13 +19,14 @@ export default function DrawingSet(){
   const [file,setFile]=useState(null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
+  const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY);
   const [cuts,setCuts]=useState({A:'',B:''});
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[shown,setShown]=useState('');
   // One entry per set: the options it was drawn with, and its sheets or the reason there are none.
   const [sets,setSets]=useState({});
   const mounted=useRef(true),view=useRef(null),current=useRef({}),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
-  const options=()=>({scale,paper,dimensions,...written({project,office,...details}),
+  const options=()=>({scale,paper,dimensions,...occupancyOptions(occupancy),...written({project,office,...details}),
     sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))]))});
   const badCut=Object.entries(cuts).find(([k,v])=>{
     if(v.trim()==='')return false;
@@ -37,7 +39,7 @@ export default function DrawingSet(){
   const keep=next=>{current.current=next;setSets(next);};
   const release=()=>{Object.values(current.current).forEach(free);current.current={};};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;release();};},[]);
-  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
+  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setOccupancy(EMPTY_OCCUPANCY);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
 
   // The engine draws one model at a time, so the sets are asked for in turn and
   // each one is shown as soon as it arrives.
@@ -105,7 +107,7 @@ export default function DrawingSet(){
   const refused=PLAN_SETS.filter(p=>sets[p.id]?.reason);
   const unknown=manifest?manifest.areas.floors.filter(f=>f.gross_m2===null).map(f=>`en ${f.level}, ${f.notes.join(' y ')}`).join('; ')+'.':'';
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta y superficies, y además una lámina por cada especialidad que el modelo ya traiga.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además una lámina por cada especialidad que el modelo ya traiga.</Typography></Box>
     <div className="compiler set-layout">
       <div className="compiler-form">
         <section><h2>Modelo</h2><Stack spacing={2}>
@@ -135,8 +137,10 @@ export default function DrawingSet(){
             error={badCut?.[0]===k} helperText={`Entre 0 y ${metres(manifest.sections[k].range_m)} m`} onChange={e=>setCuts(c=>({...c,[k]:e.target.value}))}/>)}</div>
         </Stack></section>}
 
+        {manifest&&<OccupancyLoad load={manifest.occupancy} areas={manifest.areas} value={occupancy} onChange={setOccupancy} disabled={!!busy} stale={pending.some(p=>p.id==='arquitectura')}/>}
+
         <div className="compiler-go">
-          {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
+          {!complete&&<Button variant="contained" size="large" disabled={!file||!!busy||!!badCut||badOccupancy(occupancy)} onClick={()=>draw()}>{stale?'Actualizar láminas':drawn.length?'Completar las láminas':'Dibujar los planos'}</Button>}
           {busy?<Typography variant="body2" color="text.secondary" role="status">{busy}</Typography>
             :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
           {complete&&!busy&&<>
@@ -174,7 +178,7 @@ export default function DrawingSet(){
     </div>
 
     <section className="compiler-scope"><Typography component="h2" variant="h6">Qué revisar antes de usar estos planos</Typography>
-      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento, rasantes ni carga de ocupación. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte.</Typography>
+      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento ni rasantes. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte.</Typography>
       <Typography color="text.secondary" sx={{mt:1.5}}>En estructura e instalaciones dibuja y mide lo que alguien ya modeló. No calcula la estructura, no diseña circuitos ni redes, y no agrega nada que falte. Tampoco hace memorias, cuadros de cargas ni diagramas unilineales. Cada especialidad la proyecta y la firma un profesional o instalador autorizado.</Typography></section>
   </Stack>;
 }

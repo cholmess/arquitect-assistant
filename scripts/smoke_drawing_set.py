@@ -47,13 +47,19 @@ def run():
                 if shots:page.screenshot(path=f'{shots}/alcantarillado-{name}.png')
                 page.get_by_role('button',name='A-04 Cortes').click();expect(page.get_by_role('img',name="Corte A-A'; Corte B-B'",exact=False)).to_be_visible()
                 if shots:page.screenshot(path=f'{shots}/cortes-{name}.png')
+                expect(page.get_by_text('5 personas')).to_be_visible()
+                page.get_by_label('Cómo se cuenta').click();page.get_by_role('option',name='Por el uso de cada recinto').click()
+                page.get_by_text('Revisar el uso de cada recinto').click()
+                for room,use in (('101 Estar comedor','exposicion'),('201 Dormitorio 1','oficinas'),('202 Dormitorio 2','oficinas'),('203 Estudio','oficinas')):page.get_by_label('Uso de '+room).select_option(use)
+                if shots:page.screenshot(path=f'{shots}/carga-{name}.png',full_page=True)
+                assert fits()
                 page.get_by_label("Corte B-B'").fill('2');expect(everything).to_have_count(0)
                 page.get_by_role('button',name='Actualizar láminas').click()
                 with page.expect_download(timeout=60000) as event:everything.click(timeout=60000)
                 with zipfile.ZipFile(io.BytesIO(Path(event.value.path()).read_bytes())) as z:
                     assert z.testzip() is None
                     drawn={k:json.loads(z.read(k+'/manifest.json')) for k in ('arquitectura','especialidades')}
-                    assert drawn['arquitectura']['sections']['B']['offset_m']==2 and len(drawn['especialidades']['sheets'])==14
+                    assert drawn['arquitectura']['sections']['B']['offset_m']==2 and drawn['arquitectura']['occupancy']['persons']==18 and len(drawn['especialidades']['sheets'])==14
                     for folder,manifest in drawn.items():
                         assert all(hashlib.sha256(z.read(f'{folder}/{k}')).hexdigest()==v for k,v in manifest['files'].items())
                 with page.expect_download() as event:page.get_by_role('link',name='Sólo el PDF de especialidades').click()

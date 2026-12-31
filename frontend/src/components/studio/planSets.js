@@ -4,7 +4,7 @@ export const PLAN_SETS=[
   {id:'arquitectura',name:'arquitectura',url:'/api/v1/drawing-set/generate',pdf:'juego-completo.pdf',table:'superficies.csv',
     working:'Dibujando la arquitectura. Una casa tarda segundos; un edificio, un par de minutos.',fallback:'No se pudo dibujar la arquitectura.',options:o=>o},
   {id:'especialidades',name:'especialidades',url:'/api/v1/specialty-set/generate',pdf:'especialidades.pdf',table:'cubicacion.csv',
-    working:'Buscando estructura e instalaciones en el modelo.',fallback:'No se pudieron dibujar las especialidades.',options:({sections,dimensions,...shared})=>shared},
+    working:'Buscando estructura e instalaciones en el modelo.',fallback:'No se pudieron dibujar las especialidades.',options:({sections,dimensions,occupancy,...shared})=>shared},
 ];
 export const optionsFor=(set,options)=>JSON.stringify(set.options(options));
 

@@ -24,7 +24,7 @@ function zip(files){
 
 const sheet=(code,title)=>({code,title,drawings:[title],pdf:`pdf/${code}.pdf`,dxf:`dxf/${code}.dxf`,preview:`vista-previa/${code}.svg`});
 const manifest={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],sections:{A:{offset_m:6.2,range_m:9.9},B:{offset_m:7,range_m:11.2}},
-  skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
+  skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},occupancy:{mode:'vivienda',persons:5,pending:[],proposed:{},uses:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
 const special=(code,title,specialty,specialty_title)=>({...sheet(code,title),specialty,specialty_title});
 const specialties={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],omitted_elements:[],omitted_labels:[],absent_specialties:['Gas','Climatización'],unclassified_elements:3,
   sheets:[special('E-01','Fundaciones','estructura','Estructura'),special('E-02','Estructura, cielo de Piso 1','estructura','Estructura'),special('EL-01','Electricidad, Piso 1','electricidad','Electricidad')]};
@@ -79,10 +79,14 @@ test('moving a section redraws the architecture only, and old files are not offe
   expect(screen.queryByRole('button',{name:'Descargar todo'})).toBeNull();
   go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
   expect(calls().slice(2)).toEqual([['drawing-set',{scale:'auto',paper:'auto',dimensions:true,sections:{A:3.5}}]]);
+  // The occupancy load belongs to the architecture alone.
+  fireEvent.change(screen.getByLabelText('Superficie útil de cada vivienda, en m²'),{target:{value:'60'}});
+  go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
+  expect(calls().slice(3)).toEqual([['drawing-set',{scale:'auto',paper:'auto',dimensions:true,occupancy:{mode:'vivienda',units:[60]},sections:{A:3.5}}]]);
   fireEvent.change(screen.getByLabelText('Propietario'),{target:{value:' Ana '}});
   go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
-  expect(calls().slice(3).map(c=>c[0])).toEqual(['drawing-set','specialty-set']);
-  expect(calls()[4][1]).toEqual({scale:'auto',paper:'auto',owner:'Ana'});
+  expect(calls().slice(4).map(c=>c[0])).toEqual(['drawing-set','specialty-set']);
+  expect(calls()[5][1]).toEqual({scale:'auto',paper:'auto',owner:'Ana'});
   page.unmount();expect(live.size).toBe(0);
 });
 
@@ -119,7 +123,7 @@ test('a refused model keeps the form and explains why',async()=>{
 });
 
 test('a floor that cannot be measured is said, not hidden',async()=>{
-  const areas={gross_m2:null,floors:[{level:'Piso 1',gross_m2:null,notes:['el contorno de muros no cierra']}]};
+  const areas={gross_m2:null,floors:[{level:'Piso 1',gross_m2:null,rooms:[],notes:['el contorno de muros no cierra']}]};
   engine(good(pack({...manifest,areas},'juego-completo.pdf','superficies.csv')),onlyArchitecture);
   open();load();go();
   await screen.findByText(/no se pudo calcular: en Piso 1, el contorno de muros no cierra\./);
