@@ -3,6 +3,7 @@ import {Link,useLocation} from 'react-router-dom';
 import {Alert,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography,Box} from '@mui/material';
 import {failure,request} from './studio/engineRequest';
 import {openPackage,save} from './studio/drawingPackage';
+import SiteForm from './SiteForm';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
@@ -16,12 +17,12 @@ export default function DrawingSet(){
   const [file,setFile]=useState(null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
-  const [cuts,setCuts]=useState({A:'',B:''});
+  const [cuts,setCuts]=useState({A:'',B:''}),[lot,setLot]=useState({site:null,error:''}),[models,setModels]=useState(0);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null),[made,setMade]=useState(''),[shown,setShown]=useState(0);
   const mounted=useRef(true),view=useRef(null),current=useRef(null),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
   const options=()=>({scale,paper,dimensions,...written({project,office,...details}),
-    sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))]))});
+    sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))])),...(lot.site?{site:lot.site}:{})});
   const badCut=Object.entries(cuts).find(([k,v])=>{
     if(v.trim()==='')return false;
     const n=Number(v.replace(',','.')),range=result?.manifest.sections[k].range_m;
@@ -30,7 +31,7 @@ export default function DrawingSet(){
   const stale=!!result&&made!==JSON.stringify(options());
   const release=()=>{current.current?.urls.forEach(u=>URL.revokeObjectURL(u));current.current=null;};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;release();};},[]);
-  function choose(next,isExample=false){release();setResult(null);setError('');setCuts({A:'',B:''});setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown(0);}
+  function choose(next,isExample=false){release();setResult(null);setError('');setCuts({A:'',B:''});setLot({site:null,error:''});setModels(n=>n+1);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown(0);}
 
   async function draw(model=file,chosen=options()){
     if(working.current)return;
@@ -100,8 +101,10 @@ export default function DrawingSet(){
             error={badCut?.[0]===k} helperText={`Entre 0 y ${metres(manifest.sections[k].range_m)} m`} onChange={e=>setCuts(c=>({...c,[k]:e.target.value}))}/>)}</div>
         </Stack></section>}
 
+        {manifest?.site_context&&<SiteForm key={models} context={manifest.site_context} example={example} busy={busy} onChange={setLot}/>}
+
         <div className="compiler-go">
-          {(!result||stale)&&<Button variant="contained" size="large" disabled={!file||busy||!!badCut} onClick={()=>draw()}>{result?'Actualizar láminas':'Dibujar juego de planos'}</Button>}
+          {(!result||stale)&&<Button variant="contained" size="large" disabled={!file||busy||!!badCut||!!lot.error} onClick={()=>draw()}>{result?'Actualizar láminas':'Dibujar juego de planos'}</Button>}
           {busy?<Typography variant="body2" color="text.secondary" role="status">Dibujando. Una casa tarda segundos; un edificio, un par de minutos.</Typography>
             :stale?<Typography variant="body2" color="text.secondary">Las láminas en pantalla no incluyen tus últimos cambios.</Typography>:null}
           {result&&!stale&&!busy&&<>
@@ -116,7 +119,7 @@ export default function DrawingSet(){
         {sheet?<>
           <a className="set-sheet" href={sheet.pdfUrl} target="_blank" rel="noreferrer" aria-label={`Abrir ${sheet.code} en PDF`}><img src={sheet.image} alt={`Lámina ${sheet.code}: ${sheet.drawings.join(', ')}`} width={manifest.paper_mm[0]} height={manifest.paper_mm[1]}/></a>
           <div className="set-caption">
-            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{sheet.kind==='areas'?'Escala indicada':`1:${manifest.scale}`} en {manifest.paper}</span>
+            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{['areas','site','rasantes'].includes(sheet.kind)?'Escala indicada':`1:${manifest.scale}`} en {manifest.paper}</span>
             {!stale&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
           </div>
           <div className="set-index" role="group" aria-label="Láminas del juego">{result.sheets.map((s,i)=><button type="button" key={s.code} aria-pressed={i===shown} onClick={()=>setShown(i)}><img src={s.image} alt="" width={manifest.paper_mm[0]} height={manifest.paper_mm[1]}/><span><b>{s.code}</b> {s.title}</span></button>)}</div>
@@ -127,6 +130,6 @@ export default function DrawingSet(){
     </div>
 
     <section className="compiler-scope"><Typography component="h2" variant="h6">Qué revisar antes de usar estos planos</Typography>
-      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo: todavía no incluye terreno, emplazamiento, rasantes ni carga de ocupación. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte. Si el modelo trae estructura o instalaciones, dibújalas en <Link to="/especialidades">Especialidades</Link>.</Typography></section>
+      <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo; todavía no incluye carga de ocupación. El emplazamiento usa los deslindes, niveles y exigencias que tú declaras y la tabla del artículo 2.6.3 de la OGUC para edificación aislada: revísalos con el certificado de informaciones previas, porque el plan regulador puede exigir más. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte. Si el modelo trae estructura o instalaciones, dibújalas en <Link to="/especialidades">Especialidades</Link>.</Typography></section>
   </Stack>;
 }

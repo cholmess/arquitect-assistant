@@ -25,12 +25,13 @@ const sheet=(code,title)=>({code,title,drawings:[title],pdf:`pdf/${code}.pdf`,dx
 const manifest={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],sections:{A:{offset_m:6.2,range_m:9.9},B:{offset_m:7,range_m:11.2}},
   skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
 let live;
-beforeEach(()=>{
+const serve=()=>{
   live=new Set();let n=0;
   URL.createObjectURL=jest.fn(()=>{const u='blob:'+n++;live.add(u);return u;});URL.revokeObjectURL=jest.fn(u=>live.delete(u));
   const data=zip({'manifest.json':JSON.stringify(manifest),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
   global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
-});
+};
+beforeEach(serve);
 const open=()=>render(<MemoryRouter><DrawingSet/></MemoryRouter>);
 const load=()=>fireEvent.change(screen.getByLabelText('Modelo IFC de arquitectura'),{target:{files:[new File(['a'],'mi-casa.ifc')]}});
 const sent=i=>JSON.parse(global.fetch.mock.calls[i][1].body.get('options'));
@@ -76,4 +77,19 @@ test('a floor that cannot be measured is said, not hidden',async()=>{
   global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
   open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
   await screen.findByText(/no se pudo calcular: en Piso 1, el contorno de muros no cierra\./);
+});
+
+test('a declared lot is sent with the set, and an unfinished one holds it back',async()=>{
+  manifest.site_context={angle_deg:0,building:[[[0,0],[10,0],[10,7],[0,7]]],ground_level:0,walls_box:[0,0,10,7],terrain:null};
+  serve();
+  try{
+    open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Agregar terreno'}));
+    fireEvent.change(screen.getByLabelText('Propietario'),{target:{value:'Ana'}});
+    expect(screen.getByRole('button',{name:'Actualizar láminas'}).disabled).toBe(true);
+    [['Ancho (m)','20'],['Fondo (m)','30'],['Retiro izquierdo (m)','4'],['Retiro inferior (m)','7'],['Nivel de suelo natural (m)','0']].forEach(([l,value])=>fireEvent.change(screen.getByLabelText(l),{target:{value}}));
+    fireEvent.click(screen.getByRole('button',{name:'Actualizar láminas'}));
+    await screen.findByRole('button',{name:'Descargar PDF completo'});
+    expect(sent(1).site.lot).toEqual([[-4,-7],[16,-7],[16,23],[-4,23]]);
+  }finally{delete manifest.site_context;}
 });

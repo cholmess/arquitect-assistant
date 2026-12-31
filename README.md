@@ -18,7 +18,7 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
-**Empieza en `/`:** la portada lleva a dibujar el juego de planos desde un IFC (`/juego`) y explica cada herramienta. «Probar con esta casa» carga tres IFC ficticios (`scripts/generate_casa_patio_example.py`) y muestra en pantalla las láminas que genera el motor.
+**Empieza en `/`:** la portada lleva a dibujar el juego de planos desde un IFC (`/juego`) y explica cada herramienta. «Probar con esta casa» carga tres IFC ficticios (`scripts/generate_casa_patio_example.py`) y muestra en pantalla las láminas que genera el motor. En `/juego`, al declarar el terreno se agregan el emplazamiento y las rasantes, medidos en el modelo contra el artículo 2.6.3 de la OGUC y lo que indique el plan regulador; las medidas revisadas en Cabidas se pueden llevar a ese formulario.
 
 **Usa `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». El laboratorio de Cabidas se mantiene separado del flujo documental; permite revisar fuentes y escenarios cuantitativos sin afirmar aprobación urbanística.
 

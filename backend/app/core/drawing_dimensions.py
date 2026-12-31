@@ -268,3 +268,30 @@ def outline(rings, walls, bounds, k, width, sides=(('y', -1), ('x', -1))):
             dims += made
             hidden += lost
     return dims, hidden
+
+
+def upright(angle):
+    """The same line read from below or from the right."""
+    return round(100 - (100 - angle) % 180, 6)
+
+
+def aligned_parts(dim, k, width):
+    """Like parts(), for a dimension between two points at any angle.
+
+    dim: (point, point, direction the line is moved to, distance in paper mm).
+    """
+    (ax, ay), (bx, by), (nx, ny), away = dim
+    size = math.dist((ax, ay), (bx, by))
+    ux, uy = (bx - ax) / size, (by - ay) / size
+    move = lambda p, t: (p[0] + nx * t * k, p[1] + ny * t * k)
+    a, b = move((ax, ay), away), move((bx, by), away)
+    lines = [(a, b)]
+    if away:
+        lines += [(move(p, 1.5), move(p, away + 1.5)) for p in ((ax, ay), (bx, by))]
+    angle = upright(math.degrees(math.atan2(uy, ux)))
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    slash = ((c - s) * TICK * k, (s + c) * TICK * k)
+    ticks = [((x - slash[0], y - slash[1]), (x + slash[0], y + slash[1])) for x, y in (a, b)]
+    off = (TEXT / 2 + .8) * k
+    middle = ((a[0] + b[0]) / 2 - s * off, (a[1] + b[1]) / 2 + c * off)
+    return lines, ticks, figure(size), middle, angle

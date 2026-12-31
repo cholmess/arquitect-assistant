@@ -49,11 +49,20 @@ def run():
                     assert z.testzip() is None and json.loads(z.read('manifest.json'))['sections']['B']['offset_m']==2
                 with page.expect_download() as event:page.get_by_role('button',name='Descargar PDF completo').click()
                 assert Path(event.value.path()).read_bytes().startswith(b'%PDF-')
+                page.get_by_role('button',name='Agregar terreno').click()
+                expect(page.get_by_text('Completa las medidas del terreno.')).to_be_visible();expect(page.get_by_role('button',name='Actualizar láminas')).to_have_count(0)
+                page.get_by_role('button',name='Usar un terreno de ejemplo').click();expect(page.get_by_role('img',name='El edificio en su terreno')).to_be_visible();assert fits()
+                if shots:page.locator('.site-form').screenshot(path=f'{shots}/terreno-{name}.png')
+                page.get_by_role('button',name='Actualizar láminas').click()
+                expect(page.get_by_role('button',name='A-01 Emplazamiento')).to_be_visible(timeout=60000)
+                assert page.get_by_role('group',name='Láminas del juego').get_by_role('button').count()==9
+                page.get_by_role('button',name='A-02 Rasantes y distanciamientos').click();expect(page.get_by_role('img',name='Lámina A-02',exact=False)).to_be_visible()
+                if shots:page.wait_for_timeout(300);page.screenshot(path=f'{shots}/rasantes-{name}.png',full_page=True)
                 page.get_by_label('Modelo IFC de arquitectura').set_input_files({'name':'roto.ifc','mimeType':'application/octet-stream','buffer':b'nada'})
                 page.get_by_role('button',name='Dibujar juego de planos').click();expect(page.get_by_text('no es un IFC STEP completo',exact=False)).to_be_visible(timeout=15000)
                 assert fits() and not errors,errors
                 page.close()
             browser.close()
-        print('PASS: example house, seven sheets and the built area on screen, moved section, exact downloads, refused model explained; desktop and mobile')
+        print('PASS: example house, seven sheets and the built area on screen, moved section, exact downloads, site plan from a declared lot, refused model explained; desktop and mobile')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run()
