@@ -18,7 +18,9 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **[Guía de inicio para coordinadores de proyecto](docs/OPERATOR_START.md):** elige el trabajo, sus fuentes y la salida verificable antes de usar una herramienta.
 
-**Empieza en `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». El laboratorio de Cabidas se mantiene separado del flujo documental; permite revisar fuentes y escenarios cuantitativos sin afirmar aprobación urbanística.
+**Empieza en `/`:** la portada lleva a producir planos desde un IFC (`/produccion`) y explica cada herramienta. «Probar con esta casa» carga tres IFC ficticios (`scripts/generate_casa_patio_example.py`) y muestra en pantalla las láminas que genera el motor.
+
+**Usa `/proyectos`** para crear una cartera, adaptar el checklist, asignar responsables y fechas, archivar/restaurar proyectos y consultar avance documental, Kanban, calendario e informes imprimibles. `/caso-entrega` guía el flujo de cambio → cierre → control externo → revisión humana; incluye una demostración sintética descargable. Las herramientas documentales están disponibles desde «Herramientas». El laboratorio de Cabidas se mantiene separado del flujo documental; permite revisar fuentes y escenarios cuantitativos sin afirmar aprobación urbanística.
 
 **Prueba de oficina desde cero:** [descarga LUMEN 12 (ZIP, ocho archivos ficticios)](frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip) o descárgala desde `/caso-entrega`. Es un ejercicio sin configuraciones, mapeos, vínculos ni resultados preparados; incluye documentos de trabajo ficticios, registro de emisión y una decisión documental expresamente inventada. No usa datos reales ni inicia una sesión, no acredita aprobación profesional, seguridad, productividad o ahorro comercial.
 

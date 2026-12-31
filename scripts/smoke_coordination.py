@@ -203,7 +203,7 @@ def run():
                 model=Path(temp)/name;model.write_bytes(blob);plan_paths.append(str(model))
             navigate_tool(page,'Producción IFC')
             page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths)
-            for name,discipline in [('arq.ifc','arquitectura'),('san.ifc','alcantarillado')]:
+            for name,discipline in [('arq.ifc','Arquitectura'),('san.ifc','Alcantarillado')]:
                 page.get_by_role('combobox',name='Especialidad '+name).click()
                 page.get_by_role('option',name=discipline,exact=True).click()
             page.get_by_role('checkbox',name='Confirmo que los IFC comparten las coordenadas del proyecto y que puedo usar su geometría.').check()
@@ -258,11 +258,12 @@ def run():
             navigate_tool(page,'Producción IFC')
             page.get_by_label('Modelos IFC para planos').set_input_files(plan_paths[0])
             page.get_by_role('combobox',name='Especialidad arq.ifc').click()
-            page.get_by_role('option',name='arquitectura',exact=True).click()
+            page.get_by_role('option',name='Arquitectura',exact=True).click()
             page.get_by_role('checkbox',name='Confirmo que los IFC comparten las coordenadas del proyecto y que puedo usar su geometría.').check()
-            page.get_by_label('Nombre del nivel 1').fill('N1')
+            page.get_by_label('Nombre, nivel 1').fill('N1')
             page.get_by_role('combobox',name='Escala').click()
             page.get_by_role('option',name='1:50',exact=True).click()
+            page.get_by_text('Viñeta y registro de tu oficina (opcional)',exact=True).click()
             page.get_by_label('Contrato documental superpuesto').set_input_files(str(cfile))
             page.get_by_role('button',name='Revisar contrato de superposición').click()
             page.get_by_role('checkbox',name='Confirmo operaciones documentales y sus coordenadas comunes con los IFC.').check(timeout=15000)
