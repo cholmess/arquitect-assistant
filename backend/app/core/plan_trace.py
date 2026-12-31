@@ -29,6 +29,7 @@ NAMES = (
 NOT_A_PLAN = re.compile(r'\b(corte|seccion|elevacion|fachada|cubierta|techumbre|emplazamiento|ubicacion|detalle|escantillon)\b')
 ORDER = ((r'subterraneo|sotano', -1), (r'zocalo', 0), (r'primer|\b1(er|o|°|º)?\s*(piso|nivel)|(piso|nivel)\s*0?1\b|planta baja', 1), (r'segundo|\b2(do|o|°|º)?\s*(piso|nivel)|(piso|nivel)\s*0?2\b|planta alta', 2),
          (r'tercer|\b3(er|o|°|º)?\s*(piso|nivel)|(piso|nivel)\s*0?3\b', 3), (r'cuarto (piso|nivel)|\b4(to|o|°|º)?\s*(piso|nivel)|(piso|nivel)\s*0?4\b', 4), (r'mansarda|altillo', 9))
+HINGE = .1  # how far from the wall face a hinge may be drawn
 
 
 def plain(text):
@@ -186,18 +187,68 @@ def leaf(arcs, p, q, u):
     return {'swing': 'single', 'hinge': single[1], 'side': single[2]} if single else None
 
 
+def doors_along(symbols, tree, band, origin, u, width, t):
+    """Hinged doors that share one gap, when only short pieces of wall are left between them."""
+    n, found = np.array([-u[1], u[0]]), []
+    for j in tree.query(band.buffer(HINGE)):
+        arcs = [a for a in symbols[int(j)]['arcs'] if 70 <= a['sweep'] <= 110]
+        if len(arcs) != 1:
+            continue
+        away = np.subtract(arcs[0]['c'], origin)
+        foot, reach = float(away @ u), float(np.subtract(arcs[0]['mid'], arcs[0]['c']) @ u)
+        lo, hi = sorted((foot, foot + math.copysign(arcs[0]['r'], reach)))
+        if abs(away @ n) > t / 2 + HINGE or lo < -.05 or hi > width + .05 or hi - lo < .5:
+            continue
+        lo, hi = max(lo, 0.), min(hi, width)
+        door = leaf(arcs, (np.asarray(origin) + u * lo).tolist(), (np.asarray(origin) + u * hi).tolist(), u)
+        if door:
+            found.append((lo, hi, door, int(j)))
+    found.sort(key=lambda f: f[:2])
+    edges = [0., *(v for f in found for v in f[:2]), width]
+    return found if found and all(-.01 <= b - a <= .5 for a, b in zip(edges[::2], edges[1::2])) else []
+
+
+def bridge(symbol, walls, openings):
+    """A leaf between the end of a wall and a pier too short to read as one: the wall goes on to the pier."""
+    arcs = [a for a in symbol['arcs'] if 70 <= a['sweep'] <= 110]
+    if len(arcs) != 1:
+        return
+    for i, wall in enumerate(walls):
+        p, q = np.array(wall['a']), np.array(wall['b'])
+        size = math.dist(p, q)
+        u = (q - p) / size
+        away, turn = np.subtract(arcs[0]['c'], p), float(np.subtract(arcs[0]['mid'], arcs[0]['c']) @ u)
+        foot = float(away @ u)
+        lo, hi = sorted((foot, foot + math.copysign(arcs[0]['r'], turn)))
+        if size < .5 or hi - lo < .5 or abs(away @ np.array([-u[1], u[0]])) > wall['t'] / 2 + HINGE:
+            continue
+        if abs(lo - size) < .06:
+            near, far, end = q, p + u * hi, 'b'
+        elif abs(hi) < .06:
+            near, far, end = p, p + u * lo, 'a'
+        else:
+            continue
+        if not any(j != i and wall_union([w]).distance(Point(far)) < .12 for j, w in enumerate(walls)):
+            continue
+        first, last = (near, far) if end == 'b' else (far, near)
+        door = leaf(arcs, first.tolist(), last.tolist(), u)
+        if door:
+            wall[end] = far.tolist()
+            openings.append({'kind': 'door', 'p': ((near + far) / 2).tolist(), 'width': round(math.dist(near, far), 3), 'wall': i, **door})
+            return
+
+
 def match(symbols, tree, band, p, q, u):
     """Best symbol lying in one stretch p-q of a wall band."""
     width = math.dist(p, q)
     best = None
-    for j in tree.query(band):
+    for j in tree.query(band.buffer(HINGE)):  # a leaf may be drawn against the face, not inside the wall
         symbol = symbols[int(j)]
-        inside = symbol['shape'].intersection(band)
-        if inside.is_empty:
-            continue
-        s = shapely.get_coordinates(inside) @ u
-        start = min(np.dot(p, u), np.dot(q, u))
-        covered = (min(s.max(), start + width) - max(s.min(), start)) / width
+        inside, covered = symbol['shape'].intersection(band), 0
+        if not inside.is_empty:
+            s = shapely.get_coordinates(inside) @ u
+            start = min(np.dot(p, u), np.dot(q, u))
+            covered = (min(s.max(), start + width) - max(s.min(), start)) / width
         door = leaf(symbol['arcs'], p, q, u) if symbol['kind'] != 'window' or symbol['arcs'] else None
         score = 2 if door else covered
         if score >= .6 and (best is None or score > best[0]):
@@ -261,6 +312,13 @@ def trace(segments, symbols, lines=()):
                     holes.append({'kind': hit[1], 'p': at((end + a) / 2).tolist(), 'width': round(gap, 3), **hit[2]})
                     end = b
                     continue
+                several = doors_along(symbols, tree, band, at(end), u, gap, t) if .5 <= gap <= 8 and len(symbols) else []
+                if several:
+                    for lo, hi, door, j in several:
+                        used.add(j)
+                        holes.append({'kind': 'door', 'p': at(end + (lo + hi) / 2).tolist(), 'width': round(hi - lo, 3), **door})
+                    end = b
+                    continue
                 if .3 <= gap <= 8 and glazing(lines, lines_tree, band, u, gap, t):
                     holes.append({'kind': 'window', 'p': at((end + a) / 2).tolist(), 'width': round(gap, 3)})
                     end = b
@@ -300,6 +358,7 @@ def trace(segments, symbols, lines=()):
             if .3 <= hi - lo <= 8 and lo > -.05 and hi < size + .05:
                 options.append((bool(extra), hi - lo, i, lo, hi, extra, u, p))
         if not options:
+            bridge(symbol, walls, openings)
             continue
         _, _, i, lo, hi, extra, u, p = max(options, key=lambda o: o[:2])
         taken = any(o['wall'] == i and abs((np.array(o['p']) - p) @ u - (lo + hi) / 2) < (o['width'] + hi - lo) / 2 for o in openings)

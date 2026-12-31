@@ -123,6 +123,22 @@ def test_a_plan_kept_as_one_block_reads_the_same():
     assert_house(read_plan(edited(wrap), {}))
 
 
+def test_doors_drawn_against_the_face_and_two_doors_in_one_gap():
+    # Two parallel faces with one 1.80 m gap; both leaves start on the upper face, .02 m away.
+    faces = [r for a, b in ((0, 2), (3.8, 6)) for r in ([a, 0, b, 0], [a, .1, b, .1])] + [[a, 3, b, 3.] for a, b in ((0, 6),)] + [[0, 3.1, 6, 3.1]]
+
+    def door(hinge, way):
+        arc = {'c': [hinge, .12], 'r': .8, 'sweep': 90., 'mid': [hinge + way * .566, .686]}
+        return {'kind': 'door', 'arcs': [arc], 'shape': plan_trace.LineString([(hinge, .12), (hinge, .92), (hinge + way * .8, .12)])}
+    walls, openings, gaps = plan_trace.trace(faces, [door(2.8, -1), door(3., 1)])
+    assert gaps == [] and [(round(o['p'][0], 3), o['width'], o['swing']) for o in openings] == [(2.4, .8, 'single'), (3.4, .8, 'single')]
+    assert [o['hinge'] for o in openings] == ['b', 'a']
+    # Here the second jamb is only a stub of the cross wall: the wall goes on to it.
+    faces = [[0, 0, 2, 0], [0, .1, 2, .1], [2.8, -2, 2.8, 2], [2.9, -2, 2.9, 2]]
+    walls, openings, _ = plan_trace.trace(faces, [door(2., 1)])
+    assert [(round(o['p'][0], 3), o['width'], o['hinge']) for o in openings] == [(2.4, .8, 'a')]
+
+
 def test_what_is_not_recognised_is_asked_and_sections_are_left_out():
     def change(doc):
         door = next(e for e in doc.modelspace().query('INSERT[name=="PUERTA"]') if abs(e.dxf.xscale - .95) < 1e-6)
