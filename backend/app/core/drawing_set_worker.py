@@ -11,6 +11,7 @@ import re
 import sys
 
 import numpy as np
+from drawing_plan_geometry import FURNITURE, floor_plan, polygons, roof_slopes, stair_paths
 from plan_geometry import cut_triangles, room_polygon
 
 MAX_ELEMENTS = 3500
@@ -18,6 +19,8 @@ MAX_TRIANGLES = 500_000
 MAX_SEGMENTS = 150_000
 MAX_LEVELS = 8
 EXCLUDED = ('IfcOpeningElement', 'IfcVirtualElement', 'IfcGeographicElement', 'IfcReinforcingElement', 'IfcFeatureElementSubtraction')
+# Pipes, ducts and cables belong to the sheets of each speciality.
+SERVICES = ('IfcFlowSegment', 'IfcFlowFitting')
 OPENINGS = ('IfcDoor', 'IfcWindow')
 LEVEL_MARKERS = ('IfcWall', 'IfcColumn', 'IfcCurtainWall', 'IfcSpace')
 
@@ -87,7 +90,11 @@ def parse_svg(svg):
 
 
 def merge_collinear(lines, tolerance=.001):
-    """Join overlapping or touching pieces of the same line; drop duplicates."""
+    """Join pieces of the same line and drop duplicates.
+
+    Each result is (points along one line, in order): the ends and the places
+    where the serializer had split it, which is where its surroundings change.
+    """
     groups = {}
     for a, b in lines:
         dx, dy = b[0] - a[0], b[1] - a[1]
@@ -106,13 +113,23 @@ def merge_collinear(lines, tolerance=.001):
     for (angle, _), pieces in sorted(groups.items()):
         dx, dy = math.cos(angle), math.sin(angle)
         pieces.sort()
-        start, end, offset = pieces[0]
+        _, end, offset = pieces[0]
+        stops = [pieces[0][0], pieces[0][1]]
         for s, e, o in pieces[1:] + [(math.inf, math.inf, 0)]:
             if s <= end + tolerance:
+                stops += [s, e]
                 end = max(end, e)
                 continue
-            out.append(((start * dx - offset * dy, start * dy + offset * dx), (end * dx - offset * dy, end * dy + offset * dx)))
-            start, end, offset = s, e, o
+            stops.sort()
+            kept = [stops[0]]
+            for t in stops[1:]:
+                if t - kept[-1] > .01:
+                    kept.append(t)
+            kept[-1] = max(kept[-1], stops[-1]) if len(kept) > 1 else kept[-1]
+            if len(kept) == 1:
+                kept.append(stops[-1])
+            out.append([(t * dx - offset * dy, t * dy + offset * dx) for t in kept])
+            stops, end, offset = [s, e], e, o
     return out
 
 
@@ -138,11 +155,24 @@ class Surfaces:
     def outline(self):
         return self.shapely.union_all(self.polygons)
 
+    def glass(self):
+        """Visible part of windows and glazed panels."""
+        out = []
+        for kind in ('IfcWindow', 'IfcPlate'):
+            mine = np.array([str(k).startswith(kind) for k in self.kind])
+            for shape in polygons(self.shapely.union_all(self.polygons[mine]).buffer(.002, join_style='mitre').buffer(-.002, join_style='mitre'), .02) if mine.any() else []:
+                near = self.tree.query(shape, predicate='intersects')
+                own = near[mine[near]]
+                front = self.depth[own].max()
+                hidden = near[~mine[near] & (self.depth[near].min(axis=1) > front - .001)]
+                rest = shape.difference(self.shapely.union_all(self.polygons[hidden])) if len(hidden) else shape
+                out += polygons(rest.simplify(.001), .02)
+        return out
+
     def nearest(self, points):
-        """(kind, depth, slope u, slope v) of the visible face at each point."""
-        found = [None] * len(points)
-        if not len(points):
-            return found
+        """Visible face at each point: triangle index (-1 for none), depth and slopes."""
+        size = len(points)
+        face, depth, slope = np.full(size, -1), np.full(size, -np.inf), np.zeros((size, 2))
         pi, ti = self.tree.query(self.shapely.points(points), predicate='intersects')
         d1 = (self.depth[ti, 1] - self.depth[ti, 0]) / self.area[ti]
         d2 = (self.depth[ti, 2] - self.depth[ti, 0]) / self.area[ti]
@@ -150,25 +180,50 @@ class Surfaces:
         gv = d2 * self.e1[ti, 0] - d1 * self.e2[ti, 0]
         rel = points[pi] - self.flat[ti, 0]
         z = self.depth[ti, 0] + gu * rel[:, 0] + gv * rel[:, 1]
-        for i, t, h, a, b in zip(pi, ti, z, gu, gv):
-            if h <= 1e-6 and (found[i] is None or h > found[i][1]):
-                found[i] = (self.kind[t], h, a, b)
-        return found
+        ok = z <= 1e-6
+        pi, ti, z, gu, gv = pi[ok], ti[ok], z[ok], gu[ok], gv[ok]
+        order = np.lexsort((-z, pi))
+        first = order[np.unique(pi[order], return_index=True)[1]]
+        face[pi[first]], depth[pi[first]] = ti[first], z[first]
+        slope[pi[first]] = np.stack([gu[first], gv[first]], axis=1)
+        return face, depth, slope
 
-    def without_seams(self, lines):
-        """Drop edges where two elements of one class meet flush in one plane."""
-        if not lines:
-            return lines
-        a = np.array(lines)
+    def classify(self, chains):
+        """Visible lines as (a, b, strong).
+
+        Edges where two elements of one class meet flush in one plane are model
+        seams and are dropped. An edge is strong when what lies behind it is
+        clearly further away, which gives a drawing its depth.
+        """
+        pieces = [(n, a, b) for n, chain in enumerate(chains) for a, b in zip(chain, chain[1:])]
+        if not pieces:
+            return []
+        a = np.array([[p, q] for _, p, q in pieces])
         d = a[:, 1] - a[:, 0]
         n = np.stack([-d[:, 1], d[:, 0]], axis=1) / np.linalg.norm(d, axis=1)[:, None] * .004
-        flush = np.ones(len(lines), bool)
+        flush, jumps = np.ones(len(pieces), bool), np.zeros(len(pieces), int)
+        soft = np.array([str(k).startswith(FURNITURE) for k in self.kind])
         for t in (.2, .5, .8):  # one shared plane along the whole edge, not at one spot
             middle = a[:, 0] + d * t
-            for i, (p, q) in enumerate(zip(self.nearest(middle + n), self.nearest(middle - n))):
-                flush[i] &= (p is not None and q is not None and p[0] == q[0] and abs(p[1] - q[1]) < .002
-                             and abs(p[2] - q[2]) < .01 and abs(p[3] - q[3]) < .01)
-        return [line for line, skip in zip(lines, flush) if not skip]
+            (f1, z1, s1), (f2, z2, s2) = self.nearest(middle + n), self.nearest(middle - n)
+            both = (f1 >= 0) & (f2 >= 0)
+            same = both & (self.kind[f1] == self.kind[f2])
+            with np.errstate(invalid='ignore'):
+                flush &= same & (np.abs(z1 - z2) < .002) & (np.abs(s1 - s2) < .01).all(axis=1)
+                front = np.where(z1 >= z2, f1, f2)
+                jumps += ((np.abs(z1 - z2) > .3) | (both != ((f1 >= 0) | (f2 >= 0)))) & ~soft[front]
+        out, last = [], None
+        for (chain, p, q), skip, jump in zip(pieces, flush, jumps):
+            if skip:
+                last = None
+                continue
+            strong = bool(jump >= 2)
+            if last == (chain, strong):
+                out[-1] = (out[-1][0], q, strong)
+            else:
+                out.append((p, q, strong))
+            last = (chain, strong)
+        return out
 
 
 def wall_polygons(meshes, z):
@@ -241,6 +296,8 @@ def choose_section(meshes, levels, basis, along, extent):
             boxes.append((kind, p.min(axis=0), p.max(axis=0)))
     other = 1 - along
     lo, hi = extent[0][other], extent[1][other]
+    if walls:  # inside the walls: terraces and eaves reach further than the building
+        lo, hi = min(w.bounds[other] for w in walls), max(w.bounds[2 + other] for w in walls)
     middle, best = (lo + hi) / 2, None
     for position in np.arange(lo + .15 * (hi - lo), hi - .15 * (hi - lo) + 1e-9, max(.05, (hi - lo) / 400)):
         ends = [[extent[0][along] - 1, position], [extent[1][along] + 1, position]]
@@ -320,6 +377,8 @@ def run():
         raise InputError('El archivo no es un IFC STEP completo.')
     model = ifcopenshell.file.from_string(text)
     products = [e for e in model.by_type('IfcElement') if not any(e.is_a(k) for k in EXCLUDED if k != 'IfcGeographicElement' or model.schema != 'IFC2X3')]
+    services = [e for e in products if any(e.is_a(k) for k in SERVICES)]
+    products = [e for e in products if e not in set(services)]
     drawable = [e for e in products if e.Representation]
     omitted = [{'guid': e.GlobalId, 'type': e.is_a(), 'reason': 'sin geometría propia'} for e in products if not e.Representation]
     if len(drawable) > MAX_ELEMENTS:
@@ -479,22 +538,20 @@ def run():
                 polygon = polygon.simplify(.0005)
                 boundary.append(polygon)
                 filled.append({'group': group, 'rings': [[(x, y) for x, y in r.coords] for r in (polygon.exterior, *polygon.interiors)]})
-        lines = merge_collinear(lines)
         surfaces = Surfaces(meshes, plane['origin'], plane['u'], plane['v'], plane['n'])
-        lines = surfaces.without_seams(lines)
-        lines = [((a[0] + du, a[1] + dv), (b[0] + du, b[1] + dv)) for a, b in lines]
+        lines = [((a[0] + du, a[1] + dv), (b[0] + du, b[1] + dv), strong and plane['kind'] != 'plan') for a, b, strong in surfaces.classify(merge_collinear(lines))]
         if boundary:
             # The cut outline is drawn once, by the section itself.
             solid = unary_union(boundary).buffer(.002)
             near = prep(solid)
             kept = []
-            for line in lines:
-                segment = LineString(line)
+            for a, b, strong in lines:
+                segment = LineString((a, b))
                 if near.intersects(segment):
                     rest = segment.difference(solid)
-                    kept += [tuple(g.coords) for g in getattr(rest, 'geoms', [rest]) if g.length > .005]
+                    kept += [(*g.coords, strong) for g in getattr(rest, 'geoms', [rest]) if g.length > .005]
                 else:
-                    kept.append(line)
+                    kept.append((a, b, strong))
             lines = kept
         outline = []
         if plane['kind'] in ('elevation', 'roof'):
@@ -507,18 +564,38 @@ def run():
             raise InputError('El juego supera 150.000 líneas. Exporta el modelo con menos detalle.')
         clean = lambda points: [[round(x, 4), round(y, 4)] for x, y in points]
         view = {'id': plane['id'], 'kind': plane['kind'], 'filled': [{**p, 'rings': [clean(r) for r in p['rings']]} for p in filled],
-                'open': [{**p, 'rings': [clean(r) for r in p['rings']]} for p in open_parts], 'lines': [clean(s) for s in lines],
+                'open': [{**p, 'rings': [clean(r) for r in p['rings']]} for p in open_parts], 'lines': [clean(s[:2]) for s in lines if not s[2]],
+                'edges': [clean(s[:2]) for s in lines if s[2]],
                 'outline': [clean(r) for r in outline], 'cut_elements': elements}
+        turn = np.stack([e1, e2], axis=1)
         if plane['kind'] == 'plan':
             level = plane['level']
             view['level'], view['rooms'] = level, []
-            turn = np.stack([e1, e2], axis=1)
             view['swings'] = [clean(p) for p in door_swings(model, [m for m in meshes if is_type(m['type'], 'IfcDoor')], level['cut'], turn)]
             for room in rooms:
                 if not room['low'] <= level['cut'] <= room['high']:
                     continue
                 segments, _ = cut_triangles(np.column_stack([room['v'] @ turn, room['v'][:, 2]]).tolist(), room['f'].tolist(), level['cut'])
                 view['rooms'].append({'guid': room['guid'], 'step_id': room['step'], 'name': room['name'], 'label': room['label'], 'polygon': room_polygon(segments)})
+            for room in view['rooms']:
+                shape = Polygon(room['polygon']) if room['polygon'] else None
+                room['shape'] = shape if shape is not None and shape.is_valid and shape.area > .05 else None
+                room['area_m2'] = room['shape'].area if room['shape'] is not None else None
+            walls = unary_union([Polygon(p['rings'][0], p['rings'][1:]) for p in filled if p['group'] == 'muros'])
+            following = next((l['z'] for l in marks if l['z'] > level['cut']), None)
+            floor, found = floor_plan(level, walls, meshes, view['rooms'], turn, following, level is levels[0])
+            if floor['rooms_from_walls']:
+                view['rooms'] = [{**r, 'step_id': None, 'polygon': clean(r['polygon'])} for r in found]
+            for room in view['rooms']:
+                room.pop('shape', None)
+            for key in ('contour', 'voids', 'patios', 'open_covered'):
+                floor[key] = [[clean(r.coords) for r in (p.exterior, *p.interiors)] for p in floor[key]]
+            view['floor'] = floor
+            view['stairs'] = [{**s, 'path': clean(s['path'])} for s in stair_paths(level, meshes, turn)]
+        if plane['kind'] == 'roof':
+            view['slopes'] = roof_slopes(meshes, turn)
+        if plane['kind'] == 'elevation':
+            view['glass'] = [[clean([(x + du, y + dv) for x, y in r.coords]) for r in (p.exterior, *p.interiors)] for p in surfaces.glass()]
         if plane['kind'] == 'section':
             view['mark'] = plane['mark']
         if plane['kind'] == 'elevation':
@@ -529,7 +606,7 @@ def run():
     name = next((n.strip() for n in (getattr(project, 'LongName', None), getattr(project, 'Name', None), getattr(building, 'Name', None)) if n and n.strip()), 'Proyecto')
     return {'schema': model.schema, 'project': name[:80], 'levels': levels, 'storeys': marks, 'skipped_levels': skipped, 'sections': cuts, 'angle_deg': angle,
             'extent': [*map(float, extent[0]), *map(float, extent[1])], 'height': [low, high], 'true_north': true_north(model), 'views': views,
-            'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
+            'services': len(services), 'elements': len(drawable), 'triangles': triangles, 'omitted': omitted}
 
 
 if __name__ == '__main__':

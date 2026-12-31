@@ -23,12 +23,12 @@ function zip(files){
 
 const sheet=(code,title)=>({code,title,drawings:[title],pdf:`pdf/${code}.pdf`,dxf:`dxf/${code}.dxf`,preview:`vista-previa/${code}.svg`});
 const manifest={project:'Casa',scale:50,paper:'A2',paper_mm:[594,420],sections:{A:{offset_m:6.2,range_m:9.9},B:{offset_m:7,range_m:11.2}},
-  skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
+  skipped_levels:[{level:'Cubierta',reason:'sin recintos'}],omitted_elements:[],omitted_services:0,areas:{gross_m2:149.76,floors:[]},omitted_labels:[],sheets:[sheet('A-01','Planta Primer piso'),sheet('A-02','Cortes')]};
 let live;
 beforeEach(()=>{
   live=new Set();let n=0;
   URL.createObjectURL=jest.fn(()=>{const u='blob:'+n++;live.add(u);return u;});URL.revokeObjectURL=jest.fn(u=>live.delete(u));
-  const data=zip({'manifest.json':JSON.stringify(manifest),'juego-completo.pdf':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
+  const data=zip({'manifest.json':JSON.stringify(manifest),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
   global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
 });
 const open=()=>render(<MemoryRouter><DrawingSet/></MemoryRouter>);
@@ -41,8 +41,10 @@ test('one file gives every sheet on screen, and moving a section redraws the set
   load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
   await screen.findByRole('img',{name:'Lámina A-01: Planta Primer piso'});
   expect(global.fetch.mock.calls[0][0]).toBe('/api/v1/drawing-set/generate');
-  expect(sent(0)).toEqual({scale:'auto',paper:'auto',sections:{}});
+  expect(sent(0)).toEqual({scale:'auto',paper:'auto',dimensions:true,sections:{}});
   expect(screen.getByText(/nivel «Cubierta» \(sin recintos\)/)).toBeTruthy();
+  expect(screen.getByText('149,76 m²')).toBeTruthy();
+  expect(screen.getByRole('link',{name:'Descargar cuadro en CSV'}).download).toBe('superficies.csv');
   fireEvent.click(screen.getByRole('button',{name:'A-02 Cortes'}));
   expect(screen.getByRole('img',{name:'Lámina A-02: Cortes'})).toBeTruthy();
   const cut=screen.getByLabelText("Corte A-A'");
@@ -51,10 +53,12 @@ test('one file gives every sheet on screen, and moving a section redraws the set
   fireEvent.change(cut,{target:{value:'3,5'}});
   // Files that lack the last change are not offered.
   expect(screen.queryByRole('button',{name:'Descargar PDF completo'})).toBeNull();
+  fireEvent.click(screen.getByLabelText('Con cotas'));
+  fireEvent.change(screen.getByLabelText('Propietario'),{target:{value:' Ana '}});
   fireEvent.click(screen.getByRole('button',{name:'Actualizar láminas'}));
   await screen.findByRole('button',{name:'Descargar PDF completo'});
-  expect(sent(1).sections).toEqual({A:3.5});
-  expect(live.size).toBe(8);
+  expect(sent(1)).toEqual({scale:'auto',paper:'auto',dimensions:false,owner:'Ana',sections:{A:3.5}});
+  expect(live.size).toBe(9);
   page.unmount();expect(live.size).toBe(0);
 });
 
@@ -64,4 +68,12 @@ test('a refused model keeps the form and explains why',async()=>{
   await screen.findByText('El modelo no declara niveles.');
   await waitFor(()=>expect(screen.getByRole('button',{name:'Dibujar juego de planos'}).disabled).toBe(false));
   expect(screen.getByText('mi-casa.ifc')).toBeTruthy();
+});
+
+test('a floor that cannot be measured is said, not hidden',async()=>{
+  const areas={gross_m2:null,floors:[{level:'Piso 1',gross_m2:null,notes:['el contorno de muros no cierra']}]};
+  const data=zip({'manifest.json':JSON.stringify({...manifest,areas}),'juego-completo.pdf':'x','superficies.csv':'x',...Object.fromEntries(manifest.sheets.flatMap(s=>[s.pdf,s.dxf,s.preview].map(k=>[k,'x'])))});
+  global.fetch=jest.fn(async()=>({ok:true,blob:async()=>({arrayBuffer:async()=>data})}));
+  open();load();fireEvent.click(screen.getByRole('button',{name:'Dibujar juego de planos'}));
+  await screen.findByText(/no se pudo calcular: en Piso 1, el contorno de muros no cierra\./);
 });

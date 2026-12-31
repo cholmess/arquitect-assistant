@@ -1,4 +1,5 @@
 """The whole architecture set, from one IFC, checked against known dimensions."""
+import csv
 import io
 import json
 import math
@@ -14,6 +15,8 @@ import ifcopenshell
 import pytest
 from shapely.geometry import Polygon
 
+from app.core.drawing_areas import schedule
+from app.core.drawing_dimensions import chain, sidestep
 from app.core.drawing_set import compile_set, extract, validate_options
 from main import app
 
@@ -57,7 +60,7 @@ def millimetres(model):
 
 
 def length(view):
-    return sum(math.dist(a, b) for a, b in view['lines'])
+    return sum(math.dist(a, b) for line in view['lines'] + view['edges'] for a, b in zip(line, line[1:]))
 
 
 def cut_area(view):
@@ -95,6 +98,111 @@ def test_rotation_position_and_units_do_not_change_the_drawing(house, change):
     for a, b in zip(house['views'], other['views']):
         assert length(b) == pytest.approx(length(a), rel=.02), a['id']
         assert cut_area(b) == pytest.approx(cut_area(a), rel=.001), a['id']
+    assert schedule(other) == schedule(house)
+
+
+def courtyard_house(roofed_patio=False):
+    """Two floors of 12 x 10 m round a 3 x 3 m patio, a 2 x 2 m void, a roofed terrace and a pipe."""
+    m = runpy.run_path(str(SCRIPT))['Model']()
+    ground, upper, roof = m.storey('Piso 1', 0), m.storey('Piso 2', 3), m.storey('Cubierta', 6)
+    def slab(z, storey, holes, front=0.):
+        item = m.box('IfcSlab', 'Losa', 0, front, 12, 10, z - .2, z, storey)
+        for x0, y0, x1, y1 in holes:
+            cut = m.box('IfcOpeningElement', 'Vano', x0, y0, x1, y1, z - .3, z + .1, None)
+            m.f.createIfcRelVoidsElement(m.guid(), None, None, None, item, cut)
+    patio, void = (4, 4, 7, 7), (9, 1, 11, 3)
+    slab(0, ground, [patio])
+    slab(3, upper, [patio, void], front=-2.)
+    slab(6, roof, [] if roofed_patio else [patio])
+    for z, storey in ((0, ground), (3, upper)):
+        for x0, y0, x1, y1 in ((0, 0, 12, .2), (0, 9.8, 12, 10), (0, .2, .2, 9.8), (11.8, .2, 12, 9.8),
+                               (3.8, 3.8, 7.2, 4), (3.8, 7, 7.2, 7.2), (3.8, 4, 4, 7), (7, 4, 7.2, 7)):
+            m.wall('Muro', x0, y0, x1, y1, z, z + 2.8, storey)
+    m.box('IfcFlowSegment', 'Tubería', 1, 1, 1.1, 9, .5, 2, ground)
+    return m.text()
+
+
+def test_built_area_discounts_patio_and_void_and_reports_the_roofed_terrace():
+    model = extract(courtyard_house(), AUTO)
+    first, second = schedule(model)['floors']
+    assert (first['gross_m2'], first['patios_m2'], first['voids_m2']) == (111, 9, 0)
+    assert (second['gross_m2'], second['patios_m2'], second['voids_m2']) == (107, 9, 4)
+    assert first['open_covered_m2'] == pytest.approx(24, abs=.05) and second['open_covered_m2'] == 0
+    assert schedule(model)['gross_m2'] == 218
+    assert [r['m2'] for r in first['rooms']] == [pytest.approx(11.6 * 9.6 - 3.4 * 3.4, abs=.05)]
+    assert all(.2 < cut['position'] < 9.8 for cut in model['sections'].values())  # not along the terrace
+    assert model['services'] == 1 and not any(e['type'] == 'IfcFlowSegment' for v in model['views'] for e in v.get('cut_elements', []))
+
+
+def test_roofed_patio_is_a_void_above_and_floor_below():
+    first, second = schedule(extract(courtyard_house(roofed_patio=True), AUTO))['floors']
+    assert (first['patios_m2'], first['gross_m2']) == (0, 120)
+    assert (second['voids_m2'], second['gross_m2']) == (13, 107)
+
+
+def test_areas_match_the_known_house_and_the_csv(house, package):
+    areas = json.loads(package.read('manifest.json'))['areas']
+    assert areas == schedule(house)
+    assert [f['gross_m2'] for f in areas['floors']] == [74.88, 74.88] and areas['gross_m2'] == 149.76
+    assert {r['name']: r['m2'] for r in areas['floors'][0]['rooms']} == {'Estar comedor': 40.8, 'Cocina': 8.12, 'Baño y lavadero': 10.64}
+    rows = list(csv.reader(io.StringIO(package.read('superficies.csv').decode('utf-8-sig')), delimiter=';'))
+    assert rows[0] == ['Piso', 'Número', 'Recinto', 'Superficie m²'] and rows[-1][-1] == '149,76'
+    assert ['Primer piso', '101', 'Estar comedor', '40,80'] in rows
+
+
+def test_rooms_come_from_the_walls_when_the_model_has_none():
+    def strip(model):
+        for space in model.by_type('IfcSpace'):
+            model.remove(space)
+    areas = schedule(extract(variant(strip), AUTO))
+    assert areas['gross_m2'] == 149.76 and areas['floors'][0]['rooms_from_walls']
+
+
+def measurements(package, name):
+    doc = ezdxf.read(io.StringIO(package.read(name).decode()))
+    found = {'x': {}, 'y': {}}
+    for dim in doc.modelspace().query('DIMENSION'):
+        axis = 'x' if dim.dxf.angle % 180 == 0 else 'y'
+        base = round(dim.dxf.defpoint[1 if axis == 'x' else 0], 3)
+        found[axis].setdefault(base, []).append(round(dim.get_measurement(), 3))
+    return found
+
+
+def test_dimension_chains_add_up_to_the_building(package):
+    plan = measurements(package, 'dxf/A-01-planta-primer-piso.dxf')
+    for axis, total in (('x', 10.4), ('y', 7.2)):
+        full = [v for v in plan[axis].values() if sum(v) == pytest.approx(total, abs=.002)]
+        assert [total] in full and any(len(v) > 1 for v in full), axis
+    south = min(plan['x'].items(), key=lambda row: (-len(row[1]), row[0]))[1]
+    assert south == pytest.approx([1.2, 3, .3, 1.4, .65, .95, .8, 1.4, .7], abs=.002)
+    inside = [v for axis in plan.values() for row in axis.values() for v in row]
+    for clear in (7.1, 6.8, 2.8, 2.9, 3.8):  # living, kitchen and bathroom between walls
+        assert any(v == pytest.approx(clear, abs=.002) for v in inside), clear
+    heights = [v for row in measurements(package, 'dxf/A-04-cortes.dxf')['y'].values() for v in row]
+    assert any(v == pytest.approx(2.5, abs=.002) for v in heights) and any(v == pytest.approx(2.7, abs=.002) for v in heights)
+
+
+def test_tight_figures_step_out_and_section_lines_are_avoided():
+    width = lambda text, size: 4
+    row, hidden = chain('x', [0, .1, 3], 1, {'*': 0}, 1, .05, width)
+    assert not hidden and row[0]['text'][1] > 1 and row[1]['text'] is None
+    moved = sidestep([{'axis': 'x', 'a': 0, 'b': 4, 'at': 1, 'starts': None, 'text': None}], {'x': 2, 'y': 0}, .05, width)
+    assert abs(moved[0]['text'][0] - 2) >= .149
+
+
+def test_title_block_and_plain_drawings():
+    options = {'dimensions': False, 'address': 'Calle Ficticia 100', 'owner': 'Propietaria Ejemplo', 'architect': 'Arquitecta Ejemplo'}
+    files = zipfile.ZipFile(io.BytesIO(compile_set('casa.ifc', HOUSE, options)))
+    with fitz.open(stream=files.read('juego-completo.pdf')) as pdf:
+        assert all(value in page.get_text() for page in pdf for value in list(options.values())[1:])
+    doc = ezdxf.read(io.StringIO(files.read('dxf/A-01-planta-primer-piso.dxf').decode()))
+    assert not doc.modelspace().query('DIMENSION')
+
+
+def test_tones_stay_pale_in_the_dxf(package):
+    doc = ezdxf.read(io.StringIO(package.read('dxf/A-05-elevaciones.dxf').decode()))
+    glass = doc.modelspace().query('HATCH[layer=="A-VIDRIO"]')
+    assert glass and all(h.dxf.color == 256 for h in glass) and min(doc.layers.get('A-VIDRIO').rgb) > 200
 
 
 def test_package_holds_editable_and_printable_sheets(package):
@@ -102,7 +210,8 @@ def test_package_holds_editable_and_printable_sheets(package):
     assert manifest['scale'] == 50 and manifest['paper'] == 'A2'
     assert [t for s in manifest['sheets'] for t in s['drawings']] == [
         'Planta Primer piso', 'Planta Segundo piso', 'Planta de cubierta', "Corte A-A'", "Corte B-B'",
-        'Elevación sur', 'Elevación oriente', 'Elevación norte', 'Elevación poniente']
+        'Elevación sur', 'Elevación oriente', 'Elevación norte', 'Elevación poniente',
+        'Cuadro de superficies', 'Esquema Primer piso', 'Esquema Segundo piso']
     assert set(package.namelist()) == {*manifest['files'], 'manifest.json'}
     with fitz.open(stream=package.read('juego-completo.pdf')) as whole:
         assert len(whole) == len(manifest['sheets'])
@@ -136,7 +245,7 @@ def test_section_moves_where_asked_and_automatic_one_crosses_the_stair(house):
 
 @pytest.mark.parametrize('blob,options,message', [
     (b'hola', {}, 'IFC STEP'), (b'', {}, 'vacío'), (HOUSE, {'sections': {'A': 500}}, 'El corte A debe quedar'), (HOUSE, {'scale': 20, 'paper': 'A3'}, 'no cabe'),
-    (HOUSE, {'scale': 33}, 'Escala'), (HOUSE, {'otro': 1}, 'Opciones'), (HOUSE, {'cut_height_m': True}, 'altura de corte'), (HOUSE, [], 'Opciones')])
+    (HOUSE, {'scale': 33}, 'Escala'), (HOUSE, {'otro': 1}, 'Opciones'), (HOUSE, {'dimensions': 1}, 'Opciones'), (HOUSE, {'owner': 'x' * 81}, '80 caracteres'), (HOUSE, {'cut_height_m': True}, 'altura de corte'), (HOUSE, [], 'Opciones')])
 def test_problems_are_explained(blob, options, message):
     with pytest.raises(ValueError, match=message):
         compile_set('x.ifc', blob, options)
