@@ -18,10 +18,10 @@ export default function ExampleProjectOnboarding({workspace,today,onCommit,disab
   finally{running.current=false;setBusy(false);}
  }
  return <Box component="section" className="studio-onboarding" aria-label="Prueba con una entrega ficticia">
-  <Box><Typography className="studio-kicker">MUESTRA / 01</Typography><Typography component="h3">Prueba con una entrega ficticia</Typography>
+  <Box><Typography component="h3">Prueba con una entrega ficticia</Typography>
    <Typography color="text.secondary" variant="body2">{compact?"Actualiza registros y verifica títulos de planos. Sin proyecto ni datos propios en el flujo guiado.":"Usa un ejemplo de planos sanitarios, equipos, presupuesto y especificaciones técnicas. No es un proyecto real ni un permiso."}</Typography></Box>
   <Stack spacing={compact?.35:.7}>
-   <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.5} alignItems="center"><Button component={Link} to="/caso-entrega" variant="outlined">Probar flujo guiado <span aria-hidden="true">↗</span></Button>
+   <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.5} alignItems="center"><Button component={Link} to="/caso-entrega" variant="outlined">Probar flujo guiado</Button>
    <Button variant="text" disabled={disabled||busy||!available} onClick={create}>{busy?'Preparando ejemplo…':'Crear proyecto de ejemplo'}</Button></Stack>
    <FormControlLabel control={<Checkbox size="small" checked={evidence} disabled={disabled||busy||!available} onChange={e=>setEvidence(e.target.checked)}/>} label="Adjuntar también los seis archivos sintéticos incluidos (hash de bytes)"/>
    {evidence&&<Alert severity="info">Sólo se registrará evidencia recibida, sin revisar. No se guardan los bytes, no se confirma aplicabilidad y no se aprueba ni presenta ningún documento.</Alert>}

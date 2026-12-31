@@ -23,7 +23,7 @@ export default function AnchorRevision(){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Reemisión por revisión de geometría</Typography><Typography color="text.secondary">Utiliza reissue-recipe.json del paquete de anclajes o cuadro (sin filas pendientes), la fuente original y la nueva versión para volver a proponer las mismas decisiones documentales.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Reemisión por revisión de geometría</Typography><Typography color="text.secondary">Utiliza reissue-recipe.json del paquete de anclajes o cuadro (sin filas pendientes), la fuente original y la nueva versión para volver a proponer las mismas decisiones documentales.</Typography></Box>
     <Alert severity="warning">Conserva el paquete anterior. El delta IFC compara el contenido documental extraído, no todo el contenido del modelo. Los recintos nuevos no reciben reglas automáticamente; faltantes y posiciones bloqueadas detienen la emisión. Revisa todos los cambios. No es aprobación profesional.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" disabled={busy}>Receta del paquete anterior<input hidden type="file" accept=".json" aria-label="Receta de reemisión anterior" onChange={e=>loadRecipe(e.target.files[0])}/></Button>

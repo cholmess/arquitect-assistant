@@ -25,7 +25,7 @@ export default function ProjectReissue(){
   }
   const review=result?.review;
   return <Stack spacing={3}>
-    <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline" sx={{letterSpacing:2}}>Espacio de producción documental</Typography><Typography variant="h4" gutterBottom>Actualiza un proyecto sin repetir el trabajo</Typography><Typography sx={{color:'#c7d8e9',maxWidth:720}}>Parte de las decisiones documentales de una emisión IFC anterior. Detecta cambios, reaplica reglas aprobadas previamente como propuestas y reúne el paquete documental del alcance declarado, con evidencia por lámina y revisión profesional pendiente.</Typography></Box>
+    <Box className="tool-head"><Typography variant="overline" sx={{letterSpacing:2}}>Espacio de producción documental</Typography><Typography component="h1" variant="h4" gutterBottom>Actualiza un proyecto sin repetir el trabajo</Typography><Typography color="text.secondary">Parte de las decisiones documentales de una emisión IFC anterior. Detecta cambios, reaplica reglas aprobadas previamente como propuestas y reúne el paquete documental del alcance declarado, con evidencia por lámina y revisión profesional pendiente.</Typography></Box>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Abre la emisión anterior</Typography>
       <Typography color="text.secondary">Carga el ZIP de producción por anclajes, cuadro resuelto o una emisión completa ya ensamblada. No necesitas extraer archivos JSON ni crear un delta manual.</Typography>

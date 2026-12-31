@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, {useEffect, useRef} from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import { CssBaseline, Container, Box } from '@mui/material';
 import Upload, {CabidasUnavailable} from './components/Upload';
@@ -32,51 +32,66 @@ import {ProjectReporting,PortfolioReporting} from './components/DossierReporting
 import WorkspaceNavigation from './components/WorkspaceNavigation';
 import ReleaseCase from './components/ReleaseCase';
 import {ReleaseSessionProvider,ReleaseSessionTool} from './components/ReleaseSession';
+import StudioHome from './components/studio/StudioHome';
 import PlusFeasibility from './components/PlusFeasibility';
 import {plusEnabled} from './components/plusProjectDraft';
 import './App.css';
 
-// Studio palette: paper, graphite, one working accent, one warning accent.
-// Theme is deliberately local and self-contained; no external fonts or assets.
+// White paper, ink, one blue (the colour of installations on our sheets). Red is
+// kept for errors and blockers. The font ships with the app; nothing is remote.
+const INK='#1b1d1f',MUTED='#5f6568',LINE='#d9dcdd',CANVAS='#f3f5f5',BLUE='#1f3fbf',RED='#b3261e';
 const theme = createTheme({
   palette:{
-    primary:{main:'#242924',contrastText:'#ffffff'},
-    secondary:{main:'#52664c',contrastText:'#ffffff'},
-    error:{main:'#a83e32',contrastText:'#ffffff'},
-    warning:{main:'#8a5e2a',contrastText:'#ffffff'},
-    info:{main:'#52664c',contrastText:'#ffffff'},
-    success:{main:'#496147',contrastText:'#ffffff'},
-    text:{primary:'#242924',secondary:'#62665e'},
-    divider:'#d8d9d1',background:{default:'#f6f5f0',paper:'#fffefb'},
+    primary:{main:INK,contrastText:'#ffffff'},
+    secondary:{main:BLUE,contrastText:'#ffffff'},
+    error:{main:RED,contrastText:'#ffffff'},
+    warning:{main:'#8a5200',contrastText:'#ffffff'},
+    info:{main:BLUE,contrastText:'#ffffff'},
+    success:{main:'#23683c',contrastText:'#ffffff'},
+    text:{primary:INK,secondary:MUTED},
+    divider:LINE,background:{default:'#ffffff',paper:'#ffffff'},
   },
-  shape:{borderRadius:2},
+  shape:{borderRadius:3},
   typography:{
-    fontFamily:'"Space Grotesk", "Helvetica Neue", Arial, sans-serif',
+    fontFamily:'"Hanken Grotesk", "Helvetica Neue", Arial, sans-serif',
     fontSize:14,
-    h1:{fontWeight:500,letterSpacing:'-.035em'},
-    h4:{fontWeight:600,letterSpacing:'-.035em',lineHeight:1.12},
-    h5:{fontWeight:600,letterSpacing:'-.02em'},
-    h6:{fontWeight:600,letterSpacing:'-.015em'},
-    subtitle1:{fontWeight:600},subtitle2:{fontWeight:600},
-    overline:{fontFamily:'"DM Mono", monospace',lineHeight:1.5,fontSize:'.69rem',letterSpacing:'.075em'},
-    caption:{fontSize:'.75rem',lineHeight:1.45},
-    button:{textTransform:'none',fontWeight:600,letterSpacing:'0'},
+    h1:{fontWeight:400,letterSpacing:'-.035em'},
+    h4:{fontWeight:400,letterSpacing:'-.028em',lineHeight:1.06,fontSize:'clamp(2.1rem, 3.6vw, 3.1rem)',maxWidth:'22ch',textWrap:'balance'},
+    h5:{fontWeight:500,letterSpacing:'-.018em'},
+    h6:{fontWeight:500,letterSpacing:'-.012em',fontSize:'1.2rem',lineHeight:1.3},
+    subtitle1:{fontWeight:500},subtitle2:{fontWeight:600},
+    overline:{textTransform:'none',letterSpacing:0,lineHeight:1.5,fontSize:'.85rem'},
+    caption:{fontSize:'.8rem',lineHeight:1.45},
+    button:{textTransform:'none',fontWeight:500,letterSpacing:'0'},
   },
   components:{
-    MuiButton:{defaultProps:{disableElevation:true},styleOverrides:{root:{borderRadius:2,minHeight:36,textTransform:'none',padding:'7px 13px',lineHeight:1.3},outlined:{borderColor:'#b9bfb2'},contained:{boxShadow:'none'},sizeSmall:{minHeight:32,padding:'5px 9px'}}},
-    MuiPaper:{defaultProps:{elevation:0},styleOverrides:{root:{backgroundImage:'none',borderRadius:2},outlined:{borderColor:'#d8d9d1'}}},
-    MuiCard:{defaultProps:{elevation:0},styleOverrides:{root:{border:'1px solid #d8d9d1',borderRadius:2}}},
-    MuiChip:{styleOverrides:{root:{borderRadius:2,fontWeight:500,height:26},sizeSmall:{height:23,fontSize:'.72rem'},filledInfo:{backgroundColor:'#e8ede3',color:'#39503b'},filledWarning:{backgroundColor:'#f3e9d9',color:'#6a461b'},filledError:{backgroundColor:'#f5e1db',color:'#853429'},filledSuccess:{backgroundColor:'#e5ebe0',color:'#3b5238'},filledDefault:{backgroundColor:'#eeeee7',color:'#50554e'}}},
-    MuiAlert:{styleOverrides:{root:{borderRadius:2,boxShadow:'none',padding:'7px 12px',border:'1px solid currentColor',borderColor:'var(--studio-line)'},standardInfo:{backgroundColor:'#edf0e8',color:'#394c35'},standardWarning:{backgroundColor:'#f5eee3',color:'#705025'},standardError:{backgroundColor:'#f7e8e3',color:'#84352a'},standardSuccess:{backgroundColor:'#edf0e8',color:'#394c35'}}},
-    MuiLinearProgress:{styleOverrides:{root:{borderRadius:0,height:3,backgroundColor:'#dfdfd5'}}},
-    MuiTableCell:{styleOverrides:{head:{fontFamily:'"DM Mono", monospace',fontSize:'.7rem',fontWeight:500,color:'#62665e',letterSpacing:'.025em'},root:{borderBottom:'1px solid #e3e3da'}}},
-    MuiAccordion:{styleOverrides:{root:{borderRadius:2,boxShadow:'none',backgroundImage:'none'}}},
-    MuiOutlinedInput:{styleOverrides:{root:{borderRadius:2,backgroundColor:'#fffefb'}}},
-    MuiDialog:{styleOverrides:{paper:{borderRadius:2,backgroundImage:'none'}}},
+    MuiButton:{defaultProps:{disableElevation:true},styleOverrides:{root:{borderRadius:3,minHeight:40,textTransform:'none',padding:'8px 16px',lineHeight:1.3},text:{textDecoration:'underline',textDecorationColor:'#b9bfc1',textDecorationThickness:'1px',textUnderlineOffset:'5px',paddingLeft:4,paddingRight:4,'&:hover':{backgroundColor:'transparent',textDecoration:'underline',textDecorationColor:'currentColor'},'&.Mui-disabled':{textDecoration:'none'}},textSizeSmall:{paddingLeft:4,paddingRight:4},outlined:{borderColor:'#aab0b2'},contained:{boxShadow:'none'},sizeSmall:{minHeight:36,padding:'6px 12px'},sizeLarge:{minHeight:48,padding:'11px 22px',fontSize:'1rem'}}},
+    MuiPaper:{defaultProps:{elevation:0},styleOverrides:{root:{backgroundImage:'none',borderRadius:3},outlined:{borderColor:LINE}}},
+    MuiCard:{defaultProps:{elevation:0},styleOverrides:{root:{border:'1px solid '+LINE,borderRadius:3}}},
+    MuiChip:{styleOverrides:{root:{borderRadius:3,fontWeight:500,height:26},sizeSmall:{height:24,fontSize:'.8rem'},filledInfo:{backgroundColor:'#e9edfa',color:'#1a349c'},filledWarning:{backgroundColor:'#f7eedd',color:'#6e4200'},filledError:{backgroundColor:'#fbe9e7',color:'#8f1d16'},filledSuccess:{backgroundColor:'#e6f1e9',color:'#1c5330'},filledDefault:{backgroundColor:CANVAS,color:'#4b5154'}}},
+    // Standing notes are quiet; only something that went wrong is tinted red.
+    MuiAlert:{styleOverrides:{root:{borderRadius:3,boxShadow:'none',padding:'8px 14px',border:0,maxWidth:'100ch'},icon:{opacity:1,marginRight:10},standardInfo:{backgroundColor:CANVAS,color:INK,'& .MuiAlert-icon':{color:BLUE}},standardWarning:{backgroundColor:CANVAS,color:INK,'& .MuiAlert-icon':{color:'#8a5200'}},standardError:{backgroundColor:'#fbe9e7',color:'#7d1a14'},standardSuccess:{backgroundColor:'#e6f1e9',color:'#1c5330'}}},
+    MuiLinearProgress:{styleOverrides:{root:{borderRadius:0,height:3,backgroundColor:'#e3e6e7'}}},
+    MuiTableCell:{styleOverrides:{head:{fontSize:'.8rem',fontWeight:600,color:MUTED},root:{borderBottom:'1px solid '+LINE,fontVariantNumeric:'tabular-nums'}}},
+    MuiAccordion:{styleOverrides:{root:{borderRadius:3,boxShadow:'none',backgroundImage:'none'}}},
+    MuiOutlinedInput:{styleOverrides:{root:{borderRadius:3,backgroundColor:'#ffffff'},notchedOutline:{borderColor:'#aab0b2'}}},
+    MuiFormControlLabel:{styleOverrides:{label:{lineHeight:1.4,fontSize:'.95rem'}}},
+    MuiDialog:{styleOverrides:{paper:{borderRadius:4,backgroundImage:'none'}}},
     MuiTabs:{styleOverrides:{indicator:{height:2}}},
     MuiTab:{styleOverrides:{root:{textTransform:'none'}}},
   },
 });
+
+// Tools are long pages; following a link must start at the top of the next one.
+function ScrollToTop() {
+  const {pathname,hash}=useLocation(),kind=useNavigationType(),first=useRef(true);
+  useEffect(()=>{
+    if(first.current){first.current=false;return;}
+    // Back and forward keep the position that the browser restores.
+    if(!hash&&kind!=='POP')document.documentElement.scrollTop=0;
+  },[pathname,hash,kind]);
+  return null;
+}
 
 function App() {
   return (
@@ -84,12 +99,13 @@ function App() {
       <CssBaseline />
       <Router>
         <ReleaseSessionProvider>
+        <ScrollToTop />
         <Box className="studio-shell">
           <WorkspaceNavigation />
           
           <Container maxWidth={false} disableGutters component="main" className="studio-main" id="studio-main">
             <Routes>
-              <Route path="/" element={<Navigate to="/proyectos" replace />} />
+              <Route path="/" element={<StudioHome />} />
               <Route path="/proyectos" element={<ProjectWorkspace ProjectReporting={ProjectReporting} PortfolioReporting={PortfolioReporting} />} />
               {plusEnabled()&&<Route path="/plus" element={<PlusFeasibility/>}/>}
               <Route path="/caso-entrega" element={<ReleaseCase />} />

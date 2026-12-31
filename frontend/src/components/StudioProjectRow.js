@@ -29,7 +29,7 @@ export default function StudioProjectRow({d,onOpen,onEdit,onLife,openDisabled=fa
    {extra&&<Typography className="studio-project-meta">{extra}</Typography>}
   </Box>
   <Box className="studio-project-actions">
-   <Button variant="contained" size="small" className="studio-project-open" disabled={openDisabled} onClick={onOpen}>Abrir proyecto <span aria-hidden="true">↗</span></Button>
+   <Button variant="contained" size="small" className="studio-project-open" disabled={openDisabled} onClick={onOpen}>Abrir proyecto</Button>
    <Box className="studio-project-action-secondary">{!p.archivedAt&&<Button size="small" disabled={mutationDisabled} onClick={onEdit}>Editar</Button>}<Button size="small" disabled={mutationDisabled} onClick={()=>onLife(p.archivedAt?'restore':'archive')}>{p.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" disabled={mutationDisabled} color="error" onClick={()=>onLife('delete')}>Eliminar</Button></Box>
   </Box>
  </Box>;

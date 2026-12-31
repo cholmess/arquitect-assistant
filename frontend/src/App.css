@@ -1,13 +1,24 @@
-@font-face{font-family:"Space Grotesk";src:url('./fonts/SpaceGrotesk_400Regular.ttf') format('truetype');font-weight:400 500;font-style:normal;font-display:swap}
-@font-face{font-family:"Space Grotesk";src:url('./fonts/SpaceGrotesk_700Bold.ttf') format('truetype');font-weight:600 900;font-style:normal;font-display:swap}
-@font-face{font-family:"DM Mono";src:url('./fonts/DMMono_400Regular.ttf') format('truetype');font-weight:400 700;font-style:normal;font-display:swap}
-:root{--studio-canvas:#f6f5f0;--studio-paper:#fffefb;--studio-ink:#242924;--studio-muted:#62665e;--studio-line:#d8d9d1;--studio-olive:#52664c;--studio-red:#a83e32;--studio-mono:"DM Mono",monospace;--studio-display:Georgia,"Times New Roman",serif;--studio-sans:"Space Grotesk",Arial,sans-serif}
-html,body,#root{margin:0;min-height:100%;background:var(--studio-canvas)}
+@font-face{font-family:"Hanken Grotesk";src:url('./fonts/HankenGrotesk-latin-ext.woff2') format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+100-130,U+132-151,U+154-17E,U+1E80-1E85,U+20A0-20AB,U+20AD-20BD}
+@font-face{font-family:"Hanken Grotesk";src:url('./fonts/HankenGrotesk-latin.woff2') format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215}
+:root{--studio-canvas:#f3f5f5;--studio-paper:#fff;--studio-ink:#1b1d1f;--studio-muted:#5f6568;--studio-line:#d9dcdd;--studio-blue:#1f3fbf;--studio-red:#b3261e;--studio-sans:"Hanken Grotesk","Helvetica Neue",Arial,sans-serif;--studio-display:var(--studio-sans);--studio-mono:var(--studio-sans)}
+html,body,#root{margin:0;min-height:100%;background:var(--studio-paper)}
 *{box-sizing:border-box}
-.studio-shell{display:grid;grid-template-columns:222px minmax(0,1fr);min-height:100vh;align-items:start}
-.studio-main{min-width:0;max-width:1340px!important;margin:0 auto!important;padding:46px clamp(28px,4vw,72px) 78px!important}
+::selection{background:#cfd8f6}
+.studio-shell{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:100vh;align-items:start}
+.studio-main{min-width:0;max-width:1400px!important;margin:0 auto!important;padding:44px clamp(28px,4.5vw,80px) 96px!important}
 .studio-main img{max-width:100%}
-.studio-kicker{font-family:var(--studio-mono)!important;font-size:11px!important;letter-spacing:.09em!important;text-transform:uppercase;color:var(--studio-muted)!important}
-.studio-shell a:focus-visible,.studio-shell button:focus-visible{outline:2px solid var(--studio-olive);outline-offset:3px}
-@media(max-width:900px){.studio-shell{display:block}.studio-main{padding:25px 22px 50px!important}}
-@media(max-width:480px){.studio-main{padding:20px 16px 42px!important}}
+.studio-kicker{font-size:14px!important;color:var(--studio-muted)!important;font-variant-numeric:tabular-nums}
+.studio-shell a:focus-visible,.studio-shell button:focus-visible{outline:2px solid var(--studio-blue);outline-offset:3px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* The page title of every tool */
+.tool-head{margin-bottom:4px;min-width:0}
+.tool-head h1{margin-bottom:14px;overflow-wrap:break-word}
+.tool-head h1~.MuiTypography-root{font-size:17px;line-height:1.5;max-width:66ch;text-wrap:pretty}
+.tool-head .MuiTypography-overline{color:var(--studio-muted);display:block;margin-bottom:8px;font-weight:400}
+/* Buttons take the size of their label and fields a readable width. No specificity, so sx always wins. */
+:where(.studio-main .MuiStack-root)>:where(.MuiButton-root:not(.MuiButton-fullWidth)){width:fit-content;max-width:100%}
+:where(.studio-main .MuiStack-root)>:where(.MuiTextField-root:not(.MuiFormControl-fullWidth)){width:100%;max-width:560px}
+:where(.studio-main .MuiStack-root)>:where(.MuiTypography-body1,.MuiTypography-body2,.MuiTypography-caption){max-width:80ch}
+@media(max-width:900px){.studio-shell{display:block}.studio-main{padding:28px 22px 64px!important}}
+@media(max-width:480px){.studio-main{padding:22px 18px 56px!important}.tool-head h1~.MuiTypography-root{font-size:16px}}
+@media(min-width:901px){:where(.studio-main .MuiStack-root)>:where(.MuiButton-root){flex-shrink:0}}

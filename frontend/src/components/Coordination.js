@@ -66,7 +66,7 @@ export default function Coordination() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Coordinación de especialidades</Typography>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Coordinación de especialidades</Typography>
       <Typography color="text.secondary">Revisión documental preliminar de un paquete de planos PDF.</Typography></Box>
     <Alert severity="info">Prototipo: identifica referencias explícitas, versiones y cobertura documental. OCR local opcional para escaneos; sus rótulos deben confirmarse. No verifica interferencias, normativa, dimensionamiento o seguridad. No es una aprobación profesional.</Alert>
     <Paper variant="outlined" sx={{ p: 3 }}>

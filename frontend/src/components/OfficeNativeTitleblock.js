@@ -96,7 +96,7 @@ export default function OfficeNativeTitleblock({onUse,onInvalidate,disabled=fals
     </Stack></Paper>;
   }
   return <fieldset disabled={disabled} style={{border:0,margin:0,padding:0,minWidth:0}}><Stack spacing={3}>
-    <Box><Typography variant="h4">Reutilizar viñeta CAD nativa de oficina</Typography><Typography color="text.secondary">Selecciona un bloque de papel o entidades planas de una plantilla autorizada. Solo reconstruye la geometría y los campos explícitos en un DXF separado, sin transportar valores anteriores.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Reutilizar viñeta CAD nativa de oficina</Typography><Typography color="text.secondary">Selecciona un bloque de papel o entidades planas de una plantilla autorizada. Solo reconstruye la geometría y los campos explícitos en un DXF separado, sin transportar valores anteriores.</Typography></Box>
     <Alert severity="warning">No incluye planos de construcción, firmas, aprobación o certificación de impresión. Revísalo en tu CAD antes de incorporar la viñeta al proyecto.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" variant="outlined" disabled={busy}>Cargar plantilla DXF<input hidden type="file" accept=".dxf" aria-label="DXF para viñeta nativa" onChange={e=>{setFile(e.target.files[0]);clearAll();}}/></Button>

@@ -1,14 +1,19 @@
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
 import PlanCompiler from './PlanCompiler';
+import {disciplineLabel} from './studio/disciplines';
+import {TextDecoder,TextEncoder} from 'util';
+Object.assign(global,{TextDecoder,TextEncoder});
+const renderPage=(url='/produccion')=>render(<MemoryRouter initialEntries={[url]}><PlanCompiler/></MemoryRouter>);
 test('requires explicit coordinate confirmation and posts levels for editable package',async()=>{
   global.fetch=jest.fn(async()=>({ok:true,blob:async()=>new Blob(['x'])}));
   URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();
   jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
-  render(<PlanCompiler/>);
+  renderPage();
   fireEvent.change(screen.getByLabelText('Modelos IFC para planos'),{target:{files:[new File(['a'],'a.ifc')]}});
   const button=screen.getByRole('button',{name:'Generar paquete de planos PDF + DXF'});
   fireEvent.mouseDown(screen.getByRole('combobox',{name:'Especialidad a.ifc'}));
-  fireEvent.click(await screen.findByRole('option',{name:'arquitectura'}));
+  fireEvent.click(await screen.findByRole('option',{name:'Arquitectura'}));
   expect(button.disabled).toBe(true);
   fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo que los IFC/}));
   expect(button.disabled).toBe(false);
@@ -28,10 +33,10 @@ test('confirmed native template and explicit paper rectangles are required and s
   global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.endsWith('/catalog')?catalog:proposal,blob:async()=>new Blob(['ZIP'])}));
   URL.createObjectURL=jest.fn(()=> 'blob:native');URL.revokeObjectURL=jest.fn();
   jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
-  render(<PlanCompiler/>);
+  renderPage();
   fireEvent.change(screen.getByLabelText('Modelos IFC para planos'),{target:{files:[new File(['a'],'a.ifc')]}});
   fireEvent.mouseDown(screen.getByRole('combobox',{name:'Especialidad a.ifc'}));
-  fireEvent.click(await screen.findByRole('option',{name:'arquitectura'}));
+  fireEvent.click(await screen.findByRole('option',{name:'Arquitectura'}));
   fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo que los IFC/}));
   fireEvent.click(screen.getByText('Preparar plantilla editable'));
   fireEvent.click(screen.getByText('Aplicar registro de oficina'));
@@ -78,11 +83,32 @@ test('separate heating ventilation gas and telecom are explicit source selection
  URL.createObjectURL=jest.fn(()=> 'blob:demo');URL.revokeObjectURL=jest.fn();
  jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
  const roles=['arquitectura','hvac','calefaccion','ventilacion','gas','telecomunicaciones'];
- render(<PlanCompiler/>);fireEvent.change(screen.getByLabelText('Modelos IFC para planos'),{target:{files:roles.map(r=>new File([r],r+'.ifc'))}});
- for(const role of roles){fireEvent.mouseDown(screen.getByRole('combobox',{name:'Especialidad '+role+'.ifc'}));fireEvent.click(await screen.findByRole('option',{name:role}));}
+ renderPage();fireEvent.change(screen.getByLabelText('Modelos IFC para planos'),{target:{files:roles.map(r=>new File([r],r+'.ifc'))}});
+ for(const role of roles){fireEvent.mouseDown(screen.getByRole('combobox',{name:'Especialidad '+role+'.ifc'}));fireEvent.click(await screen.findByRole('option',{name:disciplineLabel(role)}));}
  const button=screen.getByRole('button',{name:'Generar paquete de planos PDF + DXF'});expect(button.disabled).toBe(true);expect(fetch).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo que los IFC/}));expect(button.disabled).toBe(false);fireEvent.click(button);
  await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));const req=JSON.parse(fetch.mock.calls[0][1].body.get('manifest'));
  expect(req.disciplines).toEqual(Object.fromEntries(roles.map(r=>[r+'.ifc',r])));
  await screen.findByText(/ZIP generado/);
+});
+
+test('example house loads its three models, says what is next and never downloads by itself',async()=>{
+  const ifc=Uint8Array.from('ISO-10303-21;',c=>c.charCodeAt(0));
+  global.fetch=jest.fn(async url=>url.startsWith('/examples/')?{ok:true,arrayBuffer:async()=>ifc.buffer}:{ok:true,blob:async()=>new Blob(['x'])});
+  const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});click.mockClear();
+  renderPage('/produccion?ejemplo=casa-patio');
+  await screen.findByText('Todo listo.');
+  fireEvent.click(screen.getByRole('button',{name:'Generar paquete de planos PDF + DXF'}));
+  await screen.findByText(/ZIP generado/);
+  expect(click).not.toHaveBeenCalled();
+  expect(JSON.parse(fetch.mock.calls.at(-1)[1].body.get('manifest')).disciplines['casa-patio-mobiliario.ifc']).toBe('otra');
+});
+
+test('a stopped engine is explained instead of showing a parser error',async()=>{
+  const ifc=Uint8Array.from('ISO-10303-21;',c=>c.charCodeAt(0));
+  global.fetch=jest.fn(async url=>url.startsWith('/examples/')?{ok:true,arrayBuffer:async()=>ifc.buffer}:{ok:false,status:502,json:async()=>{throw new SyntaxError('Unexpected token <');}});
+  renderPage('/produccion?ejemplo=casa-patio');
+  await screen.findByText('Todo listo.');
+  fireEvent.click(screen.getByRole('button',{name:'Generar paquete de planos PDF + DXF'}));
+  await screen.findByText(/El motor de planos no responde/);
 });

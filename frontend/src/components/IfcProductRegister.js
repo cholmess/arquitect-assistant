@@ -51,7 +51,7 @@ export default function IfcProductRegister(){
   }
   const cell=v=>v??'—';
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Inventario de productos IFC existentes</Typography>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Inventario de productos IFC existentes</Typography>
       <Typography color="text.secondary">Cuadro editable por ocurrencia, tipo y recinto vinculado. Evidencia de valores explícitos, no cálculo ni diseño de instalaciones.</Typography><Button href="/productos-ifc-revision">Comparar dos revisiones de productos IFC</Button></Box>
     <Alert severity="warning">No inferimos cantidades de diseño, dimensiones faltantes, ubicación por proximidad ni recinto exclusivo por límites. Un origen de producto no es su centro, ni punto de conexión. Los símbolos son documentación revisable.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
