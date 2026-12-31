@@ -1,5 +1,6 @@
 import {V2_LOCAL_KEY,assertWorkspaceV2Forward} from './workspaceExtensionsModel';
 import {V2_LOCK,hasWorkspaceLock} from './workspaceV2Storage';
+import {awaitCommittedV2} from './workspaceV2Head';
 import {v2Envelope} from './serverWorkspaceV2Client';
 import {RemoteWorkspaceError} from './serverWorkspaceClient';
 
@@ -38,6 +39,7 @@ export async function classifyRemoteV2(local,remote){
 export async function saveRemoteFromLocal(expected,remote,{current,allowed,storage=globalThis.localStorage,locks=globalThis.navigator?.locks,put,signal}){
  check(hasWorkspaceLock(locks),changed());
  return locks.request(V2_LOCK,signal?{mode:'exclusive',signal}:{mode:'exclusive'},async()=>{
+  await awaitCommittedV2(storage);
   assertLocalRemoteBasis(expected,{current,allowed,storage});
   const relation=await classifyRemoteV2(expected,remote);
   check(relation.canSave,new RemoteWorkspaceError('divergent',relation.reason));
