@@ -41,6 +41,7 @@ ROUTE_LIMITS = {
     '/api/v1/specialty-set': 18*MIB,
     '/api/v1/plan-source': 18*MIB,
     '/api/v1/shared-office/models': 18*MIB,
+    '/api/v1/permit-file': 18*MIB,
     '/api/v1/cad-base': 24*MIB,
     '/api/v1/anchor-revision': 40*MIB,
     '/api/v1/issue-assembly': 100*MIB,
@@ -73,6 +74,7 @@ ROUTE_LIMITS = {
 HEAVY_ROUTES = frozenset({
     '/api/v1/drawing-set/generate',
     '/api/v1/specialty-set/generate',
+    '/api/v1/permit-file/build',
     '/api/v1/plan-compiler/generate',
     '/api/v1/plan-compiler/generate-hybrid',
     '/api/v1/plan-compiler/anchors/export',

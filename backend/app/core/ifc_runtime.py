@@ -96,8 +96,10 @@ _WORKERS = {
     'specialty_set': ('specialty_set_worker.py',180,64*1024**2),
     'plan_source': ('plan_source_worker.py',90,32*1024**2),
     'plan_source_ifc': ('plan_source_ifc_worker.py',60,16*1024**2),
+    'installation_ifc': ('installation_ifc_worker.py',60,16*1024**2),
     'drawing_set': ('drawing_set_worker.py',300,64*1024**2),
     'model_merge': ('model_merge_worker.py',150,64*1024**2),
+    'permit': ('permit_worker.py',120,24*1024**2),
 }
 IFC_ENV = {
     'LANG':'C.UTF-8', 'LC_ALL':'C.UTF-8',
