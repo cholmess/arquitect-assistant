@@ -179,7 +179,7 @@ test('advanced mode requires explicit new CSV and confirmation, refuses downgrad
  Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:TextEncoder});
  try{
   const verify=configure();
-  const select=(label,option)=>{fireEvent.mouseDown(screen.getByLabelText(label));fireEvent.click(screen.getByRole('option',{name:option}));};
+  const select=(label,option)=>{fireEvent.mouseDown(screen.getByLabelText(label,{selector:'[role="combobox"]'}));fireEvent.click(screen.getByRole('option',{name:option}));};
   select('Política PDF','v3 · Contorno inicial acotado (experimental, explícito)');
   select('Selector CAD','Bloque literal por lámina (CSV de seis columnas)');
   expect(screen.queryByLabelText('Nombre exacto de bloque CAD')).toBeNull();
@@ -234,7 +234,7 @@ test('advanced standalone lifecycle preserves all retained session entries; actu
   await act(async()=>{await session.storeLedger({manifest,manifest_json:JSON.stringify(manifest)},{closure,gate,register,mapping},session.capture());});
   const held=session.state.entries,version=session.state.version;
   const unchanged=()=>{expect(session.state.entries).toBe(held);expect(session.state.version).toBe(version);};
-  const select=(label,option)=>{fireEvent.mouseDown(screen.getByLabelText(label));fireEvent.click(screen.getByRole('option',{name:option}));};
+  const select=(label,option)=>{fireEvent.mouseDown(screen.getByLabelText(label,{selector:'[role="combobox"]'}));fireEvent.click(screen.getByRole('option',{name:option}));};
   select('Política PDF','v3 · Contorno inicial acotado (experimental, explícito)');unchanged();
   select('Selector CAD','Bloque literal por lámina (CSV de seis columnas)');unchanged();
   global.fetch=jest.fn(async url=>url.endsWith('/register')?{ok:true,json:async()=>({register_sha256:sha(regText),sheets:[{sheet_id:'A101',revision:'B',discipline:'arquitectura'}],binding_template_csv:''})}:{ok:false,json:async()=>({detail:'test-only refusal'})});

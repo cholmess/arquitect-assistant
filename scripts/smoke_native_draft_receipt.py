@@ -116,6 +116,7 @@ def run():
             def record(w,pid):
                 return next(x for x in project(w,pid)["items"] if x["id"]=="register")
             def create(tab,name,initial=False):
+                if not initial:tab.get_by_role("button",name="Volver a cartera").click()
                 tab.get_by_role("button",name="Crear primer proyecto" if initial else "Nuevo proyecto",exact=True).click()
                 d=tab.get_by_role("dialog");d.get_by_label("Nombre del proyecto").fill(name)
                 d.get_by_role("button",name="Crear proyecto",exact=True).click()

@@ -22,7 +22,7 @@ COPY deploy/pilot/python-requirements.lock /srv/arquitect/python-requirements.lo
 # source. The full closure was captured from tested Linux x86-64 Python 3.12.
 RUN python -m pip install --no-deps --only-binary=:all: -r python-requirements.lock \
  && python -m pip check \
- && python -c 'import ifcopenshell, ifcopenshell.geom, ezdxf, fitz, pytesseract, openpyxl, docx'
+ && python -c 'import ifcopenshell, ifcopenshell.geom, ezdxf, ezdwg, fitz, pytesseract, openpyxl, docx'
 
 COPY backend/main.py /srv/arquitect/main.py
 COPY backend/app/ /srv/arquitect/app/
