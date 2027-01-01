@@ -1,9 +1,9 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useState, useSyncExternalStore} from 'react';
 import {Box, Button, Collapse, Stack, Typography} from '@mui/material';
 import {Link, useLocation} from 'react-router-dom';
 import {plusEnabled} from './plusProjectDraft';
 import {cabidasEnabled} from './cabidasExperimental';
-import {sharedEnabled} from './shared/officeClient';
+import {isClient,sharedEnabled,watchClient} from './shared/officeClient';
 import brand from '../brand.json';
 import './StudioNavigation.css';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
@@ -41,6 +41,7 @@ export default function WorkspaceNavigation() {
   const plans=pathname==='/juego'||pathname==='/desde-plano';
   const activeTool=!plans&&pathname!=='/expediente'&&(shared||pathname!=='/proyectos')&&groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
   const projects=pathname.startsWith('/proyectos');
+  const client=useSyncExternalStore(watchClient,isClient);
   const routeButton=(label,to,selected)=>(
     <Button component={Link} to={to} className="studio-nav-link" aria-current={selected?'page':undefined}>{label}</Button>
   );
@@ -50,7 +51,7 @@ export default function WorkspaceNavigation() {
         <span className="studio-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M3 3h26v26H19M3 3v26h8" stroke="currentColor" strokeWidth="4"/><path d="M19 29V19" stroke="currentColor" strokeWidth="1.5"/></svg></span>
         <span className="studio-brand-name">{brand.name}</span>
       </Link>
-      <nav aria-label="Navegación principal" className="studio-navigation-main">
+      {client?<nav aria-label="Navegación principal" className="studio-navigation-main">{routeButton('Tus proyectos','/oficina',pathname.startsWith('/oficina'))}</nav>:<nav aria-label="Navegación principal" className="studio-navigation-main">
         {routeButton('Inicio','/',pathname==='/')}
         {shared?routeButton('Oficina','/oficina',pathname.startsWith('/oficina')):routeButton('Cartera','/proyectos',projects)}
         {routeButton('Planos','/juego',plans)}
@@ -60,7 +61,7 @@ export default function WorkspaceNavigation() {
           endIcon={open?<KeyboardArrowUp/>:<KeyboardArrowDown/>}>
           Herramientas
         </Button>
-      </nav>
+      </nav>}
       {activeTool && !open && <Typography variant="caption" className="studio-active-tool">Herramientas · {activeTool[0]}</Typography>}
       <Collapse in={open} unmountOnExit>
         <Box id="tools-panel" component="nav" aria-label="Herramientas de trabajo" className="studio-tools-panel"

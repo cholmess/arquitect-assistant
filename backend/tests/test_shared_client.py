@@ -143,7 +143,7 @@ def test_a_payment_is_compared_with_what_was_delivered(team, house, owner, monke
     assert texts(view(owner, house)['payments'][0])[0][0] is None  # Not drawn yet: it can't be told.
     draw(monkeypatch, sheets('plan', 'section', 'alcantarillado', proposed=('alcantarillado',)))
     pay = view(owner, house)['payments'][0]
-    assert texts(pay) == [(True, 'Plantas: en la entrega 1 (PL-01).'), (True, 'Cortes: en la entrega 1 (SE-01).'), (False, 'Alcantarillado: no están en la entrega 1. Lo que se ve es una propuesta automática, no un proyecto.'),
+    assert texts(pay) == [(True, 'Plantas: en la entrega 1 (PL-01).'), (True, 'Cortes: en la entrega 1 (SE-01).'), (False, 'Alcantarillado: la entrega 1 no trae láminas. Lo que se ve es una propuesta automática, no un proyecto.'),
                           (False, 'Hay 1 cambio sin visto bueno.'), (True, 'Cobra $4.000.000 de los $4.000.000 acordados.')]
     missing = [c['text'] for c in pay['checks'] if c['ok'] is not True]
     decide(owner, 'payments', pay['id'], status=409)  # Agreeing with something missing takes saying so.

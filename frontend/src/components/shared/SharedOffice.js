@@ -1,10 +1,12 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
 import {Link,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
 import {Alert,Button,LinearProgress,MenuItem,Stack,TextField,Typography} from '@mui/material';
-import {ask,keepKey,saveFile,savedKey,sharedEnabled} from './officeClient';
+import {ask,keepClient,keepKey,saveFile,savedKey,sharedEnabled} from './officeClient';
 import {ROLES,calendar,late,moment,plural,roleName} from './officeWords';
 import OfficeProject from './OfficeProject';
 import OfficePeople from './OfficePeople';
+import ClientHome from './ClientHome';
+import ClientOffice from './ClientOffice';
 import './Office.css';
 
 const EVERY=8000;
@@ -43,6 +45,9 @@ export default function SharedOffice(){
     const timer=setInterval(tick,EVERY);document.addEventListener('visibilitychange',tick);
     return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
   },[key,server,refresh]);
+  // Without a key there is nobody here, and the menu is whole again.
+  const client=!!state?.client,known=!!state||!key;
+  useEffect(()=>{if(known)keepClient(client);},[client,known]);
   async function leave(){try{await ask(key,'/leave',{method:'POST'});}catch{/* the key is forgotten here anyway */}keepKey('');setKey('');setState(null);navigate('/oficina');}
 
   if(!server)return <LinearProgress/>;
@@ -51,13 +56,14 @@ export default function SharedOffice(){
   if(!state)return error?<Alert severity="error" action={<Button onClick={refresh}>Reintentar</Button>}>{error}</Alert>:<LinearProgress/>;
   return <OfficeContext.Provider value={{key,state,refresh,leave}}>
     {error&&<Alert severity="warning" sx={{mb:3}}>{error} Lo que ves puede no estar al día.</Alert>}
-    <Routes>
+    {state.client?<ClientHome/>:<Routes>
       <Route index element={<Home/>}/>
       <Route path="proyecto/:id" element={<OfficeProject/>}/>
+      <Route path="proyecto/:id/mandante" element={<ClientOffice/>}/>
       <Route path="personas" element={<OfficePeople/>}/>
       <Route path="historial" element={<HistoryPage/>}/>
       <Route path="*" element={<Home/>}/>
-    </Routes>
+    </Routes>}
   </OfficeContext.Provider>;
 }
 
@@ -68,7 +74,7 @@ function Entry({invite,setup,onEnter,ended,member}){
     try{onEnter((await ask('',path,{method:'POST',json})).key);}catch(e){setError(e.message);setBusy(false);}
   }
   if(invite)return <Stack spacing={3}>
-    <div className="tool-head"><Typography component="h1" variant="h4">Te invitaron a una oficina</Typography><Typography color="text.secondary">El enlace sirve una sola vez y deja tu acceso guardado en este navegador. Úsalo sólo en un equipo tuyo.{member?' Reemplaza el acceso que este navegador ya tenía.':''}</Typography></div>
+    <div className="tool-head"><Typography component="h1" variant="h4">Te invitaron a un proyecto</Typography><Typography color="text.secondary">El enlace sirve una sola vez y deja tu acceso guardado en este navegador. Úsalo sólo en un equipo tuyo.{member?' Reemplaza el acceso que este navegador ya tenía.':''}</Typography></div>
     {error&&<Alert severity="error">{error}</Alert>}
     <Button variant="contained" size="large" disabled={busy} onClick={()=>go('/join',{invite})}>Entrar</Button>
   </Stack>;

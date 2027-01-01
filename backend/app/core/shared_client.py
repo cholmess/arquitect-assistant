@@ -451,7 +451,7 @@ class ProjectOffice(Office):
         if own:
             return {'ok': True, 'text': f"{name}: en la entrega {last['number']} ({', '.join(own)})."}
         # Sheets that the program proposes by itself are not the architect's work.
-        return {'ok': False, 'text': f"{name}: no están en la entrega {last['number']}." + (' Lo que se ve es una propuesta automática, no un proyecto.' if found else '')}
+        return {'ok': False, 'text': f"{name}: la entrega {last['number']} no trae láminas." + (' Lo que se ve es una propuesta automática, no un proyecto.' if found else '')}
 
     def _checks(self, db, payment, facts):
         money = lambda v: amount_text(v, payment['currency'])
@@ -526,7 +526,7 @@ class ProjectOffice(Office):
                                'sheet_changes': sheet_changes(drawn[d['previous']], sheets) if d['previous'] else None,
                                'areas': {'now': (sheets or {}).get('areas'), 'before': (drawn.get(d['previous']) or {}).get('areas')},
                                'changes': [{'id': c['id'], 'title': c['title'], 'reason': c['reason'], 'asked_by': c['asked_by'], 'cost': c['cost'], 'delay': c['delay'], 'first': bool(c['first']), 'answer': c['answer'],
-                                            'replaced': c['id'] in replaced, **signed(c)} for c in mine]})
+                                            'replaced': c['id'] in replaced, 'replaces': c['replaces'], **signed(c)} for c in mine]})
         said = [c for c in facts['changes'] if not c['first']]
         accepted, pending = ([c for c in said if c['status'] == s] for s in ('accepted', 'open'))
         add = lambda rows: {'changes': len(rows), 'priced': sum(c['cost'] is not None for c in rows), 'cost': sum(c['cost'] or 0 for c in rows), 'delay': sum(c['delay'] or 0 for c in rows)}
