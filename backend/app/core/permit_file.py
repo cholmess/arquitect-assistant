@@ -29,8 +29,19 @@ def sheets_of(manifest):
     return [{'code': s['code'], 'title': s['title'], 'drawings': s['drawings'], 'sha': manifest['files'][s['preview']]} for s in manifest['sheets']]
 
 
-def build(name, blob, raw):
+def listed(rows):
+    """Sheets of other sets, only as the listing names them."""
+    short = lambda v, n: isinstance(v, str) and 0 < len(v) <= n
+    if not isinstance(rows, list) or len(rows) > 200 or any(
+            not isinstance(r, dict) or not short(r.get('code'), 20) or not short(r.get('title'), 200) or not isinstance(r.get('drawings'), list)
+            or len(r['drawings']) > 20 or not all(short(d, 200) for d in r['drawings']) for r in rows):
+        raise ValueError('Las láminas de especialidades no son válidas.')
+    return rows
+
+
+def build(name, blob, raw, others=()):
     """The architecture set with its review and the documents that go with it."""
+    others = listed(list(others) if isinstance(others, tuple) else others)
     options = validate_options(raw)
     package = compile_set(name, blob, raw)
     facts = worker({}, blob)
@@ -39,7 +50,7 @@ def build(name, blob, raw):
     found = review(manifest, facts, options)
     details = {'project': manifest['project'], **{k: options[k] for k in DETAILS}}
     extra = {
-        'documentos/listado-de-documentos-y-planos.docx': permit_documents.listing(manifest, details),
+        'documentos/listado-de-documentos-y-planos.docx': permit_documents.listing(manifest, details, others),
         'documentos/declaracion-del-propietario-borrador.docx': permit_documents.declaration(details),
         'documentos/especificaciones-tecnicas-borrador.docx': permit_documents.specifications(facts, details),
         'documentos/cuadro-normativo.docx': permit_documents.norms_table(found, details),
