@@ -5,11 +5,13 @@ import {ask} from './officeClient';
 import {moment,plural} from './officeWords';
 import {useAction,useOffice} from './SharedOffice';
 import {People,Share} from './ClientOffice';
-import BuilderView,{Questions} from './BuilderView';
+import BuilderView,{Questions,ownersOf} from './BuilderView';
 import './Client.css';
 
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
 const WORDS={path:'/builder',label:'Nombre de la constructora',share:'Sumar a la constructora',does:'Recibe los planos, los acepta u objeta y hace consultas a nombre de la constructora.'};
+
+const ITO={path:'/inspector',label:'Nombre de la empresa o del ITO',share:'Sumar al ITO',does:'Revisa cada entrega y consulta a la oficina o a la constructora.'};
 
 // What the office sends to whoever builds a project, and the page that both read.
 export default function BuilderOffice(){
@@ -23,15 +25,25 @@ export default function BuilderOffice(){
     <div className="tool-head"><Link className="office-back" to={`/oficina/proyecto/${id}`}>{project.name}</Link><Typography component="h1" variant="h4">{shared?view.company:'La constructora'}</Typography>
       <Typography color="text.secondary">{shared?'Ve sólo lo que le entregas. Las propuestas, las observaciones internas, los pagos y los costos que declaraste quedan en la oficina. De lo que respondió el mandante, ve sólo si dio su visto bueno a un cambio.':'Dale a quien construye los planos vigentes y un lugar para consultar. Queda escrito qué versión recibió, qué cambió desde el contrato y quién respondió a tiempo.'}</Typography></div>
     {!shared?can('people')?<Share view={view} words={WORDS}/>:<p>Un socio o el gerente general puede sumar a la constructora de este proyecto.</p>:<>
-      <div className="client-tabs" role="group" aria-label="Vista"><button type="button" aria-pressed={tab==='office'} onClick={()=>setTab('office')}>Lo que preparas</button><button type="button" aria-pressed={tab==='builder'} onClick={()=>setTab('builder')}>Lo que ven ambas empresas</button></div>
+      <div className="client-tabs" role="group" aria-label="Vista"><button type="button" aria-pressed={tab==='office'} onClick={()=>setTab('office')}>Lo que preparas</button><button type="button" aria-pressed={tab==='builder'} onClick={()=>setTab('builder')}>Lo que ven todos</button></div>
       {tab==='builder'?<BuilderView view={view} readOnly/>:<>
         <Deliver view={view} can={can}/>
         {!!view.deliveries.length&&<Contract view={view} can={can}/>}
-        <Questions view={view} office={view.office} path="/observations/" can={project.can}/>
+        <Questions view={view} office={view.office} path="/observations/" can={project.can} owners={ownersOf(view)} ask={view.inspector?.active?'Hacer una consulta':undefined}/>
         <People view={view} can={can} words={WORDS}/>
+        <Inspector view={view} can={can}/>
       </>}
     </>}
   </div>;
+}
+
+// Whoever inspects the works reads the builder's page, and reviews each delivery.
+function Inspector({view,can}){
+  const {inspector}=view,mine={...view,...inspector,office:{...view.office,companies:view.office.inspectors}};
+  if(inspector?.active)return <People view={mine} can={can} words={ITO}/>;
+  return <section aria-labelledby="builder-ito"><h2 id="builder-ito">Inspección técnica de la obra</h2>
+    <p>Suma al ITO para que revise cada entrega. Lee la misma página que ustedes y la constructora, con los mismos plazos, y no ve propuestas, costos ni pagos.</p>
+    {can('people')?<Share view={{...mine,company:inspector?.company||''}} words={ITO}/>:<p className="is-muted">Lo suma un socio o el gerente general.</p>}</section>;
 }
 
 function Deliver({view,can}){

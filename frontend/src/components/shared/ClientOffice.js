@@ -43,15 +43,15 @@ export default function ClientOffice(){
 export function Share({view,words=CLIENT}){
   const {key}=useOffice(),{id}=useParams(),{busy,error,run}=useAction(),[name,setName]=useState(view.company||'');
   return <form className="office-form" onSubmit={e=>{e.preventDefault();run(()=>ask(key,`${words.path}/projects/${id}`,{method:'PATCH',json:{name}}));}}>
-    <TextField {...FIELD} required label={words.label} value={name} inputProps={{maxLength:80,list:'client-companies'}} onChange={e=>setName(e.target.value)}/>
-    <datalist id="client-companies">{view.office.companies.map(c=><option key={c} value={c}/>)}</datalist>
+    <TextField {...FIELD} required label={words.label} value={name} inputProps={{maxLength:80,list:`companies-${words.path.slice(1)}`}} onChange={e=>setName(e.target.value)}/>
+    <datalist id={`companies-${words.path.slice(1)}`}>{view.office.companies.map(c=><option key={c} value={c}/>)}</datalist>
     {error&&<Alert severity="error">{error}</Alert>}<Button type="submit" variant="contained" disabled={busy}>{words.share}</Button></form>;
 }
 
 export function People({view,can,words=CLIENT}){
   const {key}=useOffice(),{busy,error,run}=useAction(),[name,setName]=useState(''),[link,setLink]=useState(null);
   const link_=async(person,work)=>{const r=await run(work);if(r)setLink({person,invite:r.invite});return r;};
-  return <section aria-labelledby="client-access"><h2 id="client-access">Quién entra por {view.company}</h2>
+  return <section aria-labelledby={`access-${words.path.slice(1)}`}><h2 id={`access-${words.path.slice(1)}`}>Quién entra por {view.company}</h2>
     {error&&<Alert severity="error">{error}</Alert>}{link&&<InviteLink link={link} onDone={()=>setLink(null)}/>}
     {!!view.people.length&&<table className="office-table"><thead><tr><th>Nombre</th><th>Acceso</th><th><span className="visually-hidden">Acciones</span></th></tr></thead><tbody>{view.people.map(p=><tr key={p.id}><td data-label="">{p.name}</td><td data-label="Acceso">{p.joined_at?'Activo':'Aún no entra'}</td>
       <td data-label="">{can('people')&&<div className="office-actions">{!p.joined_at&&<Button size="small" disabled={busy} onClick={()=>link_(p.name,()=>ask(key,`/members/${p.id}/link`,{method:'POST'}))}>Nuevo enlace</Button>}<Button size="small" disabled={busy} onClick={()=>{if(window.confirm(`¿Quitar el acceso a ${p.name}? Lo que respondió queda en el historial.`))run(()=>ask(key,`/members/${p.id}`,{method:'PATCH',json:{active:false}}));}}>Quitar acceso</Button></div>}</td></tr>)}</tbody></table>}

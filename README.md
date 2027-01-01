@@ -78,6 +78,14 @@ Un socio o el gerente general puede sumar a la empresa que construye. La oficina
 
 Las cantidades se miden en la geometría del IFC, de la misma forma en ambas versiones: sirven para ver la diferencia, no reemplazan una cubicación. La aplicación no dice de quién es la responsabilidad, si la obra está bien hecha ni cuánto corresponde pagar. Si el programa de dibujo cambia los GlobalId al exportar, el detalle por elemento no es confiable y la página lo advierte. La constructora no ve los costos que la oficina declaró ni los pagos del mandante.
 
+#### El calculista y el ITO
+
+- **El calculista recibe lo que afecta a la estructura.** La oficina le envía una versión y la página separa los cambios que tocan vigas, pilares, losas, fundaciones, muros o sus vanos. Lo dice el modelo: si un muro declara `LoadBearing`, se usa ese dato, y si no lo declara, se lista aparte como elemento por confirmar. Un cambio que no toca la estructura también se nombra, para que nada quede fuera. La oficina ve en el proyecto qué cambios estructurales todavía no revisa el calculista.
+- **El ITO lee la misma página que la oficina y la constructora.** Cada entrega a la constructora le pide una revisión. Puede observarla y elegir quién debe responder, la oficina o la constructora. No acepta entregas ni contratos por otros.
+- **Los mismos plazos.** Ambos tienen plazos y aparecen en el cuadro de respuestas a tiempo. Una revisión que vence queda escrita y no vale como aprobación.
+
+Ninguno de los dos ve las propuestas internas, los costos declarados ni los pagos del mandante. Su revisión no reemplaza la memoria de cálculo, los planos firmados ni los informes de inspección.
+
 ### Piloto local empaquetado
 
 **Antes de instalar:** [checklist breve de TI para elegir el modo local](docs/PILOTO_TI_INICIO.md).

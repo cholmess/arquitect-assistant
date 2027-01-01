@@ -75,16 +75,17 @@ function Totals({view}){
 }
 
 // Yes, or no with a reason. Both are final.
-export function Decision({path,yes,no='Objetar',warn,extra,label='Qué objetas',note:said='Queda registrado con tu nombre y la fecha, y no se puede deshacer.',readOnly}){
+export function Decision({path,yes,no='Objetar',warn,extra,label='Qué objetas',note:said='Queda registrado con tu nombre y la fecha, y no se puede deshacer.',objection,field,sendNo='Enviar objeción',readOnly}){
   const {key}=useOffice(),{busy,error,run,setError}=useAction(),[mode,setMode]=useState(''),[note,setNote]=useState('');
   if(readOnly)return null;
-  const send=ok=>run(()=>ask(key,path,{method:'POST',json:{ok,note,...(ok?extra:{})}})),close=()=>{setMode('');setNote('');setError('');};
+  const send=ok=>run(()=>ask(key,path,{method:'POST',json:{ok,note,...(ok?extra:objection)}})),close=()=>{setMode('');setNote('');setError('');};
   return <div className="client-decision">
     {!mode&&<div className="office-actions"><Button variant={warn?'outlined':'contained'} disabled={busy} onClick={()=>setMode('yes')}>{yes}</Button>{no&&<Button variant={warn?'contained':'outlined'} disabled={busy} onClick={()=>setMode('no')}>{no}</Button>}</div>}
     {mode&&<form onSubmit={e=>{e.preventDefault();send(mode==='yes');}}>
       {mode==='yes'&&<p>{warn||said}</p>}
       <TextField {...FIELD} autoFocus required={mode==='no'} multiline minRows={2} label={mode==='no'?label:'Nota (opcional)'} value={note} disabled={busy} inputProps={{maxLength:600}} onChange={e=>setNote(e.target.value)}/>
-      <div className="office-actions"><Button type="submit" variant="contained" disabled={busy}>{mode==='no'?'Enviar objeción':warn?'Aceptar con lo que falta':yes}</Button><Button disabled={busy} onClick={close}>Cancelar</Button></div>
+      {mode==='no'&&field}
+      <div className="office-actions"><Button type="submit" variant="contained" disabled={busy}>{mode==='no'?sendNo:warn?'Aceptar con lo que falta':yes}</Button><Button disabled={busy} onClick={close}>Cancelar</Button></div>
     </form>}
     {error&&<Alert severity="error">{error}</Alert>}
   </div>;
