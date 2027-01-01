@@ -3,12 +3,12 @@ ARG NGINX_IMAGE=nginx:1.28.0-alpine
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /build
 RUN chown node:node /build
-COPY --chown=node:node frontend/package.json frontend/package-lock.json ./
+COPY --chown=node:node frontend/package.json frontend/package-lock.json frontend/index.html frontend/vite.config.mjs ./
 USER node
 RUN npm ci --include=dev --no-audit --no-fund
 COPY --chown=node:node frontend/public/ ./public/
 COPY --chown=node:node frontend/src/ ./src/
-ENV CI=true GENERATE_SOURCEMAP=false INLINE_RUNTIME_CHUNK=false \
+ENV CI=true GENERATE_SOURCEMAP=false \
     REACT_APP_ENABLE_SERVER_WORKSPACE=false REACT_APP_ENABLE_SERVER_WORKSPACE_V2=false
 RUN npm run build
 

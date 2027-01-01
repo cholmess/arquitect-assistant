@@ -6,7 +6,7 @@ import ContractMilestones from './ContractMilestones';
 import {createMilestoneRegister,addMilestone,appendMilestoneEvent} from './contractMilestoneModel';
 import {createDossier,editItem,editable,attachEvidence,transition} from './dossierModel';
 
-jest.setTimeout(20000);
+vi.setConfig({testTimeout:20000});
 beforeAll(()=>{
  Object.defineProperty(globalThis,'TextEncoder',{configurable:true,value:NodeTextEncoder});
  Object.defineProperty(globalThis,'crypto',{configurable:true,value:{subtle:{digest:async(_,bytes)=>Uint8Array.from(createHash('sha256').update(Buffer.from(bytes)).digest()).buffer}}});

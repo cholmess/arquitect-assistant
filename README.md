@@ -275,7 +275,7 @@ En `/reemision` carga el ZIP descargado de CAD o Cuadros y las impresiones PDF g
 
 ### Verificación reproducible
 
-CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), pruebas frontend, build y smoke Chromium. Local: instala `backend/requirements.txt` en un entorno limpio, ejecuta `python -m pytest -q` desde backend, `npm ci`, `CI=true npm test -- --watchAll=false --runInBand` y `CI=true npm run build` desde frontend. Para el smoke instala `scripts/requirements-smoke.txt` y Chromium con `python -m playwright install chromium` y ejecuta `python scripts/smoke_coordination.py` desde raíz. No usa cuentas, secretos ni despliegue.
+CI verifica requisitos Python 3.12, OCR, pruebas backend, `npm ci` (lockfile), pruebas frontend, build y smoke Chromium. Local: instala `backend/requirements.txt` en un entorno limpio, ejecuta `python -m pytest -q` desde backend, `npm ci`, `CI=true npm test` y `CI=true npm run build` desde frontend. Para el smoke instala `scripts/requirements-smoke.txt` y Chromium con `python -m playwright install chromium` y ejecuta `python scripts/smoke_coordination.py` desde raíz. No usa cuentas, secretos ni despliegue.
 
 ### Producción de láminas desde geometría IFC
 
