@@ -25,7 +25,7 @@ export default function ReissueReview(){
   const chosen=Object.values(mapping).filter(Boolean);
   const valid=chosen.length>0&&new Set(chosen).size===chosen.length;
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Preparar reemisión para revisión</Typography><Typography color="text.secondary">Reúne las copias DXF seleccionadas y las impresiones PDF que generó el equipo; contrasta pares ID + etiqueta de la documentación.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Preparar reemisión para revisión</Typography><Typography color="text.secondary">Reúne las copias DXF seleccionadas y las impresiones PDF que generó el equipo; contrasta pares ID + etiqueta de la documentación.</Typography></Box>
     <Alert severity="warning">No emite ni certifica planos. Verifica consistencia interna del ZIP y texto nativo exacto en PDF, no visibilidad, geometría, calidad de impresión ni identidad espacial. La aprobación sigue siendo profesional.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" variant="outlined" disabled={busy}>Cargar ZIP de revisión CAD<input type="file" hidden accept=".zip" aria-label="ZIP de revisión CAD" onChange={e=>{setArchive(e.target.files[0]||null);setInventory(null);setMapping({});setFiles([]);clear();}}/></Button>

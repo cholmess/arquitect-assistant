@@ -51,7 +51,7 @@ export default function CadAnnotations(){
   const visible=catalog?.anchors.filter(a=>(a.text+' '+a.handle).toLowerCase().includes(query.toLowerCase()))||[];
   const valid=dx.trim()&&dy.trim()&&rotation.trim()&&[dx,dy,rotation].every(v=>Number.isFinite(Number(v)))&&source.trim()&&project.trim()&&revision.trim()&&selected.length&&symbol;
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Overlay CAD separado por anotaciones</Typography><Typography color="text.secondary">Usa textos existentes como puntos de referencia seleccionados cuando no hay polígonos de recintos. Genera un DXF nativo separado sin reserializar el dibujo original.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Overlay CAD separado por anotaciones</Typography><Typography color="text.secondary">Usa textos existentes como puntos de referencia seleccionados cuando no hay polígonos de recintos. Genera un DXF nativo separado sin reserializar el dibujo original.</Typography></Box>
     <Alert severity="warning">Un texto no define un recinto. Debes confirmar escala/unidades verdaderas y coordenadas, seleccionar puntos pertinentes y aportar desplazamiento y símbolo. No se comprueba contención, interferencias ni diseño de instalaciones.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" variant="outlined" disabled={busy}>Cargar DXF base<input hidden type="file" accept=".dxf" aria-label="DXF para anclajes de texto" onChange={e=>{setFile(e.target.files[0]);resetSource();}}/></Button>

@@ -238,7 +238,7 @@ export default function IssueGate(){
     return b&&<Box sx={{position:'absolute',left:(b[0]*100)+'%',top:(b[1]*100)+'%',width:((b[2]-b[0])*100)+'%',height:((b[3]-b[1])*100)+'%',border:'2px solid '+color,bgcolor:color+'22',pointerEvents:'none'}}/>;
   }
   return <Stack spacing={3}>
-    <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}><Typography variant="overline">Control de entrega independiente</Typography><Typography variant="h4" gutterBottom>Verifica las revisiones de planos recibidos</Typography><Typography sx={{color:'#c7d8e9'}}>Contrasta el registro autorizado con los campos de título realmente presentes en PDF y DXF de terceros, incluso si fueron producidos con otra herramienta.</Typography></Box>
+    <Box className="tool-head"><Typography variant="overline">Control de entrega independiente</Typography><Typography component="h1" variant="h4" gutterBottom>Verifica las revisiones de planos recibidos</Typography><Typography color="text.secondary">Contrasta el registro autorizado con los campos de título realmente presentes en PDF y DXF de terceros, incluso si fueron producidos con otra herramienta.</Typography></Box>
     <ReleaseSessionBanner/>
     <Alert severity="warning">{pdfPolicy===V2?'Política estricta de identidad PDF v2:':'Política experimental de identidad PDF v3:'} texto nativo literal, fuente y glifos verificables, sin incertidumbre detectada de visibilidad. Un PDF complejo o escaneado puede requerir revisión. Especialidad/rol se declara en el registro, no se comprueba en la viñeta. No demuestra visibilidad renderizada, equivalencia PDF/CAD, normativa, diseño ni aprobación profesional.</Alert>
     <Button component={Link} to="/cierre-cambios">Propagar un cambio aprobado entre registros tabulares</Button>

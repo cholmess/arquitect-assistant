@@ -34,6 +34,7 @@ from test_plan_compiler import box_ifc
 from test_native_ifc_compiler import fixture
 
 BUILD=ROOT/'frontend'/'build'
+DISCIPLINE_LABELS={'arquitectura':'Arquitectura','alcantarillado':'Alcantarillado','agua_potable':'Agua potable','electricidad':'Electricidad','estructura':'Estructura','hvac':'Climatización (HVAC)'}
 
 
 def configure_frontend():
@@ -104,9 +105,10 @@ def first_issue(page,url,paths,template_path,cfg,first_path):
     page.goto(url)
     page.get_by_label('Modelos IFC para planos').set_input_files(paths)
     for name,disc in cfg['disciplines'].items():
-        select(page,'Especialidad '+name,disc)
+        select(page,'Especialidad '+name,DISCIPLINE_LABELS[disc])
     page.get_by_role('checkbox',name=re.compile('Confirmo que los IFC comparten')).check()
     select(page,'Escala','1:50')
+    page.get_by_text('Viñeta y registro de tu oficina (opcional)',exact=True).click()
     page.get_by_role('button',name='Preparar plantilla editable',exact=True).click()
     page.get_by_label('Registro y viñeta JSON').fill(json.dumps(cfg['sheet_profile'],ensure_ascii=False))
     page.get_by_role('button',name='Aplicar registro de oficina').click()

@@ -59,7 +59,7 @@ export default function EditionComparison() {
     return <Box key={i}><Typography variant="body2">{editions[key]}: {p.file} · p. {p.page} · rev. {p.effective_revision || 'sin confirmar'}</Typography><Button size="small" onClick={()=>view(key,p)}>Abrir página</Button></Box>;
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Comparar emisiones</Typography><Typography color="text.secondary">Prioriza láminas cambiadas y revisa sus referencias documentales.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Comparar emisiones</Typography><Typography color="text.secondary">Prioriza láminas cambiadas y revisa sus referencias documentales.</Typography></Box>
     <Alert severity="warning">No certifica cambios de diseño ni coordinación. Compara texto nativo y una vista de resolución acotada; una lámina no localizada puede existir en un archivo no recibido o sin rótulo identificable. Escaneos sin texto deben verificarse manualmente.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Typography variant="h6">Alcance esperado en ambas emisiones</Typography><FormGroup row>{Object.entries(disciplines).map(([key, label])=><FormControlLabel key={key} label={label} control={<Checkbox disabled={busy} checked={expected.includes(key)} onChange={()=>{setExpected(prev=>prev.includes(key)?prev.filter(x=>x!==key):[...prev,key]);setResult(null);}}/>}/>)}</FormGroup></Paper>
     <Typography variant="body2">Hasta 24 PDF y 50 páginas por emisión; máximo 15 MB por PDF y 50 MB entre las dos emisiones.</Typography>

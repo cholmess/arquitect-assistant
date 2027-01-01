@@ -98,10 +98,10 @@ export default function PdfChangeFieldProof(){
     return <Box key={key} sx={{position:'absolute',left:b[0]*100+'%',top:b[1]*100+'%',width:(b[2]-b[0])*100+'%',height:(b[3]-b[1])*100+'%',border:'2px solid '+color,bgcolor:color+'20',pointerEvents:'none'}}/>;
   }
   return <Stack spacing={3}>
-    <Box sx={{p:{xs:2,sm:4},borderRadius:3,bgcolor:'#102b47',color:'white'}}>
+    <Box className="tool-head">
       <Typography variant="overline">Control de cambios · campos PDF</Typography>
-      <Typography variant="h4" gutterBottom>Comprueba el valor realmente impreso en el PDF</Typography>
-      <Typography sx={{color:'#c7d8e9'}}>Contrasta cajas de texto nativo elegidas por ti con el contrato aprobado y las copias de cierre verificadas. Distingue el valor anterior, el nuevo o una discrepancia.</Typography>
+      <Typography component="h1" variant="h4" gutterBottom>Comprueba el valor realmente impreso en el PDF</Typography>
+      <Typography color="text.secondary">Contrasta cajas de texto nativo elegidas por ti con el contrato aprobado y las copias de cierre verificadas. Distingue el valor anterior, el nuevo o una discrepancia.</Typography>
     </Box>
     <Alert severity="warning">Sólo campos de texto nativo explícitos y PDF de reimpresión exacto. No es revisión gráfica completa, equivalencia CAD, diseño técnico ni aprobación profesional. El OCR opcional se registra por separado y no cambia esta prueba nativa.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>

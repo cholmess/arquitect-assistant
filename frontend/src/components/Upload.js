@@ -5,6 +5,7 @@ import axios from 'axios';
 import Results from './Results';
 import CabidaEnvelope from './CabidaEnvelope';
 import CabidaPlanarCuts from './CabidaPlanarCuts';
+import {keepForSite} from './studio/siteHandoff';
 import {CERTIFICATE_NUMBERS,HOUSING_ZONES,SCENARIO_ZONES,certificateUnit,createCabidaRequest,fieldReview,formatCabida,initialReview,matchesCabidaRequest,scenarioReview} from './cabidasExperimental';
 import './Cabidas.css';
 
@@ -178,7 +179,8 @@ export default function Upload(){
     // Only the clearly named limits and declared scenario values are copied.
     setEnvelopeSeed({use_category:r.zone_type,constructibility_coefficient:String(c.coeficiente_constructibilidad),max_occupation_first_pct:String(c.porcentaje_ocupacion),max_height_m:String(c.altura_maxima),...(r.floors<=200?{floor_heights_m:Array(r.floors).fill(String(r.floor_height_m)).join(';')}: {})});
     setMode('envelope');
-   }}>Usar valores revisados como punto de partida</Button></>}
+   }}>Usar valores revisados como punto de partida</Button>
+   <Button component={Link} to="/juego" variant="outlined" sx={{alignSelf:'flex-start'}} onClick={()=>{const c=completed.request.certificate_data;keepForSite({height_m:c.altura_maxima,far:c.coeficiente_constructibilidad,occupancy_pct:c.porcentaje_ocupacion});}}>Usar estas exigencias en los planos</Button></>}
   </>}
  </Stack>;
 }

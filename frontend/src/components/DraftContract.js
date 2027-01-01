@@ -39,7 +39,7 @@ export default function DraftContract(){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Producción desde decisiones de diseño</Typography><Typography color="text.secondary">Contrato versionado de geometría, etiquetas, cotas y símbolos explícitos. Produce DXF con entidades editables y PDF vectorial; regenera solo láminas afectadas por una revisión.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Producción desde decisiones de diseño</Typography><Typography color="text.secondary">Contrato versionado de geometría, etiquetas, cotas y símbolos explícitos. Produce DXF con entidades editables y PDF vectorial; regenera solo láminas afectadas por una revisión.</Typography></Box>
     <Alert severity="warning">No dimensiona ni diseña instalaciones. Geometría y operaciones declaradas por autor; ejemplo sintético ilustrativo. Revisión profesional obligatoria.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button variant="outlined" onClick={example} disabled={busy}>Probar ejemplo sintético A → B</Button>

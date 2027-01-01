@@ -1,0 +1,25 @@
+.compiler{display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:clamp(32px,5vw,72px);align-items:start}
+.compiler h2{font-size:1.2rem;font-weight:500;letter-spacing:-.012em;line-height:1.3;margin:0 0 14px}
+.compiler-form{display:flex;flex-direction:column;gap:32px;min-width:0}
+.compiler-form>section+section,.compiler-more{border-top:1px solid var(--studio-line);padding-top:24px}
+.compiler-model{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:14px;align-items:center}
+.compiler-model>span{font-size:14px;overflow-wrap:anywhere;line-height:1.35}
+.compiler-level{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:center}
+.compiler-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.compiler-more summary{cursor:pointer;font-weight:500;padding:4px 0}
+.compiler-more[open] summary{margin-bottom:18px}
+.compiler-go{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.compiler-view{position:sticky;top:28px;display:flex;flex-direction:column;gap:16px;min-width:0;scroll-margin-top:16px}
+.plan-sheet{display:block;width:100%;height:auto;box-shadow:0 1px 2px rgba(27,29,31,.12),0 14px 40px rgba(27,29,31,.09)}
+.plan-paper{fill:#fff;stroke:var(--studio-line);stroke-width:1}
+.plan-frame{fill:none;stroke:#70777a;stroke-width:.35}
+.plan-bar{fill:none;stroke:var(--studio-ink);stroke-width:.5}
+.plan-heading{fill:var(--studio-ink);font-family:var(--studio-sans)}
+.compiler-tabs{display:flex;flex-wrap:wrap;gap:4px 20px}
+.compiler-tabs button{font:inherit;font-size:14px;background:none;border:0;border-bottom:2px solid transparent;color:var(--studio-muted);min-height:44px;padding:0;display:flex;align-items:center;gap:8px;cursor:pointer}
+.compiler-tabs button[aria-pressed=true]{color:var(--studio-ink);border-bottom-color:var(--studio-ink);font-weight:500}
+.compiler-tabs i{width:16px;height:2px}
+.compiler-scope{border-top:1px solid var(--studio-line);padding-top:24px;max-width:80ch}
+.compiler-scope h2{margin-bottom:8px}
+@media(max-width:1080px){.compiler{grid-template-columns:minmax(0,1fr)}.compiler-view{position:static}.compiler-form{max-width:600px}}
+@media(max-width:480px){.compiler-model{grid-template-columns:minmax(0,1fr);gap:8px}.compiler-level{grid-template-columns:repeat(3,minmax(0,1fr))}.compiler-level>:first-child{grid-column:1/-1}.compiler-go .MuiButton-root{width:100%}}

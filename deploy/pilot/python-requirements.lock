@@ -7,6 +7,7 @@ anyio==4.17.0
 certifi==2026.11.20
 click==8.5.1
 et-xmlfile==2.0.0
+ezdwg==0.24.0
 ezdxf==1.4.5
 fastapi==0.163.2
 fonttools==4.69.1

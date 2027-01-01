@@ -35,7 +35,7 @@ export default function CadRevision() {
     finally {setBusy(false);}
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Actualización de documentación CAD</Typography><Typography color="text.secondary">Propón y aplica correcciones de etiquetas ya decididas por el equipo.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Actualización de documentación CAD</Typography><Typography color="text.secondary">Propón y aplica correcciones de etiquetas ya decididas por el equipo.</Typography></Box>
     <Alert severity="warning">Experimento: DXF de texto UTF-8 R2007–R2018, bloques con ID explícito único por archivo, atributos simples en modelspace. No diseña instalaciones, no modifica geometría, no comprueba encaje de texto ni identifica otras dependencias. Revisa las copias en CAD antes de usarlas.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Archivos y esquema de atributos</Typography>
