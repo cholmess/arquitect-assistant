@@ -32,6 +32,19 @@ El workspace actual administra metadatos **locales al navegador**, no almacena b
 
 Antes de usar fuentes reales, consulta el [checklist de compatibilidad documental para piloto](docs/PILOT_SOURCE_COMPATIBILITY.md): formatos, alcance, fuentes autorizadas, límites y revisión humana.
 
+### Verla en tu computador
+
+Necesitas un Mac o Linux con Git y [uv](https://docs.astral.sh/uv/); el resto se descarga solo en la carpeta `.prueba`.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone https://github.com/cholmess/arquitect-assistant.git
+cd arquitect-assistant
+./probar.sh
+```
+
+Se abre `http://localhost:8123/accesos`, con una casa ficticia y un acceso por cada rol: gerente general, socia, arquitectura, mandante y constructora. Para actualizarla, `git pull && ./probar.sh`; para empezar de cero, `./probar.sh --de-nuevo`. Es sólo para mirar y probar: cualquiera que use ese computador puede entrar como cualquier persona ficticia. En un Mac, cada proceso de dibujo funciona sin su límite de memoria, porque macOS no lo permite. La lectura de documentos escaneados necesita además Tesseract.
+
 ### Proyectos compartidos de la oficina
 
 En `/oficina`, varios arquitectos trabajan sobre el mismo modelo IFC. Cada uno propone sus cambios, el socio o el arquitecto a cargo los aprueba, y el gerente general ve los atrasos, lo que espera aprobación y las observaciones que nadie respondió. Viene apagado.

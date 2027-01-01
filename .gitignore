@@ -25,3 +25,6 @@ build/
 
 # Datos del servidor publicado
 /.env
+
+# Prueba en este computador (probar.sh)
+/.prueba/

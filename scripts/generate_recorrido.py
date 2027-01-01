@@ -8,6 +8,7 @@ office: who proposes, who approves, what was declared, what was asked and not an
 the client accepted, what each payment still lacks, and how today differs from the contract drawings. People, dates and amounts are invented; drawings, areas, comparisons and sheets are not.
 """
 import argparse
+import contextlib
 import io
 import json
 import sys
@@ -101,12 +102,13 @@ def open_kitchen(f):
     ifcopenshell.api.root.remove_product(f, product=named(f, 'Puerta de la cocina'))
 
 
-def build():
+def build(folder=None):
+    """The files of /recorrido. With a folder, its office stays there, to be used."""
     clock = {'now': ''}
     shared_office.now = shared_client.now = shared_builder.now = lambda: clock['now'] + '+00:00'
     shared_office.today = shared_client.today = lambda: date.fromisoformat(clock['now'][:10])
     at = lambda when: clock.update(now=when + ':00')
-    with tempfile.TemporaryDirectory() as folder:
+    with contextlib.nullcontext(folder) if folder else tempfile.TemporaryDirectory() as folder:
         Path(folder).chmod(0o700)
         office = shared_builder.SiteOffice(folder)
         at('2026-11-02T13:00')
