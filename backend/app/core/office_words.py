@@ -3,7 +3,7 @@ import csv
 import io
 from datetime import datetime, timedelta, timezone
 
-ROLES = {'gerencia': 'Gerente general', 'socio': 'Socio', 'arquitecto': 'Arquitecto', 'mandante': 'Mandante'}
+ROLES = {'gerencia': 'Gerente general', 'socio': 'Socio', 'arquitecto': 'Arquitecto', 'mandante': 'Mandante', 'constructora': 'Constructora'}
 FIELDS = {'name': 'nombre', 'stage': 'etapa', 'lead': 'a cargo', 'due_title': 'próxima entrega', 'due_date': 'fecha de entrega', 'archived': 'archivado'}
 
 
@@ -96,12 +96,46 @@ def _tell_client(e):
     return action
 
 
+def _tell_builder(e):
+    who, d, action = e['who'], e['data'], e['action']
+    if action == 'builder.shared':
+        if d['again']:
+            return f"{who} {'empezó a' if d['model'] else 'dejó de'} compartir el modelo IFC con {d['company']}."
+        return f"{who} sumó a {d['company']} como constructora."
+    if action == 'builder.stopped':
+        return f"{who} dejó de compartir el proyecto con {d['company']}."
+    if action == 'builder.person':
+        return f"{who} invitó a {d['name']}, de {d['company']}."
+    if action == 'builder.delivered':
+        changes = '; '.join(f"«{c['title']}»" + (f" (lo pidió {c['asked_by']})" if c['asked_by'] else '') for c in d['changes'])
+        return f"{who} entregó a {d['company']} la versión {d['version']}, que es la entrega {d['number']}{f': {changes}' if changes else ''}. Plazo para responder: {day(d['due'])}."
+    if action == 'builder.received':
+        what = {'vista': 'abrió por primera vez', 'planos': 'descargó los planos de', 'modelo': 'descargó el modelo de'}[d['what']]
+        return f"{who} {what} la entrega {d['number']}."
+    if action == 'builder.accepted':
+        return f"{who} aceptó la entrega {d['number']}." + (f" Nota: {d['note']}" if d['note'] else '')
+    if action == 'builder.objected':
+        return f"{who} objetó la entrega {d['number']}. Motivo: {d['note']}"
+    if action == 'builder.expired':
+        return f"Venció sin respuesta {d['what']}. {d['company']} debía responder hasta el {day(d['due'])}. No se da por aceptado."
+    rule = f"la entrega {d['delivery']} como plano contratado, con {d['days']} {'día' if d['days'] == 1 else 'días'} para responder"
+    if action == 'builder.contract.sent':
+        return f"{who} propuso {rule}." + (f" Nota: {d['note']}" if d['note'] else '')
+    if action == 'builder.contract.accepted':
+        return f"{who} aceptó {rule}." + (f" Nota: {d['note']}" if d['note'] else '')
+    if action == 'builder.contract.objected':
+        return f"{who} objetó {rule}. Motivo: {d['note']}"
+    return action
+
+
 def tell(e):
     who, d = e['who'], e['data']
     shown = lambda k, v: 'sí' if v is True or k == 'archived' and v == 1 else 'no' if k == 'archived' else day(v) if k == 'due_date' and v else v or 'nada'
     action = e['action']
     if action.startswith('client.'):
         return _tell_client(e)
+    if action.startswith('builder.'):
+        return _tell_builder(e)
     if action == 'office.created':
         return f'{who} creó la oficina.'
     if action == 'member.invited':

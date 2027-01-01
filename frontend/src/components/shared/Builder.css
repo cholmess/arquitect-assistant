@@ -1,0 +1,9 @@
+.builder-verdict{margin:16px 0 26px;display:grid;gap:10px}.office .builder-verdict>p:first-child{font-size:21px;line-height:1.4;letter-spacing:-.012em;max-width:62ch}
+.builder-sums{margin-bottom:30px}.builder-sums td{font-variant-numeric:tabular-nums;padding-top:10px;padding-bottom:10px}.builder-sums b{font-weight:600}
+.office .client-change .builder-facts{display:grid;gap:0;margin:0;max-width:860px}.builder-facts>div{display:grid;grid-template-columns:118px minmax(0,1fr);gap:2px 18px;padding:8px 0;border-top:1px solid var(--studio-line)}
+.office .client-change .builder-facts dt{font-size:14px;line-height:1.5}.office .client-change .builder-facts dd{margin:0;font-size:15px;line-height:1.45}
+.builder-agreement{margin-bottom:26px}
+.builder-told{list-style:none;margin:0;padding:0;display:grid;gap:10px}.builder-told li{display:grid;gap:2px;font-size:15px;line-height:1.45;max-width:74ch}.builder-told b{font-weight:500}
+.office .builder-note{margin-top:14px}
+@media(max-width:700px){.builder-facts>div{grid-template-columns:minmax(0,1fr)}.office .builder-verdict>p:first-child{font-size:18px}}
+.office .builder-open{margin-top:16px}

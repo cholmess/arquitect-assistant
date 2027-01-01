@@ -45,6 +45,11 @@ def plan(before, after):
     return _ask('plan', {'before': before, 'after': after}, 'change_plan')
 
 
+def quantities(blob):
+    """Kind, unit and measure of every element, by GlobalId."""
+    return _ask('quantities', {'model': blob}, 'quantities')
+
+
 def merge(base, proposed, current, choices=None, write=False):
     return _ask('merge', {'base': base, 'proposed': proposed, 'current': current}, choices=choices or {}, write=write)
 

@@ -490,12 +490,15 @@ class ProjectOffice(Office):
         days = number(raw.get('days', ANSWER_DAYS), 'El plazo de respuesta', 90, 1) or ANSWER_DAYS
         with self.db(True) as db:
             me, row = self._client(db, me, project)
-            last = self._last(db, project)
-            people = [row['lead'], last and last['author'], *(m['id'] for m in db.execute("SELECT m.id FROM members m JOIN companies c ON c.id=m.company WHERE m.office=? AND m.active=1 AND c.kind=? AND m.role='socio' ORDER BY m.rowid", (me['office'], OFFICE)))]
-            owner = next((o for o in (self._member(db, p) for p in people if p) if o['active']), None)
-            if not owner:
-                raise OfficeError('La oficina no tiene a nadie que pueda responder.', 409)
-            return self._observe(db, me, project, owner, text, days, client=True)
+            return self._observe(db, me, project, self._speaks(db, row, self._last(db, project)), text, days, client=True)
+
+    def _speaks(self, db, row, last):
+        """Who answers for the office: whoever is in charge, or presented the last delivery, or a partner."""
+        people = [row['lead'], last and last['author'], *(m['id'] for m in db.execute("SELECT m.id FROM members m JOIN companies c ON c.id=m.company WHERE m.office=? AND m.active=1 AND c.kind=? AND m.role='socio' ORDER BY m.rowid", (row['office'], OFFICE)))]
+        owner = next((o for o in (self._member(db, p) for p in people if p) if o['active']), None)
+        if not owner:
+            raise OfficeError('La oficina no tiene a nadie que pueda responder.', 409)
+        return owner
 
     def reply_office(self, me, question, kind, text):
         kind, text = self._reply_input(kind, text)
@@ -588,16 +591,19 @@ class ProjectOffice(Office):
 
     def _client_events(self, db, row, bill=True):
         """Only what concerns the client, and whether the whole history is intact."""
-        access = self._access(db, row['id'])
+        return self._events_of(db, row, self._access(db, row['id']), 'client', () if bill else MONEY)
+
+    def _events_of(self, db, row, access, side, hidden=()):
+        """The history of a project as another company may read it: `side` is how its entries are marked."""
         people = {m['id'] for m in db.execute('SELECT id FROM members WHERE company=?', (access['company'],))}
         intact, previous, found = True, '', []
         for e in db.execute('SELECT * FROM events WHERE office=? ORDER BY seq', (row['office'],)):
             intact = intact and e['previous'] == previous and entry_hash(e) == e['hash']
             previous, action = e['hash'], e['action']
-            if e['project'] not in (None, row['id']) or action.startswith(MONEY) and not bill:
+            if e['project'] not in (None, row['id']) or action.startswith(hidden):
                 continue
             data = json.loads(e['data'])
-            if e['project'] and action.startswith('client.') or e['project'] and action.startswith('observation.') and data.get('client') or action.startswith('member.') and (e['member'] in people or data.get('company') == access['company']):
+            if e['project'] and action.startswith(side + '.') or e['project'] and action.startswith('observation.') and data.get(side) or action.startswith('member.') and (e['member'] in people or data.get('company') == access['company']):
                 entry = {'at': e['at'], 'who': e['who'], 'role': e['role'], 'company': e['company'], 'action': action, 'data': data, 'project': row['name']}
                 found.append({**entry, 'text': tell(entry)})
         return intact, found[::-1]

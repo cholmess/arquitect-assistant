@@ -310,6 +310,7 @@ jobs:
           python scripts/smoke_plan_source.py
           python scripts/smoke_shared_office.py
           python scripts/smoke_shared_client.py
+          python scripts/smoke_shared_builder.py
           python scripts/smoke_permit_file.py
           python scripts/smoke_retail_templates.py
       - name: Archived review and received-only receipt intake browser

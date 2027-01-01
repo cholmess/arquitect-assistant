@@ -9,6 +9,8 @@ import {InviteLink} from './OfficePeople';
 import ClientView from './ClientView';
 import './Client.css';
 
+// The words of each company that the office brings in.
+const CLIENT={path:'/client',label:'Empresa o persona que encarga el proyecto',share:'Compartir con el mandante',does:'Da el visto bueno y revisa los cobros a nombre del mandante.'};
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
 const whole=t=>/^-?\d{1,4}$/.test(t.trim())?Number(t):null;
 const badMoney=t=>!!t.trim()&&readMoney(t)===null,badDays=t=>!!t.trim()&&whole(t)===null;
@@ -38,25 +40,25 @@ export default function ClientOffice(){
   </div>;
 }
 
-function Share({view}){
+export function Share({view,words=CLIENT}){
   const {key}=useOffice(),{id}=useParams(),{busy,error,run}=useAction(),[name,setName]=useState(view.company||'');
-  return <form className="office-form" onSubmit={e=>{e.preventDefault();run(()=>ask(key,`/client/projects/${id}`,{method:'PATCH',json:{name}}));}}>
-    <TextField {...FIELD} required label="Empresa o persona que encarga el proyecto" value={name} inputProps={{maxLength:80,list:'client-companies'}} onChange={e=>setName(e.target.value)}/>
+  return <form className="office-form" onSubmit={e=>{e.preventDefault();run(()=>ask(key,`${words.path}/projects/${id}`,{method:'PATCH',json:{name}}));}}>
+    <TextField {...FIELD} required label={words.label} value={name} inputProps={{maxLength:80,list:'client-companies'}} onChange={e=>setName(e.target.value)}/>
     <datalist id="client-companies">{view.office.companies.map(c=><option key={c} value={c}/>)}</datalist>
-    {error&&<Alert severity="error">{error}</Alert>}<Button type="submit" variant="contained" disabled={busy}>Compartir con el mandante</Button></form>;
+    {error&&<Alert severity="error">{error}</Alert>}<Button type="submit" variant="contained" disabled={busy}>{words.share}</Button></form>;
 }
 
-function People({view,can}){
+export function People({view,can,words=CLIENT}){
   const {key}=useOffice(),{busy,error,run}=useAction(),[name,setName]=useState(''),[link,setLink]=useState(null);
   const link_=async(person,work)=>{const r=await run(work);if(r)setLink({person,invite:r.invite});return r;};
   return <section aria-labelledby="client-access"><h2 id="client-access">Quién entra por {view.company}</h2>
     {error&&<Alert severity="error">{error}</Alert>}{link&&<InviteLink link={link} onDone={()=>setLink(null)}/>}
     {!!view.people.length&&<table className="office-table"><thead><tr><th>Nombre</th><th>Acceso</th><th><span className="visually-hidden">Acciones</span></th></tr></thead><tbody>{view.people.map(p=><tr key={p.id}><td data-label="">{p.name}</td><td data-label="Acceso">{p.joined_at?'Activo':'Aún no entra'}</td>
       <td data-label="">{can('people')&&<div className="office-actions">{!p.joined_at&&<Button size="small" disabled={busy} onClick={()=>link_(p.name,()=>ask(key,`/members/${p.id}/link`,{method:'POST'}))}>Nuevo enlace</Button>}<Button size="small" disabled={busy} onClick={()=>{if(window.confirm(`¿Quitar el acceso a ${p.name}? Lo que respondió queda en el historial.`))run(()=>ask(key,`/members/${p.id}`,{method:'PATCH',json:{active:false}}));}}>Quitar acceso</Button></div>}</td></tr>)}</tbody></table>}
-    {can('people')&&<><form className="office-form client-invite" onSubmit={async e=>{e.preventDefault();if(await link_(name,()=>ask(key,`/client/projects/${view.id}/people`,{method:'POST',json:{name}})))setName('');}}>
-      <TextField {...FIELD} required label="Nombre de la persona" value={name} helperText="Da el visto bueno y revisa los cobros a nombre del mandante." inputProps={{maxLength:80}} onChange={e=>setName(e.target.value)}/><Button type="submit" variant="outlined" disabled={busy}>Crear su enlace</Button></form>
-      <div className="client-families"><label><input type="checkbox" checked={view.model} disabled={busy} onChange={e=>run(()=>ask(key,`/client/projects/${view.id}`,{method:'PATCH',json:{model:e.target.checked}}))}/>También puede descargar el modelo IFC de cada entrega</label></div>
-      <div className="office-actions"><Button size="small" disabled={busy} onClick={()=>{if(window.confirm(`¿Dejar de compartir el proyecto con ${view.company}? Dejará de verlo de inmediato. Lo registrado se conserva.`))run(()=>ask(key,`/client/projects/${view.id}`,{method:'PATCH',json:{active:false}}));}}>Dejar de compartir el proyecto</Button></div></>}
+    {can('people')&&<><form className="office-form client-invite" onSubmit={async e=>{e.preventDefault();if(await link_(name,()=>ask(key,`${words.path}/projects/${view.id}/people`,{method:'POST',json:{name}})))setName('');}}>
+      <TextField {...FIELD} required label="Nombre de la persona" value={name} helperText={words.does} inputProps={{maxLength:80}} onChange={e=>setName(e.target.value)}/><Button type="submit" variant="outlined" disabled={busy}>Crear su enlace</Button></form>
+      <div className="client-families"><label><input type="checkbox" checked={view.model} disabled={busy} onChange={e=>run(()=>ask(key,`${words.path}/projects/${view.id}`,{method:'PATCH',json:{model:e.target.checked}}))}/>También puede descargar el modelo IFC de cada entrega</label></div>
+      <div className="office-actions"><Button size="small" disabled={busy} onClick={()=>{if(window.confirm(`¿Dejar de compartir el proyecto con ${view.company}? Dejará de verlo de inmediato. Lo registrado se conserva.`))run(()=>ask(key,`${words.path}/projects/${view.id}`,{method:'PATCH',json:{active:false}}));}}>Dejar de compartir el proyecto</Button></div></>}
   </section>;
 }
 
