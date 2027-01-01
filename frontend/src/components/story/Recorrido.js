@@ -18,7 +18,7 @@ export default function Recorrido(){
 
 function Told({story}){
   const {project:p,waiting}=story,[id,setId]=useState('v2'),navigate=useNavigate(),[error,setError]=useState(''),[opening,setOpening]=useState(false),[all,setAll]=useState(false);
-  const change=changesOf(story).find(c=>c.id===id),note=story.observations[0],late=Math.round((new Date(story.today)-new Date(note.due))/864e5);
+  const change=changesOf(story).find(c=>c.id===id),note=story.builder.question,late=Math.round((new Date(story.today)-new Date(note.due))/864e5);
   const touched=new Set(change.sheets?.changed.map(s=>s.code)),own=story.sheets.filter(s=>touched.has(s.code));
   const [code,setCode]=useState('A-01'),sheet=story.sheets.find(s=>s.code===code);
   async function open(){
@@ -40,11 +40,13 @@ function Told({story}){
         <p>{own.length?<>Cambia {plural(touched.size,'lámina','láminas')}: {[...touched].join(', ')}. {plural(change.sheets.same,'lámina queda igual','láminas quedan iguales')}.</>:null}</p></div>
     </section>
 
+    <Contract builder={story.builder}/>
+
     <Paying client={story.client}/>
 
     <section aria-labelledby="story-note" className="story-note"><h2 id="story-note">La pregunta que nadie respondió</h2>
-      <div><blockquote>{note.text}</blockquote><p>{note.author} se lo preguntó a {note.owner} el {date(note.created_at.slice(0,10))}, sobre «{waiting.title}». El plazo eran {note.days} días.</p></div>
-      <ol><li><time>{date(note.created_at.slice(0,10))}</time>Se hace la observación</li><li className="is-late"><time>{date(note.due)}</time>Vence sin respuesta</li><li><time>{date(story.today)}</time>{plural(late,'día','días')} de atraso, a la vista de todos</li></ol>
+      <div><blockquote>{note.text}</blockquote><p>{note.author}, de {story.builder.company}, se lo preguntó a {note.owner} el {date(note.created_at.slice(0,10))}. El plazo es el mismo para las dos empresas: {note.days} días. La constructora ha respondido a tiempo {story.builder.punctuality.constructora.on_time} de {story.builder.punctuality.constructora.asked} veces.</p></div>
+      <ol><li><time>{date(note.created_at.slice(0,10))}</time>Se hace la consulta</li><li className="is-late"><time>{date(note.due)}</time>Vence sin respuesta</li><li><time>{date(story.today)}</time>{plural(late,'día','días')} de atraso, a la vista de las dos empresas</li></ol>
     </section>
 
     <section aria-labelledby="story-sheets"><div className="story-bar"><h2 id="story-sheets">Las láminas de la versión {p.version}</h2><Button variant="outlined" disabled={opening} onClick={open}>Abrir este modelo en Planos</Button></div>
@@ -59,6 +61,22 @@ function Told({story}){
 
     <section className="story-end" aria-labelledby="story-end"><h2 id="story-end">Con tu proyecto</h2><p>Parte por el modelo que ya tienes. Sus planos salen en menos de un minuto.</p><Button component={Link} to="/juego" variant="contained" size="large">Dibujar mis planos</Button></section>
   </div>;
+}
+
+// One extra, measured against the drawings that the builder signed.
+const measure=(v,sign)=>`${v<0?'−':sign?'+':''}${Math.abs(v).toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+function Contract({builder}){
+  const {comparison:c,contract}=builder,extra=c.changes.find(x=>x.quantities.length);
+  return <section aria-labelledby="story-contract"><h2 id="story-contract">Qué cambió desde que se firmó el contrato</h2>
+    <p className="story-lead">{builder.company} firmó el {date(contract.decided_at.slice(0,10))}, con los planos de ese día. Desde entonces recibió {plural(c.changes.length,'cambio','cambios')}. La superficie edificada {c.gross.before===c.gross.after?'no varía':`pasa de ${measure(c.gross.before)} a ${measure(c.gross.after)} m²`}; lo que varía es esto.</p>
+    <div className="story-contract">
+      <table><thead><tr><th scope="col">{c.quantities[0].unit}</th><th scope="col">Contratado</th><th scope="col">Hoy</th><th scope="col">Diferencia</th></tr></thead>
+        <tbody>{c.quantities.map(q=><tr key={q.kind}><th scope="row">{q.kind}</th><td>{measure(q.before)}</td><td>{measure(q.after)}</td><td><b>{measure(q.diff,true)}</b></td></tr>)}</tbody></table>
+      <article><small>De dónde sale la diferencia</small><h3>{extra.title}</h3>
+        <dl>{extra.facts.filter(f=>f.what!=='Cantidades').map(f=><div key={f.what}><dt>{f.what}</dt><dd>{f.text}</dd></div>)}</dl></article>
+    </div>
+    <p className="story-paid">La aplicación mide y deja constancia. Quién paga el adicional lo deciden las partes.</p>
+  </section>;
 }
 
 // What the client is asked to pay, against what they agreed and what they received.

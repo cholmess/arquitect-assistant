@@ -22,6 +22,14 @@
 .story-why{display:grid;gap:6px;margin-top:24px;padding-left:calc(clamp(250px,26vw,310px) + clamp(32px,4.5vw,72px));font-size:15px;line-height:1.5}
 .story-why p{max-width:72ch}.story-why b{font-weight:500}.story-why p+p{color:var(--studio-muted)}
 .story-lead{max-width:72ch;font-size:17px;line-height:1.5}
+.story-contract{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px clamp(32px,4.5vw,72px);align-items:start;margin-top:32px}
+.story-contract table{border-collapse:collapse;width:100%;border-top:1px solid var(--studio-ink);font-variant-numeric:tabular-nums}
+.story-contract th,.story-contract td{text-align:right;font-weight:400;padding:14px 0 14px 12px;border-bottom:1px solid var(--studio-line);font-size:17px}
+.story-contract th:first-child{text-align:left;padding-left:0}.story-contract thead th{font-size:14px;color:var(--studio-muted);padding-block:16px 10px}
+.story-contract td b{font-weight:500;font-size:clamp(20px,2vw,26px);letter-spacing:-.02em}
+.story-contract article{border-top:1px solid var(--studio-ink);padding-top:16px}.story-contract small{font-size:14px;color:var(--studio-muted)}
+.story-contract h3{margin:4px 0 16px;font-size:19px;font-weight:500;letter-spacing:-.012em;line-height:1.3}
+.story-contract dl>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;padding:10px 0;border-top:1px solid var(--studio-line);font-size:15px;line-height:1.45}.story-contract dt{color:var(--studio-muted)}
 .story-pay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px clamp(32px,4.5vw,72px);margin-top:32px}
 .story-pay article{border-top:1px solid var(--studio-ink);padding-top:16px;min-width:0}
 .story-pay header{display:grid;gap:4px;margin-bottom:18px}.story-pay small{font-size:14px;color:var(--studio-muted)}
@@ -54,7 +62,7 @@
  .story-rail li{flex:0 0 min(270px,74vw);scroll-snap-align:center;display:flex}.story-rail button{padding:14px 18px 14px 0;border-top:1px solid var(--studio-line);align-content:start}
  .story-rail button::before{width:auto;right:0;top:-1px;bottom:auto;height:3px}}
 @media(max-width:700px){
- .story-pay{grid-template-columns:minmax(0,1fr)}
+ .story-pay,.story-contract{grid-template-columns:minmax(0,1fr)}
  .story-head dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
  .story-note{grid-template-columns:minmax(0,1fr);gap:22px;margin:0 -18px}.story-note h2{margin:0}.story-note li{grid-template-columns:108px 1fr}
  .story-sheets{grid-template-columns:minmax(0,1fr)}.story-sheets>div{display:flex;overflow-x:auto;gap:20px;margin:0 -18px;padding:0 18px;scrollbar-width:none}.story-sheets button{flex:0 0 auto;border-top:0;gap:8px;white-space:nowrap}.story-sheets button b{flex:0 0 auto}.story-sheets button[aria-pressed=true]{box-shadow:inset 0 -2px var(--studio-ink)}
