@@ -220,6 +220,7 @@ class DocxTable:
             raise ValueError("Sólo DOCX sin macros admitido.")
         rels = relationships(self.parts,main_part=MAIN,allowed_types=WORD_REL_TYPES)
         roots = related_word_parts(self.parts,rels,types)
+        self.word_roots = roots
         self.data = self.parts[MAIN]
         document = roots[MAIN]
         if document.tag != q("document") or len(document.findall(q("body"))) != 1:

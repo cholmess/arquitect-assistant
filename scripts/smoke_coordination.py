@@ -510,7 +510,7 @@ def run():
             page.get_by_role('checkbox',name='Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check()
             page.get_by_role('button',name='Verificar dependencias').click()
             page.get_by_text('4 cambios propuestos',exact=True).wait_for(timeout=30000)
-            page.get_by_text('Layout Model',exact=False).wait_for(timeout=10000)
+            page.get_by_text('Layout Model · INSERT',exact=False).wait_for(timeout=10000)
             page.get_by_role('checkbox',name='Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.').check()
             with page.expect_download(timeout=30000) as mixed_download:
                 page.get_by_role('button',name='Descargar copias verificadas y evidencia').click()

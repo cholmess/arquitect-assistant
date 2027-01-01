@@ -126,8 +126,8 @@ def run():
             pg.get_by_label('JSON de contrato y mapeos').fill(json.dumps({'contract':residual_contract,'mappings':residual_maps}));btn('Importar configuración').click()
             for name,blob in residual_files:pg.get_by_label('Archivo Cuadro de equipos / artefactos',exact=True).set_input_files(file(name,blob))
             pg.get_by_label('Declaro que estos cambios y roles fueron autorizados por el responsable competente para este alcance (no es una firma autenticada).').check()
-            btn('Verificar dependencias').click();pg.get_by_text('Menciones residuales posibles · inspección CSV',exact=True).wait_for()
-            pg.get_by_text('3 coincidencia(s) de celda y cambio observadas.',exact=False).wait_for()
+            btn('Verificar dependencias').click();pg.get_by_text('Menciones residuales posibles',exact=True).wait_for()
+            pg.get_by_text('3 coincidencia(s) del valor anterior observadas.',exact=False).wait_for()
             pg.get_by_text('x.csv · Registro 2 · Columna Notas (3)',exact=False).wait_for()
             assert pg.get_by_text('comentario confidencial',exact=False).count()==0
             pg.get_by_label('Revisé las dependencias, todos los cambios propuestos y la evidencia de esta revisión exacta.').check()
