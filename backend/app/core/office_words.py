@@ -3,7 +3,7 @@ import csv
 import io
 from datetime import datetime, timedelta, timezone
 
-ROLES = {'gerencia': 'Gerente general', 'socio': 'Socio', 'arquitecto': 'Arquitecto', 'mandante': 'Mandante', 'constructora': 'Constructora'}
+ROLES = {'gerencia': 'Gerente general', 'socio': 'Socio', 'arquitecto': 'Arquitecto', 'mandante': 'Mandante', 'constructora': 'Constructora', 'calculista': 'Calculista', 'ito': 'ITO'}
 FIELDS = {'name': 'nombre', 'stage': 'etapa', 'lead': 'a cargo', 'due_title': 'próxima entrega', 'due_date': 'fecha de entrega', 'archived': 'archivado'}
 
 
@@ -128,12 +128,41 @@ def _tell_builder(e):
     return action
 
 
+def _tell_review(e):
+    who, d = e['who'], e['data']
+    kind, action = e['action'].rsplit('.', 1)
+    engineer = kind == 'engineer'
+    what, note = f"la {'revisión' if engineer else 'entrega'} {d.get('number')}", f" Nota: {d['note']}" if d.get('note') else ''
+    if action == 'shared':
+        if d['again']:
+            return f"{who} {'empezó a' if d['model'] else 'dejó de'} compartir el modelo IFC con {d['company']}."
+        return f"{who} sumó a {d['company']} como {'calculista' if engineer else 'ITO'}."
+    if action == 'stopped':
+        return f"{who} dejó de compartir el proyecto con {d['company']}."
+    if action == 'person':
+        return f"{who} invitó a {d['name']}, de {d['company']}."
+    if action == 'sent':
+        titles = ', '.join(f'«{t}»' for t in d['changes'])
+        return f"{who} envió a {d['company']} la versión {d['version']}, que es {what}{f'. Tocan o pueden tocar la estructura: {titles}' if titles else ''}. Plazo para responder: {day(d['due'])}."
+    if action == 'received':
+        return f"{who} {dict(vista='abrió por primera vez', planos='descargó los planos de', modelo='descargó el modelo de')[d['what']]} {what}."
+    if action == 'accepted':
+        return f"{who}, {'calculista' if engineer else 'ITO'}, revisó {what} sin observaciones.{note}"
+    if action == 'objected':
+        return f"{who}, {'calculista' if engineer else 'ITO'}, observó {what}. Motivo: {d['note']}"
+    if action == 'expired':
+        return f"Venció sin respuesta {what}. {d['company']} debía {'responderla' if engineer else 'revisarla'} hasta el {day(d['due'])}. No se da por revisada."
+    return e['action']
+
+
 def tell(e):
     who, d = e['who'], e['data']
     shown = lambda k, v: 'sí' if v is True or k == 'archived' and v == 1 else 'no' if k == 'archived' else day(v) if k == 'due_date' and v else v or 'nada'
     action = e['action']
     if action.startswith('client.'):
         return _tell_client(e)
+    if action.startswith(('engineer.', 'builder.inspector.')):
+        return _tell_review(e)
     if action.startswith('builder.'):
         return _tell_builder(e)
     if action == 'office.created':

@@ -749,6 +749,31 @@ def details(before, after, guid, facets, scale):
 
 
 MAX_LISTED = 2000
+CARRIES = ('IfcBeam', 'IfcColumn', 'IfcFooting', 'IfcPile', 'IfcSlab')
+MAY_CARRY = ('IfcWall', 'IfcRoof', 'IfcMember', 'IfcPlate', 'IfcStair', 'IfcStairFlight', 'IfcRamp', 'IfcRampFlight')
+WORDS_ONLY = {'Name', 'LongName', 'Description', 'Tag', 'ObjectType'}
+
+
+def carries(item):
+    """Whether an element is part of the structure: True, False, or None when the model does not say."""
+    link = getattr(item, 'FillsVoids', None) or getattr(item, 'VoidsElements', None)
+    if link and not item.is_a('IfcWall'):  # A door, a window or a hole matters as much as what it goes through.
+        other = getattr(link[0], 'RelatingOpeningElement', None) or getattr(link[0], 'RelatingBuildingElement', None)
+        return carries(other) if other is not None and other != item else False
+    try:
+        said = [g['LoadBearing'] for g in ifcopenshell.util.element.get_psets(item).values() if isinstance(g.get('LoadBearing'), bool)]
+    except (AttributeError, RuntimeError, TypeError):
+        said = []
+    if said:
+        return any(said)
+    return True if any(item.is_a(c) for c in CARRIES) else None if any(item.is_a(c) for c in MAY_CARRY) else False
+
+
+def touches_structure(before, after, guid, facets):
+    if facets <= WORDS_ONLY:
+        return False
+    found = [carries(m.objects[guid]) for m in (before, after) if guid in m.objects]
+    return True if True in found else None if None in found else False
 
 
 def compare(before, after):
@@ -767,7 +792,7 @@ def compare(before, after):
         status = 'modified' if facets != {'*'} else 'added' if guid in after.objects else 'removed'
         count[status] += 1
         if len(items) < MAX_LISTED:
-            items.append({**describe(side, guid), 'status': status, 'details': details(before, after, guid, facets, scale) if status == 'modified' else []})
+            items.append({**describe(side, guid), 'structure': touches_structure(before, after, guid, facets), 'status': status, 'details': details(before, after, guid, facets, scale) if status == 'modified' else []})
     items.sort(key=lambda x: (x['storey'], x['kind'], x['name'], x['guid']))
     physical = [g for g, e in before.objects.items() if e.is_a('IfcElement')]
     kept = sum(g in after.objects for g in physical)

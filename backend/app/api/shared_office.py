@@ -19,7 +19,7 @@ from app.core import model_versions, office_report_pdf
 from app.core.drawing_set import slug
 from app.core.local_browser_origin import loopback_request_allowed
 from app.core.office_words import history_csv
-from app.core.shared_builder import SiteOffice
+from app.core.shared_review import ReviewOffice
 from app.core.shared_office import MAX_MODEL, OfficeError, key_hash
 
 FOLDER = 'ARCHITECT_SHARED_OFFICE_DIR'
@@ -30,7 +30,7 @@ MAX_BODY = 64 * 1024
 
 @lru_cache(maxsize=1)
 def office():
-    return SiteOffice(os.environ[FOLDER])
+    return ReviewOffice(os.environ[FOLDER])
 
 
 def forwarded(request):
@@ -344,6 +344,7 @@ def mount(app):
     if enabled:
         from app.api.shared_client import router as client_router
         from app.api.shared_builder import router as builder_router
-        for part in (router, client_router, builder_router):
+        from app.api.shared_review import engineer_router, inspector_router
+        for part in (router, client_router, builder_router, engineer_router, inspector_router):
             app.include_router(part, prefix='/api/v1/shared-office', tags=['shared-office'])
     return enabled
