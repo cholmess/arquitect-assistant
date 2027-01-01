@@ -91,7 +91,7 @@ def run():
             item.get_by_text("Pendiente de recibir",exact=True).wait_for()
             page.get_by_role("button",name="Volver a cartera").click()
             page.get_by_role("heading",name="Cartera de proyectos").wait_for()
-            page.get_by_text("Dashboard maestro del portafolio",exact=True).wait_for()
+            page.get_by_text("Informe de la cartera",exact=True).click()
             with page.expect_download() as portfolio_dl:
                 page.get_by_role("button",name="Descargar informe HTML imprimible").click()
             portfolio_text=Path(portfolio_dl.value.path()).read_text()
@@ -110,7 +110,7 @@ def run():
             page.get_by_role("tab",name="Calendario").click()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.goto(base+"/caso-entrega")
-            page.get_by_role("heading",name="De una decisión declarada a un expediente revisable").wait_for()
+            page.get_by_role("heading",name="De un cambio a una entrega revisable").wait_for()
             full=page.get_by_role("radio",name="Cambio y expediente de revisión",exact=False)
             full.focus();page.keyboard.press("ArrowRight")
             assert page.get_by_role("radio",name="Solo evidencia IFC",exact=False).is_checked()
@@ -135,6 +135,7 @@ def run():
             dispatcher.or_(page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto")).first.wait_for()
             if not dispatcher.is_visible():
                 page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto").click()
+            dispatcher.get_by_text("Herramientas para este proyecto",exact=True).click()
             dispatcher.wait_for()
             native=dispatcher.get_by_role("button",name="Ver operador IFC parcial y archivos de retorno")
             native.focus();native.press("Enter")
@@ -172,6 +173,7 @@ def run():
             dispatcher.or_(page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto")).first.wait_for()
             if not dispatcher.is_visible():
                 page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto").click()
+            dispatcher.get_by_text("Herramientas para este proyecto",exact=True).click()
             dispatcher.get_by_role("link",name="Ir a cierre de cambios literales").click()
             page.get_by_role("heading",name="Cierra un cambio en todos sus registros").wait_for()
             for label in fields:assert page.get_by_label(label,exact=True).input_value()==""

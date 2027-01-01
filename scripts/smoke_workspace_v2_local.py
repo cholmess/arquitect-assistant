@@ -90,7 +90,7 @@ def run():
             page.get_by_role("button",name="Checklist y evidencias").click();page.get_by_label("Tu nombre declarado").fill("Ana")
             item=page.get_by_role("region",name=a);item.get_by_label("Adjuntar evidencia "+a).set_input_files({"name":"nuevo.txt","mimeType":"text/plain","buffer":b"alcance cambiado"})
             item.get_by_text("Recibido · sin revisar",exact=True).wait_for();stale.get_by_text("Conflicto: sólo lectura",exact=True).wait_for()
-            assert stale.get_by_role("button",name="Nuevo proyecto").is_disabled()
+            assert stale.get_by_role("button",name="Editar proyecto").is_disabled()
             page.get_by_role("button",name="Dependencias",exact=True).click();page.get_by_text("Preparación vigente: 0/2 documentos vinculados",exact=True).wait_for()
             page.set_viewport_size({"width":390,"height":844});assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             with page.expect_download() as event:page.get_by_role("button",name="Exportar cartera v2 JSON").click()

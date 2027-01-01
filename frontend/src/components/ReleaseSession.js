@@ -246,7 +246,7 @@ export function ReleaseSessionBanner({primaryAction}={}){
    <Typography fontWeight={700}>Sesión de entrega: {session.name}</Typography>
    <Button color="error" size="small" onClick={()=>release.clear()}>Cerrar sesión y borrar archivos</Button>
   </Stack>
-  <Typography variant="caption" color="text.secondary">Solo memoria de esta pestaña. Se pierde al recargar o cambiar de proyecto/sesión. Los archivos seleccionados no quedan vinculados automáticamente a una revisión del checklist; revisa su alcance. Elegirlos no confirma ni ejecuta ninguna verificación.</Typography>
+  <Typography variant="caption" color="text.secondary">Sólo en la memoria de esta pestaña: se pierde al recargar o cambiar de proyecto. Elegir un archivo no lo vincula al checklist ni ejecuta ninguna verificación.</Typography>
   {primaryAction}
   <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.7}>{Object.entries(LABELS).map(([k,label])=><Chip key={k} size="small" color={entries[k]?'success':'default'} label={label+(entries[k]?' · en sesión':' · pendiente')}/>)}</Stack>
   {Object.entries(entries).map(([k,e])=><Typography key={k} variant="caption" sx={{overflowWrap:'anywhere'}}>{LABELS[k]}: {e.name} · {e.bytes} B · SHA-256 {e.sha256}</Typography>)}
