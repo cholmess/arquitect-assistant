@@ -13,7 +13,7 @@ import secrets
 import sqlite3
 from datetime import date, timedelta
 
-from app.core import model_versions, shared_office as core
+from app.core import brand, model_versions, shared_office as core
 from app.core.shared_builder import SiteOffice, timed
 from app.core.shared_client import listed, number, stamped
 from app.core.shared_office import ANSWER_DAYS, ENGINEER, INSPECTOR, OFFICE, OfficeError, clean, now, sheet_changes
@@ -291,7 +291,7 @@ class ReviewOffice(SiteOffice):
         with self.db(True) as db:
             for row in db.execute(late, day).fetchall():
                 db.execute('UPDATE reviews SET expired=1 WHERE id=?', (row['id'],))
-                self._log(db, {'office': row['office'], 'id': None, 'name': 'Edivetra', 'role': 'registro automático', 'company_name': ''}, f"{EVENTS[row['kind']]}.expired", row['project'], number=row['number'], due=row['due'], company=row['company_name'])
+                self._log(db, {'office': row['office'], 'id': None, 'name': brand.NAME, 'role': 'registro automático', 'company_name': ''}, f"{EVENTS[row['kind']]}.expired", row['project'], number=row['number'], due=row['due'], company=row['company_name'])
 
     def undrawn(self):
         found = super().undrawn()

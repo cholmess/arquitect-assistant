@@ -11,8 +11,9 @@ const FLAGS=['REACT_APP_ENABLE_SERVER_WORKSPACE','REACT_APP_ENABLE_SERVER_WORKSP
 const jsxInJs={name:'jsx-in-js',enforce:'pre',
  transform:{filter:{id:/\/src\/.*\.js$/},handler:(code,id)=>transformWithOxc(code,id,{lang:'jsx',jsx:{runtime:'automatic'}})}};
 
-// The product name is written once, in src/brand.json.
-const brandInHtml={name:'brand-in-html',transformIndexHtml:html=>html.replace('%BRAND_TITLE%',brand.title).replace('%BRAND_DESCRIPTION%',brand.description)};
+// The product name and its mark are written once, in src/brand.json.
+const icon=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${brand.mark.replaceAll('currentColor','#1b1d1f')}</svg>`;
+const brandInHtml={name:'brand-in-html',transformIndexHtml:html=>html.replace('%BRAND_TITLE%',brand.title).replace('%BRAND_DESCRIPTION%',brand.description).replace('%BRAND_ICON%','data:image/svg+xml,'+encodeURIComponent(icon))};
 
 export default defineConfig(({mode})=>{
  const env={...loadEnv(mode,process.cwd(),'REACT_APP_'),...process.env};

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Button,LinearProgress,Paper,Stack,Typography} from '@mui/material';
 import {exportScope,verifyConceptResponse} from './plusRetailConceptExportModel';
 import {sha256Bytes} from './dossierModel';
+import brand from '../brand.json';
 
 export default function PlusRetailConceptExport({geometry,program,layout,layoutBytes,scopeKey}){
  const key=JSON.stringify([scopeKey,geometry,program,layout]);
@@ -30,7 +31,7 @@ export default function PlusRetailConceptExport({geometry,program,layout,layoutB
  }
  function download(){
   if(!valid||shown?.status!=='ready')return;
-  const u=URL.createObjectURL(new Blob([shown.result.bytes],{type:'application/zip'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-concepto-no-constructivo.zip';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  const u=URL.createObjectURL(new Blob([shown.result.bytes],{type:'application/zip'})),a=document.createElement('a');a.href=u;a.download=`${brand.name.toLowerCase()}-plus-concepto-no-constructivo.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
  }
  if(!valid)return null;
  return <Paper variant="outlined" component="section" aria-label="Exportación conceptual editable" sx={{p:1.5,minWidth:0,overflowWrap:'anywhere'}}>

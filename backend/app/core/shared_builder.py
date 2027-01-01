@@ -13,7 +13,7 @@ import secrets
 import sqlite3
 from datetime import date, timedelta
 
-from app.core import model_versions, shared_office as core
+from app.core import brand, model_versions, shared_office as core
 from app.core.office_words import day, local
 from app.core.shared_client import ProjectOffice, listed, n, number, stamped
 from app.core.shared_office import ANSWER_DAYS, BUILDER, CLIENT, OFFICE, OfficeError, clean, now, sheet_changes
@@ -369,7 +369,7 @@ class SiteOffice(ProjectOffice):
         with self.db(True) as db:
             for row in db.execute(late, limit).fetchall():
                 db.execute(f"UPDATE {row['source']} SET expired=1 WHERE id=?", (row['id'],))
-                self._log(db, {'office': row['office'], 'id': None, 'name': 'Edivetra', 'role': 'registro automático', 'company_name': ''}, 'builder.expired', row['project'], due=row['due'],
+                self._log(db, {'office': row['office'], 'id': None, 'name': brand.NAME, 'role': 'registro automático', 'company_name': ''}, 'builder.expired', row['project'], due=row['due'],
                           what=f"la entrega {row['number']}" if row['source'] == 'builder_deliveries' else 'el acuerdo sobre el plano contratado', company=db.execute('SELECT name FROM companies WHERE id=?', (row['company'],)).fetchone()['name'])
 
     # The contract drawings against the current ones.

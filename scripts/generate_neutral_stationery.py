@@ -60,7 +60,7 @@ def make_template(paper,*,block_only=False):
             fields.append({'tag':tag,'role':role});cells[role]=[round(x+left,6),y+bottom,round(x+right,6),y+top];max_chars[role]=recommended
         def separators(xs,bottom,top):
             for xx in xs:block.add_line((xx,bottom),(xx,top),dxfattribs={'lineweight':18,'true_color':grid})
-        text('EDIVETRA | BORRADOR DOCUMENTAL',4,72,3.5,navy)
+        text('BORRADOR DOCUMENTAL',4,72,3.5,navy)
         text('PAPELERIA NEUTRA',w-75,72,2.5,muted)
         cell('PROJECT_TITLE','project_title','PROYECTO / NOMBRE',0,55,w,67,2.7,90)
         cell('SHEET_TITLE','title','TITULO DE LAMINA',0,43,w,55,2.7,95)
@@ -99,7 +99,7 @@ def make_template(paper,*,block_only=False):
 
 
 def readme():
-    return '''# Papelería neutra Edivetra — sólo borrador documental
+    return '''# Papelería neutra — sólo borrador documental
 
 Cuatro originales DXF R2018 editables, tres combinados A3/A2/A1 horizontal y uno A3 sólo bloque (milímetros, presentación 1:1). Diseño nuevo, no copiado de una oficina ni de un proyecto. La viñeta es un único bloque INSERT con 13 atributos (12 en la variante sólo bloque); dice **BORRADOR DOCUMENTAL** de forma fija. No incluye firmas, cargos de aprobación, logos ajenos, datos de proyecto, modelo IFC, plano producido, orden, plan ni confirmación. Es una alternativa neutral para practicar o comenzar un borrador; no constituye plantilla oficial ni acreditación de fidelidad de ploteo, diseño o normativa.
 

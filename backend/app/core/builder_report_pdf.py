@@ -5,6 +5,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import KeepTogether, SimpleDocTemplate, Spacer
 
+from app.core import brand
 from app.core.office_report_pdf import HEAD, LATE, MUTED, PAD, SMALL, TITLE, table, text
 from app.core.office_words import day
 from app.core.shared_builder import figure
@@ -81,14 +82,14 @@ def history(found):
 
 
 def sheet(out, found):
-    return SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=16 * mm, title=found['name'], author='Edivetra')
+    return SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=16 * mm, title=found['name'], author=brand.NAME)
 
 
 def finish(doc, story, found):
     def foot(canvas, d):
         canvas.setFont('Helvetica', 8)
         canvas.setFillColor(MUTED)
-        canvas.drawString(18 * mm + PAD, 9 * mm, 'Edivetra. Las huellas del historial coinciden.' if found['intact'] else 'Edivetra')
+        canvas.drawString(18 * mm + PAD, 9 * mm, f'{brand.NAME}. Las huellas del historial coinciden.' if found['intact'] else brand.NAME)
         canvas.drawRightString(A4[0] - 18 * mm - PAD, 9 * mm, f'{d.page}')
     doc.build(story, onFirstPage=foot, onLaterPages=foot)
 

@@ -20,7 +20,7 @@ def verify_assets():
     d=STATIC/"assets/documentary";n=STATIC/"assets/native"
     # Fixed reviewed synthetic manifests, not an arbitrary self-resealed package.
     assert digest((d/"manifest.json").read_bytes())=="4c24d9e54c013c2b4164a8ee666d598ef67c13b964356c39db1f60ca401a3b5b"
-    assert digest((n/"manifest.json").read_bytes())=="220ed45b2f8ee118eaeadcd4860ef30c362291efc9e131f1dea136a8ef61b65a"
+    assert digest((n/"manifest.json").read_bytes())=="49b7c3bec880bd5eb0845cbbcf27da9ddf9b69f598c03b5e31010a22ecd7e797"
     assert digest((d/"proyecto-recibido.json").read_bytes())=="6611b0ac85f158c00d7350605b72f3f2426a435c6bc741ebedc2f943b157652d"
     assert (d/"source-lumen.zip").read_bytes()==(ROOT/"frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip").read_bytes()
     md=load(d/"manifest.json");mn=load(n/"manifest.json")

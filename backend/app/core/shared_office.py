@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from app.core import model_versions
+from app.core import brand, model_versions
 from app.core.office_words import tell
 
 OFFICE, CLIENT, BUILDER, ENGINEER, INSPECTOR = 'oficina', 'mandante', 'constructora', 'calculista', 'ito'
@@ -689,7 +689,7 @@ class Office:
         with self.db(True) as db:
             for row in db.execute(query, (day,)).fetchall():
                 db.execute('UPDATE observations SET expired=1 WHERE id=?', (row['id'],))
-                self._log(db, {'office': row['office'], 'id': None, 'name': 'Edivetra', 'role': 'registro automático', 'company_name': ''}, 'observation.expired', row['project'],
+                self._log(db, {'office': row['office'], 'id': None, 'name': brand.NAME, 'role': 'registro automático', 'company_name': ''}, 'observation.expired', row['project'],
                           number=row['number'], text=row['text'], owner=self._member(db, row['owner'])['name'], author=self._member(db, row['author'])['name'], due=row['due'], days=row['days'], **party(row))
 
     def _observations(self, db, project, names, only_open=False, client=False, builder=False, engineer=False):

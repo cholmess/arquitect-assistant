@@ -1,10 +1,10 @@
-# Edivetra
+# Trazavera
 
 **The AI production agent for architecture**
 
-[**Edivetra Plus experimental**](docs/EDIVETRA_PLUS_EXPERIMENTAL.md): prefactibilidad comercial declarada, referencias territoriales acotadas, esquema editable no constructivo y preparación explícita de expedientes. Módulo separado, deshabilitado por defecto; no valida ubicación, normativa, rentabilidad ni diseño profesional.
+[**Trazavera Plus experimental**](docs/EDIVETRA_PLUS_EXPERIMENTAL.md): prefactibilidad comercial declarada, referencias territoriales acotadas, esquema editable no constructivo y preparación explícita de expedientes. Módulo separado, deshabilitado por defecto; no valida ubicación, normativa, rentabilidad ni diseño profesional.
 
-Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
+Trazavera es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
 
 **[Alcance y criterios del piloto de oficina](docs/EDIVETRA_PILOT_OVERVIEW.md):** qué tareas documentales aborda, límites y cómo medir resultados reales sin prometer ahorros.
 
@@ -291,7 +291,7 @@ El repositorio no incluye una licencia de software declarada; no se debe asumir 
 
 ## 📞 Soporte
 
-Referencias heredadas del módulo original Arquitect Assistant; no son nuevos dominios ni canales de soporte de la marca Edivetra.
+Referencias heredadas del módulo original Arquitect Assistant; no son nuevos dominios ni canales de soporte de la marca Trazavera.
 
 - 📧 Email: soporte@arquitect-assistant.cl
 - 📖 Documentación: docs.arquitect-assistant.cl

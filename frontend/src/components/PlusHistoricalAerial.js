@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
+import brand from '../brand.json';
 
 const PATH='/examples/oam-historical-preview/plaza-preview.jpg';
 const BYTES=204701;
@@ -81,7 +82,7 @@ export default function PlusHistoricalAerial(){
       <button type="button" onClick={show}>Ver referencia histórica local</button>}
     {state.status==='error'&&<p role="alert">No se pudo verificar o mostrar la imagen local. No se mostrará una sustitución.</p>}
     <p>Atribución: Ariel López / Open Imagery Network contributors, vía OpenAerialMap.
-      Adaptación Edivetra: reducción a JPEG.{' '}
+      Adaptación {brand.name}: reducción a JPEG.{' '}
       <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
       {' · '}<a href="https://api.openaerialmap.org/meta/65c05f8eacb04c0001db20a1" target="_blank" rel="noopener noreferrer">Ficha de origen (enlace externo)</a>.
     </p>
