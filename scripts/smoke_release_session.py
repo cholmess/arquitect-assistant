@@ -2,6 +2,7 @@
 
 No production, external traffic, private source bytes or intermediate downloads.
 """
+from studio_menu import open_tool
 import hashlib
 import json
 import os
@@ -64,7 +65,7 @@ def input_guidance(browser,base,capture):
         with page.expect_response(lambda r:r.url.endswith("/release-closure/preview")) as event:preview.click()
         assert event.value.status==200
         page.get_by_text("3 cambios propuestos",exact=True).wait_for()
-        page.get_by_role("link",name="Flujo de entrega",exact=True).click()
+        open_tool(page,'Flujo de entrega')
         page.get_by_role("link",name="Abrir control de entrega").click()
         page.get_by_role("button",name="Cargar planos, registro y viñeta del ejemplo de esta sesión").click()
         page.get_by_role("button",name="Leer códigos esperados").click()
@@ -178,7 +179,7 @@ def run():
             assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
             # Route revisit shows actual exact receipt availability, not reset
             # manual marks or an implicit project attachment in demo scope.
-            page.get_by_role("link",name="Flujo de entrega",exact=True).click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_text("Expediente sintético conservado. No se asocia a un proyecto real",exact=False).wait_for()
             # Scope selection must not lead to an unrelated producer or erase
@@ -250,7 +251,7 @@ def run():
             page.get_by_text("0 archivos seleccionados (hasta 12 por paquete).",exact=True).wait_for();assert_held()
             assert [url.split("/api/v1/")[-1] for url,status in posts[4:] if status==200]==["issue-gate/register","issue-gate/verify"]
             assert len(posts)==6 and not pickers and len(downloads)==1
-            page.get_by_role("link",name="Flujo de entrega",exact=True).click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_role("link",name="Abrir expediente",exact=True).click()
             # Reopen producer in same SPA; session remains, but new source selection

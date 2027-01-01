@@ -8,3 +8,13 @@ export async function request(url,options){
   try{return await fetch(url,options);}
   catch{throw new Error('No hay conexión con el motor de planos. Comprueba que el servicio local esté iniciado y vuelve a intentar.');}
 }
+// The engine draws one model at a time. When it is taken by someone else, wait for the turn
+// instead of showing an error that only asks to press the same button again.
+export const TURN={every:1500,tries:20};
+export async function requestTurn(url,options){
+  for(let left=TURN.tries;;left--){
+    const r=await request(url,options);
+    if(r.status!==429||left<=0)return r;
+    await new Promise(resolve=>setTimeout(resolve,TURN.every));
+  }
+}

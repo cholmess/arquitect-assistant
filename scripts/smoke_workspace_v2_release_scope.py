@@ -1,4 +1,5 @@
 """Actual SPA v2 release scope and v1 memory-only navigation guard, loopback only."""
+from studio_menu import open_tool
 import functools,http.server,json,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -28,14 +29,14 @@ def run():
             page.evaluate('([k,raw])=>localStorage.setItem(k,raw)',[V2,fixture]);page.reload()
             page.get_by_text('Guardado local v2 · no servidor',exact=True).wait_for()
             page.get_by_role('button',name='Iniciar sesión de entrega de este proyecto').click()
-            page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_text('Sesión de entrega: '+name,exact=True).wait_for()
             page.go_back()
             # Real validated same-tab v2 CAS extends the same dossier history.
             page.get_by_role('button',name='Editar proyecto',exact=True).click();dialog=page.get_by_role('dialog')
             renamed=name+' actualizado';dialog.get_by_label('Nombre del proyecto').fill(renamed);dialog.get_by_label('Motivo de edición del proyecto').fill('Cambio de nombre documental')
             dialog.get_by_role('button',name='Guardar proyecto').click();page.get_by_role('heading',name=renamed,exact=True).wait_for()
-            page.get_by_role('link',name='Flujo de entrega',exact=True).first.click();page.get_by_text('Sesión de entrega: '+renamed,exact=True).wait_for()
+            open_tool(page,'Flujo de entrega');page.get_by_text('Sesión de entrega: '+renamed,exact=True).wait_for()
             current_raw=page.evaluate('(k)=>localStorage.getItem(k)',V2)
             # Historical v1 storage changes must not invalidate the V2 session.
             other=context.new_page();other.goto(base);other.evaluate('(k)=>localStorage.setItem(k,"old-v1-changed")',V1)
@@ -49,7 +50,7 @@ def run():
             page.go_back();page.get_by_role('button',name='Iniciar sesión de entrega de este proyecto').click()
             page.get_by_role('button',name='Volver a cartera').click()
             page.get_by_role('region',name=other_name,exact=True).get_by_role('button',name='Abrir proyecto').click()
-            page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_text('Sin sesión de entrega.',exact=False).wait_for()
             assert page.evaluate('(k)=>localStorage.getItem(k)',V1)=='old-v1-changed'
             context.close()
@@ -65,10 +66,10 @@ def run():
             dialog.get_by_role('button',name='Guardar proyecto').click();page.get_by_role('heading',name='Cambio sólo memoria').wait_for()
             dialogs=[]
             def dismiss(d):dialogs.append(d.message);d.dismiss()
-            page.once('dialog',dismiss);page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+            page.once('dialog',dismiss);open_tool(page,'Flujo de entrega')
             assert dialogs and 'Salir de Proyectos los descarta' in dialogs[0]
             page.get_by_role('heading',name='Cambio sólo memoria').wait_for()
-            page.once('dialog',lambda d:d.accept());page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+            page.once('dialog',lambda d:d.accept());open_tool(page,'Flujo de entrega')
             page.get_by_text('Sin sesión de entrega.',exact=False).wait_for()
             page.go_back();page.get_by_role('heading',name='Base guardada').wait_for()
             assert json.loads(page.evaluate('(k)=>localStorage.getItem(k)',V1))['projects'][0]['project']['name']=='Base guardada'

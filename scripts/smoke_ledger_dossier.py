@@ -1,4 +1,5 @@
 """Actual project-bound release ledger → dossier metadata, local Chromium only."""
+from studio_menu import open_tool
 import hashlib
 import json
 import os
@@ -103,7 +104,7 @@ def run():
             def pending_locks(count):
                 page.wait_for_function("([name,n])=>navigator.locks.query().then(x=>x.pending.filter(y=>y.name===name).length>=n)",arg=[LOCK,count],timeout=20000)
             page.get_by_role("button",name="Iniciar sesión de entrega de este proyecto").click()
-            page.get_by_role("link",name="Flujo de entrega",exact=True).first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_role("link",name="Abrir cierre de cambios",exact=True).click()
             page.get_by_text("Importar contrato y mapeos JSON",exact=True).click()
             page.get_by_label("JSON de contrato y mapeos").fill((DEMO/"closure-config.json").read_text())
@@ -206,7 +207,7 @@ def run():
                 # Only after explicit dialog dismissal is the underlying plan accessible.
                 assert "Coincide con evidencia de la revisión actual" in plan.locator("[data-workplan-step=change_dossier]").text_content()
                 assert "Aplicabilidad pendiente" in plan.locator("[data-workplan-step=change_dossier]").text_content()
-            page.get_by_role("link",name="Flujo de entrega",exact=True).first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             page.get_by_text("Metadatos de evidencia recibida registrados en 1 requisito",exact=False).wait_for()
             page.get_by_role("link",name="Revisar requisitos del proyecto").click()

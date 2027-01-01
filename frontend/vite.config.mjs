@@ -1,5 +1,6 @@
 import {defineConfig,loadEnv,transformWithOxc} from 'vite';
 import react from '@vitejs/plugin-react';
+import brand from './src/brand.json' with {type:'json'};
 
 // Every build flag read by the application. Anything else stays out of the
 // bundle: process.env does not exist in the browser.
@@ -10,10 +11,13 @@ const FLAGS=['REACT_APP_ENABLE_SERVER_WORKSPACE','REACT_APP_ENABLE_SERVER_WORKSP
 const jsxInJs={name:'jsx-in-js',enforce:'pre',
  transform:{filter:{id:/\/src\/.*\.js$/},handler:(code,id)=>transformWithOxc(code,id,{lang:'jsx',jsx:{runtime:'automatic'}})}};
 
+// The product name is written once, in src/brand.json.
+const brandInHtml={name:'brand-in-html',transformIndexHtml:html=>html.replace('%BRAND_TITLE%',brand.title).replace('%BRAND_DESCRIPTION%',brand.description)};
+
 export default defineConfig(({mode})=>{
  const env={...loadEnv(mode,process.cwd(),'REACT_APP_'),...process.env};
  return {
-  plugins:[jsxInJs,react()],
+  plugins:[jsxInJs,brandInHtml,react()],
   // Tests read the live process.env instead, so they can switch a flag.
   define:mode==='test'?{}:Object.fromEntries(FLAGS.map(name=>['process.env.'+name,JSON.stringify(env[name]??'')])),
   optimizeDeps:{rolldownOptions:{moduleTypes:{'.js':'jsx'}}},

@@ -1,8 +1,8 @@
 """Production-build text brand, mobile navigation and default commercial Cabidas exclusion."""
-import functools,http.server,os,threading
+import functools,http.server,json,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
-ROOT=Path(__file__).resolve().parents[1];BUILD=ROOT/'frontend/build'
+ROOT=Path(__file__).resolve().parents[1];BRAND=json.loads((ROOT/'frontend/src/brand.json').read_text());BUILD=ROOT/'frontend/build'
 class Static(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split('?',1)[0] in ('/','/proyectos','/cabidas'):self.path='/index.html'
@@ -19,12 +19,12 @@ def run():
             b=p.chromium.launch(**opts)
             for width,height in ((390,844),(1440,900)):
                 page=b.new_page(viewport={'width':width,'height':height});page.goto(base+'/proyectos');expect(page.get_by_role('heading',name='Cartera de proyectos',exact=True)).to_be_visible()
-                assert page.title()=='Edivetra · Producción y control documental de arquitectura';expect(page.get_by_role('link',name='Edivetra · Cartera de proyectos')).to_be_visible();expect(page.get_by_text('The AI production agent for architecture',exact=True)).to_be_visible()
+                assert page.title()==BRAND['title'];expect(page.get_by_role('link',name=BRAND['name']+' · Inicio')).to_be_visible()
                 expect(page.get_by_text('La revisión profesional sigue a cargo del equipo.',exact=False)).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                 page.get_by_role('button',name='Herramientas',exact=True).click();expect(page.get_by_role('link',name='Cabidas experimental',exact=True)).to_have_count(0)
                 page.goto(base+'/cabidas');expect(page.get_by_role('heading',name='Cabidas en revisión')).to_be_visible();expect(page.locator('input[type=file]')).to_have_count(0)
-                page.get_by_role('link',name='Edivetra · Cartera de proyectos').click();expect(page.get_by_role('heading',name='Cartera de proyectos',exact=True)).to_be_visible();page.close()
+                page.get_by_role('link',name='Cartera',exact=True).click();expect(page.get_by_role('heading',name='Cartera de proyectos',exact=True)).to_be_visible();page.close()
             b.close()
-        print('PASS: Edivetra title and exact tagline, Spanish portfolio human-review boundary, desktop/mobile no horizontal overflow, Cabidas disabled by default, portfolio navigation.')
+        print('PASS: product name from brand.json, Spanish portfolio human-review boundary, desktop/mobile no horizontal overflow, Cabidas disabled by default, portfolio navigation.')
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
 if __name__=='__main__':run()

@@ -19,7 +19,7 @@
 .home-layers button[aria-pressed=false] i{opacity:.3}
 .home-layers i{width:18px;height:2px;display:block}
 .home-credit{color:var(--studio-muted);justify-self:end;text-align:right;max-width:52ch;line-height:1.4;font-size:13px}
-.home-starts,.home-index{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,3fr);gap:20px clamp(32px,5vw,80px)}
+.home-starts{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,3fr);gap:20px clamp(32px,5vw,80px)}
 .home h2{font-size:26px;font-weight:400;letter-spacing:-.02em;line-height:1.15}
 .home-starts>p{grid-column:2;color:var(--studio-muted)}
 .home-starts li{border-top:1px solid var(--studio-line)}
@@ -29,17 +29,11 @@
 .home-starts li span{color:var(--studio-muted);line-height:1.45}
 .home-starts li em{font-style:normal;font-weight:500;color:var(--studio-blue);text-align:right;text-underline-offset:4px}
 .home-starts li a:hover em{text-decoration:underline}
-.home-index>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 32px}
-.home-index h3{font-size:15px;font-weight:600;margin-bottom:14px}
-.home-index li{margin-bottom:14px;line-height:1.4;font-size:14px}
-.home-index li a{color:inherit;font-weight:500;text-decoration:underline;text-decoration-color:var(--studio-line);text-underline-offset:4px}
-.home-index li a:hover{text-decoration-color:currentColor}
-.home-index li span{display:block;color:var(--studio-muted)}
 .home p a{color:var(--studio-blue);text-underline-offset:4px}
 .home-note{color:var(--studio-muted);font-size:14px;border-top:1px solid var(--studio-line);padding-top:16px!important}
 @media(max-width:1150px){.home-plan figcaption{grid-template-columns:auto auto 1fr}.home-credit{grid-column:1/-1;justify-self:start;text-align:left}.home-layers{justify-self:end}}
 @media(max-width:900px){
- .home-head,.home-starts,.home-index{grid-template-columns:minmax(0,1fr)}
+ .home-head,.home-starts{grid-template-columns:minmax(0,1fr)}
  .home-starts>p{grid-column:1}
  .home-head p{font-size:17px}
 }
@@ -51,7 +45,5 @@
  .home-plan .plan-label[data-code]{display:inline;font-size:.55px}
  .home-starts li a{grid-template-columns:minmax(0,1fr);gap:5px;padding:18px 0}
  .home-starts li em{text-align:left;margin-top:4px}
- .home-index>div{grid-template-columns:minmax(0,1fr)}
- .home-index li a{display:inline-block;padding:4px 0}
 }
 @media(prefers-reduced-motion:reduce){.plan-layer{transition:none}}

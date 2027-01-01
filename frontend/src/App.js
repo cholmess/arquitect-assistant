@@ -1,45 +1,52 @@
-import React, {useEffect, useRef} from 'react';
+import React, {Component, Suspense, lazy, useEffect, useRef} from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
-import { CssBaseline, Container, Box } from '@mui/material';
-import Upload, {CabidasUnavailable} from './components/Upload';
+import { Button, CssBaseline, Container, Box, LinearProgress } from '@mui/material';
 import {cabidasEnabled} from './components/cabidasExperimental';
-import Coordination from './components/Coordination';
-import EditionComparison from './components/EditionComparison';
-import CadRevision from './components/CadRevision';
-import ScheduleRevision from './components/ScheduleRevision';
-import ReissueReview from './components/ReissueReview';
-import DrawingSet from './components/DrawingSet';
-import PlanSource from './components/PlanSource';
-import SharedOffice from './components/shared/SharedOffice';
-import PermitFile from './components/PermitFile';
-import PlanCompiler from './components/PlanCompiler';
-import DraftContract from './components/DraftContract';
-import AnchorDrafting from './components/AnchorDrafting';
-import CadRoomDrafting from './components/CadRoomDrafting';
-import AnchorRevision from './components/AnchorRevision';
-import IssueAssembly from './components/IssueAssembly';
-import ProjectReissue from './components/ProjectReissue';
-import IssueGate from './components/IssueGate';
-import OfficeNativeTitleblock from './components/OfficeNativeTitleblock';
-import ReleaseClosure from './components/ReleaseClosure';
-import ReleaseLedger from './components/ReleaseLedger';
-import ProjectReview from './components/ProjectReview';
-import CadNormalization from './components/CadNormalization';
-import CadAnnotations from './components/CadAnnotations';
-import IfcProductRegister from './components/IfcProductRegister';
-import IfcProductDelta from './components/IfcProductDelta';
-import IfcClosureVerification from './components/IfcClosureVerification';
-import PdfChangeFieldProof from './components/PdfChangeFieldProof';
-import ProjectWorkspace from './components/ProjectWorkspace';
-import {ProjectReporting,PortfolioReporting} from './components/DossierReporting';
 import WorkspaceNavigation from './components/WorkspaceNavigation';
-import ReleaseCase from './components/ReleaseCase';
 import {ReleaseSessionProvider,ReleaseSessionTool} from './components/ReleaseSession';
 import StudioHome from './components/studio/StudioHome';
-import PlusFeasibility from './components/PlusFeasibility';
 import {plusEnabled} from './components/plusProjectDraft';
 import './App.css';
+
+// Each screen loads when it is opened, so the first one does not wait for the rest.
+const Coordination=lazy(()=>import('./components/Coordination'));
+const EditionComparison=lazy(()=>import('./components/EditionComparison'));
+const CadRevision=lazy(()=>import('./components/CadRevision'));
+const ScheduleRevision=lazy(()=>import('./components/ScheduleRevision'));
+const ReissueReview=lazy(()=>import('./components/ReissueReview'));
+const DrawingSet=lazy(()=>import('./components/DrawingSet'));
+const PlanSource=lazy(()=>import('./components/PlanSource'));
+const SharedOffice=lazy(()=>import('./components/shared/SharedOffice'));
+const PermitFile=lazy(()=>import('./components/PermitFile'));
+const PlanCompiler=lazy(()=>import('./components/PlanCompiler'));
+const DraftContract=lazy(()=>import('./components/DraftContract'));
+const AnchorDrafting=lazy(()=>import('./components/AnchorDrafting'));
+const CadRoomDrafting=lazy(()=>import('./components/CadRoomDrafting'));
+const AnchorRevision=lazy(()=>import('./components/AnchorRevision'));
+const IssueAssembly=lazy(()=>import('./components/IssueAssembly'));
+const ProjectReissue=lazy(()=>import('./components/ProjectReissue'));
+const IssueGate=lazy(()=>import('./components/IssueGate'));
+const OfficeNativeTitleblock=lazy(()=>import('./components/OfficeNativeTitleblock'));
+const ReleaseClosure=lazy(()=>import('./components/ReleaseClosure'));
+const ReleaseLedger=lazy(()=>import('./components/ReleaseLedger'));
+const ProjectReview=lazy(()=>import('./components/ProjectReview'));
+const CadNormalization=lazy(()=>import('./components/CadNormalization'));
+const CadAnnotations=lazy(()=>import('./components/CadAnnotations'));
+const IfcProductRegister=lazy(()=>import('./components/IfcProductRegister'));
+const IfcProductDelta=lazy(()=>import('./components/IfcProductDelta'));
+const IfcClosureVerification=lazy(()=>import('./components/IfcClosureVerification'));
+const PdfChangeFieldProof=lazy(()=>import('./components/PdfChangeFieldProof'));
+const ProjectWorkspace=lazy(()=>import('./components/ProjectWorkspace'));
+const ReleaseCase=lazy(()=>import('./components/ReleaseCase'));
+const PlusFeasibility=lazy(()=>import('./components/PlusFeasibility'));
+const ToolsIndex=lazy(()=>import('./components/studio/ToolsIndex'));
+const Upload=lazy(()=>import('./components/Upload'));
+const named=(load,name)=>lazy(()=>load().then(m=>({default:m[name]})));
+const CabidasUnavailable=named(()=>import('./components/Upload'),'CabidasUnavailable');
+const ProjectReporting=named(()=>import('./components/DossierReporting'),'ProjectReporting');
+const PortfolioReporting=named(()=>import('./components/DossierReporting'),'PortfolioReporting');
+
 
 // White paper, ink, one blue (the colour of installations on our sheets). Red is
 // kept for errors and blockers. The font ships with the app; nothing is remote.
@@ -97,6 +104,20 @@ function ScrollToTop() {
   return null;
 }
 
+// A screen that did not arrive (lost connection, or a newer version was published).
+class ScreenBoundary extends Component {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  componentDidUpdate(previous){if(this.state.failed&&previous.path!==this.props.path)this.setState({failed:false});}
+  render(){
+    return this.state.failed?<div role="alert"><p>No se pudo abrir esta pantalla.</p><Button variant="outlined" onClick={()=>window.location.reload()}>Volver a cargar</Button></div>:this.props.children;
+  }
+}
+function Screens({children}) {
+  const {pathname}=useLocation();
+  return <ScreenBoundary path={pathname}><Suspense fallback={<LinearProgress className="screen-loading" aria-label="Abriendo la pantalla"/>}>{children}</Suspense></ScreenBoundary>;
+}
+
 function App() {
   return (
     <ThemeProvider theme={theme}>
@@ -108,8 +129,9 @@ function App() {
           <WorkspaceNavigation />
           
           <Container maxWidth={false} disableGutters component="main" className="studio-main" id="studio-main">
-            <Routes>
+            <Screens><Routes>
               <Route path="/" element={<StudioHome />} />
+              <Route path="/herramientas" element={<ToolsIndex />} />
               <Route path="/proyectos" element={<ProjectWorkspace ProjectReporting={ProjectReporting} PortfolioReporting={PortfolioReporting} />} />
               {plusEnabled()&&<Route path="/plus" element={<PlusFeasibility/>}/>}
               <Route path="/caso-entrega" element={<ReleaseCase />} />
@@ -144,7 +166,7 @@ function App() {
               <Route path="/expediente-cambio" element={<ReleaseSessionTool Component={ReleaseLedger} />} />
               <Route path="/cabidas" element={cabidasEnabled()?<Upload/>:<CabidasUnavailable/>}/>
               <Route path="/parameters" element={<Navigate to="/cabidas" replace/>}/>
-            </Routes>
+            </Routes></Screens>
           </Container>
         </Box>
         </ReleaseSessionProvider>
