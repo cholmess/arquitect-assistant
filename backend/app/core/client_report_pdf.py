@@ -10,7 +10,7 @@ from app.core.office_words import amount_text, day
 
 STATUS = {'open': 'Espera respuesta', 'accepted': 'Visto bueno', 'objected': 'Objetado'}
 PAID = {'open': 'Por revisar', 'accepted': 'Conforme, sin pagar', 'objected': 'Objetado', 'withdrawn': 'Retirado', 'paid': 'Pagado'}
-MARK = {True: 'Cumple', False: 'Falta', None: 'Por confirmar'}
+MARK = {True: 'Cumple', False: 'No cumple', None: 'Por confirmar'}
 n = lambda count, one, many: f'{count} {one if count == 1 else many}'
 
 

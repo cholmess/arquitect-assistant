@@ -33,7 +33,7 @@ def run():
                 page=browser.new_page(viewport={'width':width,'height':height},accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 fits=lambda:page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                 page.goto(base+'/');expect(page.get_by_role('heading',name='Qué cambió, quién lo pidió y cuánto cuesta')).to_be_visible()
-                expect(page.get_by_role('img',name='Ventana del estar hasta la esquina',exact=False)).to_be_visible();assert fits()
+                expect(page.get_by_role('img',name='Dormitorio principal más grande',exact=False)).to_be_visible();assert fits()
                 page.get_by_role('link',name='Ver un proyecto completo').click();expect(page.get_by_text('Proyecto ficticio',exact=True)).to_be_visible();assert fits()
                 page.get_by_role('button',name=re.compile('Cocina abierta al pasillo')).click();expect(page.get_by_role('img',name='Cocina abierta al pasillo, Primer piso',exact=False)).to_be_visible();assert fits()
                 page.goto(base+'/produccion?ejemplo=casa-patio')
