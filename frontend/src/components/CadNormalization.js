@@ -16,7 +16,7 @@ export default function CadNormalization(){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Preflight de normalización CAD</Typography><Typography color="text.secondary">Solo para DXF de texto rechazados por metadatos huérfanos específicos. No repara geometría, tablas, layouts ni dibujos corruptos.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Preflight de normalización CAD</Typography><Typography color="text.secondary">Solo para DXF de texto rechazados por metadatos huérfanos específicos. No repara geometría, tablas, layouts ni dibujos corruptos.</Typography></Box>
     <Alert severity="warning">La copia puede perder metadatos no gráficos obsoletos que usa software propietario. Se exige verificación de huellas gráficas y se conserva el DXF original sin cambios.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" variant="outlined" disabled={busy}>Cargar DXF original<input hidden type="file" accept=".dxf" aria-label="DXF para normalización" onChange={e=>{setFile(e.target.files[0]);reset();}}/></Button>

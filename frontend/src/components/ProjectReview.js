@@ -87,7 +87,7 @@ export default function ProjectReview(){
   const canRecord=!!draft.state&&!!draft.note.trim()&&draft.note.length<=2000&&(!['correction_requested','deferred'].includes(draft.state)||!!draft.assignee.trim())&&ack;
   const readyExport=queue&&reviewer.trim()&&!dirty&&!busy;
   return <Stack spacing={3}>
-    <Box><Typography variant="overline" color="primary.main" sx={{fontWeight:700,letterSpacing:1.5}}>Control de entrega · Documentación</Typography><Typography variant="h4">Revisión de proyecto</Typography><Typography color="text.secondary">Una cola de revisión a partir del paquete real de producción, con evidencia por nivel, especialidad y lámina.</Typography></Box>
+    <Box><Typography variant="overline" color="primary.main" sx={{fontWeight:700,letterSpacing:1.5}}>Control de entrega · Documentación</Typography><Typography component="h1" variant="h4">Revisión de proyecto</Typography><Typography color="text.secondary">Una cola de revisión a partir del paquete real de producción, con evidencia por nivel, especialidad y lámina.</Typography></Box>
     <Alert severity="warning">QA documental, no aprobación profesional. Los hashes verifican los bytes declarados y las notas se atribuyen al nombre aportado; no son firma ni certificación BIM.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={1} direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}}>
       <Button variant="outlined" component="label" disabled={!!busy}>Seleccionar ZIP de producción<input type="file" hidden accept=".zip" aria-label="ZIP de producción para revisión" onChange={e=>{setFile(e.target.files[0]||null);reset();}}/></Button>

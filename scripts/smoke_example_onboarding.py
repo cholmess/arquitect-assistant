@@ -47,7 +47,8 @@ def run():
             page.reload()
             page.get_by_role("heading",name="DEMO · Local 017 retail MEP (sintético)").wait_for()
             page.get_by_role("button",name="Volver a cartera").click()
-            assert not page.get_by_role("button",name="Crear proyecto de ejemplo").is_enabled()
+            page.get_by_role("region",name="DEMO · Local 017 retail MEP (sintético)").wait_for()
+            assert page.get_by_role("button",name="Crear proyecto de ejemplo").count()==0
             page.set_viewport_size({"width":390,"height":844})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             if os.environ.get("ONBOARD_SCREENSHOT"):page.screenshot(path=os.environ["ONBOARD_SCREENSHOT"],full_page=True)

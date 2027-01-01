@@ -35,7 +35,7 @@ export default function IfcProductDelta(){
     return matchesStatus&&matchesQuery&&(!classFilter||classes.includes(classFilter));
   });
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Comparar revisiones de productos IFC</Typography><Typography color="text.secondary">Registro de cambios explícitos de productos, tipos, dimensiones, recinto/nivel y orígenes. Identidad por GUID exacto y clase.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Comparar revisiones de productos IFC</Typography><Typography color="text.secondary">Registro de cambios explícitos de productos, tipos, dimensiones, recinto/nivel y orígenes. Identidad por GUID exacto y clase.</Typography></Box>
     <Alert severity="warning">Ausencias indican «no observado» dentro del alcance, no creación o eliminación comprobada. Sin diferencias detectadas no equivale a igual geometría o ingeniería. No hay inferencia por nombre, proximidad ni cambio de dimensiones faltantes.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" disabled={busy}>Fuente anterior<input type="file" accept=".ifc" hidden aria-label="IFC anterior de productos" onChange={e=>{setBaseline(e.target.files[0]||null);reset();}}/></Button>

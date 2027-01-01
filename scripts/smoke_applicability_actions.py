@@ -53,6 +53,7 @@ def exercise(browser,base,durable):
     all_before=state()['projects']
     # Portfolio link selects the specific named project and pending filter,
     # not a decision or scope mutation on its requirements.
+    page.get_by_text('Informe de la cartera',exact=True).click()
     click('Abrir decisiones de aplicabilidad pendientes de Proyecto A ficticio')
     page.get_by_role('heading',name='Proyecto A ficticio',exact=True).wait_for()
     page.get_by_text('Mostrando requisitos con aplicabilidad pendiente, primero los que tienen evidencia vigente.',exact=False).wait_for()
@@ -112,6 +113,7 @@ def exercise(browser,base,durable):
     # the received item remains not reviewed and progress is still zero.
     page.get_by_text('0%',exact=True).first.wait_for()
     click('Volver a cartera')
+    page.get_by_text('Informe de la cartera',exact=True).click()
     click('Abrir decisiones de aplicabilidad pendientes de Proyecto B ficticio')
     page.get_by_role('heading',name='Proyecto B ficticio',exact=True).wait_for()
     assert project('Proyecto A ficticio')==a

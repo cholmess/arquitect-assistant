@@ -1,14 +1,17 @@
 import React from 'react';
 import {Box,Typography} from '@mui/material';
+import {TEMPLATES} from './dossierModel';
+import {readableDate} from './StudioProjectRow';
 import './StudioWorkspace.css';
 
-export default function StudioWorkspaceHeader({selected,mode='v1',children}){
+export default function StudioWorkspaceHeader({selected,back=null,children}){
  const p=selected?.project;
  return <Box component="header" className="studio-workspace-header">
   <Box sx={{minWidth:0}}>
-   <Typography className="studio-kicker">{p?`Cartera / ${p.code||'Expediente'} · ${mode==='v2'?'v2 local':'local'}`:`ESTUDIO / REGISTRO DE PROYECTOS${mode==='v2'?' · V2 LOCAL':''}`}</Typography>
-   <Typography component="h1" className="studio-workspace-title">{p?p.name:'Proyectos y expedientes'}</Typography>
-   <Typography className="studio-workspace-deck">{p?'Checklist, evidencias, responsables y avance documental de este proyecto.':'Prepara borradores, actualiza registros y verifica entregas. La revisión profesional sigue a cargo del equipo.'}</Typography>
+   {p&&back}
+   <Typography component="h1" className="studio-workspace-title">{p?p.name:'Cartera de proyectos'}</Typography>
+   <Typography className="studio-workspace-deck">{p?[p.code||'Sin código',TEMPLATES[p.template].label,p.owner||'Sin responsable',p.dueDate?'entrega '+readableDate(p.dueDate):'sin fecha objetivo'].join(' · '):'Qué falta, quién responde y cuándo se entrega cada proyecto. La revisión profesional sigue a cargo del equipo.'}</Typography>
+   {p?.archivedAt&&<Typography className="studio-workspace-deck">Archivado, sólo lectura</Typography>}
   </Box>
   <Box className="studio-header-actions">{children}</Box>
  </Box>;

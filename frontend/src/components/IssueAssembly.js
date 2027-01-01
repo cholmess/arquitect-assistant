@@ -17,7 +17,7 @@ export default function IssueAssembly(){
   }
   const labels={copied_unchanged:'Conservar exacta',included_delta:'Incluir nueva versión',retired_review_required:'Retiro a revisar'};
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Ensamblar paquete documental para revisión</Typography><Typography color="text.secondary">Une una emisión previa con su delta de reemisión anclada IFC. No redibuja ni sustituye archivos del usuario.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Ensamblar paquete documental para revisión</Typography><Typography color="text.secondary">Une una emisión previa con su delta de reemisión anclada IFC. No redibuja ni sustituye archivos del usuario.</Typography></Box>
     <Alert severity="info">Conserva la emisión previa. Las láminas sin cambios se copian byte por byte, con su procedencia histórica; las nuevas o actualizadas se toman del delta verificado.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button variant="outlined" component="label" disabled={busy}>Emisión previa (ZIP)<input type="file" hidden accept=".zip" aria-label="ZIP de emisión previa" onChange={e=>{setPrevious(e.target.files[0]);reset();}}/></Button>

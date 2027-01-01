@@ -207,10 +207,10 @@ export default function ReleaseLedger(){
   const retainedReport=!!retained&&retained.manifestSha256===m?.manifest_sha256;
   const retentionReason=sessionRetentionReason(sessionState,files,sessionValid(),canRetain);
   return <Stack spacing={2.5}>
-    <Paper sx={{p:{xs:2,sm:3},color:'white',bgcolor:'#102b47',borderRadius:3}}>
+    <Paper className="tool-head">
       <Typography variant="overline">Expediente de cambio · entrega documental</Typography>
-      <Typography variant="h4" gutterBottom sx={{fontSize:{xs:"1.65rem",sm:"2.125rem"}}}>Une el cambio con los planos que toca</Typography>
-      <Typography sx={{color:'#c7d8e9'}}>Reconcilia el cierre de cuadros de especialidades con el control de entrega PDF/DXF. Deja una lista verificable de lo que falta revisar antes de emitir.</Typography>
+      <Typography component="h1" variant="h4">Une el cambio con los planos que toca</Typography>
+      <Typography color="text.secondary">Reconcilia el cierre de cuadros de especialidades con el control de entrega PDF/DXF. Deja una lista verificable de lo que falta revisar antes de emitir.</Typography>
       <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{mt:{xs:1.5,sm:2}}}><Button color="inherit" variant="outlined" component={Link} to={paths.closure}>1. Cierre tabular</Button><Button color="inherit" variant="outlined" component={Link} to={paths.gate}>2. Control de entrega</Button></Stack>
     </Paper>
     <ReleaseSessionBanner primaryAction={<>

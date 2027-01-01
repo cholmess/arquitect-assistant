@@ -17,16 +17,17 @@ export default function ExampleProjectOnboarding({workspace,today,onCommit,disab
   }catch(e){setError(e.message);}
   finally{running.current=false;setBusy(false);}
  }
- return <Box component="section" className="studio-onboarding" aria-label="Prueba con una entrega ficticia">
-  <Box><Typography className="studio-kicker">MUESTRA / 01</Typography><Typography component="h3">Prueba con una entrega ficticia</Typography>
-   <Typography color="text.secondary" variant="body2">{compact?"Actualiza registros y verifica títulos de planos. Sin proyecto ni datos propios en el flujo guiado.":"Usa un ejemplo de planos sanitarios, equipos, presupuesto y especificaciones técnicas. No es un proyecto real ni un permiso."}</Typography></Box>
-  <Stack spacing={compact?.35:.7}>
-   <Stack direction="row" flexWrap="wrap" useFlexGap spacing={.5} alignItems="center"><Button component={Link} to="/caso-entrega" variant="outlined">Probar flujo guiado <span aria-hidden="true">↗</span></Button>
-   <Button variant="text" disabled={disabled||busy||!available} onClick={create}>{busy?'Preparando ejemplo…':'Crear proyecto de ejemplo'}</Button></Stack>
+ if(compact&&!available)return null;
+ return <Box component="section" className={'studio-onboarding'+(compact?' studio-onboarding-compact':'')} aria-label="Prueba con una entrega ficticia">
+  <Box><Typography component="h2">{compact?'¿Quieres ver un proyecto completo?':'Empieza con un proyecto ficticio'}</Typography>
+   <Typography className="studio-project-meta">Un local comercial con planos sanitarios, equipos, presupuesto y especificaciones. No es un proyecto real ni un permiso.</Typography></Box>
+  <Box>
+   <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} alignItems="center"><Button variant="outlined" disabled={disabled||busy||!available} onClick={create}>{busy?'Preparando ejemplo…':'Crear proyecto de ejemplo'}</Button>
+   <Button component={Link} to="/caso-entrega" variant="text">Probar flujo guiado</Button></Stack>
    <FormControlLabel control={<Checkbox size="small" checked={evidence} disabled={disabled||busy||!available} onChange={e=>setEvidence(e.target.checked)}/>} label="Adjuntar también los seis archivos sintéticos incluidos (hash de bytes)"/>
    {evidence&&<Alert severity="info">Sólo se registrará evidencia recibida, sin revisar. No se guardan los bytes, no se confirma aplicabilidad y no se aprueba ni presenta ningún documento.</Alert>}
-   {!available&&<Typography color="text.secondary" variant="caption">El ejemplo ya está en la cartera o se alcanzó el límite de proyectos. No se reemplaza una ficha existente.</Typography>}
+   {!available&&<Typography className="studio-project-meta">Se alcanzó el límite de proyectos o el ejemplo ya existe.</Typography>}
    {error&&<Alert severity="error">{error}</Alert>}
-  </Stack>
+  </Box>
  </Box>;
 }

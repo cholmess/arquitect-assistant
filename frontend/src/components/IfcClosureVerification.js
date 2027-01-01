@@ -47,7 +47,7 @@ export default function IfcClosureVerification(){
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ifc-cierre-procedencia-verificada.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Reverificar origen IFC y cierre documental</Typography><Typography color="text.secondary">Reabre las dos fuentes IFC y las copias documentales emitidas. Compara el borrador conservado, los cambios declarados y las celdas reales, sin inferir equivalencia técnica.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Reverificar origen IFC y cierre documental</Typography><Typography color="text.secondary">Reabre las dos fuentes IFC y las copias documentales emitidas. Compara el borrador conservado, los cambios declarados y las celdas reales, sin inferir equivalencia técnica.</Typography></Box>
     <Alert severity="warning">No certifica ingeniería, firma ni permiso. Se releen copias CSV/XLSX/DOCX emitidas y, si se declaró, fuente/copia de atributos DXF. No se relee Office anterior, PDF ni contenido gráfico técnico. Los archivos no se guardan como proyecto ni se modifican.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       {FILES.map(([key,label,accept,max])=><Stack key={key} direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}>

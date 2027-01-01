@@ -1,5 +1,6 @@
 import StudioProjectRow from './StudioProjectRow';
 import StudioWorkspaceHeader from './StudioWorkspaceHeader';
+import Fold from './studio/Fold';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,Dialog,DialogActions,DialogContent,DialogTitle,LinearProgress,Paper,Stack,TextField,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
@@ -158,7 +159,7 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
  const active=w.projects.filter(d=>!d.project.archivedAt),inactive=w.projects.filter(d=>d.project.archivedAt);
  function projectCard(d){
   const ext=snapshot.derived.find(x=>x.project.id===d.project.id);
-  return <StudioProjectRow key={key(d)} d={d} openDisabled={busy} mutationDisabled={blocked} onOpen={()=>run(()=>open(d.project.id))} onEdit={()=>setEditing(d.project)} onLife={kind=>setLife({kind,d})} extra={ext?'Historial de extensiones guardado':'Sin extensiones declaradas'}/>;
+  return <StudioProjectRow key={key(d)} d={d} openDisabled={busy} mutationDisabled={blocked} onOpen={()=>run(()=>open(d.project.id))} onEdit={()=>setEditing(d.project)} onLife={kind=>setLife({kind,d})} extra={ext?'Con dependencias o hitos guardados':null}/>;
  }
  async function lifeAction(typed,declared){
   const target=life.d;
@@ -167,32 +168,30 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   setActor(declared);setTab('checklist');
  }
  return <Stack spacing={selected?2.5:{xs:w.projects.length?1.5:.75,sm:2.5}}>
-  <StudioWorkspaceHeader selected={selected} mode="v2">
-   {selected&&<Button variant="text" disabled={busy} onClick={()=>run(()=>open(null))}>Volver a cartera</Button>}
+  <StudioWorkspaceHeader selected={selected} back={<Button variant="text" className="studio-back" disabled={busy} onClick={()=>run(()=>open(null))}>Volver a cartera</Button>}>
    {selected&&!selected.project.archivedAt&&release&&<Button variant="contained" disabled={blocked||viewOverride!==undefined} onClick={()=>{try{const current=source.current;if(!current||current.body.workspace.projects.find(p=>p.project.id===current.body.workspace.selectedId)!==selected)throw new Error('El proyecto activo cambió.');release.startProject(selected,{mode:'v2',raw:current.raw,persisted:true,conflict:conflictRef.current});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}
-   <Button variant={selected?'text':'contained'} disabled={blocked} onClick={()=>setEditing({})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar cartera o proyecto JSON" disabled={blocked} onFile={intake}/>{selected&&<Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button>}
+   {!selected&&<><Button variant="contained" disabled={blocked} onClick={()=>setEditing({})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar cartera o proyecto JSON" disabled={blocked} onFile={intake}/></>}{selected&&<Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button>}
   </StudioWorkspaceHeader>
   <PlusProjectDraftBanner draft={plusDraft} disabled={blocked} onPrepare={()=>{setEditing({plusDraft});onDismissPlus();}} onDismiss={onDismissPlus}/>
   <Stack spacing={1} component="section" aria-label="Estado de guardado">
    <Stack className="studio-save-strip" direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={0}>
     <Chip size="small" color={conflict?'error':'info'} label={conflict?'Conflicto: sólo lectura':'Guardado local v2 · no servidor'}/>
-    <Typography variant="caption" color="text.secondary">4 MB de metadatos locales, sin archivos fuente ni respaldo remoto automático. Evita equipos compartidos.</Typography>
+    <Typography variant="caption" color="text.secondary">Se guarda sólo en este navegador, sin tus archivos.</Typography>
     <Button size="small" component="a" href="#configuracion-cartera">Configuración y copias locales</Button>
    </Stack>
    {!lockAvailable&&<Alert severity="warning">Web Locks no disponible: puedes consultar y exportar, pero no guardar.</Alert>}
    {legacyChanged&&<Alert severity="warning">Otra pestaña cambió la copia histórica v1. No se incorporó a v2 ni se sobrescribió; compara o exporta por separado.</Alert>}
    {busy&&<LinearProgress aria-label="Guardando cartera v2"/>}{error&&<Alert severity="error">{error}</Alert>}
   </Stack>
-  {!selected?<Stack spacing={w.projects.length?2:{xs:.5,sm:1}}><Box className="studio-list-header"><Typography component="h2">Cartera de proyectos</Typography>{!!w.projects.length&&<Typography className="studio-kicker">{active.length+(active.length===1?' activo':' activos')} / {inactive.length+(inactive.length===1?' archivado':' archivados')}</Typography>}</Box>
-   {!w.projects.length&&<Typography className="studio-empty" variant="body2">Aún no hay proyectos</Typography>}
+  {!selected?<Stack spacing={w.projects.length?2:{xs:.5,sm:1}}>
+   {!w.projects.length&&<Typography className="studio-empty">Aún no hay proyectos</Typography>}
    {!!active.length&&<Box className="studio-project-list">{active.map(projectCard)}</Box>}
    {w.projects.length>0&&<WorkspaceV2Readiness snapshot={snapshot} onNavigate={navigateReadiness} busy={busy} conflict={conflict}/>}
-   <ExampleProjectOnboarding workspace={w} today={localCivilDate()} compact={!w.projects.length} disabled={blocked} onCommit={async(next,expected)=>{if(source.current?.body.workspace!==expected)throw new Error('La cartera cambió.');await applyBase(()=>next);setTab('checklist');}}/>
-   <TextField label="Tu nombre declarado" value={actor} onChange={e=>setActor(e.target.value)} sx={{maxWidth:380}}/>
-   {PortfolioReporting&&w.projects.length>0&&<PortfolioReporting dossiers={w.projects} onSelectProject={id=>run(()=>open(id))} onSelectApplicability={openApplicability}/>}
-   {!!inactive.length&&<><Button onClick={()=>setArchived(!archived)}>{archived?'Ocultar':'Mostrar'} proyectos archivados</Button>{archived&&inactive.map(projectCard)}</>}
+   {!!inactive.length&&<><Button onClick={()=>setArchived(!archived)}>{archived?'Ocultar':'Mostrar'} proyectos archivados</Button>{archived&&<Box className="studio-project-list">{inactive.map(projectCard)}</Box>}</>}
+   {PortfolioReporting&&w.projects.length>0&&<Fold title="Informe de la cartera" hint="Avance, vencimientos y descarga imprimible"><PortfolioReporting dossiers={w.projects} onSelectProject={id=>run(()=>open(id))} onSelectApplicability={openApplicability}/></Fold>}
+   <ExampleProjectOnboarding workspace={w} today={localCivilDate()} compact={!!w.projects.length} disabled={blocked} onCommit={async(next,expected)=>{if(source.current?.body.workspace!==expected)throw new Error('La cartera cambió.');await applyBase(()=>next);setTab('checklist');}}/>
   </Stack>:<Stack spacing={2}>
-   <Paper variant="outlined" className="studio-aperture"><Typography>{selected.project.code||'Sin código'} · {selected.project.owner||'Sin responsable'}</Typography><Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button disabled={blocked} onClick={()=>setEditing(selected.project)}>Editar proyecto</Button>}<Button disabled={blocked} onClick={()=>setLife({kind:selected.project.archivedAt?'restore':'archive',d:selected})}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button color="error" disabled={blocked} onClick={()=>setLife({kind:'delete',d:selected})}>Eliminar</Button></Stack></Paper>
+   <Stack className="studio-aperture" direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button size="small" disabled={blocked} onClick={()=>setEditing(selected.project)}>Editar proyecto</Button>}<Button size="small" disabled={blocked} onClick={()=>setLife({kind:selected.project.archivedAt?'restore':'archive',d:selected})}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" className="studio-quiet-delete" disabled={blocked} onClick={()=>setLife({kind:'delete',d:selected})}>Eliminar</Button></Stack>
    <ProjectDeliveryPlan dossier={selected} readOnly={blocked||viewOverride!==undefined} onFocusItem={id=>{
     if(source.current?.body.workspace.projects.find(d=>key(d)===key(selected))!==selected||source.current.body.workspace.selectedId!==selected.project.id||viewOverride!==undefined)return;
     setFocusAction({kind:'workplan',key:key(selected),id});setTab('checklist');
@@ -205,11 +204,13 @@ export default function WorkspaceV2Local({initialSnapshot=null,ProjectDialog,Lif
   </Stack>}
   <Paper id="configuracion-cartera" tabIndex={-1} component="section" aria-label="Configuración y copias locales" variant="outlined" className="studio-storage-settings"><Stack spacing={1}>
    <Typography component="h2" variant="h6">Configuración y copias locales</Typography>
-   <Alert severity="info">La v1 permanece como copia histórica independiente. No se escribe en ella. No hay sincronización automática ni trabajo colaborativo. Si habilitaste guardado manual remoto, esa copia es independiente; eliminar aquí no la elimina. Exporta la cartera completa y conserva los archivos fuente aparte.</Alert>
-   <Stack direction={{xs:'column',sm:'row'}} useFlexGap flexWrap="wrap" spacing={1}>
-    <Button variant="outlined" disabled={busy} onClick={exportV2}>Exportar cartera v2 JSON</Button>
-    <Button disabled={busy} onClick={()=>setRollback(true)}>Exportar base v1 (rollback)</Button><Button disabled={busy} onClick={reload}>Recargar copia v2</Button>
+   {!selected&&<Box className="studio-settings-row"><TextField size="small" label="Tu nombre declarado" value={actor} onChange={e=>setActor(e.target.value)} helperText="Queda en el historial al archivar, restaurar o revisar. No se autentica."/></Box>}
+   <Typography className="studio-project-meta">Exporta con regularidad y conserva tus archivos aparte. Evita equipos compartidos.</Typography>
+   <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
+    <Button size="small" disabled={busy} onClick={exportV2}>Exportar cartera v2 JSON</Button>{selected&&<WorkspaceImportButton variant="text" size="small" label="Importar cartera o proyecto JSON" disabled={blocked} onFile={intake}/>}
+    <Button size="small" disabled={busy} onClick={()=>setRollback(true)}>Exportar base v1 (rollback)</Button><Button size="small" disabled={busy} onClick={reload}>Recargar copia v2</Button>
    </Stack>
+   <Fold title="Qué se guarda y qué no"><Typography variant="body2" color="text.secondary">Hasta 4 MB de metadatos, nunca los bytes de tus archivos. La v1 permanece como copia histórica independiente y no se escribe en ella. No hay sincronización automática ni trabajo colaborativo. Si habilitaste guardado manual remoto, esa copia es independiente; eliminar aquí no la elimina.</Typography></Fold>
    {process.env.REACT_APP_ENABLE_SERVER_WORKSPACE_V2==='true'&&<ServerWorkspaceV2Sync snapshot={snapshot} blocked={blocked||viewOverride!==undefined} onSave={remoteSave} onLoad={remoteLoad}/>}
   </Stack></Paper>
   {editing&&<ProjectDialog key={editing.id||'new'} project={editing.id?editing:null} initialDraft={editing.plusDraft} actor={actor} onClose={()=>setEditing(null)} onSave={async(draft,reason,creationActor)=>{await applyBase(base=>editing.id?saveProject(base,editProject(base.projects.find(d=>d.project.id===editing.id),{name:draft.name,code:draft.code,owner:draft.owner,dueDate:draft.dueDate},actor,reason)):saveProject(base,createFromPlus(draft,creationActor,editing.plusDraft)));setTab('checklist');}}/>}

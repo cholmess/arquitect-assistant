@@ -38,7 +38,7 @@ export default function AnchorDrafting(){
   const valid=!profileDirty&&model&&levels.every(l=>l.level.trim()&&[l.section_z,l.band_bottom,l.band_top].every(v=>v.trim()&&Number.isFinite(Number(v)))&&Number(l.band_bottom)<Number(l.section_z)&&Number(l.section_z)<Number(l.band_top));
   const ready=catalog&&selected.length&&source.trim()&&project.trim()&&revision.trim()&&[dx,dy,rotation].every(v=>v.trim()&&Number.isFinite(Number(v)))&&(kind==='label'?label.trim():symbol);
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Producción por anclajes de recintos IFC</Typography><Typography color="text.secondary">Selecciona recintos de geometría existente y aplica repetidamente una regla documental explícita, sin teclear todas las coordenadas.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Producción por anclajes de recintos IFC</Typography><Typography color="text.secondary">Selecciona recintos de geometría existente y aplica repetidamente una regla documental explícita, sin teclear todas las coordenadas.</Typography></Box>
     <Alert severity="warning">El punto interior del recinto no es una ubicación de ingeniería validada. No determina cantidad, ubicación deseable, circuitos, conectividad, seguridad ni requerimientos. Debes aportar selección y símbolo/regla aprobados.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Button component="label" variant="outlined" disabled={busy}>Cargar IFC arquitectura<input type="file" hidden accept=".ifc" aria-label="IFC para anclajes" onChange={e=>{setModel(e.target.files[0]||null);resetCatalog();}}/></Button>

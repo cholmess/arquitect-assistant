@@ -46,7 +46,7 @@ export default function ScheduleRevision(){
   const configured=ready&&(!isIfc||ifcConfirmed)&&files.every(f=>mapping[f.name]?.block&&mapping[f.name]?.id_tag&&mapping[f.name]?.label_tag);
   const delta=report?.source_delta||discovery?.source;
   return <Stack spacing={3}>
-    <Box><Typography variant="h4">Propagar cambios de cuadro de recintos</Typography><Typography color="text.secondary">Deriva correcciones de textos a partir de dos versiones de una fuente declarada y esquemas de especialidad.</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Propagar cambios de cuadro de recintos</Typography><Typography color="text.secondary">Deriva correcciones de textos a partir de dos versiones de una fuente declarada y esquemas de especialidad.</Typography></Box>
     <Alert severity="warning">Solo documentación: dos CSV UTF-8 con columnas id,label o dos modelos IFC STEP de arquitectura con IfcSpace.Name y LongName explícitos. No es conversión DWG. Los esquemas sugeridos y alias requieren confirmación humana. No genera instalaciones ni modifica geometría, altas o bajas de recintos.</Alert>
     <Paper variant="outlined" sx={{p:2}}><Stack spacing={2}>
       <Typography variant="h6">1. Dos versiones del cuadro autorizado</Typography>
