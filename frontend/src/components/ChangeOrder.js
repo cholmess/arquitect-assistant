@@ -38,7 +38,7 @@ export default function ChangeOrder({baseline}){
         else{if(!confirmed||!report)throw new Error('Revisa y confirma la orden vigente.');form.append('order',JSON.stringify(report.order));form.append('confirmation_sha256',report.confirmation_sha256);}
       }
       current();const path=action==='import'?'order/import-preview':action==='import-export'?'order/import-export':action==='sheet'?'contract/preview-sheet':'order/'+action;
-      const res=await fetch('/api/v1/plan-compiler/'+path,{method:'POST',body:form,signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});current();
+      const res=await fetch('/api/v1/plan-compiler/'+path,{method:'POST',body:form,signal:controller.signal,credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});current();
       if(!res.ok){if(importing){res.body?.cancel?.().catch(()=>{});throw new Error('Orden importada rechazada; comprueba formato, tamaño, huellas y revisión del contrato base.');}const e=await res.json();current();throw new Error(typeof e.detail==='string'?e.detail:'No se pudo procesar la orden.');}
       if(action==='import'){const data=await verifyImportedReview(res,b,o,current);current();setReport(data.review);setImportPins({baseline:b.pin,order:o.pin,preview:data.preview});}
       else if(action==='import-export'){const result=await verifyImportedExport(res,importPins,report,current);current();setGenerated({...result,generation});}

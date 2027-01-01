@@ -22,7 +22,7 @@ test('explicit consent, exact raw files, separate preview-only import, no export
  const base=file(fixture.baseline,'base.json'),order=file(fixture.order,'order.json');render(<ChangeOrder baseline={base}/>);pick(order);
  expect(screen.getByRole('button',{name:'Revisar orden JSON exacta'}).disabled).toBe(true);expect(fetch).not.toHaveBeenCalled();
  permit();expect(fetch).not.toHaveBeenCalled();preview();await screen.findByText('E-1 · translate');
- const [url,opts]=fetch.mock.calls[0];expect(url).toContain('/order/import-preview');expect(opts.body.get('baseline')).toBe(base);expect(opts.body.get('order_file')).toBe(order);expect(opts.body.get('commands')).toBeNull();expect(opts.credentials).toBe('omit');
+ const [url,opts]=fetch.mock.calls[0];expect(url).toContain('/order/import-preview');expect(opts.body.get('baseline')).toBe(base);expect(opts.body.get('order_file')).toBe(order);expect(opts.body.get('commands')).toBeNull();expect(opts.credentials).toBe('same-origin');
  expect(screen.queryByRole('button',{name:/Exportar láminas/})).toBeNull();expect(screen.queryByRole('checkbox',{name:/Confirmo las operaciones/})).toBeNull();expect(screen.queryByRole('button',{name:'Ver borrador'})).toBeNull();
 });
 test('same-name replacement or baseline revision while response pending revokes review and permission',async()=>{

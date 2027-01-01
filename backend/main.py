@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.upload_admission import DocumentAdmissionMiddleware
 from app.core.validation_errors import request_validation_error
 from app.core.local_browser_origin import DEV_ORIGINS, LocalBrowserOriginMiddleware
+from app.core.public_site import PublicSiteMiddleware, public_host
 
 app = FastAPI(
     title="Edivetra API",
@@ -31,7 +32,12 @@ app.add_middleware(
 )
 
 # Rechazar solicitudes de navegador foráneas antes de CORS y de parsear cuerpos.
-app.add_middleware(LocalBrowserOriginMiddleware)
+# En un servidor publicado, en cambio, nada se procesa sin saber quién lo pide.
+if public_host():
+    from app.api.shared_office import office
+    app.add_middleware(PublicSiteMiddleware, host=public_host(), who=lambda key: office().who(key))
+else:
+    app.add_middleware(LocalBrowserOriginMiddleware)
 
 # Incluir routers
 app.include_router(upload.router, prefix="/api/v1/upload", tags=["upload"])

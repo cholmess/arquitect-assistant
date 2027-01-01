@@ -43,11 +43,7 @@ mkdir -m 700 /ruta/privada/oficina
 ARCHITECT_SHARED_OFFICE_DIR=/ruta/privada/oficina python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Para que cada persona entre desde su equipo, el servidor debe estar detrás de un proxy **HTTPS** que conserve el encabezado `Host`, envíe `X-Forwarded-Proto` desde una dirección que Uvicorn acepte (`--forwarded-allow-ips`) y sirva la interfaz y `/api` en el mismo origen. Sin HTTPS, las peticiones de otros equipos se rechazan. Además:
-
-- `ARCHITECT_SHARED_OFFICE_SETUP_SHA256`: SHA-256 de la clave que se pide para crear una oficina desde fuera del servidor. Sin ella, sólo se crea desde el propio servidor.
-- Respalda la carpeta completa con el servidor detenido: contiene los modelos, las versiones y el historial.
-- Usa un solo proceso del servidor por carpeta.
+Para que cada persona entre desde su equipo, sigue [PUBLICAR.md](PUBLICAR.md): un servidor con HTTPS, las herramientas abiertas sólo para quienes trabajan en la oficina y una copia de seguridad diaria. Sin HTTPS, las peticiones de otros equipos se rechazan. Usa un solo proceso del servidor por carpeta.
 
 Cómo funciona y qué no hace:
 

@@ -1,0 +1,54 @@
+# Único punto de entrada desde Internet. Consigue y renueva solo el certificado HTTPS.
+{
+	admin off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 10m
+			idle 1m
+		}
+		max_header_size 32KB
+	}
+}
+
+{$SITIO} {
+	{$CADDY_TLS}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		# Un piloto no aparece en los buscadores.
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	@api path /api/*
+	handle @api {
+		request_body {
+			max_size 192MiB
+		}
+		reverse_proxy api:8000 {
+			flush_interval -1
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 10m
+			}
+		}
+	}
+
+	handle {
+		@other not method GET HEAD
+		respond @other 405
+		root * /srv
+		@built path /static/*
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		@rest not path /static/*
+		header @rest Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
