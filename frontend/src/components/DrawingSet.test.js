@@ -51,7 +51,7 @@ test('one model gives architecture and specialties, reviewed together and downlo
   load();go();
   await screen.findByRole('img',{name:'Lámina A-01: Planta Primer piso'});
   await screen.findByRole('button',{name:'Descargar todo'});
-  expect(calls()).toEqual([['drawing-set',{scale:'auto',paper:'auto',dimensions:true,sections:{}}],['specialty-set',{scale:'auto',paper:'auto'}]]);
+  expect(calls()).toEqual([['drawing-set',{scale:'auto',paper:'auto',dimensions:true,sections:{}}],['specialty-set',{scale:'auto',paper:'auto',propose:{energy:'gas'}}]]);
   expect(screen.getAllByRole('group').map(g=>g.getAttribute('aria-label')).filter(Boolean)).toEqual(['Arquitectura','Estructura','Electricidad']);
   expect(screen.getByText('149,76 m²')).toBeTruthy();
   expect(screen.getByText(/nivel «Cubierta» \(sin recintos\)/)).toBeTruthy();
@@ -86,7 +86,7 @@ test('moving a section redraws the architecture only, and old files are not offe
   fireEvent.change(screen.getByLabelText('Propietario'),{target:{value:' Ana '}});
   go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
   expect(calls().slice(4).map(c=>c[0])).toEqual(['drawing-set','specialty-set']);
-  expect(calls()[5][1]).toEqual({scale:'auto',paper:'auto',owner:'Ana'});
+  expect(calls()[5][1]).toEqual({scale:'auto',paper:'auto',owner:'Ana',propose:{energy:'gas'}});
   page.unmount();expect(live.size).toBe(0);
 });
 
@@ -144,14 +144,42 @@ test('a declared lot is sent with the architecture alone, and an unfinished one 
   expect(calls()[2][1].site.lot).toEqual([[-4,-7],[16,-7],[16,23],[-4,23]]);
 });
 
-test('a model made from a plan is drawn at once, asks for no specialties and lists what nobody confirmed',async()=>{
+test('a model made from a plan is drawn at once with proposed installations and lists what nobody confirmed',async()=>{
   const origin={source:'dwg',statements:[{text:'Altura de piso a cielo: 2,40 m',confirmed:false},{text:'Cubierta plana',confirmed:true}]};
   engine(good(pack({...manifest,origin},'juego-completo.pdf','superficies.csv')),second());
   const back=jest.fn();
   render(<MemoryRouter><DrawingSet model={{file:new File(['a'],'casa.ifc'),from:'casa.dwg',warnings:['Revisa la escalera.']}} onBack={back}/></MemoryRouter>);
   expect(await screen.findByText('Altura de piso a cielo: 2,40 m')).toBeTruthy();
-  await screen.findByRole('button',{name:'Descargar todo'});expect(calls().map(c=>c[0])).toEqual(['drawing-set']);
+  await screen.findByRole('button',{name:'Descargar todo'});expect(calls().map(c=>c[0])).toEqual(['drawing-set','specialty-set']);
+  // Without a proposal such a model has nothing but architecture.
+  fireEvent.click(screen.getByLabelText('Proponer las que el modelo no trae'));
+  expect(screen.queryByRole('group',{name:'Estructura'})).toBeNull();expect(screen.getByRole('button',{name:'Descargar todo'})).toBeTruthy();expect(calls()).toHaveLength(2);
   expect(screen.queryByText('Cubierta plana')).toBeNull();expect(screen.queryByLabelText('Modelo IFC')).toBeNull();
   expect(screen.getByText('Construido desde casa.dwg.')).toBeTruthy();expect(screen.getByText('Revisa la escalera.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Volver al plano'}));expect(back).toHaveBeenCalled();
+});
+
+test('proposed installations say what is left to the specialist, and a room without a known use can be told',async()=>{
+  const rooms=[{id:'g1',number:'101',name:'Cocina',m2:9},{id:'g2',number:'102',name:'Sala X',m2:12}];
+  const proposal={families:['agua_potable','electricidad'],energy:'gas',pending:{agua_potable:['Presión disponible.'],electricidad:['Puesta a tierra.','Caída de tensión.']},placed_fixtures:2,
+    rooms:[{id:'g1',kinds:['cocina'],chosen:false},{id:'g2',kinds:[],chosen:false}]};
+  engine(good(pack({...manifest,areas:{gross_m2:30,floors:[{level:'Piso 1',gross_m2:30,rooms,notes:[]}]}},'juego-completo.pdf','superficies.csv')),
+    good(pack({...specialties,proposal},'especialidades.pdf','cubicacion.csv','instalaciones-propuestas.ifc')));
+  open();load();go();await screen.findByRole('button',{name:'Descargar todo'});
+  expect(screen.getByText(/Se trazaron agua potable y electricidad\. Nadie las ha calculado todavía\. 2 artefactos/)).toBeTruthy();
+  expect(screen.getByText('Electricidad, 2 puntos')).toBeTruthy();expect(screen.getByText('Presión disponible.')).toBeTruthy();
+  expect(screen.getByRole('link',{name:'Descargar la propuesta en IFC'}).getAttribute('download')).toBe('instalaciones-propuestas.ifc');
+  const unknown=screen.getByLabelText('Qué es 102 Sala X');expect(unknown.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(unknown,{target:{value:'estar'}});go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
+  expect(calls().slice(2)).toEqual([['specialty-set',{scale:'auto',paper:'auto',propose:{energy:'gas',rooms:{g2:'estar'}}}]]);
+});
+
+test('names that do not read as a dwelling can be corrected from the refusal',async()=>{
+  const rooms=[{id:'g1',number:'',name:'Recinto 1',m2:9}];
+  engine(good(pack({...manifest,areas:{gross_m2:30,floors:[{level:'Piso 1',gross_m2:30,rooms,notes:[]}]}},'juego-completo.pdf','superficies.csv')),bad(422,'La propuesta automática sirve para viviendas.'));
+  open();load();go();await screen.findByText(/Sin láminas de especialidades\. La propuesta automática/);
+  expect(screen.queryByRole('button',{name:'Reintentar'})).toBeNull();
+  fireEvent.change(screen.getByLabelText('Qué es Recinto 1'),{target:{value:'cocina'}});
+  engine(first(),second());go('Actualizar láminas');await screen.findByRole('button',{name:'Descargar todo'});
+  expect(calls()).toEqual([['specialty-set',{scale:'auto',paper:'auto',propose:{energy:'gas',rooms:{g1:'cocina'}}}]]);
 });

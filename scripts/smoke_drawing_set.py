@@ -73,6 +73,18 @@ def run():
                 if shots:page.wait_for_timeout(300);page.screenshot(path=f'{shots}/rasantes-{name}.png',full_page=True)
                 model=page.get_by_label('Modelo IFC');draw=page.get_by_role('button',name='Dibujar los planos')
                 model.set_input_files(BUILD/'examples/casa-dos-pisos/casa-dos-pisos.ifc');draw.click()
+                # Nothing but architecture: the installations are proposed, and redone when the energy or a room changes.
+                expect(page.get_by_role('heading',name='Instalaciones propuestas')).to_be_visible(timeout=60000);expect(everything).to_be_visible()
+                assert page.get_by_role('group',name='Electricidad').get_by_role('button').count()==3
+                page.get_by_role('button',name='EL-01 Electricidad, Primer piso, propuesta').click();expect(page.get_by_role('img',name='Lámina EL-01',exact=False)).to_be_visible()
+                if shots:page.wait_for_timeout(300);page.screenshot(path=f'{shots}/propuesta-{name}.png',full_page=True)
+                with page.expect_download() as event:page.get_by_role('link',name='Descargar la propuesta en IFC').click()
+                assert b'IFCOUTLET' in Path(event.value.path()).read_bytes()
+                page.get_by_label('Cocina y agua caliente').click();page.get_by_role('option',name='Eléctricas').click()
+                page.get_by_text('Revisar qué es cada recinto').click();page.get_by_label('Qué es 203 Estudio').select_option('dormitorio');assert fits()
+                page.get_by_role('button',name='Actualizar láminas').click();expect(everything).to_be_visible(timeout=60000)
+                expect(page.get_by_role('group',name='Gas')).to_have_count(0)
+                page.get_by_label('Proponer las que el modelo no trae').uncheck();page.get_by_role('button',name='Actualizar láminas').click()
                 expect(page.get_by_text('sólo trae arquitectura',exact=False)).to_be_visible(timeout=60000);expect(everything).to_be_visible()
                 model.set_input_files({'name':'roto.ifc','mimeType':'application/octet-stream','buffer':b'nada'})
                 draw.click();expect(page.get_by_text('no es un IFC STEP completo',exact=False)).to_be_visible(timeout=15000)
@@ -80,6 +92,6 @@ def run():
                 assert fits() and not errors,errors
                 page.close()
             browser.close()
-        print('PASS: one model, twenty-one sheets on one screen, moved section, site plan from a declared lot, one exact download, architecture-only and refused models explained; desktop and mobile')
+        print('PASS: one model, twenty-one sheets on one screen, moved section, site plan from a declared lot, one exact download, proposed installations for an architecture-only model, refused models explained; desktop and mobile')
     finally:server.should_exit=True;thread.join(timeout=5)
 if __name__=='__main__':run()
