@@ -89,10 +89,11 @@ const Signed=({x,verbs})=>x.decided_at?<p className="client-signed"><b>{verbs[x.
 
 function Delivery({d,view,readOnly,office,open}){
   const {key}=useOffice(),{busy,error,run}=useAction(),name=`${slug(view.name)}-entrega-${d.number}`;
+  const [seen,setSeen]=useState(!!open),live=d.changes.filter(c=>!c.replaced);
   const body=<>
     {d.message&&<p className="client-message">{d.message}</p>}
-    {!d.first&&<Drawing d={d}/>}
-    {d.changes.filter(c=>!c.replaced).map(c=><Change key={c.id} c={c} old={d.changes.filter(x=>x.replaced)} readOnly={readOnly}/>)}
+    {live.map((c,i)=><Change key={c.id} c={c} old={d.changes.filter(x=>x.replaced)} readOnly={readOnly} draw={seen&&i<DRAWN}/>)}
+    {!d.first&&(live.length>1||!live.some(c=>c.drawn))&&<Together d={d}/>}
     <SheetsOf d={d}/>
     {d.diff&&<Changes changes={d.diff} empty="El modelo es igual al de la entrega anterior."/>}
     {error&&<Alert severity="error">{error}</Alert>}{busy&&<LinearProgress/>}
@@ -101,15 +102,22 @@ function Delivery({d,view,readOnly,office,open}){
   </>;
   const head=<><b>Entrega {d.number}</b><span>{d.author}, {office}. {moment(d.created_at)}</span></>;
   return open?<article className="client-delivery"><p className="client-head">{head}</p>{body}</article>
-    :<details className="client-delivery"><summary className="client-head">{head}<span>{d.changes.filter(c=>!c.first&&!c.replaced).map(c=>c.title).join(', ')||'Primera entrega'}</span></summary>{body}</details>;
+    :<details className="client-delivery" onToggle={e=>{if(e.target===e.currentTarget&&e.currentTarget.open)setSeen(true);}}><summary className="client-head">{head}<span>{d.changes.filter(c=>!c.first&&!c.replaced).map(c=>c.title).join(', ')||'Primera entrega'}</span></summary>{body}</details>;
 }
-// The plan is the first thing a person understands, so the last delivery draws it by itself.
-function Drawing({d}){
+// Each change is drawn beside its question, one after another: the server draws few at a time.
+const DRAWN=6;
+let line=Promise.resolve();
+const inLine=work=>{const done=line.then(work);line=done.catch(()=>{});return done;};
+function Drawing({path,title,items}){
   const {key}=useOffice(),[plan,setPlan]=useState(null),[error,setError]=useState('');
-  useEffect(()=>{let here=true;ask(key,`/client/deliveries/${d.id}/drawing`).then(r=>{if(here)setPlan(r);},e=>{if(here)setError(e.message);});return()=>{here=false;};},[key,d.id]);
-  const wait=<div className="office-plan-wait" role="status"><LinearProgress/><p className="is-muted">Dibujando lo que cambió sobre la planta.</p></div>;
-  if(error)return <p className="is-muted">No se pudo dibujar lo que cambió. {error}</p>;
-  return plan?<Suspense fallback={wait}><ChangePlan plan={plan} items={d.diff?.items} title={`Lo que cambia en la entrega ${d.number}`}/></Suspense>:wait;
+  useEffect(()=>{let here=true;inLine(()=>here?ask(key,path):null).then(r=>{if(here)setPlan(r);},e=>{if(here)setError(e.message);});return()=>{here=false;};},[key,path]);
+  const wait=<div className="office-plan-wait" role="status"><LinearProgress/><p className="is-muted">Dibujando lo que cambia.</p></div>;
+  if(error)return <p className="is-muted">No se pudo dibujar lo que cambia. {error}</p>;
+  return plan?<Suspense fallback={wait}><ChangePlan plan={plan} items={items||plan.items} title={title}/></Suspense>:wait;
+}
+function Together({d}){
+  const [open,setOpen]=useState(false);
+  return <details className="office-changes" onToggle={e=>{if(e.currentTarget.open)setOpen(true);}}><summary>Ver todos los cambios juntos</summary>{open&&<Drawing path={`/client/deliveries/${d.id}/drawing`} items={d.diff?.items} title={`Lo que cambia en la entrega ${d.number}`}/>}</details>;
 }
 function SheetsOf({d}){
   if(d.sheets_error)return <p className="is-muted">No se pudieron dibujar las láminas de esta entrega. {d.sheets_error}</p>;
@@ -119,13 +127,15 @@ function SheetsOf({d}){
     {!!proposed&&<p className="is-muted">El PDF trae además {plural(proposed,'lámina','láminas')} de instalaciones que propone el programa. No son parte de lo que entregó la oficina.</p>}
     <details className="office-changes"><summary>Ver la lista de láminas</summary><ul>{own.map(s=><li key={s.code}><b>{s.code} {s.title}</b>{c?.changed.some(x=>x.code===s.code)&&<small>cambió</small>}</li>)}</ul></details></div>;
 }
-function Change({c,old,readOnly}){
+function Change({c,old,readOnly,draw}){
+  const [asked,setAsked]=useState(false);
   const before=old.find(o=>o.id===c.replaces);
   return <article className="client-change" id={`cambio-${c.id}`} tabIndex={-1} data-status={c.status}>
     <header><h3>{c.title}</h3><span>{STATUS[c.status]}</span></header>
     {c.reason&&<p>{c.reason}</p>}
     {c.answer&&<div className="client-answer"><p><b>Objetaste antes:</b> {before?.note}</p><p><b>{c.author} respondió:</b> {c.answer}</p></div>}
     {!c.first&&<dl><div><dt>Lo pidió</dt><dd>{c.asked_by||'No dice'}</dd></div><div><dt>Costo</dt><dd>{price(c.cost)}</dd></div><div><dt>Plazo</dt><dd>{term(c.delay)}</dd></div></dl>}
+    {c.drawn&&(draw||asked?<Drawing path={`/client/changes/${c.id}/drawing`} title={c.title}/>:<div className="office-actions"><Button onClick={()=>setAsked(true)}>Ver el dibujo</Button></div>)}
     <Signed x={c} verbs={['Visto bueno de','Objetado por']}/>
     {c.status==='open'&&<Decision path={`/client/changes/${c.id}/decide`} yes="Dar mi visto bueno" readOnly={readOnly}/>}
   </article>;

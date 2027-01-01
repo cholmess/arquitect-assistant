@@ -44,5 +44,14 @@
 .change-plan li::before{content:counter(nota);position:absolute;left:0;top:10px;width:20px;height:20px;border-radius:50%;background:var(--new);color:#fff;font-size:12px;font-weight:600;line-height:20px;text-align:center}
 .change-plan li[data-focus]{background:linear-gradient(90deg,rgba(216,50,31,.06),transparent)}
 .change-plan li span{display:block;overflow-wrap:anywhere}.change-plan li b{font-weight:500}
-@media(max-width:600px){.change-bar>div{gap:18px}.change-bar{gap:0 18px}.cp-room .cp-area{display:none}.cp-room text{font-size:.4px}.cp-cloud text{font-size:.42px}.cp-cloud circle{r:.37px}}
+/* From the front: what stays is pale, so that the change is what is read. */
+.change-front{border-top:1px solid var(--studio-line);padding-top:14px;display:grid;gap:10px;min-width:0}
+.change-front p{margin:0}.change-front p b{font-weight:500}.change-front p span{display:block;color:var(--studio-muted)}
+.change-front svg{max-height:46vh}
+.cf-wall{fill:#eef0f0;stroke:#a5abad;stroke-width:.8}.cf-glass{fill:#fff;stroke:#7d8487;stroke-width:.9}.cf-self{fill:#d5d9da;stroke:var(--studio-ink);stroke-width:1.2}
+.cp-gone .cf-part{fill:rgba(242,194,0,.42);stroke:var(--gone-line);stroke-width:1.1;stroke-dasharray:5 3}.cp-new .cf-part{fill:rgba(216,50,31,.16);stroke:var(--new);stroke-width:1.5}
+.cf-floor{stroke:var(--studio-ink);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.cf-was path,.cf-now path{fill:none;stroke-width:1;vector-effect:non-scaling-stroke}.cf-was path{stroke:var(--gone-line);stroke-dasharray:4 3}.cf-now path{stroke:var(--new)}
+.cf-was text,.cf-now text{font-size:var(--size);font-family:var(--studio-sans);font-weight:600;font-variant-numeric:tabular-nums}.cf-was text{fill:var(--gone-line)}.cf-now text{fill:var(--new)}
+@media(max-width:600px){.change-bar>div{gap:18px}.change-bar{gap:0 18px}.cp-room .cp-area{display:none}.cp-room text{font-size:.4px}.cp-cloud text{font-size:.42px}.cp-cloud circle{r:.37px}.cf-was text,.cf-now text{font-size:calc(var(--size)*1.9)}}
 @media(prefers-reduced-motion:reduce){.cp-same,.cp-gone,.cp-new,.cp-cloud{transition:none}}

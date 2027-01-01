@@ -61,7 +61,7 @@ Cómo funciona y qué no hace:
 Desde cada proyecto, un socio o el gerente general puede compartirlo con la empresa que lo encarga e invitar a sus personas. El mandante entra con su propio enlace a una página con tres cosas: qué cambió y quién lo pidió, qué espera su respuesta y qué le están cobrando.
 
 - **Ve sólo lo que se le presenta.** Las propuestas, las observaciones internas, las versiones sin presentar y el resto de los proyectos no llegan a su navegador. Al presentar una entrega hay que describir todos los cambios desde la anterior, porque el modelo ya los incluye.
-- **Da su visto bueno o su objeción a cada cambio**, con el costo y el plazo que declaró la oficina. Una respuesta no se edita: un cambio objetado se vuelve a presentar y ambos quedan en el historial.
+- **Da su visto bueno o su objeción a cada cambio**, con el costo y el plazo que declaró la oficina. Cada cambio trae su propio dibujo, con sus medidas antes y después; si cambia una altura, también se ve de frente. Una respuesta no se edita: un cambio objetado se vuelve a presentar y ambos quedan en el historial.
 - **Cada cobro se compara con el plan de pagos acordado**: si la última entrega trae las láminas pedidas, si el mandante confirmó que recibió los documentos, si quedan cambios sin visto bueno y si el monto calza. Las instalaciones que propone el programa no cuentan como entregadas. Aceptar un cobro incompleto es posible, y queda escrito qué faltaba.
 - **Las preguntas tienen plazo.** Si la oficina no responde a tiempo, queda registrado.
 
