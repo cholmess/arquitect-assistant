@@ -18,6 +18,8 @@
 !deploy/
 !deploy/pilot/
 !deploy/pilot/**
+!deploy/publico/
+!deploy/publico/Caddyfile
 **/__pycache__
 **/*.pyc
 **/.env

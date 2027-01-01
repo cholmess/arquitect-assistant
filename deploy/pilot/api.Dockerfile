@@ -14,7 +14,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && tesseract --list-langs 2>/dev/null | grep -qx spa \
  && groupadd --gid 10001 arquitect \
- && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin arquitect
+ && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin arquitect \
+ && install -d -m 0700 -o 10001 -g 10001 /datos /respaldos
 
 WORKDIR /srv/arquitect
 COPY deploy/pilot/python-requirements.lock /srv/arquitect/python-requirements.lock

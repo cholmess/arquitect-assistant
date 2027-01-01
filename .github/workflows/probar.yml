@@ -1,0 +1,50 @@
+name: Verify the trial on a Mac
+on:
+  pull_request:
+    paths:
+      - 'probar.sh'
+      - 'scripts/probar*.py'
+      - 'scripts/smoke_probar.py'
+      - 'scripts/generate_recorrido.py'
+      - 'deploy/pilot/python-requirements.lock'
+      - 'backend/main.py'
+      - 'backend/app/core/*_worker.py'
+      - 'backend/app/core/ifc_runtime.py'
+      - 'backend/app/core/shared_*.py'
+      - 'frontend/package-lock.json'
+      - 'frontend/vite.config.mjs'
+      - '.github/workflows/probar.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: probar-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    name: Trial from a clean copy on a Mac
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      SIN_NAVEGADOR: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install uv as the steps say
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: Prepare and start
+        run: |
+          nohup ./probar.sh > /tmp/probar.log 2>&1 &
+          for _ in $(seq 180); do grep -q '^Lista' /tmp/probar.log && break; sleep 5; done
+          cat /tmp/probar.log
+          grep -q '^Lista' /tmp/probar.log
+      - name: Use it as every role
+        run: |
+          "$HOME/.local/bin/uv" venv --quiet --python 3.12 /tmp/smoke
+          "$HOME/.local/bin/uv" pip install --quiet --python /tmp/smoke/bin/python "$(grep -i '^playwright' scripts/requirements-smoke.txt)"
+          /tmp/smoke/bin/python -m playwright install chromium
+          /tmp/smoke/bin/python scripts/smoke_probar.py
+      - name: Output on failure
+        if: ${{ failure() }}
+        run: cat /tmp/probar.log
