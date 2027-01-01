@@ -53,10 +53,11 @@ def move(f, name, axis, old, new):
 
 
 def slide(f, name, axis, by):
-    for p in points(f, name):
-        at = list(p.Coordinates)
-        at[axis] = round(at[axis] + by, 4)
-        p.Coordinates = at
+    """The same piece in another place; its placement may be shared, so it gets its own."""
+    piece = named(f, NAMES.get(name, name))
+    at = [0., 0., 0.]
+    at[axis] = by
+    piece.ObjectPlacement = f.createIfcLocalPlacement(piece.ObjectPlacement, f.createIfcAxis2Placement3D(f.createIfcCartesianPoint(at)))
 
 
 def wider_window(f):
