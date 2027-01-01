@@ -1,10 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography} from '@mui/material';
 import {failure,request} from './studio/engineRequest';
 import PlanEditor from './plansource/PlanEditor';
 import {HEIGHTS,KINDS,axis,calibrate,changeOpening,distance,draftOf,emptyFloor,extent,fillGap,floorsFrom,metres,noteText,number,removeItem} from './plansource/planDraft';
 import DrawingSet from './DrawingSet';
+import PermitFile from './PermitFile';
 import './PlanCompiler.css';
 import './plansource/PlanSource.css';
 
@@ -26,6 +27,8 @@ function Dimension({value,onCommit,...rest}){
 }
 
 export default function PlanSource(){
+  // The same plan can end in a set of sheets or in the permit file that asked for it.
+  const permit=new URLSearchParams(useLocation().search).has('expediente');
   const [kind,setKind]=useState(''),[file,setFile]=useState(null),[reading,setReading]=useState(null),[roles,setRoles]=useState({});
   const [floors,setFloors]=useState([]),[active,setActive]=useState(0),[selected,setSelected]=useState(null),[tool,setTool]=useState('select');
   const [scaleChecked,setScaleChecked]=useState(false),[pair,setPair]=useState(null),[known,setKnown]=useState('');
@@ -115,7 +118,7 @@ export default function PlanSource(){
   const evidence=reading?.unit_evidence;
 
   return <>
-    {made&&<DrawingSet key={made.key} model={made} onBack={()=>setMade(null)}/>}
+    {made&&(permit?<PermitFile model={made} onBack={()=>setMade(null)}/>:<DrawingSet key={made.key} model={made} onBack={()=>setMade(null)}/>)}
     <Stack spacing={4} sx={made?{display:'none'}:undefined}>
       <Box className="tool-head"><Typography component="h1" variant="h4">Desde un plano 2D</Typography><Typography color="text.secondary">Parte de un DWG, un DXF o la foto de un croquis. Revisas lo que se reconoció, completas las alturas y recibes el mismo juego de planos que con un modelo.</Typography></Box>
       <div className="compiler">

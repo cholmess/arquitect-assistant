@@ -1,0 +1,50 @@
+.permit-steps{display:flex;gap:0 32px;border-bottom:1px solid var(--studio-line);overflow-x:auto;scrollbar-width:none}
+.permit-steps button{font:inherit;font-size:15px;white-space:nowrap;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--studio-muted);min-height:48px;padding:0;cursor:pointer}
+.permit-steps button[aria-selected=true]{color:var(--studio-ink);border-bottom-color:var(--studio-ink);font-weight:500}
+.permit-steps button:disabled{color:#a3a9ab;cursor:default}
+.permit-steps b{font-weight:500;font-size:13px;margin-left:8px;color:var(--studio-red);font-variant-numeric:tabular-nums}
+.permit-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(32px,4vw,64px);align-items:start}
+.permit-work .compiler-view{position:sticky;top:28px}
+.permit-list{display:grid;gap:28px;min-width:0}
+.permit-list h3{font-size:1.2rem;font-weight:500;letter-spacing:-.012em;margin:0 0 4px}
+.permit-list p{margin:0;font-size:15px;line-height:1.5}
+.permit-sum{max-width:62ch}
+.permit-sum strong{font-weight:600}
+.permit-list .permit-note{color:var(--studio-muted);font-size:14px}
+.permit-row{border-top:1px solid var(--studio-line);padding:16px 0 18px;display:grid;gap:8px;min-width:0}
+.permit-row header{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.permit-row h4{font-size:15px;font-weight:600;line-height:1.35;margin:0}
+.permit-row blockquote{margin:0;font-size:15px;line-height:1.5;color:var(--studio-muted);max-width:64ch;overflow-wrap:anywhere}
+.permit-mark{font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:7px;color:var(--studio-ink)}
+.permit-mark::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;box-sizing:border-box}
+.permit-mark.is-corregir{color:var(--studio-red)}.permit-mark.is-corregir::before{background:currentColor}
+.permit-mark.is-falta{color:#8a5200}
+.permit-mark.is-revisar{color:var(--studio-blue)}
+.permit-mark.is-sin_diferencias{color:#23683c}.permit-mark.is-sin_diferencias::before{background:currentColor}
+.permit-list .permit-law{font-size:13px;color:var(--studio-muted);display:flex;flex-wrap:wrap;gap:0 16px;align-items:center}
+.permit-sheets{display:inline-flex;flex-wrap:wrap;gap:0 12px}
+.permit-sheets button{font:inherit;color:var(--studio-blue);background:none;border:0;padding:0;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.permit-proposals,.permit-do{display:grid;gap:10px;justify-items:start;min-width:0}
+
+.permit-proposals,.permit-do{margin-top:6px}
+.permit-do .permit-proposals{margin-top:0}
+.permit-list>.MuiButton-root{justify-self:start}
+.permit-proposals .MuiFormControlLabel-root{margin-left:-9px}
+.permit-proposals .MuiTextField-root{width:min(100%,340px)}
+.permit-do>.MuiTextField-root:first-child{width:230px}
+.permit-proposals .permit-why{padding-left:27px;max-width:58ch}
+.permit-manual p{font-size:14px}.permit-manual strong{font-weight:600}
+.permit-list .permit-answer{max-width:64ch}
+.permit-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.permit-apply{position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid var(--studio-ink);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.permit-read{width:100%;border-collapse:collapse;font-size:14px}
+.permit-read td{border-top:1px solid var(--studio-line);padding:7px 0;vertical-align:top;line-height:1.4}
+.permit-read td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.permit-read small{display:block;color:var(--studio-muted);font-size:13px;overflow-wrap:anywhere}
+.permit-docs{list-style:none;margin:0;padding:0;font-size:14px}
+.permit-docs li{border-top:1px solid var(--studio-line);min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.permit-docs a{color:var(--studio-blue);text-underline-offset:4px;white-space:nowrap}
+.permit-docs .MuiFormControlLabel-root{margin:0 0 0 -9px}
+.permit-resume{border:1px solid var(--studio-line);padding:16px 20px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+@media(max-width:1080px){.permit-work{grid-template-columns:minmax(0,1fr)}.permit-work .compiler-view{position:static}.permit-work.is-sheets .compiler-view{order:-1}.permit-work.is-list .compiler-view{display:none}.permit-steps button,.permit-sheets button{min-height:44px}}
+@media(max-width:480px){.permit-row header{flex-direction:column;gap:4px}.permit-steps{gap:0 22px}}
