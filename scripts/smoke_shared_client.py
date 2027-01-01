@@ -22,7 +22,7 @@ def run():
     while not server.started:time.sleep(.05)
     base=f'http://127.0.0.1:{port}';errors=[]
     def shot(page,name):
-        page.wait_for_timeout(300)
+        page.evaluate('scrollTo(0,0)');page.wait_for_timeout(300)
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),name
         if shots:page.screenshot(path=f'{shots}/{name}.png',full_page=True)
     try:

@@ -87,7 +87,7 @@ def _tell_client(e):
             return f'{who} presentó {what}.'
         if action == 'client.payment.accepted':
             missing = f" Lo aceptó aunque faltaba: {' '.join(d['missing'])}" if d['missing'] else ''
-            return f'{who} dio su conformidad a {what}.{missing}{note}'
+            return f'{who} aceptó {what}.{missing}{note}'
         if action == 'client.payment.objected':
             return f"{who} objetó {what}. Motivo: {d['note']}"
         if action == 'client.payment.withdrawn':
