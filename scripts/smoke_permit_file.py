@@ -67,6 +67,9 @@ def run():
                 with zipfile.ZipFile(event.value.path()) as z:
                     assert z.testzip() is None;review=json.loads(z.read('expediente/revision.json'))
                     assert review['count']['corregir']==0 and 'expediente/documentos/cuadro-normativo.docx' in z.namelist()
+                    listing=docx.Document(io.BytesIO(z.read('expediente/documentos/listado-de-documentos-y-planos.docx'))).tables[1].columns[0].cells
+                    drawn=[s['code'] for part in ('expediente','especialidades') for s in json.loads(z.read(part+'/manifest.json'))['sheets']]
+                    assert [c.text for c in listing][1:]==drawn and len(drawn)==21,drawn
                 page.get_by_role('tab',name='Láminas y documentos').click();expect(page.get_by_text('Nada. Las láminas que descargaste siguen vigentes.')).to_be_visible();page.get_by_role('tab',name='Acta de observaciones').click()
                 # Weeks later: the file is still here.
                 page.wait_for_timeout(900);page.reload();page.get_by_role('button',name='Continuar').click()

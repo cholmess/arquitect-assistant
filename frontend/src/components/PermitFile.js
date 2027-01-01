@@ -18,6 +18,9 @@ import './PermitFile.css';
 const API='/api/v1/permit-file/',FOLDER='/examples/expediente/';
 // The same sheets as «Planos», with their review and documents. Other sets join as they are.
 const SETS=PLAN_SETS.map(s=>s.id==='arquitectura'?{...s,url:API+'build',working:'Dibujando las láminas y revisando el proyecto.',fallback:'No se pudo armar el expediente.'}:s);
+// The listing names the sheets of every set, so the architecture is made last.
+const DRAWN=[...SETS].sort((a,b)=>(a.id==='arquitectura')-(b.id==='arquitectura'));
+const othersOf=sets=>JSON.stringify(SETS.filter(s=>s.id!=='arquitectura').flatMap(s=>sets[s.id]?.pack?.manifest.sheets||[]).map(({code,title,drawings})=>({code,title,drawings})));
 const STAGES=[['proyecto','Proyecto'],['laminas','Láminas y documentos'],['revision','Revisión'],['acta','Acta de observaciones']];
 const DETAILS=[['project','Proyecto'],['address','Dirección, con comuna'],['owner','Propietario'],['architect','Arquitecto']],NO_DETAILS={project:'',address:'',owner:'',architect:''};
 const EXAMPLE={details:{...NO_DETAILS,address:'Calle Inventada 123'},place:{form:{...BLANK,width:'19',depth:'19',left:'2,6',below:'4,5',ground:'-0,15',region:'Metropolitana',single:true},sides:[newSide('calle'),newSide('vecino'),newSide('vecino'),newSide('vecino')]}};
@@ -52,9 +55,9 @@ export default function PermitFile({model=null,onBack}){
   const optionsOf=(s,ctx)=>({...filled(s.details),dimensions:s.dimensions,...occupancyOptions(s.occupancy),...(s.place&&ctx?(({site})=>site?{site}:{})(siteOptions(s.place.form,s.place.sides,ctx)):{}),
     // Only asked for when the specialties engine knows how to propose what the model lacks.
     ...(PLAN_SETS.some(p=>p.model)?{propose:{energy:'gas'}}:{})});
-  const madeOf=(set,s,ctx)=>[s.file.name,s.file.size,s.file.lastModified,optionsFor(set,optionsOf(s,ctx))].join('|');
+  const madeOf=(set,s,ctx,all)=>[s.file.name,s.file.size,s.file.lastModified,optionsFor(set,optionsOf(s,ctx)),...(set.id==='arquitectura'?[othersOf(all)]:[])].join('|');
   const now={file,details,place,occupancy,dimensions};
-  const stale=!!pack&&SETS.some(s=>sets[s.id]&&sets[s.id].made!==madeOf(s,now,context));
+  const stale=!!pack&&SETS.some(s=>sets[s.id]&&sets[s.id].made!==madeOf(s,now,context,sets));
   const ready=!!file&&!badOccupancy(occupancy)&&!lot.error;
 
   const free=e=>e?.pack?.urls.forEach(u=>URL.revokeObjectURL(u));
@@ -79,12 +82,13 @@ export default function PermitFile({model=null,onBack}){
     let ctx=manifest?.site_context||contextRef.current;
     const was=versionOf(current.current),mades=()=>SETS.map(x=>current.current[x.id]?.made).join(),made0=mades();
     if(current.current.arquitectura&&current.current.arquitectura.file!==s.file)ctx=null;
-    for(const set of SETS){
+    let late=null;
+    for(const set of DRAWN){
       for(let turn=0;turn<2;turn++){
-        const made=madeOf(set,s,ctx);
+        const made=madeOf(set,s,ctx,current.current);
         if(current.current[set.id]?.made===made)break;
         setBusy(set.working);
-        const f=new FormData();f.append('file',s.file);f.append('options',optionsFor(set,optionsOf(s,ctx)));
+        const f=new FormData();f.append('file',s.file);f.append('options',optionsFor(set,optionsOf(s,ctx)));if(set.id==='arquitectura')f.append('others',othersOf(current.current));
         const r=await request(set.url,{method:'POST',body:f});
         let entry;
         if(r.ok){
@@ -93,7 +97,8 @@ export default function PermitFile({model=null,onBack}){
           entry={made,file:s.file,pack:opened};
         }else{
           const reason=await failure(r,set.fallback);
-          if(r.status!==422||set.id==='arquitectura')throw reason;
+          if(set.id==='arquitectura')throw reason;
+          if(r.status!==422){late=reason;break;}
           entry={made,file:s.file,reason:reason.message};
         }
         if(!mounted.current){free(entry);return null;}
@@ -103,6 +108,8 @@ export default function PermitFile({model=null,onBack}){
       }
     }
     if(was&&mades()!==made0)setPrevious(was);
+    // Another set that failed for a passing reason doesn't take the architecture with it.
+    if(late)throw late;
     return current.current.arquitectura.pack;
   }
   const build=(s=now,to='revision')=>run(async()=>{if(await draw(s))go(to);});
