@@ -130,7 +130,7 @@ def test_each_role_sees_and_does_its_part(team, house):
     ana, manager, socio = team['Ana'], team['Gerardo'], team['socio']
     state = manager.ask('GET', '/state')
     project = state['projects'][0]
-    assert project['days_late'] > 2000 and project['version'] == 1 and state['me']['can'] == ['comment', 'manage', 'people', 'report', 'view']
+    assert project['days_late'] > 2000 and project['version'] == 1 and state['me']['can'] == ['bill', 'comment', 'deliver', 'manage', 'people', 'report', 'view']
     manager.ask('GET', f'/projects/{house}/versions/1', 403)
     manager.propose(house, HOUSE, 1, status=403)
     ana.ask('GET', '/report', 403)

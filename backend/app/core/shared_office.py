@@ -5,9 +5,9 @@ are saved together or not at all. Nothing approved is ever overwritten: an
 earlier version comes back as a new one. History entries are chained by hash and
 the database refuses to change or delete them.
 
-Permissions belong to a kind of company and a role in it. Today every member is
-from the architecture office; other companies of a project only need new rows in
-PERMISSIONS and a list of projects in their membership.
+Permissions belong to a kind of company and a role in it. Everything here is for
+members of the architecture office: nobody from another company has 'view', so
+they are refused by default. shared_client.py builds what the client gets.
 """
 import hashlib
 import json
@@ -25,14 +25,15 @@ from pathlib import Path
 from app.core import model_versions
 from app.core.office_words import tell
 
-OFFICE = 'oficina'
+OFFICE, CLIENT = 'oficina', 'mandante'
 PERMISSIONS = {
-    (OFFICE, 'gerencia'): frozenset({'view', 'comment', 'report', 'people', 'manage'}),
-    (OFFICE, 'socio'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'propose', 'approve', 'download'}),
+    (OFFICE, 'gerencia'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'deliver', 'bill'}),
+    (OFFICE, 'socio'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'propose', 'approve', 'download', 'deliver', 'bill'}),
     (OFFICE, 'arquitecto'): frozenset({'view', 'comment', 'propose', 'download'}),
+    (CLIENT, 'mandante'): frozenset(),
 }
 # What the person in charge of one project may also do there.
-LEAD = frozenset({'manage', 'approve'})
+LEAD = frozenset({'manage', 'approve', 'deliver'})
 STAGES = ('Anteproyecto', 'Permiso de edificación', 'Proyecto de ejecución', 'Obra', 'Recepción final')
 INVITE_DAYS = 7
 ANSWER_DAYS = 7  # Proposed deadline; whoever observes may choose another.
@@ -54,7 +55,7 @@ CREATE TABLE IF NOT EXISTS versions(project TEXT NOT NULL REFERENCES projects, n
 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects, number INTEGER NOT NULL, base INTEGER NOT NULL, sha TEXT NOT NULL, author TEXT NOT NULL,
   title TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL, changes TEXT, touched TEXT, sheets TEXT, created_at TEXT NOT NULL, decided_at TEXT, decider TEXT, note TEXT NOT NULL DEFAULT '', version INTEGER);
 CREATE TABLE IF NOT EXISTS observations(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects, number INTEGER NOT NULL, proposal TEXT REFERENCES proposals, version INTEGER,
-  author TEXT NOT NULL, owner TEXT NOT NULL, text TEXT NOT NULL, days INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','answered','closed')), expired INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+  author TEXT NOT NULL, owner TEXT NOT NULL, text TEXT NOT NULL, days INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','answered','closed')), expired INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, client INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS observations_open ON observations(status, expired, due);
 CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY AUTOINCREMENT, observation TEXT NOT NULL REFERENCES observations, author TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, days_late INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, office TEXT NOT NULL, project TEXT, at TEXT NOT NULL, member TEXT, who TEXT NOT NULL, role TEXT NOT NULL, company TEXT NOT NULL,
@@ -237,7 +238,8 @@ class Office:
                 raise OfficeError('Este proyecto no existe o no tienes acceso.', 404)
         if not self.may(fresh, action, project):
             raise OfficeError({'approve': 'Sólo un socio o el arquitecto a cargo puede aprobar.', 'propose': 'Tu rol no propone cambios.', 'download': 'Tu rol no descarga modelos.',
-                               'people': 'Sólo un socio o el gerente general administra a las personas.', 'report': 'El resumen es para socios y gerencia.'}.get(action, 'Tu rol no permite este cambio.'), 403)
+                               'people': 'Sólo un socio o el gerente general administra a las personas.', 'report': 'El resumen es para socios y gerencia.',
+                               'deliver': 'Sólo un socio, el gerente general o el arquitecto a cargo le presenta algo al mandante.', 'bill': 'Los pagos los ven un socio o el gerente general.'}.get(action, 'Tu rol no permite este cambio.'), 403)
         return fresh, project
 
     def invite(self, me, name, role):
@@ -246,13 +248,16 @@ class Office:
             raise OfficeError('Elige el rol de la persona.')
         with self.db(True) as db:
             me, _ = self._need(db, me, 'people')
-            if db.execute('SELECT COUNT(*) FROM members WHERE office=? AND active=1', (me['office'],)).fetchone()[0] >= MAX_MEMBERS:
-                raise OfficeError('La oficina llegó al máximo de personas.')
+            self._room(db, me)
             member = secrets.token_hex(8)
             company = db.execute('SELECT id FROM companies WHERE office=? AND kind=?', (me['office'], OFFICE)).fetchone()['id']
             db.execute('INSERT INTO members(id,office,company,name,role) VALUES(?,?,?,?,?)', (member, me['office'], company, name, role))
             self._log(db, me, 'member.invited', name=name, role=role)
             return self._invite(db, member)
+
+    def _room(self, db, me):
+        if db.execute('SELECT COUNT(*) FROM members WHERE office=? AND active=1', (me['office'],)).fetchone()[0] >= MAX_MEMBERS:
+            raise OfficeError('La oficina llegó al máximo de personas.')
 
     def _invite(self, db, member):
         db.execute("DELETE FROM keys WHERE member=? AND kind='invite'", (member,))
@@ -261,12 +266,20 @@ class Office:
     def link(self, me, member):
         """A new link for somebody, or for another computer of mine."""
         with self.db(True) as db:
-            me = self._need(db, me, 'view' if member == me['id'] else 'people')[0]
             other = self._member(db, member)
+            if member != me['id']:
+                me = self._need(db, me, 'people')[0]
             if not other or other['office'] != me['office'] or not other['active']:
                 raise OfficeError('Esa persona no está en la oficina.', 404)
-            self._log(db, me, 'member.link', name=other['name'])
+            # With a link the office could enter and approve in the client's name.
+            if member != me['id'] and other['company_kind'] != OFFICE and other['joined_at']:
+                raise OfficeError('Esta persona ya entró: el enlace para otro equipo lo crea ella misma. Si perdió su acceso, quítala e invítala de nuevo.', 409)
+            self._log(db, me, 'member.link', name=other['name'], **self._outside(other))
             return self._invite(db, member)
+
+    @staticmethod
+    def _outside(other):
+        return {} if other['company_kind'] == OFFICE else {'company': other['company_name']}
 
     def change_member(self, me, member, role=None, active=None):
         with self.db(True) as db:
@@ -274,7 +287,7 @@ class Office:
             other = self._member(db, member)
             if not other or other['office'] != me['office'] or not other['active']:
                 raise OfficeError('Esa persona no está en la oficina.', 404)
-            if role is not None and (OFFICE, role) not in PERMISSIONS:
+            if role is not None and ((OFFICE, role) not in PERMISSIONS or other['company_kind'] != OFFICE):
                 raise OfficeError('Elige el rol de la persona.')
             leaves = active is False or role is not None and 'people' not in PERMISSIONS[(OFFICE, role)]
             if leaves and self.may(other, 'people'):
@@ -285,7 +298,7 @@ class Office:
                 db.execute('UPDATE members SET active=0 WHERE id=?', (member,))
                 db.execute('DELETE FROM keys WHERE member=?', (member,))
                 db.execute('UPDATE projects SET lead=NULL WHERE lead=?', (member,))
-                self._log(db, me, 'member.removed', name=other['name'])
+                self._log(db, me, 'member.removed', name=other['name'], **self._outside(other))
             elif role is not None and role != other['role']:
                 db.execute('UPDATE members SET role=? WHERE id=?', (role, member))
                 self._log(db, me, 'member.role', name=other['name'], before=other['role'], after=role)
@@ -545,52 +558,63 @@ class Office:
                 version = row['version']
             owner = raw.get('owner') or (proposal['author'] if proposal else row['lead'])
             other = self._member(db, owner) if isinstance(owner, str) else None
-            if not other or other['office'] != me['office'] or not other['active']:
+            if not other or other['office'] != me['office'] or not other['active'] or other['company_kind'] != OFFICE:
                 raise OfficeError('Elige quién debe responder.')
-            number = db.execute('SELECT COUNT(*) FROM observations WHERE project=?', (project,)).fetchone()[0] + 1
-            due = (today() + timedelta(days=days)).isoformat()
-            found = secrets.token_hex(8)
-            db.execute("INSERT INTO observations(id,project,number,proposal,version,author,owner,text,days,due,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,'open',?)",
-                       (found, project, number, proposal['id'] if proposal else None, version, me['id'], owner, text, days, due, now()))
-            self._log(db, me, 'observation.created', project, number=number, text=text, owner=other['name'], days=days, due=due, title=proposal['title'] if proposal else '', version=version)
+            return self._observe(db, me, project, other, text, days, proposal, version)
+
+    def _observe(self, db, me, project, owner, text, days, proposal=None, version=None, client=False):
+        number = db.execute('SELECT COUNT(*) FROM observations WHERE project=?', (project,)).fetchone()[0] + 1
+        due = (today() + timedelta(days=days)).isoformat()
+        found = secrets.token_hex(8)
+        db.execute("INSERT INTO observations(id,project,number,proposal,version,author,owner,text,days,due,status,created_at,client) VALUES(?,?,?,?,?,?,?,?,?,?,'open',?,?)",
+                   (found, project, number, proposal['id'] if proposal else None, version, me['id'], owner['id'], text, days, due, now(), int(client)))
+        self._log(db, me, 'observation.created', project, number=number, text=text, owner=owner['name'], days=days, due=due, title=proposal['title'] if proposal else '', version=version, **({'client': True} if client else {}))
         return found
 
     def reply(self, me, observation, kind, text):
         """kind: 'reply' from anyone, and it answers when it comes from whoever is in charge;
         'again' asks for another answer with a new deadline; 'close' ends it."""
-        if kind not in ('reply', 'again', 'close'):
-            raise OfficeError('La respuesta no es válida.')
-        text = clean(text or '', 'la respuesta' if kind == 'reply' else 'el motivo', 1000, required=kind != 'close')
+        kind, text = self._reply_input(kind, text)
         self.expire()
         with self.db(True) as db:
             row = db.execute('SELECT * FROM observations WHERE id=?', (observation,)).fetchone()
             if not row:
                 raise OfficeError('Esa observación no existe.', 404)
             me, project = self._need(db, me, 'comment', row['project'])
-            if row['status'] == 'closed':
-                raise OfficeError('La observación ya está cerrada.', 409)
-            owner = self._member(db, row['owner'])
-            told = {'number': row['number'], 'owner': owner['name'], 'text': text}
-            if kind == 'reply':
-                answers = me['id'] == row['owner'] and row['status'] == 'open'
-                late = (today() - date.fromisoformat(row['due'])).days
-                if answers:
-                    db.execute("UPDATE observations SET status='answered' WHERE id=?", (observation,))
-                action, extra = ('observation.answered', {'days_late': max(0, late)}) if answers else ('observation.comment', {})
+            self._reply(db, me, project, row, kind, text, self.may(me, 'approve', project) and not row['client'])
+
+    @staticmethod
+    def _reply_input(kind, text):
+        if kind not in ('reply', 'again', 'close'):
+            raise OfficeError('La respuesta no es válida.')
+        return kind, clean(text or '', 'la respuesta' if kind == 'reply' else 'el motivo', 1000, required=kind != 'close')
+
+    def _reply(self, db, me, project, row, kind, text, judge):
+        if row['status'] == 'closed':
+            raise OfficeError('La observación ya está cerrada.', 409)
+        owner = self._member(db, row['owner'])
+        told = {'number': row['number'], 'owner': owner['name'], 'text': text, **({'client': True} if row['client'] else {})}
+        if kind == 'reply':
+            # To the client, any answer of the office is the office's answer.
+            answers = row['status'] == 'open' and (me['id'] == row['owner'] or bool(row['client']) and me['company_kind'] == OFFICE)
+            late = (today() - date.fromisoformat(row['due'])).days
+            if answers:
+                db.execute("UPDATE observations SET status='answered' WHERE id=?", (row['id'],))
+            action, extra = ('observation.answered', {'days_late': max(0, late)}) if answers else ('observation.comment', {})
+        else:
+            if me['id'] != row['author'] and not judge:
+                raise OfficeError('Sólo quien observó o quien aprueba puede hacerlo.', 403)
+            if kind == 'again':
+                if row['status'] != 'answered':
+                    raise OfficeError('La observación todavía espera su primera respuesta.', 409)
+                due = (today() + timedelta(days=row['days'])).isoformat()
+                db.execute("UPDATE observations SET status='open', expired=0, due=? WHERE id=?", (due, row['id']))
+                action, extra = 'observation.again', {'due': due}
             else:
-                if me['id'] != row['author'] and not self.may(me, 'approve', project):
-                    raise OfficeError('Sólo quien observó o quien aprueba puede hacerlo.', 403)
-                if kind == 'again':
-                    if row['status'] != 'answered':
-                        raise OfficeError('La observación todavía espera su primera respuesta.', 409)
-                    due = (today() + timedelta(days=row['days'])).isoformat()
-                    db.execute("UPDATE observations SET status='open', expired=0, due=? WHERE id=?", (due, observation))
-                    action, extra = 'observation.again', {'due': due}
-                else:
-                    db.execute("UPDATE observations SET status='closed' WHERE id=?", (observation,))
-                    action, extra = 'observation.closed', {'answered': row['status'] == 'answered'}
-            db.execute('INSERT INTO replies(observation,author,kind,text,days_late,at) VALUES(?,?,?,?,?,?)', (observation, me['id'], action.split('.')[1], text, extra.get('days_late', 0), now()))
-            self._log(db, me, action, project['id'], **told, **extra)
+                db.execute("UPDATE observations SET status='closed' WHERE id=?", (row['id'],))
+                action, extra = 'observation.closed', {'answered': row['status'] == 'answered'}
+        db.execute('INSERT INTO replies(observation,author,kind,text,days_late,at) VALUES(?,?,?,?,?,?)', (row['id'], me['id'], action.split('.')[1], text, extra.get('days_late', 0), now()))
+        self._log(db, me, action, project['id'], **told, **extra)
 
     def expire(self):
         """Write down, once, every observation whose deadline passed with no answer."""
@@ -603,15 +627,15 @@ class Office:
             for row in db.execute(query, (day,)).fetchall():
                 db.execute('UPDATE observations SET expired=1 WHERE id=?', (row['id'],))
                 self._log(db, {'office': row['office'], 'id': None, 'name': 'Edivetra', 'role': 'registro automático', 'company_name': ''}, 'observation.expired', row['project'],
-                          number=row['number'], text=row['text'], owner=self._member(db, row['owner'])['name'], author=self._member(db, row['author'])['name'], due=row['due'], days=row['days'])
+                          number=row['number'], text=row['text'], owner=self._member(db, row['owner'])['name'], author=self._member(db, row['author'])['name'], due=row['due'], days=row['days'], **({'client': True} if row['client'] else {}))
 
-    def _observations(self, db, project, names, only_open=False):
+    def _observations(self, db, project, names, only_open=False, client=False):
         day, found = today(), []
         titles = {p['id']: p for p in db.execute('SELECT id,number,title FROM proposals WHERE project=?', (project,))}
-        for o in db.execute("SELECT * FROM observations WHERE project=? AND (status='open' OR ?=0) ORDER BY status='closed', status<>'open', due, number", (project, int(only_open))):
+        for o in db.execute("SELECT * FROM observations WHERE project=? AND (status='open' OR ?=0) AND client>=? ORDER BY status='closed', status<>'open', due, number", (project, int(only_open), int(client))):
             about = titles.get(o['proposal'])
             found.append({'id': o['id'], 'number': o['number'], 'proposal': o['proposal'], 'proposal_title': about['title'] if about else '', 'version': o['version'], 'author': names[o['author']], 'author_id': o['author'],
-                          'owner': names[o['owner']], 'owner_id': o['owner'], 'text': o['text'], 'days': o['days'], 'due': o['due'], 'days_late': (day - date.fromisoformat(o['due'])).days, 'status': o['status'],
+                          'owner': names[o['owner']], 'owner_id': o['owner'], 'text': o['text'], 'days': o['days'], 'due': o['due'], 'days_late': (day - date.fromisoformat(o['due'])).days, 'status': o['status'], 'client': bool(o['client']),
                           'created_at': o['created_at'], **({} if only_open else {'replies': [{'author': names[x['author']], 'kind': x['kind'], 'text': x['text'], 'days_late': x['days_late'], 'at': x['at']} for x in db.execute('SELECT * FROM replies WHERE observation=? ORDER BY id', (o['id'],))]})})
         return found
 
@@ -657,11 +681,11 @@ class Office:
                 projects.append({'id': p['id'], 'name': p['name'], 'stage': p['stage'], 'lead': p['lead'], 'lead_name': names.get(p['lead'], ''), 'due_title': p['due_title'], 'due_date': p['due_date'],
                                  'days_late': late, 'archived': bool(p['archived']), 'version': p['version'], 'version_at': approved['created_at'] if approved else None, 'version_title': approved['title'] if approved else '',
                                  'waiting': [{**{k: w[k] for k in ('id', 'number', 'title', 'created_at')}, 'author': names[w['author']]} for w in waiting], 'last': dict(last) if last else None, 'observations': self._observations(db, p['id'], names, True),
-                                 'can': sorted(a for a in ('manage', 'approve', 'propose', 'download', 'comment') if self.may(fresh, a, p))})
+                                 'can': sorted(a for a in ('manage', 'approve', 'propose', 'download', 'comment', 'deliver') if self.may(fresh, a, p))})
             return {'rev': office['rev'], 'office': office['name'], 'today': day.isoformat(), 'stages': STAGES,
                     'me': {'id': fresh['id'], 'name': fresh['name'], 'role': fresh['role'], 'can': sorted(PERMISSIONS.get((fresh['company_kind'], fresh['role']), ()))},
                     'members': [{'id': m['id'], 'name': m['name'], 'role': m['role'], 'joined': bool(m['joined_at']), 'invited': m['id'] in pending}
-                                for m in db.execute('SELECT * FROM members WHERE office=? AND active=1 ORDER BY name COLLATE NOCASE', (me['office'],))],
+                                for m in db.execute('SELECT m.* FROM members m JOIN companies c ON c.id=m.company WHERE m.office=? AND m.active=1 AND c.kind=? ORDER BY m.name COLLATE NOCASE', (me['office'], OFFICE))],
                     'projects': projects}
 
     def project(self, me, project):
@@ -690,11 +714,13 @@ class Office:
         with self.db() as db:
             me, _ = self._need(db, me, 'view', project)
             names = {p['id']: p['name'] for p in db.execute('SELECT * FROM projects WHERE office=?', (me['office'],)) if self.may(me, 'view', p)}
+            # Fees are not for every architect of the office.
+            hidden = () if self.may(me, 'bill') else ('client.plan', 'client.paper', 'client.payment')
             intact, previous, found = True, '', []
             for e in db.execute('SELECT * FROM events WHERE office=? ORDER BY seq', (me['office'],)):
                 intact = intact and e['previous'] == previous and entry_hash(e) == e['hash']
                 previous = e['hash']
-                if (project is None or e['project'] == project) and (e['project'] is None or e['project'] in names) and (before is None or e['seq'] < before) and (since is None or e['at'] >= since):
+                if (project is None or e['project'] == project) and (e['project'] is None or e['project'] in names) and not e['action'].startswith(hidden) and (before is None or e['seq'] < before) and (since is None or e['at'] >= since):
                     found.append({'seq': e['seq'], 'at': e['at'], 'who': e['who'], 'role': e['role'], 'company': e['company'], 'action': e['action'], 'data': json.loads(e['data']), 'project_id': e['project'], 'project': names.get(e['project'], '')})
             found.reverse()
             for e in found[:limit]:

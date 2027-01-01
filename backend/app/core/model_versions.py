@@ -45,16 +45,19 @@ def merge(base, proposed, current, choices=None, write=False):
 
 
 def sheets(blob):
-    """Code, title and fingerprint of every sheet, with the default options of the plans screen."""
+    """Code, title, family and fingerprint of every sheet, with the default options of the plans screen, and the built areas.
+    `proposed` marks installations that the program suggests because the model has none."""
     from app.core.drawing_set import compile_set
     from app.core.specialty_set import compile_specialties
-    found, reason = [], ''
+    found, areas, reason = [], None, ''
     for build in (compile_set, compile_specialties):
         for attempt in range(20):
             try:
                 with zipfile.ZipFile(io.BytesIO(build('modelo.ifc', blob, {}))) as z:
                     manifest = json.loads(z.read('manifest.json'))
-                found += [{'code': s['code'], 'title': s['title'], 'sha': manifest['files'][s['preview']]} for s in manifest['sheets']]
+                found += [{'code': s['code'], 'title': s['title'], 'sha': manifest['files'][s['preview']], 'family': s.get('specialty') or s.get('kind'), 'proposed': bool(s.get('proposed'))} for s in manifest['sheets']]
+                if manifest.get('areas'):
+                    areas = {'gross_m2': manifest['areas']['gross_m2'], 'floors': [{'level': f['level'], 'gross_m2': f['gross_m2']} for f in manifest['areas']['floors']]}
                 break
             except ValueError as exc:
                 reason = reason or str(exc)
@@ -62,4 +65,22 @@ def sheets(blob):
                     break
                 reason = ''
                 time.sleep(2)
-    return {'sheets': found} if found else {'error': reason or 'No se pudieron dibujar las láminas.'}
+    return {'sheets': found, 'areas': areas} if found else {'error': reason or 'No se pudieron dibujar las láminas.'}
+
+
+def plans_pdf(blob):
+    """Every sheet of the model in one PDF."""
+    import fitz
+    from app.core.drawing_set import compile_set
+    from app.core.specialty_set import compile_specialties
+    with fitz.open() as out:
+        for build, name in ((compile_set, 'juego-completo.pdf'), (compile_specialties, 'especialidades.pdf')):
+            try:
+                with zipfile.ZipFile(io.BytesIO(build('modelo.ifc', blob, {}))) as z, fitz.open(stream=z.read(name), filetype='pdf') as part:
+                    out.insert_pdf(part)
+            except ValueError as exc:
+                if 'ocupado' in str(exc):
+                    raise Busy from exc
+                if build is compile_set:
+                    raise ModelError('No se pudieron dibujar los planos de esta entrega.') from exc
+        return out.tobytes(garbage=3, deflate=True)
