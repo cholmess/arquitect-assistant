@@ -9,32 +9,32 @@
   "declared_role": "synthetic-selected-section",
   "files": {
     "P-A01.dxf": {
-      "bytes": 29726,
-      "sha256": "d5d591c2e1b49c9f80aa6b1e6bfdb3851391c1c12c6d2cbeeb369fa75a8914f4"
+      "bytes": 29704,
+      "sha256": "4c9da7f0c4dc43108a393b74792632c955d80d9ec7ce7fe59f585c74ed41b598"
     },
     "P-A01.pdf": {
-      "bytes": 9388,
-      "sha256": "8cc9511f2380681f635940367c918f01741cfc5c4c665721818694c48fd1ac34"
+      "bytes": 9370,
+      "sha256": "c1eb7b3ec37ff0d0449302cc4cab278f997e9fc508138d2a455ceb61d4cb9ab8"
     },
     "P-A01.png": {
-      "bytes": 23583,
-      "sha256": "9ccf118b5e979cdbb07e3101aee5eccaf2e59227bd63290debea64fe62d00532"
+      "bytes": 22749,
+      "sha256": "1978cbac788d5fb1d6453f9fa83ad3478a3531fe044db3bec9fab4f242dacb29"
     },
     "edivetra-neutral-a3-block.dxf": {
-      "bytes": 26886,
-      "sha256": "c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768"
+      "bytes": 26875,
+      "sha256": "3f30fbc1cc2b8cdf6ba191bbcae0e12f7cdb4f65347c72942860df153de37f1b"
     },
     "partial-selected-draft.zip": {
-      "bytes": 14776,
-      "sha256": "dbc34866589bd69b8cc977a39e432913c989c51d859ef0db42d2ab15f09e9dca"
+      "bytes": 14739,
+      "sha256": "8bf8f603f476c019b589ccb13d8819f2f898a35ac80fa038b2232163b73829df"
     },
     "plan.json": {
-      "bytes": 9603,
-      "sha256": "ebafcaad3a8c56be38e6c9a71256548d2ff227ecfb1711cb07a4c70df6f85311"
+      "bytes": 9576,
+      "sha256": "b7dc3c2bc84505632f75c69c217c2ecb16be4ddf8db6e5655b84953dcf9cdbab"
     },
     "receipt.json": {
       "bytes": 3472,
-      "sha256": "3c4d93d1ed9e121e3f9b18f1fae542f3fdd8090fde994802fc052290a1f9a586"
+      "sha256": "1fd2b508707bc2f208468b84f5cbfae6390836c7f37ce20bfe7d57f295251492"
     },
     "training-mixed.ifc": {
       "bytes": 4197,
@@ -68,12 +68,12 @@
   "source_size_class": "small_synthetic_not_large_performance_test",
   "synthetic": true,
   "template": {
-    "bytes": 26886,
+    "bytes": 26875,
     "file": "edivetra-neutral-a3-block.dxf",
-    "fixture_sha256": "55ba9c6b36584b968757449c4a68ce773831f94eb122c1dc20fb67fe47219e84",
+    "fixture_sha256": "40abda02972ea4ee3923c65e53bacc871193701274e57548368ef0783187323f",
     "member": "edivetra-neutral-a3-block.dxf",
     "public_fixture_path": "examples/neutral-stationery/edivetra-papeleria-neutra.zip",
-    "sha256": "c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768"
+    "sha256": "3f30fbc1cc2b8cdf6ba191bbcae0e12f7cdb4f65347c72942860df153de37f1b"
   },
   "verification": {
     "alignment_verified": false,
@@ -94,7 +94,7 @@
     "full_page": true,
     "height_px": 849,
     "native_artifact": false,
-    "pdf_sha256": "8cc9511f2380681f635940367c918f01741cfc5c4c665721818694c48fd1ac34",
+    "pdf_sha256": "c1eb7b3ec37ff0d0449302cc4cab278f997e9fc508138d2a455ceb61d4cb9ab8",
     "width_px": 1200
   }
 }

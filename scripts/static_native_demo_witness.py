@@ -24,7 +24,7 @@ TEMPLATE='edivetra-neutral-a3-block.dxf'
 FILES=(SOURCE,TEMPLATE,'plan.json','receipt.json','partial-selected-draft.zip','P-A01.dxf','P-A01.pdf','P-A01.png')
 CAP=2*1024*1024
 # Exact reviewed static witness, not a promise that new writer output is byte-identical.
-MANIFEST_PIN=(3699,"220ed45b2f8ee118eaeadcd4860ef30c362291efc9e131f1dea136a8ef61b65a")
+MANIFEST_PIN=(3699,"49b7c3bec880bd5eb0845cbbcf27da9ddf9b69f598c03b5e31010a22ecd7e797")
 
 
 def require(ok,msg):
@@ -66,7 +66,7 @@ def inputs():
           'selected_occurrences':[{**x,'membership':'unique_direct_storey'} for x in [index['wall'],index['equipment'][0]]]}
     declaration=native.work.canonical({'schema':views.DECLARATION,'source':i['source'],'inventory_sha256':i['inventory_sha256'],
                      'frame_declaration':{'reference':'Synthetic declared SI training frame, no transform','confirm_project_si_coordinates_no_transform':True},'view':view})
-    profile={'schema':'office-sheet-profile/v1','project_code':'SYN-DEMO','project_title':'Entrenamiento sintético','office':'Papelería neutra Edivetra','purpose':native.PARTIAL_SCOPE,
+    profile={'schema':'office-sheet-profile/v1','project_code':'SYN-DEMO','project_title':'Entrenamiento sintético','office':'Papelería neutra','purpose':native.PARTIAL_SCOPE,
              'sheets':[{'level':'Nivel 1','discipline':'arquitectura','sheet_id':'P-A01','title':'Corte parcial de muro','revision':'R1','date':'2000-01-01','prepared_by':'Operador sintético'}]}
     vals={**{k:profile[k] for k in ('project_code','project_title','office','purpose')},**profile['sheets'][0],'scale':'1:50'}
     request={**entry['selection_candidate'],'confirm_blank_stationery':True,'confirm_paper_mm':True,

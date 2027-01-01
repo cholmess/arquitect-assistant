@@ -70,7 +70,7 @@ def run():
             expect(pedro.get_by_text('Sin respuesta. Venció hace 2 días').first).to_be_visible(timeout=15000);expect(pedro.get_by_role('row',name='Estudio Norte')).to_contain_text('Mayor atraso: 2 días')
             shot(pedro,'constructora-escritorio');pedro.set_viewport_size({'width':390,'height':844});shot(pedro,'constructora-telefono');pedro.set_viewport_size({'width':1440,'height':900});shot(sofia,'oficina-constructora')
             note=sofia.locator('.office-notes article').filter(has=sofia.get_by_text('¿Qué dintel va?'));note.get_by_role('button',name='Responder').click();note.get_by_label('Tu respuesta').fill('Viga de 20 por 40, detalle 7.');note.get_by_role('button',name='Enviar',exact=True).click();expect(note.get_by_text('Respondida con 2 días de atraso')).to_be_visible()
-            sofia.get_by_role('button',name='Lo que ven ambas empresas').click();expect(sofia.locator('.builder-verdict')).to_be_visible();assert not sofia.get_by_role('button',name='Aceptar la entrega').count()
+            sofia.get_by_role('button',name='Lo que ven todos').click();expect(sofia.locator('.builder-verdict')).to_be_visible();assert not sofia.get_by_role('button',name='Aceptar la entrega').count()
             pedro.get_by_role('button',name='Aceptar la entrega').click();pedro.get_by_role('button',name='Aceptar la entrega').click();expect(pedro.get_by_text('Aceptada por Pedro Lagos').first).to_be_visible()
             with pedro.expect_download() as event:pedro.get_by_role('button',name='Informe PDF').click()
             with fitz.open(event.value.path()) as pdf:text=' '.join(''.join(x.get_text() for x in pdf).split())

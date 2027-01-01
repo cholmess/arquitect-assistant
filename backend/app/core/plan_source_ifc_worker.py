@@ -12,7 +12,7 @@ import uuid
 
 import numpy as np
 
-PSET = 'Edivetra_Origen'
+PSET = 'Origen_del_plano'
 
 
 class InputError(ValueError):

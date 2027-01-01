@@ -12,6 +12,7 @@ import PlusScenarioComparison from './PlusScenarioComparison';
 import PlusPolygonScenario from './PlusPolygonScenario';
 import {hasTransientPlusDraft,usePlusLossGuard} from './plusNavigationGuard';
 import './PlusFeasibility.css';
+import brand from '../brand.json';
 
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
 const number=new Intl.NumberFormat('es-CL',{maximumFractionDigits:3});
@@ -195,7 +196,7 @@ export default function PlusFeasibility(){
    const body=JSON.stringify(request),requestSha=await sha256Bytes(new TextEncoder().encode(body));if(!current())return;
    const response=await fetch('/api/v1/plus-feasibility/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:c.signal,credentials:'omit',mode:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
    if(!current())return;
-   if(response.status===404)throw new Error('Edivetra Plus experimental no está habilitado en este entorno. No se calculó ni guardó nada.');
+   if(response.status===404)throw new Error(`${brand.name} Plus experimental no está habilitado en este entorno. No se calculó ni guardó nada.`);
    if(!response.ok)throw new Error('No se pudo evaluar. Revisa los supuestos ingresados y la activación local.');
    const verified=await readPlusResponse(response,request,requestSha,current);if(current())setResult({...verified,epoch:v});
   }catch(err){if(current()&&err.name!=='AbortError')setError(err.message);}
@@ -207,7 +208,7 @@ export default function PlusFeasibility(){
  const warnLoss=hasTransientPlusDraft(form,resultCurrent?result:null,frozenCount)&&!lossAcknowledged;
  usePlusLossGuard(warnLoss);
  function download(){
-  if(!resultCurrent)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-escenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setDownloadRequestedFor(result);setAcknowledged(false);
+  if(!resultCurrent)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=`${brand.name.toLowerCase()}-plus-escenario.json`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);setDownloadRequestedFor(result);setAcknowledged(false);
  }
  function prepare(){
   if(!resultCurrent||result.report.status!=='scenario_ready'||downloadRequestedFor!==result||!acknowledged)return;
@@ -215,7 +216,7 @@ export default function PlusFeasibility(){
  }
  return <Stack spacing={2.5} className="plus-feasibility">
   <Paper className="plus-hero" elevation={0}><Stack spacing={1.4}>
-   <Chip label="EDIVETRA PLUS · EXPERIMENTAL" className="plus-hero-chip"/>
+   <Chip label={`${brand.name.toUpperCase()} PLUS · EXPERIMENTAL`} className="plus-hero-chip"/>
    <Typography component="h1" variant="h4" fontWeight={750}>Hipótesis de terreno y viabilidad inicial</Typography>
    <Typography>Explora qué cabida rectangular y qué números resultarían de tus propios supuestos, antes de estudiar un sitio real.</Typography>
    <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" color="warning" onClick={loadExample}>Cargar ejemplo ficticio</Button><Button variant="outlined" className="plus-hero-secondary" onClick={reset}>Nuevo escenario vacío</Button></Stack>

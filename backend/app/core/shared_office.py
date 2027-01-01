@@ -23,16 +23,19 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from app.core import model_versions, sheet_print
+from app.core import brand, model_versions, sheet_print
 from app.core.office_words import tell
 
-OFFICE, CLIENT, BUILDER = 'oficina', 'mandante', 'constructora'
+OFFICE, CLIENT, BUILDER, ENGINEER, INSPECTOR = 'oficina', 'mandante', 'constructora', 'calculista', 'ito'
+PARTIES = ('client', 'builder', 'engineer')  # Columns of an observation: with whom the office shares it.
 PERMISSIONS = {
     (OFFICE, 'gerencia'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'deliver', 'bill'}),
     (OFFICE, 'socio'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'propose', 'approve', 'download', 'deliver', 'bill'}),
     (OFFICE, 'arquitecto'): frozenset({'view', 'comment', 'propose', 'download'}),
     (CLIENT, 'mandante'): frozenset(),
     (BUILDER, 'constructora'): frozenset(),
+    (ENGINEER, 'calculista'): frozenset(),
+    (INSPECTOR, 'ito'): frozenset(),
 }
 # What the person in charge of one project may also do there.
 LEAD = frozenset({'manage', 'approve', 'deliver'})
@@ -60,7 +63,7 @@ CREATE TABLE IF NOT EXISTS versions(project TEXT NOT NULL REFERENCES projects, n
 CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects, number INTEGER NOT NULL, base INTEGER NOT NULL, sha TEXT NOT NULL, author TEXT NOT NULL,
   title TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL, changes TEXT, touched TEXT, sheets TEXT, created_at TEXT NOT NULL, decided_at TEXT, decider TEXT, note TEXT NOT NULL DEFAULT '', version INTEGER);
 CREATE TABLE IF NOT EXISTS observations(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects, number INTEGER NOT NULL, proposal TEXT REFERENCES proposals, version INTEGER,
-  author TEXT NOT NULL, owner TEXT NOT NULL, text TEXT NOT NULL, days INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','answered','closed')), expired INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, client INTEGER NOT NULL DEFAULT 0, builder INTEGER NOT NULL DEFAULT 0);
+  author TEXT NOT NULL, owner TEXT NOT NULL, text TEXT NOT NULL, days INTEGER NOT NULL, due TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','answered','closed')), expired INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, client INTEGER NOT NULL DEFAULT 0, builder INTEGER NOT NULL DEFAULT 0, engineer INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS observations_open ON observations(status, expired, due);
 CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY AUTOINCREMENT, observation TEXT NOT NULL REFERENCES observations, author TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, days_late INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, office TEXT NOT NULL, project TEXT, at TEXT NOT NULL, member TEXT, who TEXT NOT NULL, role TEXT NOT NULL, company TEXT NOT NULL,
@@ -140,7 +143,7 @@ def entry_hash(row):
 
 def party(row):
     """With whom an observation is, when it is not only among the office: part of its history entries."""
-    return {k: True for k in ('client', 'builder') if row[k]}
+    return {k: True for k in PARTIES if row[k]}
 
 
 def declared(row):
@@ -164,7 +167,7 @@ class Office:
         db = sqlite3.connect(self.path, timeout=10)
         try:
             db.executescript(SCHEMA)
-            for table, columns in (('proposals', DECLARED), ('observations', ('client INTEGER NOT NULL DEFAULT 0', 'builder INTEGER NOT NULL DEFAULT 0'))):  # offices created before these
+            for table, columns in (('proposals', DECLARED), ('observations', tuple(f'{k} INTEGER NOT NULL DEFAULT 0' for k in PARTIES))):  # offices created before these
                 known = {c[1] for c in db.execute(f'PRAGMA table_info({table})')}
                 for column in columns:
                     if column.split()[0] not in known:
@@ -623,13 +626,13 @@ class Office:
                 raise OfficeError('Elige quién debe responder.')
             return self._observe(db, me, project, other, text, days, proposal, version)
 
-    def _observe(self, db, me, project, owner, text, days, proposal=None, version=None, client=False, builder=False):
+    def _observe(self, db, me, project, owner, text, days, proposal=None, version=None, client=False, builder=False, engineer=False):
         number = db.execute('SELECT COUNT(*) FROM observations WHERE project=?', (project,)).fetchone()[0] + 1
         due = (today() + timedelta(days=days)).isoformat()
         found = secrets.token_hex(8)
-        db.execute("INSERT INTO observations(id,project,number,proposal,version,author,owner,text,days,due,status,created_at,client,builder) VALUES(?,?,?,?,?,?,?,?,?,?,'open',?,?,?)",
-                   (found, project, number, proposal['id'] if proposal else None, version, me['id'], owner['id'], text, days, due, now(), int(client), int(builder)))
-        self._log(db, me, 'observation.created', project, number=number, text=text, owner=owner['name'], days=days, due=due, title=proposal['title'] if proposal else '', version=version, **party({'client': client, 'builder': builder}))
+        db.execute("INSERT INTO observations(id,project,number,proposal,version,author,owner,text,days,due,status,created_at,client,builder,engineer) VALUES(?,?,?,?,?,?,?,?,?,?,'open',?,?,?,?)",
+                   (found, project, number, proposal['id'] if proposal else None, version, me['id'], owner['id'], text, days, due, now(), int(client), int(builder), int(engineer)))
+        self._log(db, me, 'observation.created', project, number=number, text=text, owner=owner['name'], days=days, due=due, title=proposal['title'] if proposal else '', version=version, **party({'client': client, 'builder': builder, 'engineer': engineer}))
         return found
 
     def reply(self, me, observation, kind, text):
@@ -688,17 +691,17 @@ class Office:
         with self.db(True) as db:
             for row in db.execute(query, (day,)).fetchall():
                 db.execute('UPDATE observations SET expired=1 WHERE id=?', (row['id'],))
-                self._log(db, {'office': row['office'], 'id': None, 'name': 'Edivetra', 'role': 'registro automático', 'company_name': ''}, 'observation.expired', row['project'],
+                self._log(db, {'office': row['office'], 'id': None, 'name': brand.NAME, 'role': 'registro automático', 'company_name': ''}, 'observation.expired', row['project'],
                           number=row['number'], text=row['text'], owner=self._member(db, row['owner'])['name'], author=self._member(db, row['author'])['name'], due=row['due'], days=row['days'], **party(row))
 
-    def _observations(self, db, project, names, only_open=False, client=False, builder=False):
+    def _observations(self, db, project, names, only_open=False, client=False, builder=False, engineer=False):
         day, found = today(), []
         titles = {p['id']: p for p in db.execute('SELECT id,number,title FROM proposals WHERE project=?', (project,))}
         sides = {m['id']: m['kind'] for m in db.execute('SELECT m.id, c.kind FROM members m JOIN companies c ON c.id=m.company JOIN projects p ON p.office=m.office WHERE p.id=?', (project,))}
-        for o in db.execute("SELECT * FROM observations WHERE project=? AND (status='open' OR ?=0) AND client>=? AND builder>=? ORDER BY status='closed', status<>'open', due, number", (project, int(only_open), int(client), int(builder))):
+        for o in db.execute("SELECT * FROM observations WHERE project=? AND (status='open' OR ?=0) AND client>=? AND builder>=? AND engineer>=? ORDER BY status='closed', status<>'open', due, number", (project, int(only_open), int(client), int(builder), int(engineer))):
             about = titles.get(o['proposal'])
             found.append({'id': o['id'], 'number': o['number'], 'proposal': o['proposal'], 'proposal_title': about['title'] if about else '', 'version': o['version'], 'author': names[o['author']], 'author_id': o['author'],
-                          'owner': names[o['owner']], 'owner_id': o['owner'], 'text': o['text'], 'days': o['days'], 'due': o['due'], 'days_late': (day - date.fromisoformat(o['due'])).days, 'status': o['status'], 'client': bool(o['client']), 'builder': bool(o['builder']), 'by': sides[o['author']], 'owes': sides[o['owner']],
+                          'owner': names[o['owner']], 'owner_id': o['owner'], 'text': o['text'], 'days': o['days'], 'due': o['due'], 'days_late': (day - date.fromisoformat(o['due'])).days, 'status': o['status'], 'client': bool(o['client']), 'builder': bool(o['builder']), 'engineer': bool(o['engineer']), 'by': sides[o['author']], 'owes': sides[o['owner']],
                           'created_at': o['created_at'], **({} if only_open else {'replies': [{'author': names[x['author']], 'kind': x['kind'], 'text': x['text'], 'days_late': x['days_late'], 'at': x['at']} for x in db.execute('SELECT * FROM replies WHERE observation=? ORDER BY id', (o['id'],))]})})
         return found
 

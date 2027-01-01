@@ -130,7 +130,7 @@ def run_portal(browser,tmp,entry,template_path):
                 attrs={a.dxf.tag:a.dxf.text for a in ins.attribs};assert attrs['PURPOSE']==native.PARTIAL_SCOPE and attrs['SHEET_ID']=='N-A01' and attrs['SCALE']=='1:50'
                 assert all([v.value for v in e.get_xdata('ARQUITECT')]==[sha(raw),wall['guid'],wall['step_id']] for e in doc.modelspace()) and len(doc.modelspace())==8
                 with fitz.open(stream=z.read('views/AR/N-A01.pdf'),filetype='pdf') as pdf:
-                    text=pdf[0].get_text();assert native.PARTIAL_SCOPE in text and 'N-A01' in text and DRAFT in text and 'EDIVETRA | BORRADOR DOCUMENTAL' in text
+                    text=pdf[0].get_text();assert native.PARTIAL_SCOPE in text and 'N-A01' in text and DRAFT in text and 'BORRADOR DOCUMENTAL' in text
             assert calls==['/inventory','/template-inventory','/template-preview','/plan','/execute'],calls
             assert not external and not errors
             return {'native_receipt_exact_reverified':True,'native_archive_sha256':sha(downloaded['zip']),'native_receipt_sha256':sha(downloaded['receipt']),

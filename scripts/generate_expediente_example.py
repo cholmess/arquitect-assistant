@@ -18,7 +18,7 @@ import ifcopenshell.api.root
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'frontend/public/examples/casa-dos-pisos/casa-dos-pisos.ifc'
 OUT = ROOT / 'frontend/public/examples/expediente'
-BANNER = 'DOCUMENTO FICTICIO PARA PROBAR EDIVETRA. NO LO EMITIÓ NINGUNA MUNICIPALIDAD.'
+BANNER = 'DOCUMENTO FICTICIO PARA PROBAR LA APLICACIÓN. NO LO EMITIÓ NINGUNA MUNICIPALIDAD.'
 
 CERTIFICATE = ['CERTIFICADO DE INFORMACIONES PREVIAS', 'Certificado N° 1000/2026', 'Municipalidad de Ejemplo (ficticia), Dirección de Obras Municipales', 'Fecha: 2 de noviembre de 2026', '',
                'Comuna: Ejemplo', 'Dirección: Calle Inventada 123', 'Rol: 00000-000', 'Zona: Z-1', '',
@@ -63,7 +63,7 @@ def page(lines):
                 sheet.insert_text((60, y), part, fontsize=12 if strong else 10.5, fontname='hebo' if strong else 'helv')
                 y += 15
             y += 3
-        doc.set_metadata({'title': 'Documento ficticio', 'creator': 'Edivetra'})
+        doc.set_metadata({'title': 'Documento ficticio', 'creator': 'Ejemplo'})
         return doc.tobytes(garbage=3, deflate=True, no_new_id=True)
 
 

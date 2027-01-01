@@ -5,6 +5,9 @@ import {calendar,late,moment,plural} from './officeWords';
 import {useAction,useOffice} from './SharedOffice';
 
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
+// Who reads: each company answers, and closes, for its own.
+export const sideOf=s=>s.client?'mandante':s.builder?'constructora':s.engineer?'calculista':s.inspector?'ito':'oficina';
+const NAMED={oficina:'la oficina',mandante:'el mandante',constructora:'la constructora',calculista:'el calculista',ito:'el ITO'};
 const KINDS={answered:'respondió',comment:'comentó',again:'pidió otra respuesta',closed:'la cerró'};
 
 export function ObserveForm({project,proposal,onDone}){
@@ -27,15 +30,14 @@ export function Observations({list,project,empty,path}){
 }
 function Observation({o,project,path='/observations/'}){
   const {key,state}=useOffice(),{busy,error,run}=useAction(),[kind,setKind]=useState(''),[text,setText]=useState('');
-  // Between the office and the builder, anybody of a company answers, and closes, for it.
-  const side=state.client?'mandante':state.builder?'constructora':'oficina',own=o.by===side||!o.by,between=o.client||o.builder;
-  const mine=o.owner_id===state.me.id||between&&o.owes===side,judge=o.author_id===state.me.id||!o.client&&own&&(!!state.builder||project.can.includes('approve')),closed=o.status==='closed';
+  const side=sideOf(state),own=o.by===side||!o.by,between=o.client||o.builder||o.engineer,shared=o.builder||o.engineer;
+  const mine=o.owner_id===state.me.id||between&&o.owes===side,judge=o.author_id===state.me.id||!o.client&&own&&(side!=='oficina'||project.can.includes('approve')),closed=o.status==='closed';
   const send=async k=>{if(await run(()=>ask(key,path+o.id,{method:'POST',json:{kind:k,text}}))){setKind('');setText('');}};
   const missed=o.replies.filter(r=>r.kind==='answered').at(-1)?.days_late||0;
   const status=closed?'Cerrada':o.status==='answered'?missed?`Respondida con ${plural(missed,'día','días')} de atraso`:'Respondida':o.days_late>0?late(o.days_late,'Sin respuesta. Venció hace'):`Responde ${o.owner} hasta el ${calendar(o.due)}`;
   return <article id={`obs-${o.number}`} className={closed?'is-closed':undefined}>
     <header><h4>{o.text}</h4><span className={o.status==='open'&&o.days_late>0||o.status==='answered'&&missed?'is-late':'is-muted'}>{status}</span></header>
-    <p className="is-muted">{o.client?'Pregunta de ':o.builder?`Consulta ${o.number} de `:`Observación ${o.number} de `}{o.author}{o.client&&!state.client?', por el mandante, que verá cada respuesta':''}{o.builder&&!state.builder?o.by==='constructora'?', por la constructora, que verá cada respuesta':', a la constructora':''}, {moment(o.created_at)}{o.proposal_title?`, sobre «${o.proposal_title}»`:o.delivery?`, sobre la entrega ${o.delivery}`:o.version?`, sobre la versión ${o.version}`:''}.{o.status==='open'&&o.days_late>0?` Debía responder ${o.owner}.`:''}</p>
+    <p className="is-muted">{o.client?'Pregunta de ':shared?`Consulta ${o.number} de `:`Observación ${o.number} de `}{o.author}{o.client&&!state.client?', por el mandante, que verá cada respuesta':''}{shared&&!own?`, por ${NAMED[o.by]}`:''}{shared&&o.owes!==side?`, a ${NAMED[o.owes]}`.replace(' a el ',' al '):''}{shared&&!own&&side==='oficina'?', que verá cada respuesta':''}, {moment(o.created_at)}{o.proposal_title?`, sobre «${o.proposal_title}»`:o.delivery?`, sobre la entrega ${o.delivery}`:o.review?`, sobre la revisión ${o.review}`:o.version?`, sobre la versión ${o.version}`:''}.{o.status==='open'&&o.days_late>0?` Debía responder ${o.owner}.`:''}</p>
     {o.replies.map(r=><p key={r.at+r.kind+r.author}><b>{r.author}</b> {KINDS[r.kind]}{r.text?`: ${r.text}`:'.'} <small>{moment(r.at)}</small></p>)}
     {!closed&&!kind&&project.can.includes('comment')&&<div className="office-actions"><Button size="small" variant={mine&&o.status==='open'?'contained':'text'} onClick={()=>setKind('reply')}>{mine&&o.status==='open'?'Responder':'Comentar'}</Button>
       {judge&&o.status==='answered'&&<Button size="small" disabled={busy} onClick={()=>setKind('again')}>Pedir otra respuesta</Button>}

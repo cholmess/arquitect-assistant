@@ -15,7 +15,7 @@ import fitz
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from app.core import installation_circuits, installation_proposal
+from app.core import brand, installation_circuits, installation_proposal
 from app.core.cad_revision import sha
 from app.core.drawing_set import (ALERT, DETAILS, GREY, INK, LAYERS as BASE, MAX_FILE, PAPERS, Drawing, latin, pack, room_labels, slug, text_width,
                                   validate_options, write_dxf, write_pdf)
@@ -726,7 +726,7 @@ def compile_specialties(name, blob, raw_options):
                 files[f'vista-previa/{base}.svg'] = whole[-1].get_svg_image(text_as_path=True).encode()
                 records.append({'code': sheet['code'], 'title': sheet['title'], 'specialty': family, 'specialty_title': family_title, 'proposed': family in proposal['families'], 'drawings': titles,
                                 'pdf': f'pdf/{base}.pdf', 'dxf': f'dxf/{base}.dxf', 'preview': f'vista-previa/{base}.svg', 'model_offsets_m': [i['model_offset_m'] for r in sheet['rows'] for i in r]})
-        whole.set_metadata({'title': f'{project}, especialidades', 'creator': 'Edivetra'})
+        whole.set_metadata({'title': f'{project}, especialidades', 'creator': brand.NAME})
         for n, record in enumerate(records):
             with fitz.open() as one:
                 one.insert_pdf(whole, from_page=n, to_page=n)

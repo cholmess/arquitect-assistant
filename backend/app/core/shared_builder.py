@@ -13,7 +13,7 @@ import secrets
 import sqlite3
 from datetime import date, timedelta
 
-from app.core import model_versions, shared_office as core
+from app.core import brand, model_versions, shared_office as core
 from app.core.office_words import day, local
 from app.core.shared_client import ProjectOffice, listed, n, number, stamped
 from app.core.shared_office import ANSWER_DAYS, BUILDER, CLIENT, OFFICE, OfficeError, clean, now, sheet_changes
@@ -68,6 +68,40 @@ def differences(before, after):
     return [{**r, 'diff': round(r['after'] - r['before'], 2)} for r in rows if abs(r['after'] - r['before']) >= .02]
 
 
+def timed(kinds, questions, rows):
+    """How each side kept its deadlines. `rows` are (side, item, when it was answered, whether nobody has to answer it any more)."""
+    sides = {k: {'asked': 0, 'on_time': 0, 'late': 0, 'missed': 0, 'waiting': 0, 'worst': 0} for k in kinds}
+
+    def add(side, answered, days_late):
+        s = sides[side]
+        s['asked'] += 1
+        s['worst'] = max(s['worst'], days_late)
+        s['waiting' if not answered and days_late <= 0 else 'missed' if not answered else 'late' if days_late > 0 else 'on_time'] += 1
+    for q in questions:
+        pending = True  # A question asked again has a new deadline.
+        for r in q['replies']:
+            if r['kind'] == 'answered':
+                add(q['owes'], True, r['days_late'])
+                pending = False
+            elif r['kind'] == 'again':
+                pending = True
+            elif r['kind'] == 'closed' and pending:
+                late = (local(r['at']).date() - date.fromisoformat(q['due'])).days
+                if late > 0:  # Closed by whoever asked, before its deadline, is nobody's delay.
+                    add(q['owes'], False, late)
+                pending = False
+        if pending:
+            add(q['owes'], False, q['days_late'])
+    for side, item, answered, gone in rows:
+        if answered:
+            add(side, True, (local(answered).date() - date.fromisoformat(item['due'])).days)
+        elif not gone:
+            add(side, False, (core.today() - date.fromisoformat(item['due'])).days)
+        elif item['expired']:
+            add(side, False, 1)
+    return sides
+
+
 class SiteOffice(ProjectOffice):
     """An office that also works with whoever builds each project."""
 
@@ -88,18 +122,46 @@ class SiteOffice(ProjectOffice):
         return bool(access and access['active'] and access['company'] == me['company'] and me['company_kind'] == BUILDER and (me['projects'] is None or row['id'] in json.loads(me['projects'])))
 
     def _seat(self, db, me, project, action=None):
-        """Whoever asks, the project and whether they come from the builder. None is for what only the builder does."""
+        """Whoever asks, the project and whether they come from another company. None is for what only the builder does;
+        'reply', for what any other company does."""
         fresh = self._member(db, me['id'])
         if not fresh or not fresh['active']:
             raise OfficeError('Tu acceso terminó.', 401)
         if fresh['company_kind'] == OFFICE:
-            if action is None:
+            if action in (None, 'reply'):
                 raise OfficeError('Sólo la constructora puede hacerlo.', 403)
             return (*self._need(db, me, action, project), False)
         row = db.execute('SELECT * FROM projects WHERE id=? AND office=?', (project, me['office'])).fetchone()
-        if not row or not self._builds(db, fresh, row):
+        if row and self._builds(db, fresh, row):
+            return fresh, row, True
+        if not row or not self._watches(db, fresh, row):
             raise OfficeError('Este proyecto no existe o no tienes acceso.', 404)
+        if action is None:
+            raise OfficeError('Sólo la constructora puede hacerlo.', 403)
         return fresh, row, True
+
+    def _watches(self, db, me, row):
+        """Whether somebody else may read the builder's page. See shared_review."""
+        return False
+
+    def _downloads(self, db, me, project):
+        return bool(self._works(db, project)['model'])
+
+    def _delivered(self, db, me, project):
+        """Called inside the same transaction as each delivery."""
+
+    def _answers(self, db, me, row, access, owner):
+        """Who must answer a question. Another company may leave it to the office to choose."""
+        if me['company_kind'] != OFFICE and owner is None:
+            return self._speaks(db, row, self._sent(db, row['id']))
+        found = self._member(db, owner) if isinstance(owner, str) else None
+        if not found or not found['active'] or found['company'] == me['company'] or found['company'] not in self._companies(db, row['id']):
+            raise OfficeError('Elige quién debe responder.')
+        return found
+
+    def _companies(self, db, project):
+        """Companies that answer on this page, besides the office."""
+        return {self._works(db, project)['company']}
 
     def _working(self, db, project):
         access = self._works(db, project)
@@ -179,6 +241,7 @@ class SiteOffice(ProjectOffice):
             db.execute('INSERT INTO builder_deliveries(id,project,number,version,previous,message,due,author,created_at) VALUES(?,?,?,?,?,?,?,?,?)', (delivery, project, sequence, row['version'], last['version'] if last else None, message, due, me['id'], now()))
             db.executemany('INSERT INTO builder_changes VALUES(?,?,?,?,?,?)', [(project, v, delivery, c['title'], c['reason'], c['asked_by']) for v, c in items])
             self._log(db, me, 'builder.delivered', project, company=access['company_name'], number=sequence, version=row['version'], message=message, due=due, changes=[c for _, c in items])
+            self._delivered(db, me, project)
         return sequence
 
     def _receive(self, db, me, delivery, what):
@@ -207,7 +270,7 @@ class SiteOffice(ProjectOffice):
         with self.db(True) as db:
             row = self._item(db, 'builder_deliveries', delivery, 'Esa entrega')
             me, project, builder = self._seat(db, me, row['project'], 'view')
-            if what == 'modelo' and not (self._works(db, row['project'])['model'] if builder else self.may(me, 'download', project)):
+            if what == 'modelo' and not (self._downloads(db, me, row['project']) if builder else self.may(me, 'download', project)):
                 raise OfficeError('La oficina no comparte el modelo de este proyecto.' if builder else 'Tu rol no descarga modelos.', 403)
             if builder and what:
                 self._receive(db, me, row, what)
@@ -275,17 +338,12 @@ class SiteOffice(ProjectOffice):
     def ask_builder(self, me, project, raw):
         text = clean(raw.get('text'), 'la consulta', 1000)
         with self.db(True) as db:
-            me, row, builder = self._seat(db, me, project, 'deliver')
+            me, row, _ = self._seat(db, me, project, 'deliver')
             access, last, least = self._working(db, project), self._sent(db, project), self._days(db, project)
             days = number(raw.get('days', least), 'El plazo de respuesta', 90, 1) or least
             if days < least:
                 raise OfficeError(f"El plazo es de {n(least, 'día', 'días')} para ambas partes. Puedes dar más, no menos.")
-            if builder:
-                owner = self._speaks(db, row, last)
-            else:
-                owner = self._member(db, raw['owner']) if isinstance(raw.get('owner'), str) else None
-                if not owner or not owner['active'] or owner['company'] != access['company']:
-                    raise OfficeError('Elige quién debe responder en la constructora.')
+            owner = self._answers(db, me, row, access, raw.get('owner'))
             return self._observe(db, me, project, owner, text, days, version=last['version'] if last else None, builder=True)
 
     def reply_builder(self, me, question, kind, text):
@@ -295,7 +353,7 @@ class SiteOffice(ProjectOffice):
             row = db.execute('SELECT * FROM observations WHERE id=? AND builder=1', (question,)).fetchone()
             if not row:
                 raise OfficeError('Esa consulta no existe.', 404)
-            me, project, _ = self._seat(db, me, row['project'])
+            me, project, _ = self._seat(db, me, row['project'], 'reply')
             self._reply(db, me, project, row, kind, text, self._member(db, row['author'])['company'] == me['company'])
 
     def expire(self):
@@ -311,7 +369,7 @@ class SiteOffice(ProjectOffice):
         with self.db(True) as db:
             for row in db.execute(late, limit).fetchall():
                 db.execute(f"UPDATE {row['source']} SET expired=1 WHERE id=?", (row['id'],))
-                self._log(db, {'office': row['office'], 'id': None, 'name': 'Edivetra', 'role': 'registro automático', 'company_name': ''}, 'builder.expired', row['project'], due=row['due'],
+                self._log(db, {'office': row['office'], 'id': None, 'name': brand.NAME, 'role': 'registro automático', 'company_name': ''}, 'builder.expired', row['project'], due=row['due'],
                           what=f"la entrega {row['number']}" if row['source'] == 'builder_deliveries' else 'el acuerdo sobre el plano contratado', company=db.execute('SELECT name FROM companies WHERE id=?', (row['company'],)).fetchone()['name'])
 
     # The contract drawings against the current ones.
@@ -440,38 +498,9 @@ class SiteOffice(ProjectOffice):
 
     # Deadlines, counted the same way for both.
     def _punctuality(self, db, project, questions):
-        sides = {k: {'asked': 0, 'on_time': 0, 'late': 0, 'missed': 0, 'waiting': 0, 'worst': 0} for k in (OFFICE, BUILDER)}
-
-        def add(side, answered, days_late):
-            s = sides[side]
-            s['asked'] += 1
-            s['worst'] = max(s['worst'], days_late)
-            s['waiting' if not answered and days_late <= 0 else 'missed' if not answered else 'late' if days_late > 0 else 'on_time'] += 1
-        for q in questions:
-            pending = True  # A question asked again has a new deadline.
-            for r in q['replies']:
-                if r['kind'] == 'answered':
-                    add(q['owes'], True, r['days_late'])
-                    pending = False
-                elif r['kind'] == 'again':
-                    pending = True
-                elif r['kind'] == 'closed' and pending:
-                    late = (local(r['at']).date() - date.fromisoformat(q['due'])).days
-                    if late > 0:  # Closed by whoever asked, before its deadline, is nobody's delay.
-                        add(q['owes'], False, late)
-                    pending = False
-            if pending:
-                add(q['owes'], False, q['days_late'])
         last = self._sent(db, project)
-        rows = [(d, d['answered_at'], d['id'] != last['id']) for d in db.execute('SELECT * FROM builder_deliveries WHERE project=?', (project,))] + [(c, c['decided_at'], c['status'] == 'withdrawn') for c in db.execute('SELECT * FROM builder_contracts WHERE project=?', (project,))]
-        for d, answered, gone in rows:
-            if answered:
-                add(BUILDER, True, (local(answered).date() - date.fromisoformat(d['due'])).days)
-            elif not gone:
-                add(BUILDER, False, (core.today() - date.fromisoformat(d['due'])).days)
-            elif d['expired']:
-                add(BUILDER, False, 1)
-        return sides
+        return timed((OFFICE, BUILDER), questions, [(BUILDER, d, d['answered_at'], d['id'] != last['id']) for d in db.execute('SELECT * FROM builder_deliveries WHERE project=?', (project,))]
+                     + [(BUILDER, c, c['decided_at'], c['status'] == 'withdrawn') for c in db.execute('SELECT * FROM builder_contracts WHERE project=?', (project,))])
 
     def _site(self, db, row, full=True):
         """The page of the builder. The office reads exactly the same."""
@@ -484,7 +513,7 @@ class SiteOffice(ProjectOffice):
         changes, receipts, deliveries = {}, {}, []
         for c in db.execute('SELECT * FROM builder_changes WHERE project=? ORDER BY version', (project,)):
             changes.setdefault(c['delivery'], []).append({k: c[k] for k in ('title', 'reason', 'asked_by')})
-        for r in db.execute('SELECT r.* FROM builder_receipts r JOIN builder_deliveries d ON d.id=r.delivery WHERE d.project=? ORDER BY r.at, r.rowid', (project,)):
+        for r in db.execute('SELECT r.* FROM builder_receipts r JOIN builder_deliveries d ON d.id=r.delivery JOIN members m ON m.id=r.member WHERE d.project=? AND m.company=? ORDER BY r.at, r.rowid', (project, access['company'])):
             receipts.setdefault(r['delivery'], []).append({'who': names[r['member']], 'what': r['what'], 'at': r['at']})
         rows = db.execute('SELECT * FROM builder_deliveries WHERE project=? ORDER BY number DESC', (project,)).fetchall()
         of = {d['version']: d['number'] for d in rows}

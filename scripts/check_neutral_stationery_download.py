@@ -13,14 +13,14 @@ RELATIVE=Path('examples/neutral-stationery')
 NAME='edivetra-papeleria-neutra.zip'
 MAX_ZIP=256*1024
 PINS={
-    'LEEME.md':(3471,'805b04259261b96495c830921ca425be41ec5d647743046a529f9b8200ac4f03'),
-    'edivetra-neutral-a1.dxf':(27561,'fff647e4b7f938622d11f6fc097db75b7ddc60717d54c6d83c416d8de2e6f2b9'),
-    'edivetra-neutral-a2.dxf':(27581,'09364bd544bbf3c472cceeecf675e6b5624755517c3e1016b22efb1af155ff91'),
-    'edivetra-neutral-a3-block.dxf':(26886,'c09315aeb84ec1bd511ee3dc25440c6bff836f9277b87b8549678a11c1fec768'),
-    'edivetra-neutral-a3.dxf':(27563,'346353ec19df4b343120ff777b405b1ef655cb4d2188622b228c7551925e1f87'),
-    'manifest.json':(18796,'3a56cd51318d9f10f01c4db92aa2674cbc670271fc6e15d7fab03b86023775f9'),
+    'LEEME.md':(3462,'6d6f56dcf5d0eecb2281f4f4969ae4e58cd2e9ce76cc6b57b6b5f4d5211b860d'),
+    'edivetra-neutral-a1.dxf':(27550,'05b5f0dac82e475480a900b5239f4931eeb32064f97e4137a2a8811f2353da6b'),
+    'edivetra-neutral-a2.dxf':(27570,'23906305e5cc320c3f5294af2a0d0a17477aaf57373fdd99ed5114593dc8f233'),
+    'edivetra-neutral-a3-block.dxf':(26875,'3f30fbc1cc2b8cdf6ba191bbcae0e12f7cdb4f65347c72942860df153de37f1b'),
+    'edivetra-neutral-a3.dxf':(27552,'8e3122a8f8ae60a8d04c290a2e7d64d8fe9f7a7717e11e7db96edfec87ab74b1'),
+    'manifest.json':(18796,'3ed6b3426267d61ee9909d2d83c790ed928422f4be40b7d88c0f451e5bd473f0'),
 }
-ZIP_PIN=(132574,'55ba9c6b36584b968757449c4a68ce773831f94eb122c1dc20fb67fe47219e84')
+ZIP_PIN=(132521,'40abda02972ea4ee3923c65e53bacc871193701274e57548368ef0783187323f')
 # Same explicitly fixed metadata/order generator as existing public training ZIPs.
 deterministic_zip=runpy.run_path(str(ROOT/'scripts/check_native_training_downloads.py'))['deterministic_zip']
 

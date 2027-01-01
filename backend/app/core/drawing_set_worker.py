@@ -401,7 +401,7 @@ def plan_statements(model):
     for building in model.by_type('IfcBuilding')[:20]:
         for definition in getattr(building, 'IsDefinedBy', None) or ():
             pset = getattr(definition, 'RelatingPropertyDefinition', None)
-            if pset is None or not pset.is_a('IfcPropertySet') or pset.Name != 'Edivetra_Origen':
+            if pset is None or not pset.is_a('IfcPropertySet') or pset.Name not in ('Origen_del_plano', 'Edivetra_Origen'):
                 continue
             rows = [(p.Name or '', p.Description or '', str(p.NominalValue.wrappedValue)) for p in pset.HasProperties or () if p.is_a('IfcPropertySingleValue') and p.NominalValue]
             return {'source': next((v for n, _, v in rows if n == 'Fuente'), ''),

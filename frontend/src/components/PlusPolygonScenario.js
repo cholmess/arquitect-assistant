@@ -5,6 +5,7 @@ import {SITE_CHOICES} from './plusFeasibilityModel';
 import PlusRasterContext from './PlusRasterContext';
 import {sha256Bytes} from './dossierModel';
 import './PlusPolygonScenario.css';
+import brand from '../brand.json';
 
 const num=new Intl.NumberFormat('es-CL',{maximumFractionDigits:6}),clp=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}),pct=new Intl.NumberFormat('es-CL',{style:'percent',maximumFractionDigits:2});
 const fmt=(v,f=num)=>v===null?'No calculable':f.format(v);
@@ -98,7 +99,7 @@ export default function PlusPolygonScenario(){
   }catch(e){if(current()&&e.name!=='AbortError')setError(e.message);}
   finally{if(current()){running.current=false;abort.current=null;setBusy(false);}}
  }
- function download(){if(!result||busy||result.epoch!==epoch.current)return;const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='edivetra-plus-escenario-poligonal.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ function download(){if(!result||busy||result.epoch!==epoch.current)return;const url=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${brand.name.toLowerCase()}-plus-escenario-poligonal.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <Paper component="section" aria-label="Escenario poligonal experimental" variant="outlined" sx={{p:{xs:1.5,sm:2},minWidth:0,overflowWrap:'anywhere'}}>
   <details className="plus-polygon-main" open={expanded}><summary onClick={e=>{e.preventDefault();if(expanded&&running.current)invalidate();setExpanded(v=>!v);}}>Opcional · hipótesis poligonal local experimental</summary>
    {expanded&&<Stack spacing={2} sx={{mt:1.5}}>
