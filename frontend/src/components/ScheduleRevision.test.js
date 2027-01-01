@@ -15,7 +15,7 @@ test('suggests mappings but requires user selection before preview',async()=>{
 });
 
 test('IFC requires explicit semantic confirmation and sends reusable prefix mapping',async()=>{
-  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({source:{kind:'ifc_space_name_longname',changes:[],added_ids:[],removed_ids:[],excluded:[],baseline_spaces:2,current_spaces:2,warning:'Confirmar campos'},files:[{file:'a.dxf',candidates:[{block:'ROOM',id_tag:'KEY',label_tag:'NAME',matching_pairs:2}]}],warning:'Confirmar esquema'})}));
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({proposals:[],blockers:[],coverage:[],limitations:[],source:{kind:'ifc_space_name_longname',changes:[],added_ids:[],removed_ids:[],excluded:[],baseline_spaces:2,current_spaces:2,warning:'Confirmar campos'},files:[{file:'a.dxf',candidates:[{block:'ROOM',id_tag:'KEY',label_tag:'NAME',matching_pairs:2}]}],warning:'Confirmar esquema'})}));
   render(<ScheduleRevision/>);
   fireEvent.change(screen.getByLabelText('Cuadro anterior CSV'),{target:{files:[new File(['a'],'a.ifc')]}});
   fireEvent.change(screen.getByLabelText('Cuadro nuevo CSV'),{target:{files:[new File(['b'],'b.ifc')]}});

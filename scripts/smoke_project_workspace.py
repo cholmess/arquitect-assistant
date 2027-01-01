@@ -132,6 +132,7 @@ def run():
             # cancellation for an unsent manual Cierre draft. No source bytes saved.
             page.goto(base+WORKSPACE)
             dispatcher=page.get_by_role("region",name="Elegir trabajo para este proyecto")
+            dispatcher.or_(page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto")).first.wait_for()
             if not dispatcher.is_visible():
                 page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto").click()
             dispatcher.wait_for()
@@ -168,6 +169,7 @@ def run():
             cartera.click()
             page.wait_for_url("**/proyectos")
             assert len(dialogs)==2
+            dispatcher.or_(page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto")).first.wait_for()
             if not dispatcher.is_visible():
                 page.get_by_role("region",name="Proyecto piloto").get_by_role("button",name="Abrir proyecto").click()
             dispatcher.get_by_role("link",name="Ir a cierre de cambios literales").click()

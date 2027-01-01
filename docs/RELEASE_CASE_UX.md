@@ -8,6 +8,6 @@ El ejemplo del local comercial utiliza los archivos sintéticos estáticos de `/
 
 Mantener nombres accesibles («Emisiones», «CAD», «Cuadros» etc.) y URLs originales, una instancia de cada enlace, sin ocultar los smoke links. Primer renglón corto: Arquitect Assistant, Proyecto, Flujo de entrega, Dossier. Segundo renglón de herramientas agrupado: **Evidencia y coordinación** (Cabidas, Coordinación, Emisiones, Inventario IFC), **Producción** (CAD, Cuadros, Reemisión, Producción IFC, Producción por contrato, Anclajes, Producción CAD, Reemisión anclada, Emisión completa), **Control** (Control de entrega, Cierre de cambios, Expediente, QA de proyecto). Usar nav semántico con etiquetas visibles, en móvil contenedor interno `display:flex; overflow-x:auto; min-width:0; white-space:nowrap`, escritorio filas responsivas. Mantener acceso por teclado y `aria-current="page"`; no crear menús ARIA ni enlaces duplicados. Los smoke de Playwright siguen encontrando los enlaces por nombre y pueden desplazar el contenedor. Simplificación futura: navegación por proyecto/fase basada en estado auténtico, no más botones independientes.
 
-`cd frontend && CI=true npm test -- --watchAll=false --runInBand src/components/ReleaseCase.test.js`.
+`cd frontend && CI=true npm test -- src/components/ReleaseCase.test.js`.
 
 Para un recorrido sin configuración preparada y sus límites, consulta [la primera prueba ciega interna](BLIND_OPERATOR_ACCEPTANCE.md).

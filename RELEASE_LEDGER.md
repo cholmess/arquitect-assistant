@@ -35,7 +35,7 @@ Límites: ZIP 16 MB, JSON 8 MB, registro y mapeo 256 KB, 1000 vínculos, inventa
 
 `cd backend && python -m pytest -q tests/test_release_ledger.py tests/test_release_closure.py tests/test_issue_gate.py`
 
-`cd frontend && CI=true npm test -- --watchAll=false --runInBand src/components/ReleaseLedger.test.js`
+`cd frontend && CI=true npm test -- src/components/ReleaseLedger.test.js`
 
 `cd frontend && npm run build`, luego desde raíz `python scripts/smoke_release_ledger.py` (Playwright/Chromium). Para el mismo recorrido con un cierre mixto CSV/XLSX/DOCX, ejecutar `LEDGER_NATIVE=1 python scripts/smoke_release_ledger.py`. Ejemplos enteramente sintéticos; no prueban ahorro de tiempo ni aceptación comercial.
 
