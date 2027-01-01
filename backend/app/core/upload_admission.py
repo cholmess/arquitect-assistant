@@ -40,6 +40,7 @@ ROUTE_LIMITS = {
     '/api/v1/drawing-set': 18*MIB,
     '/api/v1/specialty-set': 18*MIB,
     '/api/v1/plan-source': 18*MIB,
+    '/api/v1/shared-office/models': 18*MIB,
     '/api/v1/permit-file': 18*MIB,
     '/api/v1/cad-base': 24*MIB,
     '/api/v1/anchor-revision': 40*MIB,

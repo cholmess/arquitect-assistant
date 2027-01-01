@@ -11,6 +11,7 @@ import ScheduleRevision from './components/ScheduleRevision';
 import ReissueReview from './components/ReissueReview';
 import DrawingSet from './components/DrawingSet';
 import PlanSource from './components/PlanSource';
+import SharedOffice from './components/shared/SharedOffice';
 import PermitFile from './components/PermitFile';
 import PlanCompiler from './components/PlanCompiler';
 import DraftContract from './components/DraftContract';
@@ -122,6 +123,7 @@ function App() {
               <Route path="/reemision" element={<ReissueReview />} />
               <Route path="/juego" element={<DrawingSet />} />
               <Route path="/desde-plano" element={<PlanSource />} />
+              <Route path="/oficina/*" element={<SharedOffice />} />
               <Route path="/expediente" element={<PermitFile />} />
               <Route path="/especialidades" element={<Navigate to="/juego" replace />} />
               <Route path="/produccion" element={<PlanCompiler />} />
