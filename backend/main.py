@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
+from app.core import brand
 from app.api import cabida_density_rules, cabida_planar_rules
 from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, drawing_set, specialty_set, plan_source, permit_file, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid, office_mapping_profile, office_format_triage
 from app.core.config import settings
@@ -12,7 +13,7 @@ from app.core.local_browser_origin import DEV_ORIGINS, LocalBrowserOriginMiddlew
 from app.core.public_site import PublicSiteMiddleware, public_host
 
 app = FastAPI(
-    title="Edivetra API",
+    title=f"{brand.NAME} API",
     description="Producción y control documental; laboratorio de cabidas preliminares sin validación urbanística.",
     version="1.0.0"
 )
@@ -83,7 +84,7 @@ mount_optional_plus(app)
 
 @app.get("/")
 async def root():
-    return {"message": "Edivetra API - Producción y control documental"}
+    return {"message": f"{brand.NAME} API - Producción y control documental"}
 
 @app.get("/health")
 async def health_check():

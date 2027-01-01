@@ -6,6 +6,7 @@ import time
 import zipfile
 
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
+from app.core.sheet_print import KIND, fingerprint
 
 
 class ModelError(ValueError):
@@ -56,6 +57,7 @@ def merge(base, proposed, current, choices=None, write=False):
 
 def sheets(blob):
     """Code, title, family and fingerprint of every sheet, with the default options of the plans screen, and the built areas.
+    Two sheets that show the same have the same fingerprint, however the model was written.
     `proposed` marks installations that the program suggests because the model has none."""
     from app.core.drawing_set import compile_set
     from app.core.specialty_set import compile_specialties
@@ -65,7 +67,8 @@ def sheets(blob):
             try:
                 with zipfile.ZipFile(io.BytesIO(build('modelo.ifc', blob, {}))) as z:
                     manifest = json.loads(z.read('manifest.json'))
-                found += [{'code': s['code'], 'title': s['title'], 'sha': manifest['files'][s['preview']], 'family': s.get('specialty') or s.get('kind'), 'proposed': bool(s.get('proposed'))} for s in manifest['sheets']]
+                    prints = {s['code']: fingerprint(z.read(s['preview'])) for s in manifest['sheets']}
+                found += [{'code': s['code'], 'title': s['title'], 'sha': prints[s['code']], 'family': s.get('specialty') or s.get('kind'), 'proposed': bool(s.get('proposed'))} for s in manifest['sheets']]
                 if manifest.get('areas'):
                     areas = {'gross_m2': manifest['areas']['gross_m2'], 'floors': [{'level': f['level'], 'gross_m2': f['gross_m2']} for f in manifest['areas']['floors']]}
                 break
@@ -75,7 +78,7 @@ def sheets(blob):
                     break
                 reason = ''
                 time.sleep(2)
-    return {'sheets': found, 'areas': areas} if found else {'error': reason or 'No se pudieron dibujar las láminas.'}
+    return {'sheets': found, 'areas': areas, 'print': KIND} if found else {'error': reason or 'No se pudieron dibujar las láminas.', 'print': KIND}
 
 
 def plans_pdf(blob):

@@ -18,7 +18,7 @@ from shapely.affinity import translate
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-from app.core import drawing_areas, drawing_dimensions, drawing_occupancy, site_sheet
+from app.core import brand, drawing_areas, drawing_dimensions, drawing_occupancy, site_sheet
 from app.core.cad_revision import sha
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 
@@ -571,7 +571,7 @@ def write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=None)
     doc.units = 6
     doc.header['$LTSCALE'] = 1
     doc.header['$LWDISPLAY'] = 1
-    doc.styles.new('EDIVETRA', dxfattribs={'font': 'arial.ttf'})
+    doc.styles.new(brand.NAME.upper(), dxfattribs={'font': 'arial.ttf'})
     for name, (weight, _, color, dash) in layers.items():
         linetype = {}
         if dash:
@@ -586,7 +586,7 @@ def write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=None)
         k = own / 1000
         # Architectural ticks, comma decimals and paper sizes held at the drawing scale.
         doc.dimstyles.new(f'EDV_{own}', dxfattribs={
-            'dimtxsty': 'EDIVETRA', 'dimtxt': drawing_dimensions.TEXT, 'dimscale': k, 'dimtsz': drawing_dimensions.TICK, 'dimgap': .8, 'dimexo': 1.5, 'dimexe': 1.5, 'dimfxlon': 1, 'dimfxl': drawing_dimensions.REACH,
+            'dimtxsty': brand.NAME.upper(), 'dimtxt': drawing_dimensions.TEXT, 'dimscale': k, 'dimtsz': drawing_dimensions.TICK, 'dimgap': .8, 'dimexo': 1.5, 'dimexe': 1.5, 'dimfxlon': 1, 'dimfxl': drawing_dimensions.REACH,
             'dimtad': 1, 'dimtih': 0, 'dimtoh': 0, 'dimtix': 1, 'dimtofl': 1, 'dimdec': 2, 'dimzin': 0, 'dimdsep': ord(','), 'dimlfac': 1, 'dimclrd': 256, 'dimclre': 256, 'dimclrt': 256, 'dimtmove': 2})
     msp, lay = doc.modelspace(), doc.layouts.new('LAMINA')
     # Dashes are already sized for this scale; the viewport must not scale them again.
@@ -597,7 +597,7 @@ def write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=None)
 
     def text(space, value, at, height, align, layer):
         if value:
-            space.add_text(value, height=height, dxfattribs={'layer': layer, 'style': 'EDIVETRA'}).set_placement(at, align=HALIGN[align])
+            space.add_text(value, height=height, dxfattribs={'layer': layer, 'style': brand.NAME.upper()}).set_placement(at, align=HALIGN[align])
     shift = 0.
     for n, item in enumerate(i for r in sheet['rows'] for i in r):
         d, (x0, y0, x1, y1), (ax, ay) = item['drawing'], item['bounds'], item['at']
@@ -631,7 +631,7 @@ def write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=None)
             msp.add_aligned_dim(p1=move(a), p2=move(b), distance=away * own / 1000 * (1 if left else -1), dimstyle=f'EDV_{own}',
                                 override={} if away else {'dimse1': 1, 'dimse2': 1}, dxfattribs={'layer': 'A-COTA'}).render()
         for layer, value, at, height, angle in d.turned:
-            msp.add_text(value, height=height * own / 1000, rotation=angle, dxfattribs={'layer': layer, 'style': 'EDIVETRA'}).set_placement(move(at), align=TextEntityAlignment.MIDDLE_CENTER)
+            msp.add_text(value, height=height * own / 1000, rotation=angle, dxfattribs={'layer': layer, 'style': brand.NAME.upper()}).set_placement(move(at), align=TextEntityAlignment.MIDDLE_CENTER)
         w, h = item['w'], item['h'] - CAPTION
         viewport = lay.add_viewport(center=(ax + w / 2, ay + h / 2), size=(w + 1, h + 1), view_center_point=((x0 + x1) / 2 + dx, (y0 + y1) / 2), view_height=(h + 1) * own / 1000)
         viewport.dxf.layer = 'A-VENTANA-GRAFICA'
@@ -692,7 +692,7 @@ def compile_set(name, blob, raw_options):
             records.append({'code': sheet['code'], 'title': sheet['title'], 'kind': sheet['group'] if not sheet['group'].startswith('plan') else sheet['rows'][0][0]['drawing'].kind,
                             'drawings': titles, 'pdf': f'pdf/{base}.pdf', 'dxf': f'dxf/{base}.dxf', 'preview': f'vista-previa/{base}.svg',
                             'model_offsets_m': [i['model_offset_m'] for r in sheet['rows'] for i in r]})
-        whole.set_metadata({'title': project, 'creator': 'Edivetra'})
+        whole.set_metadata({'title': project, 'creator': brand.NAME})
         for n, record in enumerate(records):
             with fitz.open() as one:
                 one.insert_pdf(whole, from_page=n, to_page=n)

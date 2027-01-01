@@ -8,9 +8,12 @@ import OfficePeople from './OfficePeople';
 import ClientHome from './ClientHome';
 import ClientOffice from './ClientOffice';
 import BuilderOffice from './BuilderOffice';
+import EngineerOffice from './EngineerOffice';
 import './Office.css';
 
 const EVERY=8000;
+// Somebody from another company: never sees the office's own pages.
+const outside=s=>!!(s?.client||s?.builder||s?.engineer||s?.inspector);
 export const OfficeContext=createContext(null);
 export const useOffice=()=>useContext(OfficeContext);
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
@@ -47,7 +50,7 @@ export default function SharedOffice(){
     return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};
   },[key,server,refresh]);
   // Without a key there is nobody here, and the menu is whole again.
-  const client=!!state?.client||!!state?.builder,known=!!state||!key;
+  const client=outside(state),known=!!state||!key;
   useEffect(()=>{if(known)keepClient(client);},[client,known]);
   async function leave(){try{await ask(key,'/leave',{method:'POST'});}catch{/* the key is forgotten here anyway */}keepKey('');setKey('');setState(null);navigate('/oficina');}
 
@@ -57,11 +60,12 @@ export default function SharedOffice(){
   if(!state)return error?<Alert severity="error" action={<Button onClick={refresh}>Reintentar</Button>}>{error}</Alert>:<LinearProgress/>;
   return <OfficeContext.Provider value={{key,state,refresh,leave}}>
     {error&&<Alert severity="warning" sx={{mb:3}}>{error} Lo que ves puede no estar al día.</Alert>}
-    {state.client||state.builder?<ClientHome/>:<Routes>
+    {outside(state)?<ClientHome/>:<Routes>
       <Route index element={<Home/>}/>
       <Route path="proyecto/:id" element={<OfficeProject/>}/>
       <Route path="proyecto/:id/mandante" element={<ClientOffice/>}/>
       <Route path="proyecto/:id/constructora" element={<BuilderOffice/>}/>
+      <Route path="proyecto/:id/calculista" element={<EngineerOffice/>}/>
       <Route path="personas" element={<OfficePeople/>}/>
       <Route path="historial" element={<HistoryPage/>}/>
       <Route path="*" element={<Home/>}/>

@@ -1,4 +1,4 @@
-# Edivetra — agente de producción documental para arquitectura
+# Trazavera — agente de producción documental para arquitectura
 
 ## Dirección vigente — piloto comercial, no validación de mercado
 
@@ -21,7 +21,7 @@ de archivo, unidades, permisos y alcance que no dependan de una normativa nacion
   lectura de originales, red ni ejecución. Un cliente sintético real demuestra el paso de una
   instrucción controlada a una orden reproducible y una revisión manual. No se ejecuta un LLM ni se
   demuestra que el sistema resuelve solicitudes abiertas.
-- **Edivetra Plus** es un experimento opt-in separado: geometría local declarada y escenarios de
+- **Trazavera Plus** es un experimento opt-in separado: geometría local declarada y escenarios de
   costos/ingresos, evidencia territorial de alcance limitado. No es un producto de expansión
   comercial ni un clasificador de terrenos. No hay inventario real de disponibilidad licenciado.
 

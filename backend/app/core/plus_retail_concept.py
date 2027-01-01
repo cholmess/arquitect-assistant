@@ -11,6 +11,7 @@ import math
 import re
 import zipfile
 
+from app.core import brand
 from app.core.plus_retail_layout import evaluate_retail_layout
 
 
@@ -157,8 +158,8 @@ def _pdf(rows, digest, transform, source_status, parent_scenario_sha256):
     W,H = transform["page_width_pt"],transform["page_height_pt"]
     buf = io.BytesIO()
     c = Canvas(buf,pagesize=(W,H),pageCompression=1,invariant=1)
-    c.setTitle("Edivetra Plus | Esquema comercial experimental")
-    c.setAuthor("Edivetra Plus - esquema de supuestos")
+    c.setTitle(f"{brand.NAME} Plus | Esquema comercial experimental")
+    c.setAuthor(f"{brand.NAME} Plus - esquema de supuestos")
     c.setSubject(WARNING)
 
     def header(title):
@@ -174,7 +175,7 @@ def _pdf(rows, digest, transform, source_status, parent_scenario_sha256):
         c.setFont("Helvetica",10);c.setFillColorRGB(.12,.12,.12)
         c.drawString(50,H-110,parent_line)
 
-    header("Edivetra Plus | Opcion conceptual de fila comercial")
+    header(f"{brand.NAME} Plus | Opcion conceptual de fila comercial")
     c.setFont("Helvetica",11);c.drawString(50,H-128,
         "Ajuste uniforme a pagina, no escala constructiva. Contornos coincidentes pueden superponerse.")
     # Text-only legend, independent of geometry paths and no invented symbols.
@@ -300,7 +301,7 @@ def _verify_pdf(raw, rows, digest, transform, source_status, parent_scenario_sha
                 _,_,w,d=_page_rect(r,transform)
                 if min(11,d*.5,w/(stringWidth(label,"Helvetica",1)*1.1))>=5:
                     inline.append(label)
-        expected_page1=[WARNING,"Edivetra Plus | Opcion conceptual de fila comercial",
+        expected_page1=[WARNING,f"{brand.NAME} Plus | Opcion conceptual de fila comercial",
                         "COORDENADAS LOCALES / METROS | Supuestos SHA256 "+digest,
                         *_provenance_text(source_status,parent_scenario_sha256),
                         "Ajuste uniforme a pagina, no escala constructiva. Contornos coincidentes pueden superponerse.",

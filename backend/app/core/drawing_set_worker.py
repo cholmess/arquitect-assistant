@@ -149,6 +149,7 @@ class Surfaces:
         keep = (np.abs(area) > 1e-8) & (depth.min(axis=1) < 1e-6)
         self.flat, self.depth, self.area, self.e1, self.e2 = flat[keep], depth[keep], area[keep], e1[keep], e2[keep]
         self.kind = np.array([m['type'] for m in meshes], dtype=object)[kinds[keep]]
+        self.rank = np.unique(self.kind.astype(str), return_inverse=True)[1]
         closed = np.concatenate([self.flat, self.flat[:, :1]], axis=1)
         self.polygons = shapely.polygons(closed)
         self.tree = shapely.STRtree(self.polygons)
@@ -183,7 +184,8 @@ class Surfaces:
         z = self.depth[ti, 0] + gu * rel[:, 0] + gv * rel[:, 1]
         ok = z <= 1e-6
         pi, ti, z, gu, gv = pi[ok], ti[ok], z[ok], gu[ok], gv[ok]
-        order = np.lexsort((-z, pi))
+        # Where two faces touch, as a door on its floor, the order of the file must not decide which one is seen.
+        order = np.lexsort((self.rank[ti], -np.round(z, 4), pi))
         first = order[np.unique(pi[order], return_index=True)[1]]
         face[pi[first]], depth[pi[first]] = ti[first], z[first]
         slope[pi[first]] = np.stack([gu[first], gv[first]], axis=1)
@@ -399,7 +401,7 @@ def plan_statements(model):
     for building in model.by_type('IfcBuilding')[:20]:
         for definition in getattr(building, 'IsDefinedBy', None) or ():
             pset = getattr(definition, 'RelatingPropertyDefinition', None)
-            if pset is None or not pset.is_a('IfcPropertySet') or pset.Name != 'Edivetra_Origen':
+            if pset is None or not pset.is_a('IfcPropertySet') or pset.Name not in ('Origen_del_plano', 'Edivetra_Origen'):
                 continue
             rows = [(p.Name or '', p.Description or '', str(p.NominalValue.wrappedValue)) for p in pset.HasProperties or () if p.is_a('IfcPropertySingleValue') and p.NominalValue]
             return {'source': next((v for n, _, v in rows if n == 'Fuente'), ''),

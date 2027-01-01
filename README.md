@@ -1,10 +1,10 @@
-# Edivetra
+# Trazavera
 
 **The AI production agent for architecture**
 
-[**Edivetra Plus experimental**](docs/EDIVETRA_PLUS_EXPERIMENTAL.md): prefactibilidad comercial declarada, referencias territoriales acotadas, esquema editable no constructivo y preparación explícita de expedientes. Módulo separado, deshabilitado por defecto; no valida ubicación, normativa, rentabilidad ni diseño profesional.
+[**Trazavera Plus experimental**](docs/EDIVETRA_PLUS_EXPERIMENTAL.md): prefactibilidad comercial declarada, referencias territoriales acotadas, esquema editable no constructivo y preparación explícita de expedientes. Módulo separado, deshabilitado por defecto; no valida ubicación, normativa, rentabilidad ni diseño profesional.
 
-Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
+Trazavera es el nombre de trabajo del producto del repositorio `arquitect-assistant`. Su espacio de trabajo ayuda a preparar borradores de planos y expedientes técnicos: registra entregables, evidencia vinculada a la revisión vigente, detecta cambios entre emisiones y prepara copias editables de dependencias explícitamente aprobadas. Las herramientas actuales operan sobre fuentes, ámbitos y decisiones declarados; no toman decisiones de diseño autónomas ni sustituyen la revisión profesional.
 
 **[Alcance y criterios del piloto de oficina](docs/EDIVETRA_PILOT_OVERVIEW.md):** qué tareas documentales aborda, límites y cómo medir resultados reales sin prometer ahorros.
 
@@ -86,6 +86,14 @@ Un socio o el gerente general puede sumar a la empresa que construye. La oficina
 - **El mandante lee la misma comparación.** Aparece en su página y en su informe desde que hay un plano contratado, junto con un aviso de los cambios que la constructora ya recibió sin su visto bueno.
 
 Las cantidades se miden en la geometría del IFC, de la misma forma en ambas versiones: sirven para ver la diferencia, no reemplazan una cubicación. La aplicación no dice de quién es la responsabilidad, si la obra está bien hecha ni cuánto corresponde pagar. Si el programa de dibujo cambia los GlobalId al exportar, el detalle por elemento no es confiable y la página lo advierte. La constructora no ve los costos que la oficina declaró ni los pagos del mandante.
+
+#### El calculista y el ITO
+
+- **El calculista recibe lo que afecta a la estructura.** La oficina le envía una versión y la página separa los cambios que tocan vigas, pilares, losas, fundaciones, muros o sus vanos. Lo dice el modelo: si un muro declara `LoadBearing`, se usa ese dato, y si no lo declara, se lista aparte como elemento por confirmar. Un cambio que no toca la estructura también se nombra, para que nada quede fuera. La oficina ve en el proyecto qué cambios estructurales todavía no revisa el calculista.
+- **El ITO lee la misma página que la oficina y la constructora.** Cada entrega a la constructora le pide una revisión. Puede observarla y elegir quién debe responder, la oficina o la constructora. No acepta entregas ni contratos por otros.
+- **Los mismos plazos.** Ambos tienen plazos y aparecen en el cuadro de respuestas a tiempo. Una revisión que vence queda escrita y no vale como aprobación.
+
+Ninguno de los dos ve las propuestas internas, los costos declarados ni los pagos del mandante. Su revisión no reemplaza la memoria de cálculo, los planos firmados ni los informes de inspección.
 
 ### Piloto local empaquetado
 
@@ -292,7 +300,7 @@ El repositorio no incluye una licencia de software declarada; no se debe asumir 
 
 ## 📞 Soporte
 
-Referencias heredadas del módulo original Arquitect Assistant; no son nuevos dominios ni canales de soporte de la marca Edivetra.
+Referencias heredadas del módulo original Arquitect Assistant; no son nuevos dominios ni canales de soporte de la marca Trazavera.
 
 - 📧 Email: soporte@arquitect-assistant.cl
 - 📖 Documentación: docs.arquitect-assistant.cl

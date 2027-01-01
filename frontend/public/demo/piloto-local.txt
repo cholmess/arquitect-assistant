@@ -1,4 +1,4 @@
-EDIVETRA · EVALUACIÓN LOCAL
+TRAZAVERA · EVALUACIÓN LOCAL
 Esta demo estática no ejecuta cálculos. Los resultados se produjeron con fuentes ficticias.
 
 1. Usa una copia autorizada del repositorio y revisa LOCAL_PILOT.md y docs/OPERATOR_START.md.

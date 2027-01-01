@@ -4,6 +4,7 @@ import {emptyRetailProgram,fictionalRetailProgram,validRetailParent,retailReques
 import {sha256Bytes} from './dossierModel';
 import './PlusRetailLayout.css';
 import PlusRetailConceptExport from './PlusRetailConceptExport';
+import brand from '../brand.json';
 
 const number=new Intl.NumberFormat('es-CL',{maximumFractionDigits:6});
 const fmt=v=>v===null?'No calculable':number.format(v);
@@ -91,7 +92,7 @@ export default function PlusRetailLayout({geometry,scenarioEnvelope,sourceStatus
   finally{if(isCurrent()){running.current=null;abort.current=null;setBusyKey(null);}}
  }
  function download(){
-  if(!parentReady||busy||result?.key!==key)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-programa-conceptual.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  if(!parentReady||busy||result?.key!==key)return;const u=URL.createObjectURL(new Blob([result.bytes],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=`${brand.name.toLowerCase()}-plus-programa-conceptual.json`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
  }
  return <Paper component="section" aria-label="Programa rectangular retail experimental" variant="outlined" sx={{p:{xs:1.5,sm:2},borderRadius:2,minWidth:0,overflowWrap:'anywhere'}}><Stack spacing={1.6}>
   <Box><Typography component="h2" variant="h6" fontWeight={700}>Programa retail rectangular · experimental</Typography><Typography variant="body2" color="text.secondary">Prueba un programa explícito de recintos idénticos y una banda peatonal dentro de la huella conceptual ya evaluada. No crea ni modifica el edificio.</Typography></Box>

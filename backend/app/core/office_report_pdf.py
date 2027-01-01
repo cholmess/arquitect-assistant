@@ -8,6 +8,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from xml.sax.saxutils import escape
 
+from app.core import brand
 from app.core.office_words import day, tell
 
 INK, MUTED, LINE, RED = colors.HexColor('#1b1d1f'), colors.HexColor('#5f6568'), colors.HexColor('#d9dcdd'), colors.HexColor('#b3261e')
@@ -45,7 +46,7 @@ def due(p):
 
 def build(report):
     out = io.BytesIO()
-    doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=16 * mm, title=f"Resumen de {report['office']}", author='Edivetra')
+    doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=16 * mm, title=f"Resumen de {report['office']}", author=brand.NAME)
     n = lambda count, one, many: f'{count} {one if count == 1 else many}'
     speed = report['decision_hours']
     lines = [f"{n(len(report['projects']), 'proyecto abierto', 'proyectos abiertos')}, {len(report['late'])} con la entrega atrasada.",
@@ -76,7 +77,7 @@ def build(report):
     def foot(canvas, d):
         canvas.setFont('Helvetica', 8)
         canvas.setFillColor(MUTED)
-        canvas.drawString(18 * mm + PAD, 9 * mm, 'Edivetra. Las huellas del historial coinciden.' if report['intact'] else 'Edivetra')
+        canvas.drawString(18 * mm + PAD, 9 * mm, f'{brand.NAME}. Las huellas del historial coinciden.' if report['intact'] else brand.NAME)
         canvas.drawRightString(A4[0] - 18 * mm - PAD, 9 * mm, f'{d.page}')
     doc.build(story, onFirstPage=foot, onLaterPages=foot)
     return out.getvalue()

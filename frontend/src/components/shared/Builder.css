@@ -7,3 +7,5 @@
 .office .builder-note{margin-top:14px}
 @media(max-width:700px){.builder-facts>div{grid-template-columns:minmax(0,1fr)}.office .builder-verdict>p:first-child{font-size:18px}}
 .office .builder-open{margin-top:16px}
+.builder-review{margin-top:26px;padding-top:18px;border-top:1px solid var(--studio-line);display:grid;gap:10px}.office .builder-review h3{margin:0;font-size:16px;font-weight:600}
+.office .engineer-verdict{font-size:19px;line-height:1.4;letter-spacing:-.01em;max-width:58ch}

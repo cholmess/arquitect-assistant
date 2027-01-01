@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import shared_office as api
-from app.core import model_versions, shared_office as core
+from app.core import model_versions, sheet_print, shared_office as core
 from app.core.ifc_runtime import IFCWorkerError
 from app.core.local_browser_origin import LocalBrowserOriginMiddleware
 from tests.test_model_merge import HOUSE, doors, edited, raise_wall, rename, walls
@@ -272,6 +272,20 @@ def test_sheets_that_a_change_affects(team, house, monkeypatch):
     assert team['Ana'].ask('GET', f'/state?rev={before}')['rev'] > before
     now = team['Ana'].ask('GET', '/state')['rev']
     assert team['Ana'].ask('GET', f'/state?rev={now}', 204).content == b''
+
+
+def test_fingerprints_of_another_kind_are_drawn_again(tmp_path):
+    folder = tmp_path / 'oficina'
+    office = core.Office(folder)
+    socio = office.who(office.create('Estudio', 'Sofía', 'socio'))
+    project = office.create_project(socio, {'name': 'Casa'})
+    office.approve(socio, office.propose(socio, project, 0, 'Inicial', 'Anteproyecto', HOUSE.encode()), 0, {}, '')
+    kept = {'sheets': [], 'areas': None, 'print': sheet_print.KIND}
+    for sheets, again in ({'sheets': [], 'areas': None}, True), (kept, False):
+        office.drawn(*office.undrawn()[:2], sheets)
+        assert office.undrawn() is None
+        office = core.Office(folder)
+        assert (office.undrawn() is not None) == again
 
 
 def test_only_this_computer_or_https_from_its_own_site(client, monkeypatch):

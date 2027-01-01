@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Divider,Paper,Stack,TextField,Typography} from '@mui/material';
 import {MAX_FROZEN_SCENARIOS,selectableRows,freezeScenario,addFrozenScenario,withdrawFrozenScenarios} from './plusScenarioComparisonModel';
+import brand from '../brand.json';
 const money=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:2});
 const num=new Intl.NumberFormat('es-CL',{maximumFractionDigits:6});
 const pct=new Intl.NumberFormat('es-CL',{style:'percent',maximumFractionDigits:6});
@@ -66,7 +67,7 @@ export default function PlusScenarioComparison({currentResult=null,csvImportId=n
   // This is a summary of the exact frozen verified rows, not the original report bytes.
   if(!stored.current.length||pending.current)return;
   const value={schema:'edivetra-plus-frozen-comparison-summary/v1',scope:'Resumen temporal de filas congeladas: no contiene informes originales, no verifica fuentes, no recomienda inversión ni acredita aprobación profesional.',professional_approval:false,investment_recommendation:false,rows:stored.current.map(({csvImportId,...row})=>row)};
-  const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='edivetra-plus-comparacion-resumen.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=`${brand.name.toLowerCase()}-plus-comparacion-resumen.json`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
  }
  const duplicate=selection!==''&&entries.some(e=>e.id===currentResult?.rawSha+':'+selection);
  return <Paper variant="outlined" component="section" id="plus-comparacion-congelada" aria-label="Comparación de escenarios congelados" sx={{p:{xs:1.5,sm:2},minWidth:0}}><Stack spacing={1.5}>

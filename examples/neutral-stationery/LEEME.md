@@ -1,4 +1,4 @@
-# Papelería neutra Edivetra — sólo borrador documental
+# Papelería neutra — sólo borrador documental
 
 Cuatro originales DXF R2018 editables, tres combinados A3/A2/A1 horizontal y uno A3 sólo bloque (milímetros, presentación 1:1). Diseño nuevo, no copiado de una oficina ni de un proyecto. La viñeta es un único bloque INSERT con 13 atributos (12 en la variante sólo bloque); dice **BORRADOR DOCUMENTAL** de forma fija. No incluye firmas, cargos de aprobación, logos ajenos, datos de proyecto, modelo IFC, plano producido, orden, plan ni confirmación. Es una alternativa neutral para practicar o comenzar un borrador; no constituye plantilla oficial ni acreditación de fidelidad de ploteo, diseño o normativa.
 
