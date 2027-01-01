@@ -80,6 +80,13 @@ def run():
             with fitz.open(event.value.path()) as pdf:assert len(pdf)>6
             expect(pedro.get_by_text('descargó los planos el').first).to_be_visible(timeout=15000)
             pedro.goto(base+'/oficina/historial');expect(pedro.get_by_role('heading',name='Casa Los Robles')).to_be_visible();assert not pedro.get_by_text('Aprobar versión').count()
+            # Whoever pays reads the same comparison, and that nobody asked them.
+            sofia.goto(base+'/oficina');sofia.get_by_role('link',name='Casa Los Robles').first.click();sofia.get_by_role('link',name='Compartir con el mandante').click();sofia.get_by_label('Empresa o persona que encarga el proyecto').fill('Marta Vidal');sofia.get_by_role('button',name='Compartir con el mandante').click()
+            sofia.get_by_label('Nombre de la persona').fill('Marta Vidal');sofia.get_by_role('button',name='Crear su enlace').click();link=sofia.get_by_label('Enlace para Marta Vidal');expect(link).to_be_visible()
+            marta=person();marta.goto(link.input_value());marta.get_by_role('button',name='Entrar').click();expect(marta.get_by_text('Constructora Andes recibió 2 cambios sin tu visto bueno')).to_be_visible();expect(marta.locator('.builder-verdict')).to_contain_text('no es igual al plano contratado')
+            assert not marta.get_by_text('¿Qué dintel va?').count()
+            marta.get_by_role('button',name='Ver en el plano').click();expect(marta.locator('.change-plan > svg').first).to_be_visible(timeout=60000)
+            shot(marta,'mandante-contrato');marta.set_viewport_size({'width':390,'height':844});shot(marta,'mandante-contrato-telefono')
             sofia.goto(base+'/oficina/personas');expect(sofia.get_by_role('heading',name='Constructoras')).to_be_visible()
             assert not errors,errors
             browser.close()

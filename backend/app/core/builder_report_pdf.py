@@ -23,6 +23,26 @@ def answered(d):
     return f"Sin respuesta. Venció hace {n(d['days_late'], 'día', 'días')}." if d['days_late'] > 0 else f"Puede responder hasta el {day(d['due'])}."
 
 
+def compared(c):
+    """The contract against the current drawings. The client's report says the same."""
+    if not c:
+        return []
+    story = [text(c['verdict'])]
+    story += [text(c[k], LATE) for k in ('reason', 'unmeasured') if c.get(k)]
+    if c['state'] == 'ready':
+        if not c['identity']:
+            story.append(text('La mayoría de los elementos cambió de identidad al exportar: el detalle por elemento no es confiable. Las cantidades sí.', LATE))
+        rows = [[text('Superficie edificada'), *(text(figure(c['gross'][k], 'm²')) for k in ('before', 'after')), text(figure(round(c['gross']['after'] - c['gross']['before'], 2), 'm²', True))]] if c['gross'] else []
+        rows += [[text(q['kind']), text(figure(q['before'], q['unit'])), text(figure(q['after'], q['unit'])), text(figure(q['diff'], q['unit'], True))] for q in c['quantities']]
+        if rows:
+            story += [text('Cuánto varía', HEAD), table(['', 'Contratado', 'Actual', 'Diferencia'], rows, (66, 36, 36, 36))]
+        if c['changes']:
+            story.append(text('Cambios desde el contrato', HEAD))
+        for x in c['changes']:
+            story.append(KeepTogether([text(f"Versión {x['version']}. {x['title']}" + (f". {x['reason']}" if x['reason'] else '')), table(['', ''], [[text(f['what'], SMALL), text(f['text'])] for f in x['facts']], (28, 146)), Spacer(1, 8)]))
+    return story
+
+
 def build(found):
     out, contract, c = io.BytesIO(), found['contract'], found['comparison']
     doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=18 * mm, bottomMargin=16 * mm, title=found['name'], author=brand.NAME)
@@ -30,20 +50,7 @@ def build(found):
     if not found['intact']:
         story.append(text('Atención: el historial no coincide con su huella. Alguien alteró la base de datos.', LATE))
     story.append(text(f"Plano contratado: entrega {contract['delivery']}. {contract['decider']} lo aceptó el {day(contract['decided_at'])}. Cada parte tiene {n(contract['days'], 'día', 'días')} para responder." if contract else 'Las partes todavía no acuerdan cuál es el plano contratado.'))
-    if c:
-        story.append(text(c['verdict']))
-        story += [text(c[k], LATE) for k in ('reason', 'unmeasured') if c.get(k)]
-        if c['state'] == 'ready':
-            if not c['identity']:
-                story.append(text('La mayoría de los elementos cambió de identidad al exportar: el detalle por elemento no es confiable. Las cantidades sí.', LATE))
-            rows = [[text('Superficie edificada'), *(text(figure(c['gross'][k], 'm²')) for k in ('before', 'after')), text(figure(round(c['gross']['after'] - c['gross']['before'], 2), 'm²', True))]] if c['gross'] else []
-            rows += [[text(q['kind']), text(figure(q['before'], q['unit'])), text(figure(q['after'], q['unit'])), text(figure(q['diff'], q['unit'], True))] for q in c['quantities']]
-            if rows:
-                story += [text('Cuánto varía', HEAD), table(['', 'Contratado', 'Actual', 'Diferencia'], rows, (66, 36, 36, 36))]
-            if c['changes']:
-                story.append(text('Cambios desde el contrato', HEAD))
-            for x in c['changes']:
-                story.append(KeepTogether([text(f"Versión {x['version']}. {x['title']}" + (f". {x['reason']}" if x['reason'] else '')), table(['', ''], [[text(f['what'], SMALL), text(f['text'])] for f in x['facts']], (28, 146)), Spacer(1, 8)]))
+    story += compared(c)
     if found['deliveries']:
         story += [text('Entregas', HEAD), table(['Entrega', 'Quién la recibió', 'Respuesta'], [[text(f"{d['number']}, {day(d['created_at'])}"), text('. '.join(f"{r['who']} {WHAT[r['what']]} el {day(r['at'])}" for r in d['receipts']) or 'Nadie la ha abierto.'), text(answered(d))] for d in found['deliveries']], (30, 76, 68))]
     sides = ((found['office_name'], found['punctuality']['oficina']), (found['company'], found['punctuality']['constructora']))

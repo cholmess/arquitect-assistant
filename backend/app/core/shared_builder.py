@@ -11,12 +11,11 @@ fault something is, nor what should be paid, and silence never counts as a yes.
 import json
 import secrets
 import sqlite3
-import zlib
 from datetime import date, timedelta
 
 from app.core import brand, model_versions, shared_office as core
 from app.core.office_words import day, local
-from app.core.shared_client import ProjectOffice, listed, n, number
+from app.core.shared_client import ProjectOffice, listed, n, number, stamped
 from app.core.shared_office import ANSWER_DAYS, BUILDER, CLIENT, OFFICE, OfficeError, clean, now, sheet_changes
 
 MAX_ITEMS = 600  # elements listed in a comparison
@@ -227,6 +226,15 @@ class SiteOffice(ProjectOffice):
         with self.db() as db:
             me, row, _ = self._seat(db, me, project, 'view')
             pair = self._pair(db, row)
+        return self._drawn_pair(me, pair)
+
+    def client_contract_drawing(self, me, project):
+        with self.db() as db:
+            me, row, _ = self._side(db, me, project, 'view')
+            pair = self._pair(db, row)
+        return self._drawn_pair(me, pair)
+
+    def _drawn_pair(self, me, pair):
         if not pair or pair[0]['sha'] == pair[1]['sha']:
             raise OfficeError('No hay diferencias que dibujar.', 404)
         return self._drawn_change(me['office'], pair[0]['sha'], pair[1]['sha'])
@@ -534,6 +542,45 @@ class SiteOffice(ProjectOffice):
             office = db.execute('SELECT name FROM offices WHERE id=?', (me['office'],)).fetchone()['name']
             return {**self._site(db, row), 'office_name': office, 'today': core.today().isoformat(), 'intact': intact, 'events': events}
 
+    # The client also reads how far the work is from what was contracted.
+    def _works_for_client(self, db, project, full=True):
+        """The comparison that the office and the builder read, and what reached the builder without the client's approval."""
+        row = db.execute('SELECT * FROM projects WHERE id=?', (project,)).fetchone()
+        agreed = self._agreed(db, project)[0]
+        if not agreed:
+            return None
+        names, last, pair, said = {m['id']: m['name'] for m in db.execute('SELECT id,name FROM members WHERE office=?', (row['office'],))}, self._sent(db, project), self._pair(db, row), self._client_said(db, project) or {}
+        titles = [c['title'] for c in db.execute('SELECT * FROM builder_changes WHERE project=? AND version>? AND version<=? ORDER BY version', (project, pair[0]['number'], pair[1]['number'])) if c['version'] not in said]
+        return {'company': self._works(db, project)['company_name'], 'delivery': self._item(db, 'builder_deliveries', agreed['delivery'])['number'], 'decider': names[agreed['decider']], 'decided_at': agreed['decided_at'],
+                'answer': [last['status'], last['decided_at']], 'unapproved': titles, 'comparison': self._comparison(db, row, names, full)}
+
+    def _with_works(self, db, found, full=True):
+        works = found['works'] = self._works_for_client(db, found['id'], full)
+        if works and works['unapproved']:
+            titles = works['unapproved']
+            found['alerts'] = [*found['alerts'], f"Desde el contrato, {works['company']} recibió {n(len(titles), 'cambio', 'cambios')} sin tu visto bueno: {', '.join(titles[:5])}{f' y {len(titles) - 5} más' if len(titles) > 5 else ''}."]
+        return found
+
+    def client_project(self, me, project):
+        found = super().client_project(me, project)
+        if not found['company']:
+            return found
+        with self.db() as db:
+            return self._with_works(db, found)
+
+    def client_record(self, me, project):
+        found = super().client_record(me, project)
+        with self.db() as db:
+            return self._with_works(db, found)
+
+    def client_state(self, me):
+        found = super().client_state(me)
+        found.pop('rev')
+        with self.db() as db:
+            for p in found['projects']:
+                self._with_works(db, p, False)
+        return stamped(found)
+
     def state(self, me):
         if me['company_kind'] == BUILDER:
             return self.builder_state(me)
@@ -561,4 +608,4 @@ class SiteOffice(ProjectOffice):
             office = db.execute('SELECT name FROM offices WHERE id=?', (me['office'],)).fetchone()['name']
             projects = [self._site(db, row, False) for row in db.execute('SELECT * FROM projects WHERE office=? ORDER BY archived, name COLLATE NOCASE', (me['office'],)).fetchall() if self._builds(db, fresh, row)]
         found = {'builder': True, 'office': office, 'today': core.today().isoformat(), 'me': {'id': fresh['id'], 'name': fresh['name'], 'company': fresh['company_name']}, 'projects': projects}
-        return {**found, 'rev': zlib.crc32(json.dumps(found, sort_keys=True).encode()) or 1}
+        return stamped(found)
