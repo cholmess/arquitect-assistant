@@ -13,8 +13,8 @@ test('start page tells what changed, who asked and what it costs',async()=>{
   expect(screen.getByRole('link',{name:'Dibujar mis planos'}).getAttribute('href')).toBe('/juego');
   expect(screen.getByRole('link',{name:'Ver un proyecto completo'}).getAttribute('href')).toBe('/recorrido');
   expect(screen.getByRole('link',{name:'todas las herramientas'}).getAttribute('href')).toBe('/herramientas');
-  expect(await screen.findByRole('img',{name:/Ventana del estar hasta la esquina, Primer piso. 1 lugar cambia/})).toBeTruthy();
-  expect(screen.getByText('ancho: de 1,60 m a 3,00 m',{exact:false})).toBeTruthy();
+  expect(await screen.findByRole('img',{name:/Dormitorio principal más grande, Segundo piso. 1 lugar cambia/})).toBeTruthy();
+  expect(screen.getByText('de 16,8 m² a 18,0 m²')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/Por aprobar.*Cocina abierta al pasillo.*Constructora.*2\.400\.000.*10 días/}));
   expect(screen.getByRole('img',{name:/Cocina abierta al pasillo/})).toBeTruthy();
   expect(screen.getByText('Casa Los Robles es un proyecto ficticio',{exact:false})).toBeTruthy();

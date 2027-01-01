@@ -54,10 +54,18 @@ def move(f, name, axis, old, new):
 
 def slide(f, name, axis, by):
     """The same piece in another place; its placement may be shared, so it gets its own."""
-    piece = named(f, NAMES.get(name, name))
+    piece = next((e for e in f.by_type('IfcElement') if e.Name in (name, NAMES.get(name))))
     at = [0., 0., 0.]
     at[axis] = by
     piece.ObjectPlacement = f.createIfcLocalPlacement(piece.ObjectPlacement, f.createIfcAxis2Placement3D(f.createIfcCartesianPoint(at)))
+
+
+def clear_doors(f):
+    """In the example house two doors hit a wall and a closet when they open. Not in this one."""
+    for name in ('Muro sur P1 puerta 3', 'Muro sur P1 vano 3'):
+        slide(f, name, 0, -.35)
+    slide(f, 'Interruptor 1', 0, -.37)  # the first one is beside that door
+    slide(f, 'Clóset 1', 0, -.8)
 
 
 def wider_window(f):
@@ -81,7 +89,7 @@ def third_bedroom(f):
     named(f, '203').LongName = 'Dormitorio 3'
     bed = named(f, 'Escritorio')
     bed.Name, bed.GlobalId = 'Cama 3', '2RecorridoCama3Fictici'
-    for p, at in zip(points(f, 'Cama 3'), ((7.45, 1.0), (8.4, 1.0), (8.4, 2.95), (7.45, 2.95), (7.45, 1.0))):
+    for p, at in zip(points(f, 'Cama 3'), ((9.2, .25), (10.15, .25), (10.15, 2.2), (9.2, 2.2), (9.2, .25))):
         p.Coordinates = at
     bed.Representation.Representations[0].Items[0].Depth = .5
 
@@ -109,6 +117,7 @@ def build():
         ana, ben = people['Ana Díaz'], people['Benjamín Soto']
         project = office.create_project(sofia, {'name': 'Casa Los Robles', 'stage': 'Proyecto de ejecución', 'lead': ana['id'], 'due_title': 'Entrega a la constructora', 'due_date': '2027-01-15'})
         model = ifcopenshell.file.from_string(HOUSE.read_text())
+        clear_doors(model)
         for old, new in NAMES.items():
             named(model, old).Name = new
         text = lambda: model.to_string().encode()
