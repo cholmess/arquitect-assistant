@@ -49,11 +49,16 @@ async def norms(file: UploadFile | None = File(None), address: str = Form('', ma
 
 
 @router.post('/build')
-async def build(file: UploadFile = File(...), options: str = Form('{}', max_length=131072), others: str = Form('[]', max_length=65536)):
-    """others: sheets of other sets, {code, title, drawings}, that the listing must also name."""
+async def build(file: UploadFile = File(...), options: str = Form('{}', max_length=131072)):
     blob, name = await taken(file, MAX_FILE, 'El IFC supera 16 MB. Exporta sólo arquitectura, con menos detalle.')
-    made = await guarded(lambda: permit_file.build(name or 'modelo.ifc', blob, json.loads(options), json.loads(others)), 'No se pudo armar el expediente.')
+    made = await guarded(lambda: permit_file.build(name or 'modelo.ifc', blob, json.loads(options)), 'No se pudo armar el expediente.')
     return Response(made, media_type='application/zip', headers={'Content-Disposition': 'attachment; filename="expediente.zip"', 'Cache-Control': 'no-store'})
+
+
+@router.post('/listing')
+async def listing(data: dict = Body(...)):
+    made = await guarded(lambda: permit_file.listing(data), 'No se pudo preparar el listado de planos.')
+    return Response(made, media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document', headers={'Cache-Control': 'no-store'})
 
 
 @router.post('/correct')

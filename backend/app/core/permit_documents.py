@@ -127,13 +127,13 @@ def save(d):
     return out.getvalue()
 
 
-def listing(manifest, details, extra=()):
+def listing(sheets, details):
     """Numbered list of documents and plans that the application asks for (OGUC 5.1.6 N° 1 a)."""
     d = start('Listado de documentos y planos', details)
     d.add_heading('Documentos', 2)
     table(d, ('N°', 'Documento', 'OGUC', 'Origen', 'Adjunto'), [(str(n), name, article, who, '☐') for n, (_, name, article, who) in enumerate(PAPERS, 1)], (1, 7.4, 2.5, 3.7, 1.8))
     d.add_heading('Planos', 2)
-    table(d, ('Lámina', 'Contenido'), [(s['code'], s['title'] if s['drawings'] == [s['title']] else f"{s['title']}: {', '.join(s['drawings'])}") for s in [*manifest['sheets'], *extra]], (2, 14.4))
+    table(d, ('Lámina', 'Contenido'), [(s['code'], s['title'] if s['drawings'] == [s['title']] else f"{s['title']}: {', '.join(s['drawings'])}") for s in sheets], (2, 14.4))
     say(d, 'La lista de documentos resume el artículo 5.1.6 de la OGUC. Algunos proyectos necesitan otros, como el estudio de sombras, la accesibilidad o los ascensores.', grey=True, size=9)
     signatures(d, ('Arquitecto', details.get('architect')))
     return save(d)

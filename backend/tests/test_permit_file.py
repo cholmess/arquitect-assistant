@@ -182,10 +182,9 @@ def test_what_the_review_does_not_measure_is_never_answered_by_it(first, text):
 
 def test_listing_names_the_sheets_of_every_set():
     sheet = {'code': 'EL-01', 'title': 'Electricidad, Primer piso, propuesta', 'drawings': ['Electricidad, Primer piso, propuesta']}
-    send = lambda others: client.post('/api/v1/permit-file/build', files={'file': ('casa.ifc', HOUSE)}, data={'others': json.dumps(others)})
-    package = zipfile.ZipFile(io.BytesIO(send([sheet]).content))
-    table = docx.Document(io.BytesIO(package.read('documentos/listado-de-documentos-y-planos.docx'))).tables[1]
-    codes = [s['code'] for s in json.loads(package.read('manifest.json'))['sheets']]
-    assert [c.text for c in table.columns[0].cells][1:] == [*codes, 'EL-01'] and table.rows[-1].cells[1].text == sheet['title']
-    for bad in ({}, [1], [{**sheet, 'code': 'x' * 21}], [{**sheet, 'drawings': [None]}], [sheet] * 201):
+    send = lambda sheets: client.post('/api/v1/permit-file/listing', json={'sheets': sheets, 'details': {'project': 'Casa', 'owner': 'Persona Ficticia'}})
+    made = docx.Document(io.BytesIO(send([{**sheet, 'code': 'A-01', 'title': 'Cortes', 'drawings': ['Corte A', 'Corte B']}, sheet]).content))
+    assert [[c.text for c in r.cells] for r in made.tables[1].rows][1:] == [['A-01', 'Cortes: Corte A, Corte B'], ['EL-01', sheet['title']]]
+    assert 'Propietario: Persona Ficticia' in [p.text for p in made.paragraphs]
+    for bad in ([], {}, [1], [{**sheet, 'code': 'x' * 21}], [{**sheet, 'drawings': [None]}], [sheet] * 201):
         assert send(bad).status_code == 422
