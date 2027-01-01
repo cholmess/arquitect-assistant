@@ -129,17 +129,17 @@ jobs:
       - name: Install pinned frontend dependencies
         working-directory: frontend
         run: npm ci --no-audit --no-fund
-      - name: Frontend full Jest suite
+      - name: Frontend full Vitest suite
         working-directory: frontend
         env:
           CI: 'true'
           REACT_APP_ENABLE_SERVER_WORKSPACE: 'false'
           REACT_APP_ENABLE_SERVER_WORKSPACE_V2: 'false'
-        run: npm test -- --watchAll=false --runInBand
+        run: npm test
 
   frontend:
-    # Default build is independent of Jest so browsers can start sooner.
-    # The final required check still requires Jest and this exact-head build.
+    # Default build is independent of the test suite so browsers can start sooner.
+    # The final required check still requires that suite and this exact-head build.
     name: Frontend single default build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -307,7 +307,7 @@ jobs:
           python scripts/smoke_first_use.py
           python scripts/smoke_plan_studio.py
           python scripts/smoke_drawing_set.py
-          python scripts/smoke_specialty_set.py
+          python scripts/smoke_plan_source.py
           python scripts/smoke_retail_templates.py
       - name: Archived review and received-only receipt intake browser
         if: matrix.group == 'workspace'

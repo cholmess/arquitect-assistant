@@ -112,7 +112,7 @@ def test_ci_keeps_all_previous_smokes_pinned_and_aggregate_required():
 def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     text=(ROOT/'.github/workflows/ci.yml').read_text()
     # The job IDs are stable integration boundaries: the artifact producer
-    # retains frontend, while independent full Jest remains required.
+    # retains frontend, while independent full frontend suite remains required.
     jobs={name:body for name,body in re.findall(r'^  ([a-z0-9-]+):\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)', text.split('jobs:\n',1)[1], re.M|re.S)}
     assert set(jobs)=={'backend','backend-remaining','backend-third','frontend-tests','frontend','browser','verify-server-workspace','verify-server-workspace-v2','verify'}
     assert 'python ../scripts/run_backend_shard.py --shard 0' in jobs['backend']
@@ -121,8 +121,8 @@ def test_ci_critical_path_parallelism_has_no_coverage_shortcut():
     assert 'BACKEND_C_DIGEST' in jobs['verify'] and 'BACKEND_C_PARTITION' in jobs['verify']
     assert 'BACKEND_A_DIGEST' in jobs['verify'] and 'BACKEND_B_DIGEST' in jobs['verify']
     assert 'test "$((BACKEND_A_SELECTED + BACKEND_B_SELECTED + BACKEND_C_SELECTED))" = "$BACKEND_A_TOTAL"' in jobs['verify']
-    assert 'npm test -- --watchAll=false --runInBand' in jobs['frontend-tests']
-    assert text.count('npm test -- --watchAll=false --runInBand')==1
+    assert 'run: npm test\n' in jobs['frontend-tests']
+    assert text.count('npm test')==1
     for name in ('frontend-tests','frontend','verify-server-workspace'):
         assert 'npm ci --no-audit --no-fund' in jobs[name]
         assert "node-version: '24'" in jobs[name]

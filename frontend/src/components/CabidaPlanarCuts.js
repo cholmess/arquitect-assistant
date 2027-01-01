@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Checkbox,FormControlLabel,MenuItem,Paper,TextField,Typography} from '@mui/material';
 import axios from 'axios';
+import {Link} from 'react-router-dom';
+import {keepForSite} from './studio/siteHandoff';
 import {numericValue} from './cabidasExperimental';
 
 const fields=[
@@ -76,6 +78,7 @@ export default function CabidaPlanarCuts(){
   <Button variant="contained" disabled={busy||!confirmed} onClick={run}>{busy?'Calculando…':'Calcular cortes'}</Button>
   {error&&<Alert severity="error" sx={{mt:2}}>{error}</Alert>}
   {result&&<Box sx={{mt:3}}>
+   <Button component={Link} to="/juego" variant="outlined" sx={{mb:2}} onClick={()=>keepForSite({width:result.request.parcel_width_m,depth:result.request.parcel_depth_m,street:result.request.width_between_official_lines_m,front:result.request.front_setback_m,angle:result.request.front_angle_deg,setback:result.request.left.local_min_setback_m,source:result.request.restriction_evidence.reference})}>Usar este terreno en los planos</Button>
    <Alert severity="warning">Cortes geométricos aproximados, no área edificable legal ni áreas computables. No verifica altura permitida, densidad, ocupación, diseño ni cumplimiento.</Alert>
    <Box className="cabidas-cuts-grid">{result.data.cuts.map(cut=><div key={cut.height_m} className="cabidas-cut"><Typography className="studio-kicker">Cota +{fmt(cut.height_m)} m</Typography><SlicePlan dimensions={result.request} cut={cut}/><strong>{fmt(cut.rectangular_slice_area_m2)} m²</strong><Typography variant="caption" display="block">Área del corte rectangular</Typography></div>)}</Box>
    <Box className="cabidas-limitations"><Typography variant="subtitle1">Base y límites del modelo</Typography><ul>{result.data.limitations.map((s,i)=><li key={i}>{s}</li>)}</ul><a href="https://www.bcn.cl/leychile/navegar?idNorma=8201&idVersion=2026-10-02" target="_blank" rel="noopener noreferrer">OGUC · artículo 2.6.3, versión 02-10-2026</a></Box>

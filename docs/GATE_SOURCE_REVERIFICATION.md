@@ -39,7 +39,7 @@ En **Control de entrega** (`/control-entrega`), abrir **Releer recibo con origin
 **Integración:** componente autónomo `GateSourceReverification`, montado mediante un import y un elemento JSX en `IssueGate.js`. Mantener el resto de IssueGate y su integración de sesión de la rama actual; no sustituir el archivo por versiones antiguas del gate.
 
 ```sh
-cd frontend && CI=true npm test -- --watchAll=false --runInBand GateSourceReverification.test.js IssueGate.test.js
+cd frontend && CI=true npm test -- GateSourceReverification.test.js IssueGate.test.js
 CI=true npm run build
 cd ..
 CHROMIUM_PATH=/ruta/chromium python scripts/smoke_gate_source_reverification.py

@@ -42,6 +42,7 @@ def create_generic(page):
     page.get_by_role("region",name="Registro de documentos y láminas").get_by_text("Pendiente de recibir",exact=True).wait_for()
 
 def create_retail(page):
+    page.get_by_role("button",name="Volver a cartera").click()
     page.get_by_role("button",name="Nuevo proyecto",exact=True).click()
     dialog=page.get_by_role("dialog")
     dialog.get_by_label("Nombre del proyecto").fill("Local DEMO inicial")

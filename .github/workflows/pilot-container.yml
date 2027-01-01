@@ -18,6 +18,8 @@ on:
       - 'scripts/verify_pilot_install.py'
       - 'backend/requirements.txt'
       - 'frontend/package-lock.json'
+      - 'frontend/index.html'
+      - 'frontend/vite.config.mjs'
       - '.github/workflows/pilot-container.yml'
   workflow_dispatch:
 permissions:

@@ -2,7 +2,7 @@ import React from 'react';
 import {render,screen,fireEvent} from '@testing-library/react';
 import axios from 'axios';
 import CabidaEnvelope,{createEnvelopeRequest} from './CabidaEnvelope';
-jest.mock('axios');
+vi.mock('axios');
 
 test('partial inputs are preserved; no defaults or invented evidence',()=>{
  expect(createEnvelopeRequest({use_category:'industrial',gross_parcel_area_m2:'2500,5',additional_height_m:'0',floor_heights_m:'3,2; 3,5',density_limit_max_dwellings:'15'},{})).toEqual({

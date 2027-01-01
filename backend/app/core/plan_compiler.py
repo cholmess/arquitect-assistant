@@ -157,7 +157,7 @@ def generate_pdf(elements,extent,level,disc,scale,z,bottom,top,paper_size='A3',l
             for e in elements:
                 if e['discipline']!=discipline:continue
                 for a,b in e['segments']:shape.draw_line(point(a),point(b))
-            shape.finish(color=PDF_COLORS[discipline],width=.7 if discipline=='arquitectura' else .85)
+            shape.finish(closePath=False,color=PDF_COLORS[discipline],width=.7 if discipline=='arquitectura' else .85)
             shape.commit()
         if exact_native_vectors:
             if not native or overlay is not None or operations:raise ValueError('Vectores exactos solo para emisión IFC nativa directa.')

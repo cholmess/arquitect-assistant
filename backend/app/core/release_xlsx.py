@@ -371,6 +371,7 @@ class Workbook:
         if sheets is None or len(workbook.findall(q("sheets"))) != 1:
             raise ValueError("Libro sin hojas.")
         paths = {}
+        sheet_paths = {}
         sheet_ids = set()
         chosen = None
         for sheet in sheets:
@@ -385,6 +386,7 @@ class Workbook:
                 raise ValueError("Hojas XLSX ambiguas o no admitidas.")
             sheet_ids.add(int(sheet_id))
             paths[name.casefold()] = path
+            sheet_paths[name] = path
             if name == worksheet:
                 if sheet.get("state", "visible") != "visible":
                     raise ValueError("No se admite seleccionar una hoja oculta.")
@@ -439,6 +441,9 @@ class Workbook:
                     raise ValueError("Conteo de cadenas compartidas no coincide.")
         self.shared = shared
         formats = column_formats(self.parts, workbook_rels)
+        self.formats = formats
+        # Read-only text of every sheet, for the residual-literal advisory.
+        self.sheet_roots = {name: roots[path] for name, path in sheet_paths.items()}
         root = roots[chosen]
         self.path = chosen
         self.worksheet = worksheet

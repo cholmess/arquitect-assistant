@@ -44,6 +44,7 @@ def run():
                 page.goto(base+'/proyectos');page.get_by_role('button',name='Crear primer proyecto').click(timeout=15000)
                 dialog=page.get_by_role('dialog');dialog.get_by_label('Nombre del proyecto').fill('Proyecto sintético neutro');dialog.get_by_label('Código del proyecto').fill('NEUTRAL-DEMO');dialog.get_by_label('Responsable del proyecto').fill('Operador de prueba');dialog.get_by_role('button',name='Crear proyecto',exact=True).click()
                 page.get_by_role('heading',name='Proyecto sintético neutro').wait_for(timeout=15000)
+                page.get_by_text('Herramientas para este proyecto',exact=True).click()
                 guide=page.get_by_role('button',name='Preparar borradores de planos IFC en el operador local');assert guide.get_attribute('aria-expanded')=='false';guide.click()
                 link=page.get_by_role('link',name='Descargar papelería neutra de borrador (ZIP)');link.wait_for();assert link.get_attribute('href')=='/'+checker['RELATIVE'].as_posix()+'/'+checker['NAME'] and link.get_attribute('download')==checker['NAME']
                 before_store=page.evaluate('JSON.stringify(Object.entries(localStorage).sort())');before_posts=list(posts);before_url=page.url

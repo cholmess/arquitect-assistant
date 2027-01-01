@@ -158,6 +158,16 @@ def test_rooms_come_from_the_walls_when_the_model_has_none():
     assert areas['gross_m2'] == 149.76 and areas['floors'][0]['rooms_from_walls']
 
 
+def test_house_load_is_counted_as_one_dwelling_and_reaches_every_file(package):
+    load = json.loads(package.read('manifest.json'))['occupancy']
+    assert (load['mode'], load['load'], load['persons'], load['pending']) == ('vivienda', 4.99, 5, [])
+    assert load['units'] == [{'m2': 149.76, 'destination': 'Vivienda de más de 140 m²', 'm2_per_person': 30, 'load': 4.99}]
+    rows = list(csv.reader(io.StringIO(package.read('carga-de-ocupacion.csv').decode('utf-8-sig')), delimiter=';'))
+    assert rows[-1] == ['Total', '', 'Carga de ocupación total, en personas', '', '', '', '5']
+    with fitz.open(stream=package.read('juego-completo.pdf')) as pdf:
+        assert 'Destino según OGUC 4.2.4' in ''.join(page.get_text() for page in pdf)
+
+
 def measurements(package, name):
     doc = ezdxf.read(io.StringIO(package.read(name).decode()))
     found = {'x': {}, 'y': {}}
@@ -211,7 +221,7 @@ def test_package_holds_editable_and_printable_sheets(package):
     assert [t for s in manifest['sheets'] for t in s['drawings']] == [
         'Planta Primer piso', 'Planta Segundo piso', 'Planta de cubierta', "Corte A-A'", "Corte B-B'",
         'Elevación sur', 'Elevación oriente', 'Elevación norte', 'Elevación poniente',
-        'Cuadro de superficies', 'Esquema Primer piso', 'Esquema Segundo piso']
+        'Cuadro de superficies', 'Esquema Primer piso', 'Esquema Segundo piso', 'Carga de ocupación']
     assert set(package.namelist()) == {*manifest['files'], 'manifest.json'}
     with fitz.open(stream=package.read('juego-completo.pdf')) as whole:
         assert len(whole) == len(manifest['sheets'])
@@ -245,7 +255,7 @@ def test_section_moves_where_asked_and_automatic_one_crosses_the_stair(house):
 
 @pytest.mark.parametrize('blob,options,message', [
     (b'hola', {}, 'IFC STEP'), (b'', {}, 'vacío'), (HOUSE, {'sections': {'A': 500}}, 'El corte A debe quedar'), (HOUSE, {'scale': 20, 'paper': 'A3'}, 'no cabe'),
-    (HOUSE, {'scale': 33}, 'Escala'), (HOUSE, {'otro': 1}, 'Opciones'), (HOUSE, {'dimensions': 1}, 'Opciones'), (HOUSE, {'owner': 'x' * 81}, '80 caracteres'), (HOUSE, {'cut_height_m': True}, 'altura de corte'), (HOUSE, [], 'Opciones')])
+    (HOUSE, {'scale': 33}, 'Escala'), (HOUSE, {'otro': 1}, 'Opciones'), (HOUSE, {'dimensions': 1}, 'Opciones'), (HOUSE, {'occupancy': {'rooms': {'ajeno': 'oficinas'}}}, 'no está en este modelo'), (HOUSE, {'owner': 'x' * 81}, '80 caracteres'), (HOUSE, {'cut_height_m': True}, 'altura de corte'), (HOUSE, [], 'Opciones')])
 def test_problems_are_explained(blob, options, message):
     with pytest.raises(ValueError, match=message):
         compile_set('x.ifc', blob, options)

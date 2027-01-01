@@ -1,4 +1,0 @@
-.specialty-index{display:grid;gap:24px}
-.specialty-index>div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px;border-top:1px solid var(--studio-line);padding-top:14px}
-.specialty-index h2{font-size:14px;font-weight:600;line-height:1.35;margin:0}
-@media(max-width:480px){.specialty-index>div{grid-template-columns:minmax(0,1fr);gap:10px}}

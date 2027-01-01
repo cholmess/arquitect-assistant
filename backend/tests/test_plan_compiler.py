@@ -119,3 +119,26 @@ def test_hybrid_ifc_base_and_document_overlay_new_specialty():
         assert sum(e.has_xdata('ARQUITECT_DRAFT') for e in doc.modelspace())==2
         assert all(e.has_xdata('ARQUITECT') for e in doc.modelspace().query('LINE'))
     with pytest.raises(ValueError,match='Confirma'):compile_plans([('arq.ifc',blob)],cfg,spec,'bad')
+
+
+@pytest.mark.parametrize('discipline',['arquitectura','estructura'])
+def test_pdf_strokes_are_exactly_the_dxf_segments_without_a_closing_line(discipline):
+    # Open, disjoint cut outlines: a path closed by the PDF writer would join
+    # the last point to an earlier start with a line that no model contains.
+    from app.core.plan_compiler import PDF_COLORS,generate_dxf,generate_pdf
+    segments=[((0.,0.),(5.,0.)),((5.,0.),(5.,.2)),((1.,2.),(3.,2.)),((3.,2.),(4.,3.5))]
+    elements=[{'source':'x.ifc','source_sha256':'0'*64,'guid':'g','step_id':1,'type':'IfcWall','name':'M','discipline':discipline,'segments':segments}]
+    extent=(0.,0.,5.,3.5);scale=50
+    pdf=generate_pdf(elements,extent,'P1',discipline,scale,1.2,0.,3.)
+    dxf=ezdxf.read(io.StringIO(generate_dxf(elements,extent,'P1',discipline,scale).decode()))
+    model=sorted(tuple(sorted(((round(e.dxf.start.x,3),round(e.dxf.start.y,3)),(round(e.dxf.end.x,3),round(e.dxf.end.y,3)))))
+                 for e in dxf.modelspace().query('LINE'))
+    assert len(model)==len(segments)
+    with fitz.open(stream=pdf,filetype='pdf') as doc:
+        # Width separates model strokes from the legend sample of the same colour.
+        strokes=[d for d in doc[0].get_drawings() if d['color']==pytest.approx(PDF_COLORS[discipline]) and d['width']<1]
+    assert strokes and not any(d['closePath'] for d in strokes)
+    lines=[(a,b) for d in strokes for op,a,b in d['items']]
+    x0=min(p.x for ab in lines for p in ab);y1=max(p.y for ab in lines for p in ab);factor=1000*72/25.4/scale
+    drawn=sorted(tuple(sorted((round((p.x-x0)/factor,3)+0.,round((y1-p.y)/factor,3)+0.) for p in ab)) for ab in lines)
+    assert drawn==[tuple(pytest.approx(p,abs=2e-3) for p in ab) for ab in model]

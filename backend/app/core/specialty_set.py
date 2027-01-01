@@ -629,7 +629,7 @@ def register(model):
 
 
 def compile_specialties(name, blob, raw_options):
-    if isinstance(raw_options, dict) and {'sections', 'dimensions'} & set(raw_options):
+    if isinstance(raw_options, dict) and {'sections', 'dimensions', 'occupancy', 'site'} & set(raw_options):
         raise ValueError('Opciones del juego no válidas.')
     options = validate_options(raw_options)
     model = extract(blob, options)

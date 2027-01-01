@@ -1,5 +1,5 @@
 import React from 'react';
-import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Paper,Stack,Typography} from '@mui/material';
+import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Paper,Stack,Typography} from '@mui/material';
 import {Link} from 'react-router-dom';
 import {useReleaseSession} from './ReleaseSession';
 import {localCivilDate} from './dossierReportModel';
@@ -11,13 +11,8 @@ export default function ProjectDeliveryPlan({dossier,readOnly=false,onFocusItem}
  const {next,summary}=plan;
  return <Paper component="section" aria-label="Plan de trabajo del cambio" variant="outlined" className="studio-plan">
   <Stack spacing={1}>
-   <Typography component="h2" variant="h6">Plan de trabajo · cambio documental</Typography>
-   <Typography variant="body2">Objetivo: reunir evidencia revisable de un único cambio autorizado. Plan sugerido por la plantilla elegida y sus estados vigentes, no por inferencia de documentos.</Typography>
-   <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5}>
-    <Chip size="small" label={summary.blockers+' bloqueos documentales'} color={summary.blockers?'warning':'default'}/>
-    <Chip size="small" label={summary.pendingRequiredApplicability+' requeridos sin aplicabilidad confirmada'}/>
-    <Chip size="small" label={plan.inSession?plan.entriesCount+' archivos en memoria de esta sesión':'Sin sesión vigente de este proyecto'}/>
-   </Stack>
+   <Typography component="h2" variant="h6">Plan de trabajo del cambio</Typography>
+   <Typography variant="body2" color="text.secondary"><span>{summary.blockers+(summary.blockers===1?' bloqueo documental':' bloqueos documentales')}</span> · <span>{summary.pendingRequiredApplicability+' requeridos sin aplicabilidad confirmada'}</span> · <span>{plan.inSession?plan.entriesCount+' archivos en memoria de esta sesión':'Sin sesión vigente de este proyecto'}</span></Typography>
    {(plan.archived||plan.readOnly)?<Alert severity="warning">Proyecto archivado o edición no disponible ahora. No se propone ejecutar acciones desde este plan.</Alert>:
     next?<Box className="studio-plan-next">
       <Typography variant="overline" color="text.secondary">Siguiente acción sugerida · {next.action.kind==='item'?'humana':'herramienta verificable'}</Typography>
@@ -38,7 +33,7 @@ export default function ProjectDeliveryPlan({dossier,readOnly=false,onFocusItem}
       </Box>)}
     </Stack></AccordionDetails>
    </Accordion>
-   <Typography variant="caption" color="text.secondary">Sólo orientación de trabajo: no ejecuta, modifica, asigna, aprueba ni presenta documentos. Un recibo conservado o una revisión declarada no validan contenido técnico.</Typography>
+   <Typography variant="caption" color="text.secondary">Orientación según la plantilla y los estados declarados. No ejecuta, aprueba ni presenta documentos, ni valida su contenido técnico.</Typography>
   </Stack>
  </Paper>;
 }

@@ -2,7 +2,7 @@ import React from 'react';
 import {render,screen,fireEvent} from '@testing-library/react';
 import axios from 'axios';
 import CabidaDensityEquivalence from './CabidaDensityEquivalence';
-jest.mock('axios');
+vi.mock('axios');
 
 test('density equivalence requires explicit version and dwelling confirmation, never copies legal max',async()=>{
  axios.post.mockResolvedValueOnce({data:{rule_snapshot:'OGUC-2026-10-02',status:'CONDITIONAL_EQUIVALENCE',professional_approval:false,legal_dwelling_limit:null,equivalent_dwellings_per_ha:{numerator:'1000',denominator:'7',approximate:142.857142857},unrounded_equivalent_dwelling_count:null,limitations:['No límite legal.']}});

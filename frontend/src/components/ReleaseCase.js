@@ -1,14 +1,15 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ReleaseSessionBanner,useReleaseSession} from './ReleaseSession';
-import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Chip,Divider,FormControl,FormControlLabel,LinearProgress,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
+import {Accordion,AccordionDetails,AccordionSummary,Alert,Box,Button,Divider,FormControl,FormControlLabel,LinearProgress,Radio,RadioGroup,Stack,Typography,Checkbox} from '@mui/material';
 import {Link} from 'react-router-dom';
 import NativePartialOperatorGuide from './NativePartialOperatorGuide';
+import Fold from './studio/Fold';
 import './ReleaseCase.css';
 
 // Handoffs are explicit transient session choices or manual downloads/uploads.
 // Preparation marks never approve or submit a step.
 const TOOLS={
-  ifc:{title:'Evidencia IFC (opcional)',description:'Consulta dimensiones, tipos, relaciones y posiciones explícitas de productos o diferencias entre versiones. Sólo inventario/comparación, no produce planos editables.',
+  ifc:{title:'Evidencia IFC (opcional)',description:'Consulta los productos de un modelo o compara dos versiones. No produce planos.',
     input:'Un IFC STEP, o dos versiones IFC con GUID comparables.',output:'Registro de productos o historial de diferencias ZIP con evidencia JSON y CSV.',
     boundary:'No determina qué cambio adoptar, no sustituye revisión geométrica y no vincula automáticamente la evidencia IFC al contrato de cambio.',
     actions:[['Inventario IFC','/productos-ifc'],['Comparar revisiones IFC','/productos-ifc-revision']]},
@@ -52,32 +53,23 @@ const ASSET_GROUPS=[
   {name:'3. Expediente y revisión',files:['change-sheet-mapping.csv'],
     instruction:'Carga los dos recibos que acabas de generar, el mismo sheet-register.csv y el mapeo. Descarga el expediente y su lista; vuelve al plano físico a comprobar la llamada de modelo.'},
 ];
-function StageCard({id,index,marked,onMark,full,sessionLinked=null}){
-  const stage=TOOLS[id], isHuman=id==='human';
-  return <Box component="section" aria-label={stage.title} className={'release-case-stage'+(isHuman?' release-case-stage-human':'')}>
-    <Stack spacing={1.5}>
-      <Stack direction="row" alignItems="flex-start" spacing={1.5}>
-        <Box aria-hidden="true" className="release-case-stage-number">{String(index+1).padStart(2,'0')}</Box>
-        <Box sx={{flex:1}}>
-          <Typography component="h3" variant="h6">{id==='ifc'&&!full?'Evidencia IFC':stage.title}</Typography>
-          <Typography color="text.secondary" variant="body2">{stage.description}</Typography>
-        </Box>
-      </Stack>
-      <Box className="release-case-stage-spec">
-        <Box><Typography variant="overline" color="text.secondary">Necesitas</Typography><Typography variant="body2">{stage.input}</Typography></Box>
-        <Box><Typography variant="overline" color="text.secondary">Resultado que guardas</Typography><Typography variant="body2">{stage.output}</Typography></Box>
-      </Box>
-      <Typography className="release-case-boundary" color="text.secondary" variant="body2"><strong>Alcance:</strong> {stage.boundary}</Typography>
-      <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} spacing={1}>
-        {stage.actions.map(([label,path],i)=><Button key={path} component={Link} to={path} variant={i===0&&!isHuman?'contained':'outlined'} sx={{alignSelf:{sm:'flex-start'}}}>{label}</Button>)}
-      </Stack>
-      {stage.check&&sessionLinked!==null&&<Chip size="small" color={sessionLinked?'info':'default'} label={sessionLinked?'Archivo exacto conservado · no aprobación':'Aún no conservado en sesión'} sx={{alignSelf:'flex-start'}}/>}
-      {stage.check&&sessionLinked===null&&<Box sx={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:1,borderTop:'1px solid',borderColor:'divider',pt:.5}}>
-        <FormControlLabel control={<Checkbox checked={marked} onChange={e=>onMark(id,e.target.checked)}/>} label={stage.check}/>
-        <Chip size="small" color={marked?'info':'default'} label={marked?'Preparado · declarado':'Por preparar'}/>
-      </Box>}
-      {isHuman&&<Chip color="warning" label="Contenido: revisión humana pendiente" sx={{alignSelf:'flex-start',maxWidth:'100%'}}/>}
-    </Stack>
+function StageCard({id,index,single,marked,onMark,full,next,sessionLinked=null}){
+  const stage=TOOLS[id], isHuman=id==='human', done=sessionLinked===null?marked:sessionLinked;
+  return <Box component="section" aria-label={stage.title} className="release-case-stage" data-done={!!(stage.check&&done)||undefined}>
+    {!single&&<Box aria-hidden="true" className="release-case-stage-number">{index+1}</Box>}
+    <Box sx={{minWidth:0}}>
+      <Typography component="h3" variant="h6">{id==='ifc'&&!full?'Evidencia IFC':stage.title}</Typography>
+      <Typography color="text.secondary">{stage.description}</Typography>
+      {isHuman&&<Typography className="release-case-pending">Contenido: revisión humana pendiente</Typography>}
+      {stage.check&&sessionLinked!==null&&<Typography className="release-case-state">{sessionLinked?'Archivo exacto conservado, sin aprobación':'Aún no conservado en la sesión'}</Typography>}
+      <Fold title="Qué necesitas y qué obtienes"><dl className="release-case-spec">
+        <dt>Necesitas</dt><dd>{stage.input}</dd><dt>Obtienes</dt><dd>{stage.output}</dd><dt>Límites</dt><dd>{stage.boundary}</dd>
+      </dl></Fold>
+    </Box>
+    <Box className="release-case-stage-actions">
+      {stage.actions.map(([label,path],i)=><Button key={path} component={Link} to={path} variant={i>0?'text':next?'contained':'outlined'}>{label}</Button>)}
+      {stage.check&&sessionLinked===null&&<FormControlLabel control={<Checkbox size="small" checked={marked} onChange={e=>onMark(id,e.target.checked)}/>} label={stage.check}/>}
+    </Box>
   </Box>;
 }
 export default function ReleaseCase(){
@@ -115,40 +107,35 @@ export default function ReleaseCase(){
   const showLedgerContext=mode==='full'||mode==='ledger';
   return <Box className="release-case">
     <Box component="header" id="inicio-flujo" className="release-case-hero">
-      <Typography variant="overline" className="release-case-kicker">Flujo de trabajo · control documental</Typography>
-      <Typography component="h1" variant="h4" className="release-case-title" gutterBottom>{nativeMode?'De un IFC a un borrador parcial revisable':'De una decisión declarada a un expediente revisable'}</Typography>
-      <Typography color="text.secondary">{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza registros y verifica la entrega con evidencia.'}</Typography>
+      <Typography component="h1" variant="h4" className="release-case-title">{nativeMode?'De un IFC a un borrador parcial revisable':'De un cambio a una entrega revisable'}</Typography>
+      <Typography className="release-case-deck">{nativeMode?'Selecciona ocurrencias explícitas, revisa el plan y conserva un borrador parcial DXF/PDF.':'Actualiza los documentos que un cambio toca, comprueba las láminas y deja listo lo que debe revisar una persona.'}</Typography>
       {activeSession&&!needsDemoInputs&&!nativeMode&&<Box sx={{mt:2}} aria-live="polite">
-        <Typography color="text.secondary" variant="caption">Sesión: {activeSession.name} · {mode==='full'?'siguiente paso':'alcance elegido'}</Typography>
-        <Typography fontWeight={700}>{scopeNext[2]}</Typography>
+        <Typography color="text.secondary" variant="body2">Sesión: {activeSession.name} · {mode==='full'?'siguiente paso':'alcance elegido'}</Typography>
+        <Typography variant="h6">{scopeNext[2]}</Typography>
       </Box>}
-      {!activeSession&&release&&<Typography variant="caption" display="block" color="text.secondary" sx={{mt:.5}}>Sin sesión de entrega. Archivos en memoria, sólo por elección explícita.</Typography>}
-      {firstDemo&&<Typography color="text.secondary" sx={{mt:1}} variant="body2">Ejemplo con archivos ficticios, sin datos propios ni proyecto.</Typography>}
-      <Stack direction={{xs:'column',sm:'row'}} spacing={.75} sx={{mt:1.5}}>
+      <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} sx={{mt:2}}>
         {firstDemo&&<Button variant="contained" disabled={demoBusy} onClick={startDemo} >{demoBusy?'Preparando ejemplo…':needsDemoInputs?'Reintentar cargar ejemplo':'Iniciar ejemplo con archivos en memoria'}</Button>}
         {activeSession&&!needsDemoInputs&&!nativeMode&&<Button ref={nextActionRef} component={Link} to={scopeNext[1]} variant="contained" >{scopeNext[0]}</Button>}
         {nativeMode&&<Button component="a" href="#operador-ifc-parcial" variant="contained" >Ver operador IFC parcial</Button>}
         {!activeSession&&<Button component={Link} to="/proyectos" variant="outlined" color="inherit">Trabajar con mi proyecto</Button>}
       </Stack>
-      <Stack direction="row" useFlexGap flexWrap="wrap" spacing={.5} sx={{mt:.75}}><Button component="a" href="#elegir-flujo" size="small" variant="text" color="inherit">{activeSession&&mode==='full'?'Ver todos los pasos':'Elegir flujo'}</Button>{!nativeMode&&<Button component="a" href="#demo-sintetica" size="small" variant="text" color="inherit">Ver ejemplo completo</Button>}</Stack>
-      {!activeSession&&!nativeMode&&<Box sx={{mt:.5}}><Typography variant="caption" display="block" color="text.secondary">Prueba sin configuración: ocho archivos ficticios, sin iniciar sesión ni rellenar campos.</Typography><Button component="a" href={SCRATCH_ZIP} download color="inherit" variant="text" size="small" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
       {firstDemo&&demoBusy&&<LinearProgress sx={{mt:1}}/>}
       {demoError&&<Alert severity="error" sx={{mt:1}}>{demoError}</Alert>}
-      {activeSession?.kind==='demo'&&current?.demoInputs&&!nativeMode&&<Typography variant="body2" color="text.secondary" sx={{mt:1}}>10 archivos sintéticos verificados por SHA-256. Abre el siguiente paso, elige cargar sus fuentes y confirma explícitamente cada acción.</Typography>}
+      {activeSession?.kind==='demo'&&current?.demoInputs&&!nativeMode&&<Typography variant="body2" color="text.secondary" sx={{mt:1.5}}>10 archivos sintéticos verificados por SHA-256. En cada paso, carga sus fuentes y confirma cada acción.</Typography>}
+      {!activeSession&&!nativeMode&&<Box sx={{mt:1}}><Button component="a" href={SCRATCH_ZIP} download variant="text">Descargar prueba de oficina desde cero (ZIP)</Button></Box>}
+      <Typography className="release-case-rule">{!activeSession&&release&&!nativeMode?'Sin sesión de entrega. El ejemplo usa archivos ficticios. ':''}{nativeMode?'Usa sólo originales autorizados. La producción parcial no demuestra la integridad de una planta ni sustituye la revisión humana.':'Usa sólo cambios autorizados. Nada aquí es una aprobación profesional.'}</Typography>
     </Box>
     {activeSession&&<ReleaseSessionBanner/>}
     {nativeMode&&activeSession&&<Alert severity="info">El operador IFC parcial es independiente de esta sesión de cierre documental; no consume ni conserva sus tres recibos.</Alert>}
-    <Alert className="release-case-rule" severity="warning">{nativeMode?"Sólo originales autorizados y ocurrencias explícitas. La producción parcial no demuestra integridad de una planta ni sustituye la revisión humana.":"Sólo cambios autorizados. Metadatos no prueban contenido: revisión humana pendiente. No es aprobación profesional."}</Alert>
     <Box className="release-case-layout">
     <Box component="aside" id="elegir-flujo" className="release-case-scopes">
-      <Typography component="h2" variant="overline" className="release-case-kicker">¿Qué necesitas hacer hoy?</Typography>
-      <Typography color="text.secondary" variant="body2" sx={{mb:1.5}}>Selecciona solo el alcance que corresponde a tu trabajo.</Typography>
+      <Typography component="h2" className="release-case-ask">¿Qué necesitas hacer hoy?</Typography>
       <FormControl fullWidth>
         <RadioGroup aria-label="Flujo de trabajo" name="release-case-mode" value={mode} onChange={e=>setMode(e.target.value)}
           className="release-case-scope-list">
           {MODES.map(m=><Box key={m.id} className={'release-case-scope'+(m.id===mode?' release-case-scope-selected':'')}>
             <FormControlLabel value={m.id} control={<Radio />} sx={{m:0,alignItems:'flex-start',width:'100%'}}
-              label={<Box sx={{py:1.25,pr:1}}><Typography className="release-case-scope-name" fontWeight={600}>{m.name}</Typography><Typography variant="body2" color="text.secondary">{m.description}</Typography></Box>}/>
+              label={<Box sx={{py:1.25,pr:1}}><Typography className="release-case-scope-name">{m.name}</Typography>{m.id===mode&&<Typography variant="body2" color="text.secondary">{m.description}</Typography>}</Box>}/>
           </Box>)}
         </RadioGroup>
       </FormControl>
@@ -157,49 +144,35 @@ export default function ReleaseCase(){
     <Box component="section" className="release-case-progress"><Stack spacing={1.2}>
       <Stack direction={{xs:'column',sm:'row'}} alignItems={{sm:'center'}} justifyContent="space-between" spacing={1}>
         <Typography component="h2" variant="h6">{selected.name}</Typography>
-        {!activeSession&&total>0&&<Button size="small" disabled={!Object.values(marked).some(Boolean)} onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
+        {!activeSession&&total>0&&Object.values(marked).some(Boolean)&&<Button size="small" variant="text" onClick={()=>setMarked({})}>Limpiar marcas de preparación</Button>}
       </Stack>
       {nativeMode?<Typography variant="body2" color="text.secondary">Primera producción parcial separada. Revisa las instrucciones del operador, no se genera ni se conserva automáticamente ningún archivo.</Typography>:activeSession&&total>0?<><Typography fontWeight={700}>{selectedLinked} de {total} recibos exactos conservados {mode==='full'?'en esta sesión':'del alcance elegido'}</Typography>
         <LinearProgress variant="determinate" value={100*selectedLinked/total} aria-label={mode==='full'?'Recibos exactos conservados':'Recibos exactos del alcance elegido'}/>
-        <Stack direction="row" spacing={.5} useFlexGap flexWrap="wrap">
-          {selected.required.includes('closure')&&<Chip label={linked.closure?'Cierre conservado':'Cierre pendiente'} color={linked.closure?'info':'default'}/>}
-          {selected.required.includes('gate')&&<Chip label={linked.gate?'Control y registro conservados':'Control y registro pendientes'} color={linked.gate?'info':'default'}/>}
-          {showLedgerContext&&<Chip label={e.mapping?'Mapeo conservado':'Mapeo pendiente'} color={e.mapping?'info':'default'}/>}
-          {selected.required.includes('ledger')&&<Chip label={linked.ledger?'Expediente conservado':'Expediente pendiente'} color={linked.ledger?'info':'default'}/>}
-        </Stack>
         {showLedgerContext&&activeSession.kind==='project'&&linked.ledger&&<Alert severity={currentAttachments.length?'info':'warning'}>{currentAttachments.length?'Metadatos de evidencia recibida registrados en '+currentAttachments.length+' requisito(s) de revisión vigente.':'Aún no se adjuntó este recibo a un requisito vigente.'}{attachments.length>currentAttachments.length?' Existen también vínculos de revisión anterior o inactivos.':''} No significa revisión ni aprobación.</Alert>}
         {showLedgerContext&&activeSession.kind==='demo'&&linked.ledger&&<Alert severity="info">Expediente sintético conservado. No se asocia a un proyecto real desde esta sesión.</Alert>}
 
-        <Typography variant="caption" color="text.secondary">Disponibilidad exacta de archivos, no estados aprobados. El control puede contener pendientes; los planos mantienen revisión humana.</Typography>
-      </>:total>0?<><Typography variant="body2" fontWeight={600}>{n} de {total} entregables marcados como preparados (declaración personal)</Typography>
+        <Typography variant="caption" color="text.secondary">Cuenta archivos disponibles, no aprobaciones. {showLedgerContext&&!e.mapping?'Falta conservar el mapeo de cambios y láminas.':''}</Typography>
+      </>:total>0?<><Typography variant="body2">{n} de {total} entregables marcados como preparados (declaración personal)</Typography>
         <LinearProgress variant="determinate" value={100*n/total} aria-label="Preparación declarada de archivos"/>
-        <Typography variant="body2" color="text.secondary">{next?'Siguiente archivo por preparar: '+TOOLS[next].title+'.':'Los archivos están marcados como preparados. Verifica sus estados en las herramientas; la revisión profesional sigue pendiente.'}</Typography>
-        <Typography variant="caption" color="text.secondary">Las marcas existen solo mientras esta vista está abierta; no validan archivos, no se guardan en el navegador y no significan aprobación.</Typography>
+        <Typography variant="body2" color="text.secondary">{next?'Sigue con '+TOOLS[next].title.toLowerCase()+'.':'Los archivos están marcados como preparados. Verifica sus estados en las herramientas; la revisión profesional sigue pendiente.'}</Typography>
+        {n>0&&<Typography variant="caption" color="text.secondary">Las marcas se pierden al salir de esta vista; no validan archivos ni significan aprobación.</Typography>}
       </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
     </Stack></Box>
-    {selected.steps.map((id,index)=>id==='native'?<NativePartialOperatorGuide key={id} project={activeSession?.kind==='project'?{name:activeSession.name}:null} showReturnLink/>:<StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} sessionLinked={activeSession?!!linked[id]:null}/>)}
-    {!nativeMode&&<Box component="section" className="release-case-references"><Stack spacing={1}>
-      <Typography component="h2" variant="overline" className="release-case-kicker">Verificaciones complementarias</Typography>
-      <Typography variant="subtitle1" fontWeight={700}>¿El cambio proviene de un IFC?</Typography>
-      <Typography variant="body2" color="text.secondary">Si conservaste el borrador IFC, vuelve a cargar ambas fuentes y el ZIP de cierre para reproducir sus hechos y comprobar las copias emitidas, incluidos atributos DXF declarados. No sustituye la revisión profesional.</Typography>
-      <Button component={Link} to="/verificar-cierre-ifc" variant="outlined" sx={{alignSelf:'flex-start'}}>Reverificar origen IFC y copias</Button>
-      <Typography variant="subtitle1" fontWeight={700}>¿Reemitiste las láminas PDF?</Typography>
-      <Typography variant="body2" color="text.secondary">Vincula un campo de cambio a una caja explícita de una página y contrasta texto nativo con la versión aprobada. Si la evidencia gráfica es ambigua u oculta, queda revisión humana. No se valida el resto del plano.</Typography>
-      <Button component={Link} to="/verificacion-campos-pdf" variant="outlined" sx={{alignSelf:'flex-start'}}>Contrastar campos de PDF</Button>
-    </Stack></Box>}
+    {selected.steps.map((id,index)=>id==='native'?<NativePartialOperatorGuide key={id} project={activeSession?.kind==='project'?{name:activeSession.name}:null} showReturnLink/>:<StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} single={selected.steps.length===1} next={id===(activeSession?selected.required.find(x=>!linked[x]):next)||!selected.required.length} sessionLinked={activeSession?!!linked[id]:null}/>)}
+    {!nativeMode&&<Fold className="release-case-references" title="Comprobaciones adicionales" hint="Si el cambio viene de un IFC o reemitiste láminas PDF"><ul>
+      <li><Button component={Link} to="/verificar-cierre-ifc" variant="text">Reverificar origen IFC y copias</Button><Typography variant="body2" color="text.secondary">Vuelve a leer ambos IFC y el ZIP de cierre, y comprueba las copias emitidas, incluidos los atributos DXF declarados. No sustituye la revisión profesional.</Typography></li>
+      <li><Button component={Link} to="/verificacion-campos-pdf" variant="text">Contrastar campos de PDF</Button><Typography variant="body2" color="text.secondary">Compara el texto de una zona elegida de la lámina con la versión aprobada. Si la evidencia es ambigua, queda en revisión humana. No valida el resto del plano.</Typography></li>
+    </ul></Fold>}
     </Box>
     </Box>
     {!nativeMode&&<Box component="section" id="demo-sintetica" className="release-case-demo">
       <Stack spacing={1.5}>
-        <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap"><Typography component="h2" variant="h6">Ejemplo completo · local comercial</Typography><Chip size="small" label="Sintético · no producción" color="warning"/></Stack>
-        <Typography variant="body2">Un cambio de modelo de equipo sanitario exige actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. La revisión de título del PDF/DXF coincide, pero la llamada del producto en una lámina conserva el modelo antiguo. Es una demostración de por qué el contenido debe revisarse por separado.</Typography>
-        {release&&activeSession?.kind==='project'&&<Button variant="outlined" color="warning" disabled={demoBusy} onClick={startDemo}>Cambiar a sesión del ejemplo (borra sesión anterior)</Button>}
-        {firstDemo&&<Button component="a" href="#inicio-flujo">Ir al inicio del ejemplo en memoria</Button>}
-        {activeSession&&<Box sx={{border:'1px solid',borderColor:'divider',borderRadius:2,p:1.5}}>
-          <Typography fontWeight={600}>Prueba de oficina desde cero · LUMEN 12</Typography>
-          <Typography variant="body2" color="text.secondary">Ejercicio alternativo sin configuración ni vínculos preparados. Descargarlo no cambia esta sesión, no implica aprobación ni demuestra ahorro comercial.</Typography>
-          <Button component="a" href={SCRATCH_ZIP} download variant="text" sx={{px:0,textAlign:'left',textTransform:'none'}}>Descargar prueba de oficina desde cero (ZIP)</Button>
-        </Box>}
+        <Typography component="h2" variant="h6">Ejemplo completo: local comercial</Typography>
+        <Typography color="text.secondary">Cambia el modelo de un equipo sanitario y hay que actualizar un cuadro XLSX, un presupuesto CSV y una especificación DOCX. Los títulos de las láminas coinciden, pero una llamada del plano conserva el modelo antiguo: por eso el contenido se revisa aparte. Datos ficticios.</Typography>
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
+          {activeSession&&<Button component="a" href={SCRATCH_ZIP} download variant="text">Descargar prueba de oficina desde cero (ZIP)</Button>}
+          {release&&activeSession?.kind==='project'&&<Button variant="text" color="warning" disabled={demoBusy} onClick={startDemo}>Cambiar a sesión del ejemplo (borra sesión anterior)</Button>}
+        </Stack>
         <Accordion disableGutters>
           <AccordionSummary expandIcon={<span aria-hidden="true">⌄</span>}><Typography fontWeight={600}>Abrir archivos e instrucciones del ejemplo</Typography></AccordionSummary>
           <AccordionDetails><Stack spacing={2}>

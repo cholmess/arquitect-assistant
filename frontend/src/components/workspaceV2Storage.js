@@ -2,6 +2,7 @@ import {LOCAL_KEY,readLocalWorkspace,exportWorkspace,validateWorkspace,dossierAt
 import {exportGraph} from './dependencyGraphModel';
 import {exportMilestoneRegister,captureMilestone} from './contractMilestoneModel';
 import {V2_LOCAL_KEY,optInWorkspaceV2,appendWorkspaceExtension,validateWorkspaceV2,importWorkspaceVersioned,writeWorkspaceV2,exportWorkspaceV2,updateWorkspaceV2Base,MAX_V2_LOCAL_BYTES,MAX_HISTORY_PREFIXES,MAX_HISTORY_EVENT_VISITS,MAX_HISTORY_CACHE_BYTES} from './workspaceExtensionsModel';
+import {awaitCommittedV2,recordCommitV2} from './workspaceV2Head';
 export const V2_LOCK='arquitect-assistant:workspace-v2:exclusive';
 const req=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
@@ -18,12 +19,13 @@ export async function readLocalV2(storage=globalThis.localStorage){
 export async function saveLocalV2(body,expectedRaw,{storage=globalThis.localStorage,locks=globalThis.navigator?.locks,beforeWrite,deletedProject,beforeLockedWrite,signal}={}){
  const {derived}=await validateWorkspaceV2(body);
  const raw=await locked(locks,async()=>{
+  await awaitCommittedV2(storage);
   if(beforeLockedWrite){
    req(storage.getItem(V2_LOCAL_KEY)===expectedRaw,'La cartera v2 cambió; no se sobrescribe.');
    if(beforeWrite)beforeWrite();
    await beforeLockedWrite();
   }
-  return writeWorkspaceV2(body,storage,expectedRaw,{deletedProject,beforeWrite});
+  return writeWorkspaceV2(body,storage,expectedRaw,{deletedProject,beforeWrite,beforeCommit:recordCommitV2});
  },signal);
  return {raw,body,derived};
 }
@@ -36,7 +38,7 @@ export async function activateLocalV2(body,expectedV1Raw,{storage=globalThis.loc
   req(expectedV1Raw===null?(body.workspace.projects.length===0&&body.workspace.selectedId===null):equal(persisted,body.workspace),'La cartera v1 guardada no coincide con la base exacta de migración.');
  };
  const {derived}=await validateWorkspaceV2(body);
- const raw=await locked(locks,async()=>{check();return writeWorkspaceV2(body,storage,null,{beforeWrite:check});});
+ const raw=await locked(locks,async()=>{await awaitCommittedV2(storage);check();return writeWorkspaceV2(body,storage,null,{beforeWrite:check,beforeCommit:recordCommitV2});});
  return {raw,body,derived};
 }
 export async function resolveMilestoneWitnesses(register,d,anchors={}){
@@ -116,7 +118,7 @@ export async function restoreLocalV2Backup(raw,{expectedV1Raw,expectedV2Raw,conf
   req(storage.getItem(LOCAL_KEY)===expectedV1Raw&&storage.getItem(V2_LOCAL_KEY)===expectedV2Raw,'Una clave local cambió durante la restauración; no se sobrescribió.');
  };
  return locked(locks,async()=>{
-  check();
+  await awaitCommittedV2(storage);check();
   if(corrupt){
    let validV2=false;
    try{validV2=(await importWorkspaceVersioned(expectedV2Raw,{enableV2:true})).version===2;}catch{/* invalid or unverifiable by current validator */}
@@ -127,7 +129,7 @@ export async function restoreLocalV2Backup(raw,{expectedV1Raw,expectedV2Raw,conf
    // hide divergent v1 histories is rejected; use another browser profile.
    await updateWorkspaceV2Base(optInWorkspaceV2(legacy,{acknowledged:true}),selected.body.workspace);
   }
-  check();
+  check();await recordCommitV2(selected.raw);check();
   storage.setItem(V2_LOCAL_KEY,selected.raw);
   return {raw:selected.raw,body:selected.body,derived:selected.derived};
  });

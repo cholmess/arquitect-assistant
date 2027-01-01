@@ -13,6 +13,6 @@ Integrar `ProjectWorkspace.js` como puerta de entrada, por ejemplo `/proyectos`,
 
 ## Pruebas
 
-`cd frontend && CI=true npm test -- --watchAll=false --runInBand src/components/dossierModel.test.js src/components/ProjectWorkspace.test.js src/components/ReleaseCase.test.js`
+`cd frontend && CI=true npm test -- src/components/dossierModel.test.js src/components/ProjectWorkspace.test.js src/components/ReleaseCase.test.js`
 
 Los fixtures son sintéticos. El tablero no certifica cumplimiento ni capacidad profesional.
