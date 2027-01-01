@@ -44,5 +44,5 @@
 .change-plan li::before{content:counter(nota);position:absolute;left:0;top:10px;width:20px;height:20px;border-radius:50%;background:var(--new);color:#fff;font-size:12px;font-weight:600;line-height:20px;text-align:center}
 .change-plan li[data-focus]{background:linear-gradient(90deg,rgba(216,50,31,.06),transparent)}
 .change-plan li span{display:block;overflow-wrap:anywhere}.change-plan li b{font-weight:500}
-@media(max-width:600px){.change-bar>div{gap:18px}.change-bar{gap:0 18px}.cp-room .cp-area{display:none}}
+@media(max-width:600px){.change-bar>div{gap:18px}.change-bar{gap:0 18px}.cp-room .cp-area{display:none}.cp-room text{font-size:.4px}.cp-cloud text{font-size:.42px}.cp-cloud circle{r:.37px}}
 @media(prefers-reduced-motion:reduce){.cp-same,.cp-gone,.cp-new,.cp-cloud{transition:none}}
