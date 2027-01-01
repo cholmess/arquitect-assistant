@@ -5,6 +5,7 @@ import {failure,request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
+import Installations,{PROPOSE,ProposalReview,proposeOptions} from './Installations';
 import SiteForm from './SiteForm';
 import './PlanCompiler.css';
 import './DrawingSet.css';
@@ -21,16 +22,16 @@ export default function DrawingSet({model=null,onBack}){
   const [file,setFile]=useState(model?.file||null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
-  const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY);
+  const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY),[propose,setPropose]=useState(PROPOSE);
   const [cuts,setCuts]=useState({A:'',B:''}),[lot,setLot]=useState({site:null,error:''}),[models,setModels]=useState(0);
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[shown,setShown]=useState('');
   // One entry per set: the options it was drawn with, and its sheets or the reason there are none.
   const [sets,setSets]=useState({});
   const mounted=useRef(true),view=useRef(null),current=useRef({}),working=useRef(false);
   const written=fields=>Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
-  // A model traced from a floor plan has walls and openings only.
-  const wanted=model?PLAN_SETS.filter(p=>p.id==='arquitectura'):PLAN_SETS;
-  const options=()=>({scale,paper,dimensions,...occupancyOptions(occupancy),...written({project,office,...details}),
+  // A model traced from a floor plan has walls and openings only: its installations are always a proposal.
+  const wanted=model&&!propose.on?PLAN_SETS.filter(p=>p.id==='arquitectura'):PLAN_SETS;
+  const options=()=>({scale,paper,dimensions,...occupancyOptions(occupancy),...proposeOptions(propose),...written({project,office,...details}),
     sections:Object.fromEntries(Object.entries(cuts).filter(([,v])=>v.trim()!=='').map(([k,v])=>[k,Number(v.replace(',','.'))])),...(lot.site?{site:lot.site}:{})});
   const badCut=Object.entries(cuts).find(([k,v])=>{
     if(v.trim()==='')return false;
@@ -43,7 +44,7 @@ export default function DrawingSet({model=null,onBack}){
   const keep=next=>{current.current=next;setSets(next);};
   const release=()=>{Object.values(current.current).forEach(free);current.current={};};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;release();};},[]);
-  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setOccupancy(EMPTY_OCCUPANCY);setLot({site:null,error:''});setModels(n=>n+1);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
+  function choose(next,isExample=false){release();setSets({});setError('');setCuts({A:'',B:''});setOccupancy(EMPTY_OCCUPANCY);setPropose(p=>({...p,rooms:{}}));setLot({site:null,error:''});setModels(n=>n+1);setProject('');setDetails(d=>({...EMPTY,architect:d.architect}));setFile(next);setExample(isExample);setShown('');}
 
   // The engine draws one model at a time, so the sets are asked for in turn and
   // each one is shown as soon as it arrives.
@@ -62,7 +63,7 @@ export default function DrawingSet({model=null,onBack}){
         let entry;
         if(r.ok){
           const blob=await r.blob();
-          try{entry={made,pack:await openPackage(blob,set.pdf,set.table)};}catch{throw new Error('Este navegador no pudo abrir las láminas. Actualízalo y vuelve a intentar.');}
+          try{entry={made,pack:await openPackage(blob,set.pdf,set.table,set.model)};}catch{throw new Error('Este navegador no pudo abrir las láminas. Actualízalo y vuelve a intentar.');}
           if(!mounted.current){free(entry);return;}
         }else{
           const reason=await failure(r,set.fallback);
@@ -92,15 +93,16 @@ export default function DrawingSet({model=null,onBack}){
       if(!mounted.current)return;
       const model=new File([data],'casa-especialidades.ifc');
       choose(model,true);setScale('auto');setPaper('auto');
-      await draw(model,{scale:'auto',paper:'auto',dimensions,...written({office,architect:details.architect}),sections:{}});
+      await draw(model,{scale:'auto',paper:'auto',dimensions,...proposeOptions({...propose,rooms:{}}),...written({office,architect:details.architect}),sections:{}});
     }catch(e){if(mounted.current)setError(e.message);}finally{if(mounted.current)setBusy('');}
   }
   const started=useRef(false);
   useEffect(()=>{if(wantsExample&&!started.current){started.current=true;drawExample();}},[wantsExample]);
   useEffect(()=>{if(model&&!started.current){started.current=true;draw(model.file);}},[model]);
 
-  const manifest=sets.arquitectura?.pack?.manifest,specialties=sets.especialidades?.pack?.manifest;
-  const groups=sheetGroups(sets),sheets=groups.flatMap(g=>g.sheets),at=Math.max(0,sheets.findIndex(s=>s.key===shown)),sheet=sheets[at];
+  const visible=Object.fromEntries(wanted.map(p=>[p.id,sets[p.id]]));
+  const manifest=visible.arquitectura?.pack?.manifest,specialties=visible.especialidades?.pack?.manifest,proposal=specialties?.proposal;
+  const groups=sheetGroups(visible),sheets=groups.flatMap(g=>g.sheets),at=Math.max(0,sheets.findIndex(s=>s.key===shown)),sheet=sheets[at];
   const old=!!sheet&&pending.some(p=>p.id===sheet.set);
   const step=n=>setShown(sheets[at+n].key);
   const missing=manifest?[...manifest.skipped_levels.filter(l=>!model||l.level!=='Cubierta').map(l=>`una planta del nivel «${l.level}» (${l.reason})`),
@@ -124,10 +126,10 @@ export default function DrawingSet({model=null,onBack}){
         </>}
       </div>
       {busy&&<LinearProgress/>}{error&&<Alert severity="error">{error}</Alert>}
-      {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{!/sólo trae arquitectura/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
+      {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{/ocupado|tarda demasiado/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
     </div>;
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, desde el plano que revisaste. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.':'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además las especialidades que el modelo ya traiga. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography></Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, desde el plano que revisaste, y una propuesta de instalaciones. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.':'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además la estructura y las instalaciones que ya traiga. En una vivienda, las instalaciones que falten se proponen. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography></Box>
     <div className="compiler set-layout">
       <div className="compiler-form">
         {model?<section><h2>Modelo</h2><Stack spacing={2}>
@@ -164,6 +166,8 @@ export default function DrawingSet({model=null,onBack}){
 
         {manifest&&<OccupancyLoad load={manifest.occupancy} areas={manifest.areas} value={occupancy} onChange={setOccupancy} disabled={!!busy} stale={pending.some(p=>p.id==='arquitectura')}/>}
 
+        {file&&<Installations value={propose} onChange={setPropose} floors={manifest?.areas.floors} proposal={proposal} refused={propose.on&&!!visible.especialidades?.reason} disabled={!!busy}/>}
+
         {manifest?.site_context&&<SiteForm key={models} context={manifest.site_context} example={example} busy={!!busy} onChange={setLot}/>}
 
         {!sheet&&action}
@@ -183,10 +187,12 @@ export default function DrawingSet({model=null,onBack}){
       {sheet&&<div className="set-review">
         <section><h2>Láminas</h2><div className="set-groups">{groups.map(g=><div key={g.title} role="group" aria-label={g.title}><h3>{g.title}</h3>
           <div>{g.sheets.map(s=><button type="button" key={s.key} aria-pressed={s===sheet} onClick={()=>{setShown(s.key);reveal();}}><b>{s.code}</b> <span>{s.title}</span></button>)}</div></div>)}</div></section>
+        {!stale&&<ProposalReview proposal={proposal} model={sets.especialidades?.pack?.model}/>}
         <section><h2>Cantidades y omisiones</h2><Stack spacing={1.5}>
           {manifest&&<Typography className="set-areas">{manifest.areas.gross_m2===null?<span>La superficie edificada no se pudo calcular: {unknown}</span>:<span>Superficie edificada: <strong>{metres(manifest.areas.gross_m2)} m²</strong></span>}{!stale&&<a href={sets.arquitectura.pack.table} download="superficies.csv">Descargar cuadro en CSV</a>}</Typography>}
           {specialties&&!stale&&<Typography className="set-areas"><span>Largos, unidades y volúmenes de las especialidades</span><a href={sets.especialidades.pack.table} download="cubicacion.csv">Descargar cantidades en CSV</a></Typography>}
           {!!specialties?.unclassified_elements&&<Alert severity="warning">{specialties.unclassified_elements===1?'Un elemento no dice':`${specialties.unclassified_elements} elementos no dicen`} a qué sistema pertenece{specialties.unclassified_elements===1?'':'n'}. Están en «Otras instalaciones», sin clasificar. Asígnales un sistema en tu programa y vuelve a exportar.</Alert>}
+          {!!proposal?.reason&&!/ya trae todas/.test(proposal.reason)&&<Typography variant="body2">No se propusieron instalaciones. {proposal.reason}</Typography>}
           {!!specialties?.absent_specialties.length&&<Typography variant="body2" color="text.secondary">El modelo no trae {list(specialties.absent_specialties.map(s=>s.toLowerCase()))}.</Typography>}
           {!!assumed.length&&<Box><Typography variant="body2"><strong>Supuestos sin confirmar, escritos en las láminas:</strong></Typography><ul className="set-assumed">{assumed.map(s=><li key={s.text}>{s.text}</li>)}</ul></Box>}
           {!!missing.length&&<Typography variant="body2" color="text.secondary">Quedó fuera de arquitectura: {missing.join('; ')}.</Typography>}
@@ -197,6 +203,6 @@ export default function DrawingSet({model=null,onBack}){
 
     <section className="compiler-scope"><Typography component="h2" variant="h6">Qué revisar antes de usar estos planos</Typography>
       <Typography color="text.secondary">Es un borrador para revisión profesional. Dibuja y mide lo que está en el modelo. El emplazamiento usa los deslindes, niveles y exigencias que tú declaras y la tabla del artículo 2.6.3 de la OGUC para edificación aislada: revísalos con el certificado de informaciones previas, porque el plan regulador puede exigir más. La superficie edificada llega a la cara exterior de los muros y descuenta los vacíos; lo cubierto y abierto se informa aparte, sin sumarlo. Las elevaciones llevan el nombre de su orientación sólo si el modelo declara el norte.</Typography>
-      <Typography color="text.secondary" sx={{mt:1.5}}>En estructura e instalaciones dibuja y mide lo que alguien ya modeló. No calcula la estructura, no diseña circuitos ni redes, y no agrega nada que falte. Tampoco hace memorias, cuadros de cargas ni diagramas unilineales. Cada especialidad la proyecta y la firma un profesional o instalador autorizado.</Typography></section>
+      <Typography color="text.secondary" sx={{mt:1.5}}>La estructura se dibuja sólo si alguien ya la modeló: no la propone ni la calcula. Las láminas que dicen «propuesta» son un primer trazado hecho con los mínimos que las normas chilenas fijan en números, como enchufes por perímetro, circuitos, gastos y pendientes. No incluyen memorias, demanda, presión ni potencia de gas, y no sirven para declarar ni construir. Cada especialidad la proyecta y la firma un profesional o instalador autorizado.</Typography></section>
   </Stack>;
 }

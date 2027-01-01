@@ -2,7 +2,8 @@
 
 The worker measures the modelled elements; this module draws them over a quiet
 architectural background, explains every symbol on the sheet and adds up what is
-drawn. It never routes, sizes or completes an installation.
+drawn. It only routes or completes an installation when asked for a proposal, which
+comes from installation_proposal and is marked as such on every sheet.
 """
 import csv
 import io
@@ -14,8 +15,9 @@ import fitz
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
+from app.core import installation_circuits, installation_proposal
 from app.core.cad_revision import sha
-from app.core.drawing_set import (DETAILS, GREY, INK, LAYERS as BASE, MAX_FILE, PAPERS, Drawing, latin, pack, room_labels, slug, text_width,
+from app.core.drawing_set import (ALERT, DETAILS, GREY, INK, LAYERS as BASE, MAX_FILE, PAPERS, Drawing, latin, pack, room_labels, slug, text_width,
                                   validate_options, write_dxf, write_pdf)
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 
@@ -57,6 +59,7 @@ LAYERS = {
     'X-MURO': (.13, PALE, 254, None), 'X-LINEA': (.09, SOFT, 9, None), 'X-TEXTO': (.13, GREY, 8, None),
     'E-MURO': (.35, INK, 7, None), 'E-PILAR': (.35, INK, 7, None), 'E-VIGA': (.3, INK, 7, DASH), 'E-FUNDACION': (.3, INK, 7, None), 'E-ELEMENTO': (.25, INK, 7, None),
     'E-LOSA': (.13, GREY, 8, None), 'E-EJE': (.13, GREY, 8, (8, 1.5, 1, 1.5)),
+    'A-SUPUESTO': BASE['A-SUPUESTO'], 'EL-ENCHUFES': (.35, SERVICES['electricidad'][2], 30, DASH),
     **{layer: (.5, color, index, dash) for _, layer, color, index, dash in SERVICES.values()},
     **{layer + '-EQUIPO': (.25, color, index, None) for _, layer, color, index, _ in SERVICES.values()},
 }
@@ -74,6 +77,9 @@ FITTINGS = ('IfcPipeFitting', 'IfcDuctFitting', 'IfcCableFitting', 'IfcCableCarr
 STRUCTURE = {'muro': 'Muro estructural', 'pilar': 'Pilar', 'viga': 'Viga', 'elemento': 'Elemento estructural', 'losa': 'Losa', 'fundacion': 'Fundación', 'pilote': 'Pilote'}
 NOTE = {True: 'Dibuja sólo la estructura que trae el modelo. No es un cálculo estructural: lo hace y lo firma un profesional competente.',
         False: 'Dibuja sólo lo que trae el modelo. No es un proyecto de la instalación: lo hace y lo firma quien esté autorizado para esta especialidad.'}
+PROPOSED = {'agua_potable': 'agua potable', 'alcantarillado': 'alcantarillado', 'gas': 'gas', 'electricidad': 'electricidad', 'climatizacion': 'climatización'}
+WARNING = 'PROPUESTA AUTOMÁTICA PARA REVISAR. No es un proyecto de la instalación: lo corrige, calcula y firma el especialista autorizado.'
+BOARD = 'cuadros'  # where the load table and the single-line diagram go among the plans
 LEGEND = 92  # paper mm
 MAX_ROWS = 24
 
@@ -122,6 +128,8 @@ def size_label(item):
 
 
 def noun(item):
+    if item.get('text'):
+        return item['text']
     if item['role']:
         if item['role'] == 'losa' and item['level'] == -1:
             return 'Radier o losa de piso'
@@ -147,8 +155,8 @@ def quantity_rows(items):
             continue
         service = item['services'][0] if item['services'] else ''
         if is_run(item):
-            family = {'IfcDuctSegment': 'Ducto', 'IfcCableSegment': 'Cable', 'IfcCableCarrierSegment': 'Canalización'}.get(item['class'], SERVICES[service][0])
-            text = f"{family} {section(item) or 'sin diámetro'}"
+            family = item.get('family') or {'IfcDuctSegment': 'Ducto', 'IfcCableSegment': 'Cable', 'IfcCableCarrierSegment': 'Canalización'}.get(item['class'], SERVICES[service][0])
+            text = f"{family} {section(item) or 'sin diámetro'}" if not item.get('proposed') or item['nominal'] else f'{family}, Ø por calcular'
         elif item['role'] == 'losa':
             text = noun(item) + (f" e={cm(item['thickness'])}" if item['thickness'] else '')
         elif item['role']:
@@ -288,9 +296,11 @@ def draw_installation(sheet, items, services):
     runs, omitted = [], []
     for item in items:
         service = next(s for s in item['services'] if s in services)
-        layer = SERVICES[service][1]
+        layer = item.get('layer') or SERVICES[service][1]
         axis = item.get('axis')
         if is_run(item):
+            if item.get('quiet'):  # a drop to a device: measured, not drawn
+                continue
             if not axis:
                 add_shape(sheet, layer, item)
                 continue
@@ -298,13 +308,14 @@ def draw_installation(sheet, items, services):
                 add_shape(sheet, layer + '-EQUIPO', item)
             if axis['vertical']:
                 if axis['length'] >= .4:
-                    sheet.symbol('vertical', layer + '-EQUIPO', axis['a'])
+                    sheet.symbol('vertical', SERVICES[service][1] + '-EQUIPO', axis['a'])
                     sheet.used.append(Point(axis['a'][:2]).buffer(1.4 * k))
-                    runs.append((item, layer, axis))
+                    runs.append((item, SERVICES[service][1], axis))
                 continue
             d.path(layer, [axis['a'][:2], axis['b'][:2]])
             sheet.used.append(LineString([axis['a'][:2], axis['b'][:2]]).buffer(.3 * k))
-            runs.append((item, layer, axis))
+            if not item.get('mute'):
+                runs.append((item, layer, axis))
         elif item['class'] in FITTINGS:
             for a, b in item['joints']:
                 if math.dist(a, b) > .001:
@@ -320,19 +331,23 @@ def draw_installation(sheet, items, services):
                 if name == 'enchufe' and item['predefined'] not in (None, 'POWEROUTLET'):
                     name = 'toma'
             if name:
-                sheet.symbol(name, layer, at, out or (0, 1))
+                sheet.symbol(name, layer, at, out or item.get('turn') or (0, 1))
                 centre = (at[0] + (out or (0, 0))[0] * 1.5 * k, at[1] + (out or (0, 0))[1] * 1.5 * k)
                 sheet.used.append(Point(centre).buffer(2.2 * k))
                 if item['circuit']:
                     x, y = centre
-                    any(sheet.label(item['circuit'], [p], 1.6, layer, align) for p, align in (
+                    inward = ()
+                    if item.get('proposed') and out:  # into the room, clear of the run along the wall
+                        side = 'left' if out[0] > .5 else 'right' if out[0] < -.5 else 'center'
+                        inward = (((x + out[0] * 2.8 * k, y + (-.8 if side != 'center' else 3.2 if out[1] > 0 else -4.8) * k), side),)
+                    any(sheet.label(item.get('mark') or item['circuit'], [p], 1.6, layer, align) for p, align in (*inward,
                         ((x + 2.8 * k, y - .8 * k), 'left'), ((x - 2.8 * k, y - .8 * k), 'right'), ((x, y + 2.8 * k), 'center'), ((x, y - 4.2 * k), 'center')))
             else:
                 add_shape(sheet, layer, item)
                 outline = unary_union([Polygon(r[0]) for r in item['shape']]) if item['shape'] else Point(at).buffer(.05)
                 sheet.used.append(outline.envelope)
                 x0, y0, x1, y1 = outline.bounds
-                text = (item['name'] or noun(item))[:28]
+                text = item.get('label') or (item['name'] or noun(item))[:28]
                 if not (sheet.label(text, [(x1 + 1 * k, (y0 + y1) / 2 - .9 * k), (x1 + 1 * k, y1), (x1 + 1 * k, y0 - 2 * k)], 1.8, layer, 'left')
                         or sheet.label(text, [((x0 + x1) / 2, y1 + 1 * k), ((x0 + x1) / 2, y0 - 2.8 * k)], 1.8, layer)):
                     omitted.append({'guid': item['guid'], 'reason': 'el nombre no cabe'})
@@ -353,7 +368,7 @@ def draw_installation(sheet, items, services):
         places = [((a[0] + 2 * k, a[1] - .9 * k), 'left'), ((a[0] - 2 * k, a[1] - .9 * k), 'right'), ((a[0], a[1] + 2 * k), 'center'), ((a[0], a[1] - 3.8 * k), 'center')] if axis['vertical'] else along_labels(a, b, k, axis['width'] if item['shape'] and axis['width'] > 1.5 * k else 0)
         if any(sheet.label(text, [point], 1.8, layer + '-EQUIPO', align) for point, align in places):
             told.append((text, middle))
-        else:
+        elif not (item.get('proposed') and axis['length'] < 20 * k):  # the legend already gives the size of a short proposed run
             omitted.append({'guid': item['guid'], 'reason': 'el diámetro no cabe'})
     return omitted
 
@@ -433,7 +448,7 @@ def wrapped(value, size, width):
     return lines + [current]
 
 
-def legend(sheet, items, index, structure, contour, vertical, at_top, left):
+def legend(sheet, model, items, index, structure, contour, vertical, at_top, left, proposed=None):
     """Every symbol on the plan with its meaning and what adds up on this level."""
     d, k = sheet.d, sheet.k
     x, y, right = left, at_top, left + LEGEND * k
@@ -451,7 +466,7 @@ def legend(sheet, items, index, structure, contour, vertical, at_top, left):
             shape = [(c[0] - w * k, middle - 1.2 * k), (c[0] + w * k, middle - 1.2 * k), (c[0] + w * k, middle + 1.2 * k), (c[0] - w * k, middle + 1.2 * k)]
             d.fill(layer, [shape]) if item.get('cuts') else d.path(layer, shape, True)
         elif is_run(item):
-            d.path(SERVICES[service][1], [(c[0] - 6 * k, middle), (c[0] + 6 * k, middle)])
+            d.path(item.get('layer') or SERVICES[service][1], [(c[0] - 6 * k, middle), (c[0] + 6 * k, middle)])
         else:
             layer = SERVICES[service][1] + '-EQUIPO'
             name = SYMBOLS.get(item['class'])
@@ -460,6 +475,8 @@ def legend(sheet, items, index, structure, contour, vertical, at_top, left):
                 sheet.symbol(name, layer, (c[0], c[1] - (1.5 * k if name in ('enchufe', 'toma', 'interruptor') else .9 * k if name == 'tablero' else 0)))
             else:
                 d.path(layer, [(c[0] - 3 * k, middle - 1.4 * k), (c[0] + 3 * k, middle - 1.4 * k), (c[0] + 3 * k, middle + 1.4 * k), (c[0] - 3 * k, middle + 1.4 * k)], True)
+                if len(item.get('label') or '') in (2, 4):
+                    d.text(item['label'], (c[0], middle - .7 * k), 1.4, 'center', layer)
         quantity = counted.get((service, row['text'], row['material']), 'en otro nivel')
         text = row['text'] + (', ' + row['material'] if row['material'] and structure is False else '')
         room = LEGEND - 17 - text_width(quantity, 2.2) - 3
@@ -491,9 +508,15 @@ def legend(sheet, items, index, structure, contour, vertical, at_top, left):
     if not structure and any(i['services'] == ['sin_clasificar'] for i in items):
         extra.append('El modelo no dice a qué sistema pertenecen estos elementos.')
     y -= 5 * k
-    for text in [*extra, NOTE[structure]]:
+    notes = [(text, 'A-NIVEL') for text in extra]
+    if proposed is not None:
+        assumed = ' '.join(s['text'] for s in (model.get('statements') or {}).get('statements', ()) if not s['confirmed'])
+        notes = [(WARNING, 'A-SUPUESTO')] + ([(latin(f'SUPUESTO, SIN CONFIRMAR: {assumed}'), 'A-SUPUESTO')] if assumed else []) + notes + [(text, 'A-NIVEL') for text in proposed]
+    else:
+        notes.append((NOTE[structure], 'A-NIVEL'))
+    for text, layer in notes:
         for line in wrapped(text, 1.8, LEGEND):
-            d.text(line, (x, y), 1.8, 'left', 'A-NIVEL')
+            d.text(line, (x, y), 1.8, 'left', layer)
             y -= 3 * k
         y -= 1.2 * k
 
@@ -527,6 +550,8 @@ def plans(model):
                 items = [i for i in model['items'] if index in i['levels'] and set(services) & set(i['services'])]
                 if items:
                     out.append((family, index, f"{name}, {model['levels'][index]['name']}", services, items))
+        if family == 'electricidad' and (model.get('proposal') or {}).get('board'):
+            out.append((family, BOARD, 'Cuadro de cargas y diagrama unilineal', services, []))
     return out
 
 
@@ -537,6 +562,11 @@ def within(items, services):
 
 def draw(model, plan, scale):
     family, index, title, services, items = plan
+    proposal = model.get('proposal') or {}
+    proposed = family in proposal.get('families', ())
+    if index == BOARD:
+        return [fill(Drawing(name, family, note='sin escala'), scale / 1000, proposal['board']) for name, fill in (('Cuadro de cargas', installation_circuits.schedule), ('Diagrama unilineal', installation_circuits.single_line))], []
+    title += ', propuesta' if proposed else ''
     level = model['levels'][max(index, 0)]
     sheet = Sheet(title, scale, family)
     k = sheet.k
@@ -558,8 +588,8 @@ def draw(model, plan, scale):
     x0, y0, x1, y1 = sheet.d.bounds(scale)
     left = x1 + 14 * k
     north(sheet, model, (left + (LEGEND - 7) * k, y1 + 2 * k))
-    vertical = any(is_run(i) and i.get('axis') and i['axis']['vertical'] and i['axis']['length'] >= .4 for i in items)
-    legend(sheet, within(items, services), index, services is None, level['contour'], vertical, y1 - 12 * k if model['true_north'] else y1, left)
+    vertical = any(is_run(i) and not i.get('quiet') and i.get('axis') and i['axis']['vertical'] and i['axis']['length'] >= .4 for i in items)
+    legend(sheet, model, within(items, services), index, services is None, level['contour'], vertical, y1 - 12 * k if model['true_north'] else y1, left, proposal['criteria'][family] if proposed else None)
     return sheet.d, omitted + rooms
 
 
@@ -574,7 +604,7 @@ def layout(model, options):
         papers = PAPERS if options['paper'] == 'auto' else (options['paper'],)
         groups = {}
         for plan, d, _ in drawn:
-            groups.setdefault((plan[0], plan[1]), []).append(d)
+            groups.setdefault((plan[0], plan[1]), []).extend(d if isinstance(d, list) else [d])
         for paper in papers:
             if options['paper'] == 'auto' and options['scale'] == 'auto' and paper == 'A0' and scale != scales[-1]:
                 continue
@@ -586,11 +616,11 @@ def layout(model, options):
     raise ValueError(f"El edificio no cabe a escala 1:{options['scale']} en {'A0' if options['paper'] == 'auto' else options['paper']}. Elige otra escala o formato.")
 
 
-def extract(blob, options):
+def extract(blob, options, propose=False):
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('El IFC está vacío o supera 16 MB.')
     try:
-        model = run_json_worker('specialty_set', json.dumps({'cut_height_m': options['cut_height_m']}).encode() + b'\n' + blob)
+        model = run_json_worker('specialty_set', json.dumps({'cut_height_m': options['cut_height_m'], 'propose': propose}).encode() + b'\n' + blob)
     except IFCWorkerError as exc:
         raise ValueError('El modelo tarda demasiado o supera la memoria disponible. Expórtalo con menos detalle.') from exc
     if 'error' in model:
@@ -612,6 +642,8 @@ def quantities(model):
     seen, rows = set(), [['Especialidad', 'Nivel', 'Elemento', 'Material', 'Unidades', 'Largo (m)', 'Volumen (m3)', 'Sin medir']]
     names = {f[0]: f[2] for f in FAMILIES}
     for family, index, _, services, items in plans(model):
+        if index == BOARD:
+            continue
         fresh = [i for i in within(items, services) if i['level'] == index and i['guid'] not in seen]
         seen |= {i['guid'] for i in fresh}
         for r in quantity_rows(fresh):
@@ -628,15 +660,54 @@ def register(model):
     return table(rows)
 
 
+def complete(model, choices, seed):
+    """Add a proposal for each installation the model does not bring; say why when there is none."""
+    brought = {s for i in model['items'] for s in i['services']}
+    wanted = [f for f, services in installation_proposal.FAMILY.items() if not brought & set(services)]
+    if not wanted:
+        model['proposal'] = {'families': [], 'reason': 'El modelo ya trae todas las instalaciones.'}
+        return
+    try:
+        items, report = installation_proposal.propose(model, choices, seed, wanted)
+    except installation_proposal.NotProposed as exc:
+        if not plans(model):
+            raise ValueError(str(exc)) from exc
+        model['proposal'] = {'families': [], 'reason': str(exc)}
+        return
+    model['items'] += items
+    model['proposal'] = report
+
+
+def proposed_ifc(model, project):
+    """The proposal alone, as the installations model that goes with this architecture."""
+    keys = ('guid', 'class', 'predefined', 'name', 'services', 'circuit', 'material', 'nominal', 'low', 'high', 'level', 'axis', 'shape')
+    items = [{k: i.get(k) for k in keys} for i in model['items'] if i.get('proposed') and not i.get('given')]
+    data = {'project': project, 'true_north': model['true_north'], 'angle_deg': model['angle_deg'], 'levels': [{k: v[k] for k in ('name', 'z')} for v in model['levels']], 'items': items}
+    try:
+        result = run_json_worker('installation_ifc', json.dumps(data).encode())
+    except IFCWorkerError as exc:
+        raise ValueError('No se pudo escribir el IFC de las instalaciones propuestas.') from exc
+    if 'error' in result:
+        raise ValueError(result['error'])
+    return result['ifc'].encode()
+
+
 def compile_specialties(name, blob, raw_options):
     if isinstance(raw_options, dict) and {'sections', 'dimensions', 'occupancy', 'site'} & set(raw_options):
         raise ValueError('Opciones del juego no válidas.')
+    choices = None
+    if isinstance(raw_options, dict) and 'propose' in raw_options:
+        choices = installation_proposal.validate(raw_options['propose'])
+        raw_options = {k: v for k, v in raw_options.items() if k != 'propose'}
     options = validate_options(raw_options)
-    model = extract(blob, options)
+    model = extract(blob, options, choices is not None)
+    if choices is not None:
+        complete(model, choices, sha(blob))
     scale, paper, packed, omitted = layout(model, options)
     project, office = options['project'] or latin(model['project']), options['office']
     details = {key: options[key] for key in DETAILS}
     meta = {f[0]: f for f in FAMILIES}
+    proposal = model.get('proposal') or {'families': []}
     files, records, count = {}, [], {}
     with fitz.open() as whole:
         for (family, index), sheets in packed:
@@ -645,13 +716,15 @@ def compile_specialties(name, blob, raw_options):
                 count[family] = count.get(family, 0) + 1
                 sheet['code'] = f'{prefix}-{count[family]:02}'
                 titles = [i['drawing'].title for r in sheet['rows'] for i in r]
-                sheet['title'] = titles[0] if len(titles) == 1 else latin(f"{family_title}, {model['levels'][index]['name']}")
+                sheet['title'] = titles[0] if len(titles) == 1 else 'Cuadro de cargas y diagrama unilineal, propuesta' if index == BOARD else latin(f"{family_title}, {model['levels'][index]['name']}{', propuesta' if family in proposal['families'] else ''}")
+                if index == BOARD:
+                    sheet['notes'] = [(WARNING, ALERT)]
                 base = f"{sheet['code']}-{slug(sheet['title'])}"
                 write_pdf(whole, sheet, project, office, scale, paper, layers=LAYERS, details=details)
                 files[f'pdf/{base}.pdf'] = None
                 files[f'dxf/{base}.dxf'] = write_dxf(sheet, project, office, scale, paper, layers=LAYERS, details=details)
                 files[f'vista-previa/{base}.svg'] = whole[-1].get_svg_image(text_as_path=True).encode()
-                records.append({'code': sheet['code'], 'title': sheet['title'], 'specialty': family, 'specialty_title': family_title, 'drawings': titles,
+                records.append({'code': sheet['code'], 'title': sheet['title'], 'specialty': family, 'specialty_title': family_title, 'proposed': family in proposal['families'], 'drawings': titles,
                                 'pdf': f'pdf/{base}.pdf', 'dxf': f'dxf/{base}.dxf', 'preview': f'vista-previa/{base}.svg', 'model_offsets_m': [i['model_offset_m'] for r in sheet['rows'] for i in r]})
         whole.set_metadata({'title': f'{project}, especialidades', 'creator': 'Edivetra'})
         for n, record in enumerate(records):
@@ -659,6 +732,8 @@ def compile_specialties(name, blob, raw_options):
                 one.insert_pdf(whole, from_page=n, to_page=n)
                 files[record['pdf']] = one.tobytes(garbage=3, deflate=True)
         files['especialidades.pdf'] = whole.tobytes(garbage=3, deflate=True)
+    if proposal['families']:
+        files['instalaciones-propuestas.ifc'] = proposed_ifc(model, project)
     files['cubicacion.csv'], files['elementos.csv'] = quantities(model), register(model)
     present = {r['specialty'] for r in records}
     manifest = {
@@ -669,11 +744,13 @@ def compile_specialties(name, blob, raw_options):
         'unclassified_elements': sum(i['services'] == ['sin_clasificar'] for i in model['items']),
         'counts': {'elements': model['elements'], 'drawn': len(model['items']), 'triangles': model['triangles']},
         'omitted_elements': model['omitted'], 'omitted_labels': omitted,
+        'proposal': proposal,
         'files': {k: sha(v) for k, v in files.items()},
         'limitations': [
-            'Dibuja los elementos que el modelo trae. No diseña, dimensiona ni completa ninguna instalación ni estructura.',
+            *(['Las especialidades marcadas como propuesta se trazaron automáticamente desde la arquitectura. Son un punto de partida: las corrige, calcula y firma el especialista autorizado.'] if proposal['families'] else []),
+            f"Dibuja los elementos que el modelo trae. No diseña, dimensiona ni completa ninguna {'otra ' if proposal['families'] else ''}instalación ni estructura.",
             'La especialidad sale del sistema declarado, de una propiedad del elemento o de una clase IFC sin ambigüedad; elementos.csv dice cuál se usó. Lo demás queda sin clasificar.',
-            'No incluye memorias de cálculo, cuadros de cargas, diagramas unilineales, isométricos ni armaduras.',
+            'No incluye memorias de cálculo, isométricos ni armaduras' + ('.' if proposal.get('board') else ', cuadros de cargas ni diagramas unilineales.'),
             'La estructura muestra las vigas y losas que quedan sobre el corte de cada nivel; los muros se incluyen sólo si el modelo los marca como estructurales.',
             'Largos medidos sobre el eje, sin piezas de unión. Volúmenes geométricos, sin descontar encuentros.',
             'Borrador para revisión profesional. No acredita cumplimiento normativo.'],
