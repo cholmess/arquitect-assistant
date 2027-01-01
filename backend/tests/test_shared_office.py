@@ -210,6 +210,42 @@ def test_proposals_are_checked_before_they_are_kept(team, house):
     team['socio'].ask('POST', f'/proposals/{other}/reject', json={'note': 'Falta el cálculo'})
 
 
+def test_who_asked_and_what_it_costs_stay_with_the_change(team, house):
+    ana, sofia = team['Ana'], team['socio']
+    send = lambda text, status=200, **more: ana.ask('POST', f'/models/{house}', status, files={'file': ('m.ifc', text)}, data={'base': '1', 'title': 'Muro', 'reason': 'Más luz', **more})
+    send(edited(raise_wall(0, 2.4)), 422, cost='muchos')
+    send(edited(raise_wall(0, 2.4)), 422, delay='9999')
+    proposal = send(edited(raise_wall(0, 2.4)), asked_by='Mandante', cost='1240000', delay='5')['id']
+    assert sofia.ask('GET', '/state')['projects'][0]['approved'] == {'changes': 0, 'priced': 0, 'cost': 0, 'delay': 0}
+    sofia.approve(proposal, 1)
+    version = sofia.ask('GET', f'/projects/{house}')['versions'][0]
+    assert (version['asked_by'], version['cost'], version['delay'], version['reason']) == ('Mandante', 1240000, 5, 'Más luz')
+    assert sofia.ask('GET', '/state')['projects'][0]['approved'] == {'changes': 1, 'priced': 1, 'cost': 1240000, 'delay': 5}
+    assert 'Lo pidió: Mandante. Costo declarado: $1.240.000. Plazo: +5 días.' in sofia.ask('GET', '/history')['events'][0]['text']
+
+
+def test_the_change_is_drawn_for_whoever_may_see_the_project(client, team, house):
+    proposal = team['Ana'].propose(house, edited(raise_wall(0, 2.4)), 1)['id']
+    drawn = team['Gerardo'].ask('GET', f'/proposals/{proposal}/plan')
+    assert [l['name'] for l in drawn['levels']] and any(l['marks'] for l in drawn['levels'])
+    team['socio'].approve(proposal, 1)
+    assert team['Gerardo'].ask('GET', f'/projects/{house}/plan?before=1&after=2') == drawn
+    team['socio'].ask('GET', f'/projects/{house}/plan?before=1&after=9', 404)
+    other = client.post('/api/v1/shared-office/offices', json={'name': 'Otra', 'person': 'Zoe', 'role': 'socio'}).json()['key']
+    Person(client, other).ask('GET', f'/proposals/{proposal}/plan', 404)
+
+
+def test_an_office_from_before_these_fields_still_opens(tmp_path):
+    folder = tmp_path / 'vieja'
+    core.Office(folder)
+    with sqlite3.connect(folder / 'oficina.sqlite') as db:
+        for column in ('asked_by', 'cost', 'delay'):
+            db.execute(f'ALTER TABLE proposals DROP COLUMN {column}')
+    core.Office(folder)
+    with sqlite3.connect(folder / 'oficina.sqlite') as db:
+        assert {'asked_by', 'cost', 'delay'} <= {c[1] for c in db.execute('PRAGMA table_info(proposals)')}
+
+
 def test_report_and_csv(team, house):
     team['Ana'].propose(house, edited(rename('IfcWall', 0, 'x')), 1, '=1+1 muro')
     manager = team['Gerardo']

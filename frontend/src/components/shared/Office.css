@@ -75,6 +75,13 @@ section>.office-actions{margin-top:18px}
 .office-found{display:grid;gap:8px;border-top:1px solid var(--studio-ink);padding:16px 0 24px}
 .office-link{border:1px solid var(--studio-ink);padding:18px 20px;display:grid;gap:10px;max-width:720px}
 .office-link input{font:inherit;font-size:14px;width:100%;min-height:44px;border:1px solid var(--studio-line);border-radius:3px;padding:0 10px;background:var(--studio-canvas)}
+.office-declared{display:flex;flex-wrap:wrap;gap:2px 22px;font-variant-numeric:tabular-nums}.office-declared span+span{font-weight:500}
+.office-declare{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 130px;gap:0 14px;width:100%}.office-declare p{grid-column:1/-1;font-size:13px}
+.office-sum{display:flex;flex-wrap:wrap;gap:16px 56px;margin:0 0 22px;padding:14px 0 16px;border-top:1px solid var(--studio-ink);border-bottom:1px solid var(--studio-line)}
+.office-sum dt{font-size:14px;color:var(--studio-muted)}.office-sum dd{margin:4px 0 0;font-size:28px;line-height:1.1;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.office-plan-wait{display:grid;gap:10px;align-content:center;min-height:180px;background:var(--studio-canvas);padding:0 24px}
+.office-row .change-plan{margin:14px 0 8px}
+@media(max-width:600px){.office-declare{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.office-declare>:first-child{grid-column:1/-1;margin-bottom:16px}.office-sum{gap:14px 32px}.office-sum dd{font-size:23px}}
 @media(max-width:900px){.office-report dl{grid-template-columns:repeat(2,minmax(0,1fr))}.office-report dl>div:nth-child(3){border-left:0;padding-left:0}.office-report dl>div:nth-child(n+3){border-top:1px solid var(--studio-line)}}
 @media(max-width:700px){
  .office{gap:40px}

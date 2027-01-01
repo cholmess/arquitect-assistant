@@ -10,6 +10,7 @@ import {plusEnabled} from './components/plusProjectDraft';
 import './App.css';
 
 // Each screen loads when it is opened, so the first one does not wait for the rest.
+const Recorrido=lazy(()=>import('./components/story/Recorrido'));
 const Coordination=lazy(()=>import('./components/Coordination'));
 const EditionComparison=lazy(()=>import('./components/EditionComparison'));
 const CadRevision=lazy(()=>import('./components/CadRevision'));
@@ -115,7 +116,8 @@ class ScreenBoundary extends Component {
 }
 function Screens({children}) {
   const {pathname}=useLocation();
-  return <ScreenBoundary path={pathname}><Suspense fallback={<LinearProgress className="screen-loading" aria-label="Abriendo la pantalla"/>}>{children}</Suspense></ScreenBoundary>;
+  // Keyed by screen: leaving one ends it at once, also while the next is still loading.
+  return <ScreenBoundary path={pathname}><Suspense key={pathname.split('/')[1]} fallback={<LinearProgress className="screen-loading" aria-label="Abriendo la pantalla"/>}>{children}</Suspense></ScreenBoundary>;
 }
 
 function App() {
@@ -131,6 +133,7 @@ function App() {
           <Container maxWidth={false} disableGutters component="main" className="studio-main" id="studio-main">
             <Screens><Routes>
               <Route path="/" element={<StudioHome />} />
+              <Route path="/recorrido" element={<Recorrido />} />
               <Route path="/herramientas" element={<ToolsIndex />} />
               <Route path="/proyectos" element={<ProjectWorkspace ProjectReporting={ProjectReporting} PortfolioReporting={PortfolioReporting} />} />
               {plusEnabled()&&<Route path="/plus" element={<PlusFeasibility/>}/>}

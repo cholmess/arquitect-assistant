@@ -1,0 +1,48 @@
+/* Yellow is taken down and red is built: the colours an office already uses on paper. */
+.change-plan{--gone:#f2c200;--gone-line:#a37a00;--new:#d8321f;margin:0;min-width:0;display:grid;gap:18px}
+.change-plan svg{display:block;width:100%;height:auto;max-height:74vh;background:#fff}
+.change-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 28px;border-bottom:1px solid var(--studio-line)}
+.change-bar>div{display:flex;gap:22px}
+.change-bar button{font:inherit;font-size:14px;color:var(--studio-muted);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;min-height:44px;padding:0;cursor:pointer;white-space:nowrap}
+.change-bar button:hover{color:var(--studio-ink)}
+.change-bar button[aria-pressed=true]{color:var(--studio-ink);border-bottom-color:var(--studio-ink);font-weight:500}
+.change-bar i{font-style:normal;font-size:12px;font-weight:600;color:#fff;background:#d8321f;border-radius:9px;min-width:18px;height:18px;line-height:18px;display:inline-block;text-align:center;margin-left:7px;padding:0 4px;font-variant-numeric:tabular-nums}
+.cp-same path,.cp-gone path,.cp-new path{vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.cp-same,.cp-gone,.cp-new,.cp-cloud{transition:opacity .28s ease}
+.cp-wall{fill:var(--studio-ink);stroke:none;fill-rule:evenodd}
+.cp-opening{fill:#fff;stroke:var(--studio-ink);stroke-width:.9}
+.cp-thing{fill:none;stroke:#a5abad;stroke-width:.8}
+.cp-swing{fill:none;stroke:#7d8487;stroke-width:.8}
+.cp-gone .cp-wall{fill:var(--gone);stroke:var(--gone-line);stroke-width:.8}
+.cp-gone .cp-opening,.cp-gone .cp-thing{fill:rgba(242,194,0,.28);stroke:var(--gone-line);stroke-width:1.1}
+.cp-gone .cp-swing{stroke:var(--gone-line);stroke-dasharray:4 3}
+.cp-new .cp-wall{fill:var(--new)}
+.cp-new .cp-opening{stroke:var(--new);stroke-width:1.6}
+.cp-new .cp-thing{fill:rgba(216,50,31,.07);stroke:var(--new);stroke-width:1.3}
+.cp-new .cp-swing{stroke:var(--new);stroke-width:1.1}
+.cp-room text{fill:var(--studio-ink);font-family:var(--studio-sans);font-weight:500;paint-order:stroke;stroke:#fff;stroke-width:.06px}
+.cp-room .cp-area{fill:var(--studio-muted);font-weight:400}
+.cp-cloud path{fill:transparent;stroke:var(--new);stroke-width:1.1;vector-effect:non-scaling-stroke}
+.cp-cloud circle{fill:var(--new)}
+.cp-cloud text{fill:#fff;font-family:var(--studio-sans);font-weight:600}
+.cp-cloud[data-focus] path{stroke-width:2.2;fill:rgba(216,50,31,.06)}
+/* Before and after read as clean plans, in ink. */
+[data-view=antes] .cp-new,[data-view=despues] .cp-gone,[data-view=antes] .cp-cloud,[data-view=despues] .cp-cloud{opacity:0;pointer-events:none}
+[data-view=antes] .cp-gone .cp-wall,[data-view=despues] .cp-new .cp-wall{fill:var(--studio-ink);stroke:none}
+[data-view=antes] .cp-gone .cp-opening,[data-view=despues] .cp-new .cp-opening{fill:#fff;stroke:var(--studio-ink);stroke-width:.9}
+[data-view=antes] .cp-gone .cp-thing,[data-view=despues] .cp-new .cp-thing{fill:none;stroke:#a5abad;stroke-width:.8}
+[data-view=antes] .cp-gone .cp-swing,[data-view=despues] .cp-new .cp-swing{stroke:#7d8487;stroke-width:.8;stroke-dasharray:none}
+.change-plan figcaption{display:grid;gap:12px;font-size:14px;line-height:1.5}
+.change-plan figcaption p{margin:0}
+.change-key{display:flex;flex-wrap:wrap;gap:4px 22px;color:var(--studio-muted)}
+.change-key span{display:inline-flex;align-items:center;gap:8px}
+.change-key i{width:16px;height:10px;background:var(--studio-ink)}
+.change-key .is-gone{background:var(--gone);outline:1px solid var(--gone-line);outline-offset:-1px}
+.change-key .is-new{background:var(--new)}
+.change-plan ol{list-style:none;counter-reset:nota;margin:0;padding:0}
+.change-plan li{counter-increment:nota;position:relative;padding:9px 0 9px 34px;border-top:1px solid var(--studio-line)}
+.change-plan li::before{content:counter(nota);position:absolute;left:0;top:10px;width:20px;height:20px;border-radius:50%;background:var(--new);color:#fff;font-size:12px;font-weight:600;line-height:20px;text-align:center}
+.change-plan li[data-focus]{background:linear-gradient(90deg,rgba(216,50,31,.06),transparent)}
+.change-plan li span{display:block;overflow-wrap:anywhere}.change-plan li b{font-weight:500}
+@media(max-width:600px){.change-bar>div{gap:18px}.change-bar{gap:0 18px}.cp-room .cp-area{display:none}}
+@media(prefers-reduced-motion:reduce){.cp-same,.cp-gone,.cp-new,.cp-cloud{transition:none}}

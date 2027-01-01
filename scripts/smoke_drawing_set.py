@@ -33,7 +33,7 @@ def run():
             for name,width,height in (('escritorio',1440,900),('telefono',390,844)):
                 page=browser.new_page(viewport={'width':width,'height':height},accept_downloads=True,device_scale_factor=2);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 fits=lambda:page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-                page.goto(base+'/');page.get_by_role('link',name='Producir planos').click()
+                page.goto(base+'/');page.get_by_role('link',name='Dibujar mis planos').click()
                 expect(page.get_by_role('heading',name='Planos',exact=True)).to_be_visible();assert fits()
                 page.get_by_role('button',name='Usar la casa de ejemplo').click()
                 first=page.get_by_role('img',name='Lámina A-01: Planta Primer piso');expect(first).to_be_visible(timeout=60000);expect(first).to_be_in_viewport()

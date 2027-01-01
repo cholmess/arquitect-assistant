@@ -1,0 +1,4 @@
+.plan-label{fill:var(--studio-ink);font-family:var(--studio-sans);font-weight:450}
+.plan-layer{transition:opacity .25s ease}
+.plan-layer[data-hidden]{opacity:0}
+@media(prefers-reduced-motion:reduce){.plan-layer{transition:none}}
