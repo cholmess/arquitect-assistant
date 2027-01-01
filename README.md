@@ -67,6 +67,16 @@ Desde cada proyecto, un socio o el gerente general puede compartirlo con la empr
 
 Lo que no hace: no evalúa la calidad del diseño ni de la obra, no mueve dinero y no verifica la identidad de las personas. Quien administra la oficina crea los enlaces, pero no puede generar otro para alguien del mandante que ya entró, y el mandante ve quiénes responden en su nombre. El visto bueno no es una firma electrónica. Los honorarios sólo los ven los socios, el gerente general y el mandante.
 
+#### La constructora y los adicionales
+
+Un socio o el gerente general puede sumar a la empresa que construye. La oficina y la constructora leen la misma página, con los mismos plazos y la misma comparación.
+
+- **Queda escrito qué planos recibió.** Cada entrega dice quién la abrió, quién descargó los planos y cuándo, y si la constructora la aceptó o la objetó. Una objeción es también una consulta a la oficina. La falta de respuesta se registra y nunca vale como aceptación.
+- **El mismo plazo para ambas.** Son 7 días, salvo que las dos acuerden otro número. Quien pregunta puede dar más días, no menos. Un cuadro cuenta cuántas veces cada empresa respondió a tiempo, con atraso o no respondió.
+- **Lo contratado contra lo actual.** La oficina propone con qué entrega se firmó el contrato y la constructora lo acepta. Desde ahí se ve qué elementos cambiaron, cuánto varían la superficie, los muros, las puertas, las ventanas y otras cantidades, y para cada cambio quién lo pidió según la oficina, quién lo aprobó y en qué entrega llegó. Un cambio que después se deshizo aparece como tal.
+
+Las cantidades se miden en la geometría del IFC, de la misma forma en ambas versiones: sirven para ver la diferencia, no reemplazan una cubicación. La aplicación no dice de quién es la responsabilidad, si la obra está bien hecha ni cuánto corresponde pagar. Si el programa de dibujo cambia los GlobalId al exportar, el detalle por elemento no es confiable y la página lo advierte. La constructora no ve los costos que la oficina declaró ni los pagos del mandante.
+
 ### Piloto local empaquetado
 
 **Antes de instalar:** [checklist breve de TI para elegir el modo local](docs/PILOTO_TI_INICIO.md).

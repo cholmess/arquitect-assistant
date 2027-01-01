@@ -8,7 +8,7 @@
 .office .is-muted{color:var(--studio-muted)}
 .office a{color:inherit;text-underline-offset:4px}
 .office-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px 40px}
-.office-head nav{display:flex;gap:24px;font-size:15px}
+.office-head nav{display:flex;flex-wrap:wrap;gap:0 24px;font-size:15px}
 .office-head nav a,.office-head nav button,.office-back{font:inherit;color:var(--studio-blue)!important;background:none;border:0;padding:0;min-height:44px;display:inline-flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
 .office-back{font-size:14px;min-height:32px;margin-bottom:6px}
 .office-facts{display:flex;flex-wrap:wrap;gap:4px 28px;font-size:15px}

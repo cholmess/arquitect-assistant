@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
 import {Alert,Button,LinearProgress,TextField,Typography} from '@mui/material';
 import {ask,saveFile} from './officeClient';
-import {moment,pesos,plural} from './officeWords';
+import {late,moment,pesos,plural} from './officeWords';
 import {sendModel} from './modelHandoff';
 import {Due,History,ProjectForm,useAction,useOffice} from './SharedOffice';
 import ChangeOnPlan from './ChangeOnPlan';
@@ -14,6 +14,9 @@ const ASKED=['Mandante','Arquitectura','Constructora','Calculista','Municipalida
 const slug=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'proyecto';
 
 const clientNews=c=>c?[c.objected&&`${c.company} objetó ${plural(c.objected,'cambio','cambios')}.`,c.unsent&&`${c.unsent===1?'Hay una versión':`Hay ${c.unsent} versiones`} sin presentar a ${c.company}.`].filter(Boolean).join(' '):'';
+
+const builderNews=b=>b?[b.status==='objected'&&`${b.company} objetó la entrega ${b.delivery}.`,b.days_late>0&&`${b.company} no ha respondido la entrega ${b.delivery}: ${late(b.days_late,'venció hace')}.`,
+  b.contract_objected&&`${b.company} objetó el plano contratado que propusiste.`,b.unsent&&(b.delivery?`${b.unsent===1?'Hay una versión':`Hay ${b.unsent} versiones`} que ${b.company} todavía no recibe.`:`${b.company} todavía no recibe planos.`)].filter(Boolean).join(' '):'';
 
 export default function OfficeProject(){
   const {id}=useParams(),{key,state}=useOffice(),{busy,error,run}=useAction(),navigate=useNavigate(),{hash}=useLocation();
@@ -29,7 +32,7 @@ export default function OfficeProject(){
     <header className="office-head">
       <div className="tool-head"><Link className="office-back" to="/oficina">{state.office}</Link><Typography component="h1" variant="h4">{project.name}</Typography>
         <p className="office-facts"><span>{project.stage}</span><span>{project.lead_name?`A cargo de ${project.lead_name}`:'Nadie a cargo'}</span><Due project={project}/></p></div>
-      <nav aria-label="Proyecto"><Link to={`/oficina/proyecto/${id}/mandante`}>{project.client?'Mandante':'Compartir con el mandante'}</Link>{can('manage')&&open!=='edit'&&<button type="button" onClick={()=>setOpen('edit')}>Editar datos</button>}</nav>
+      <nav aria-label="Proyecto"><Link to={`/oficina/proyecto/${id}/mandante`}>{project.client?'Mandante':'Compartir con el mandante'}</Link><Link to={`/oficina/proyecto/${id}/constructora`}>{project.builder?'Constructora':'Sumar a la constructora'}</Link>{can('manage')&&open!=='edit'&&<button type="button" onClick={()=>setOpen('edit')}>Editar datos</button>}</nav>
     </header>
     {open==='edit'&&<ProjectForm project={project} onDone={()=>setOpen('')}/>}
     {failed&&<Alert severity="error">{failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}{busy&&<LinearProgress/>}
@@ -45,6 +48,7 @@ export default function OfficeProject(){
       </section>
 
       {clientNews(project.client)&&<p className="office-note">{clientNews(project.client)} <Link to={`/oficina/proyecto/${id}/mandante`}>Ver lo del mandante</Link></p>}
+      {builderNews(project.builder)&&<p className="office-note">{builderNews(project.builder)} <Link to={`/oficina/proyecto/${id}/constructora`}>Ver lo de la constructora</Link></p>}
 
       {!!waiting.length&&<section aria-labelledby="project-waiting"><h2 id="project-waiting">{plural(waiting.length,'propuesta por aprobar','propuestas por aprobar')}</h2>
         {waiting.map((p,i)=><Proposal key={p.id} drawn={!i} proposal={p} project={project} observations={detail.observations.filter(o=>o.proposal===p.id)}/>)}</section>}

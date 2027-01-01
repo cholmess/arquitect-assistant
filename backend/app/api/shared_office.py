@@ -19,7 +19,7 @@ from app.core import model_versions, office_report_pdf
 from app.core.drawing_set import slug
 from app.core.local_browser_origin import loopback_request_allowed
 from app.core.office_words import history_csv
-from app.core.shared_client import ProjectOffice
+from app.core.shared_builder import SiteOffice
 from app.core.shared_office import MAX_MODEL, OfficeError, key_hash
 
 FOLDER = 'ARCHITECT_SHARED_OFFICE_DIR'
@@ -30,7 +30,7 @@ MAX_BODY = 64 * 1024
 
 @lru_cache(maxsize=1)
 def office():
-    return ProjectOffice(os.environ[FOLDER])
+    return SiteOffice(os.environ[FOLDER])
 
 
 def forwarded(request):
@@ -311,9 +311,19 @@ def _draw():
             except Exception:
                 sheets = {'error': 'No se pudieron dibujar las láminas.'}
             office().drawn(group, sha, sheets)
+        while job := office().unmeasured():
+            kind, group, key, blob = job
+            try:
+                value = {'elements': model_versions.quantities(blob)} if kind == 'measure' else model_versions.compare(*blob)
+                value.pop('touched', None)
+            except model_versions.Busy:
+                continue  # Each attempt already waits.
+            except Exception as exc:
+                value = {'error': str(exc) if isinstance(exc, model_versions.ModelError) else 'No se pudo leer el modelo.'}
+            office().measured(kind, group, key, value)
     finally:
         _drawing.release()
-    if office().undrawn():  # Arrived between the last look and the release.
+    if office().undrawn() or office().unmeasured():  # Arrived between the last look and the release.
         wake()
 
 
@@ -333,6 +343,7 @@ def mount(app):
         return JSONResponse({'enabled': enabled, 'setup': bool(os.getenv(SETUP))}, headers=PRIVATE)
     if enabled:
         from app.api.shared_client import router as client_router
-        for part in (router, client_router):
+        from app.api.shared_builder import router as builder_router
+        for part in (router, client_router, builder_router):
             app.include_router(part, prefix='/api/v1/shared-office', tags=['shared-office'])
     return enabled
