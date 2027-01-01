@@ -10,7 +10,7 @@ import './Client.css';
 
 const ChangePlan=lazy(()=>import('./ChangePlan'));
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
-const slug=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'proyecto';
+export const slug=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'proyecto';
 
 // The project as its client reads it. The office opens the same page with readOnly.
 export default function ClientView({view,readOnly}){
@@ -51,8 +51,8 @@ export default function ClientView({view,readOnly}){
 }
 
 const WAIT={change:['Dar tu visto bueno a','#cambio-'],plan:['Revisar el','#plan-'],payment:['Revisar el cobro','#pago-'],paper:['Confirmar que recibiste','#documento-']};
-function Waiting({w}){
-  const [verb,to]=WAIT[w.kind];
+export function Waiting({w,wait=WAIT}){
+  const [verb,to]=wait[w.kind];
   const note=w.kind==='payment'?w.missing?`${plural(w.missing,'punto','puntos')} por aclarar`:'Cumple lo acordado':w.due?w.days_late>0?late(w.days_late,'Venció hace'):`Hasta el ${calendar(w.due)}`:'';
   return <li><a href={to+w.id} onClick={e=>{e.preventDefault();const el=document.getElementById(to.slice(1)+w.id);el?.closest('details')?.setAttribute('open','');el?.scrollIntoView({block:'center',behavior:'smooth'});el?.focus({preventScroll:true});}}>
     <strong>{verb} {w.kind==='plan'?'plan de pagos':w.title}</strong><span>{w.kind==='payment'?money(w.amount,w.currency):''}</span><span className={w.missing||w.days_late>0?'is-late':undefined}>{note}</span></a></li>;
@@ -71,21 +71,21 @@ function Totals({view}){
 }
 
 // Yes, or no with a reason. Both are final.
-function Decision({path,yes,no='Objetar',warn,extra,label='Qué objetas',readOnly}){
+export function Decision({path,yes,no='Objetar',warn,extra,label='Qué objetas',note:said='Queda registrado con tu nombre y la fecha, y no se puede deshacer.',readOnly}){
   const {key}=useOffice(),{busy,error,run,setError}=useAction(),[mode,setMode]=useState(''),[note,setNote]=useState('');
   if(readOnly)return null;
   const send=ok=>run(()=>ask(key,path,{method:'POST',json:{ok,note,...(ok?extra:{})}})),close=()=>{setMode('');setNote('');setError('');};
   return <div className="client-decision">
-    {!mode&&<div className="office-actions"><Button variant={warn?'outlined':'contained'} disabled={busy} onClick={()=>setMode('yes')}>{yes}</Button><Button variant={warn?'contained':'outlined'} disabled={busy} onClick={()=>setMode('no')}>{no}</Button></div>}
+    {!mode&&<div className="office-actions"><Button variant={warn?'outlined':'contained'} disabled={busy} onClick={()=>setMode('yes')}>{yes}</Button>{no&&<Button variant={warn?'contained':'outlined'} disabled={busy} onClick={()=>setMode('no')}>{no}</Button>}</div>}
     {mode&&<form onSubmit={e=>{e.preventDefault();send(mode==='yes');}}>
-      {mode==='yes'&&<p>{warn||'Queda registrado con tu nombre y la fecha, y no se puede deshacer.'}</p>}
+      {mode==='yes'&&<p>{warn||said}</p>}
       <TextField {...FIELD} autoFocus required={mode==='no'} multiline minRows={2} label={mode==='no'?label:'Nota (opcional)'} value={note} disabled={busy} inputProps={{maxLength:600}} onChange={e=>setNote(e.target.value)}/>
       <div className="office-actions"><Button type="submit" variant="contained" disabled={busy}>{mode==='no'?'Enviar objeción':warn?'Aceptar con lo que falta':yes}</Button><Button disabled={busy} onClick={close}>Cancelar</Button></div>
     </form>}
     {error&&<Alert severity="error">{error}</Alert>}
   </div>;
 }
-const Signed=({x,verbs})=>x.decided_at?<p className="client-signed"><b>{verbs[x.status==='objected'?1:0]} {x.decider}</b>, {moment(x.decided_at)}{x.note?`. ${x.note}`:''}</p>:null;
+export const Signed=({x,verbs})=>x.decided_at?<p className="client-signed"><b>{verbs[x.status==='objected'?1:0]} {x.decider}</b>, {moment(x.decided_at)}{x.note?`. ${x.note}`:''}</p>:null;
 
 function Delivery({d,view,readOnly,office,open}){
   const {key}=useOffice(),{busy,error,run}=useAction(),name=`${slug(view.name)}-entrega-${d.number}`;
@@ -119,7 +119,7 @@ function Together({d}){
   const [open,setOpen]=useState(false);
   return <details className="office-changes" onToggle={e=>{if(e.currentTarget.open)setOpen(true);}}><summary>Ver todos los cambios juntos</summary>{open&&<Drawing path={`/client/deliveries/${d.id}/drawing`} items={d.diff?.items} title={`Lo que cambia en la entrega ${d.number}`}/>}</details>;
 }
-function SheetsOf({d}){
+export function SheetsOf({d}){
   if(d.sheets_error)return <p className="is-muted">No se pudieron dibujar las láminas de esta entrega. {d.sheets_error}</p>;
   if(!d.sheets)return <p className="is-muted">Las láminas se están dibujando.</p>;
   const own=d.sheets.filter(s=>!s.proposed),proposed=d.sheets.length-own.length,area=d.areas.now?.gross_m2,c=d.sheet_changes&&!d.sheet_changes.error?d.sheet_changes:null;

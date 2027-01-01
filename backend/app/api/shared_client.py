@@ -122,14 +122,14 @@ async def drawing(request: Request, delivery: str):
 
 
 @lru_cache(maxsize=4)  # Drawing a set takes seconds, and several people open the same one.
-def _plans(sha, blob):
+def plans_of(sha, blob):
     return model_versions.plans_pdf(blob)
 
 
 @router.get('/deliveries/{delivery}/plans.pdf')
 async def plans(request: Request, delivery: str):
     found = await run(office().delivery, await person(request), delivery, 'planos')
-    return download(f"{slug(found['name'])}-entrega-{found['number']}.pdf", await run(_plans, found['after'], found['model']), 'application/pdf')
+    return download(f"{slug(found['name'])}-entrega-{found['number']}.pdf", await run(plans_of, found['after'], found['model']), 'application/pdf')
 
 
 @router.get('/deliveries/{delivery}/model')
