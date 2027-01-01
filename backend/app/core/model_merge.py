@@ -727,7 +727,8 @@ def details(before, after, guid, facets, scale):
             (old, was), (new, now) = measures(before, guid), measures(after, guid)
             told = {x['what'] for x in found}
             sizes = [{'what': k, 'before': metres(old[k]), 'after': metres(new[k])} for k in new if k in old and abs(new[k] - old[k]) > .005 and k not in told]
-            if not sizes and was is not None and now is not None and not told and float(sum((now - was) ** 2)) ** .5 > .005:
+            # A room that grows has another centre, but nobody moved it.
+            if not sizes and not b.is_a('IfcSpace') and was is not None and now is not None and not told and float(sum((now - was) ** 2)) ** .5 > .005:
                 sizes = [{'what': 'posición', 'before': '', 'after': shift(now - was)}]
             found += sizes or [{'what': 'forma', 'before': '', 'after': ''}]
         elif not moved or moved <= .0005:
