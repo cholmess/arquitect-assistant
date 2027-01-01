@@ -1,16 +1,16 @@
 import {readZipEntries} from './planGeometry';
 
-const TYPES={svg:'image/svg+xml',pdf:'application/pdf',dxf:'application/dxf',csv:'text/csv'};
+const TYPES={svg:'image/svg+xml',pdf:'application/pdf',dxf:'application/dxf',csv:'text/csv',ifc:'application/x-step'};
 
 export function save(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}
 
 // Every address made for a package is released together with it.
-export async function openPackage(blob,whole,table){
+export async function openPackage(blob,whole,table,model){
   const data=await blob.arrayBuffer(),files=await readZipEntries(data);
   const manifest=JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
   const urls=[],url=(content,type)=>{const u=URL.createObjectURL(new Blob([content],{type}));urls.push(u);return u;};
   const link=name=>url(files.get(name),TYPES[name.split('.').pop()]);
-  return {manifest,data,whole:link(whole),table:link(table),urls,
+  return {manifest,data,whole:link(whole),table:link(table),model:model&&files.has(model)?link(model):'',urls,
     sheets:manifest.sheets.map(s=>({...s,image:link(s.preview),pdfUrl:link(s.pdf),dxfUrl:link(s.dxf)}))};
 }
 

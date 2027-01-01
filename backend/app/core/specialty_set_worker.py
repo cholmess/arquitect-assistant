@@ -12,7 +12,7 @@ import sys
 import unicodedata
 
 import numpy as np
-from drawing_set_worker import (EXCLUDED, InputError, OPENINGS, door_swings, dominant_angle, is_type, storeys, true_north, views_basis,
+from drawing_set_worker import (EXCLUDED, InputError, OPENINGS, door_swings, dominant_angle, is_type, plan_statements, storeys, true_north, views_basis,
                                 wall_polygons)
 from plan_geometry import cut_triangles, room_polygon
 
@@ -378,6 +378,31 @@ def joined(shape, ends):
     return [[p.tolist(), meet.tolist()] for p, _ in near]
 
 
+def site_of_works(model, level, meshes, rooms, clean):
+    """What a proposal needs to know of a level: free wall at two heights, openings and the fixtures already placed."""
+    import ifcopenshell.util.element as element
+    z, cut = level['z'], level['cut']
+    out = {'openings': [], 'fixtures': [], 'heights': {}}
+    for key, above in (('walls_low', .3), ('walls_high', 1.1)):
+        walls = wall_polygons(meshes, round(z + above, 3) + .013)
+        out[key] = [[clean(r) for r in rings] for rings in rings_of(walls)] if walls is not None else []
+    for room in rooms:
+        if room['low'] <= cut <= room['high']:
+            out['heights'][room['guid']] = round(room['high'] - room['low'], 4)
+    for mesh in meshes:
+        if is_type(mesh['type'], *OPENINGS) and mesh['low'] < z + 2 and mesh['high'] > z + .5:
+            box = clean([mesh['v'][:, :2].min(axis=0), mesh['v'][:, :2].max(axis=0)])
+            out['openings'].append({'door': is_type(mesh['type'], 'IfcDoor'), 'box': box, 'shape': [clean(r) for rings in silhouette(mesh['v'], mesh['f']) for r in rings[:1]], 'low': round(mesh['low'] - z, 3)})
+        elif is_type(mesh['type'], 'IfcFurnishingElement', 'IfcFurniture', 'IfcSystemFurniture', 'IfcSanitaryTerminal', 'IfcFlowTerminal', 'IfcElectricAppliance', 'IfcBuildingElementProxy') and z - .3 <= mesh['low'] < cut:
+            entity = model.by_id(mesh['step'])
+            kind = element.get_type(entity)
+            shape = [clean(r) for rings in silhouette(mesh['v'], mesh['f']) for r in rings[:1]]
+            if shape:
+                out['fixtures'].append({'guid': mesh['guid'], 'class': effective_class(entity, kind), 'predefined': predefined(entity, kind), 'name': ' '.join(filter(None, (entity.Name, getattr(kind, 'Name', None))))[:80],
+                                        'shape': shape, 'height': round(mesh['high'] - z, 3)})
+    return out
+
+
 def run():
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (170, 170))
@@ -426,7 +451,8 @@ def run():
             unread.append({'guid': e.GlobalId, 'type': name, 'reason': 'sin geometría propia'})
             continue
         wanted[e.id()] = row
-    if not any(r['services'] or r['role'] not in (None, 'losa') for r in wanted.values()):
+    propose = config.get('propose') is True
+    if not propose and not any(r['services'] or r['role'] not in (None, 'losa') for r in wanted.values()):
         raise InputError('El modelo sólo trae arquitectura: no tiene vigas, pilares, fundaciones ni muros marcados como estructurales, y tampoco tuberías, ductos, cables ni artefactos de una instalación.')
     if len(wanted) > MAX_ITEMS:
         raise InputError(f'El modelo tiene {len(wanted)} elementos de especialidades; el máximo es {MAX_ITEMS}.')
@@ -567,7 +593,7 @@ def run():
             item['joints'] = [clean(s) for service in row['services'][:1] for s in joined(mesh, ends.get(service, ()))]
         item['shape'] = [[clean(r) for r in rings] for rings in silhouette(v, f)] if not (axis and axis['round'] and row['services']) else []
         items.append(item)
-    if not items:
+    if not items and not propose:
         raise InputError('El motor no pudo leer la geometría de los elementos de especialidad.')
 
     # Quiet background: what a reader needs to place an installation in the house.
@@ -603,7 +629,12 @@ def run():
     project = (model.by_type('IfcProject') or [None])[0]
     building = (model.by_type('IfcBuilding') or [None])[0]
     name = next((n.strip() for n in (getattr(project, 'LongName', None), getattr(project, 'Name', None), getattr(building, 'Name', None)) if n and n.strip()), 'Proyecto')
-    return {'schema': model.schema, 'project': name[:80], 'levels': grounds, 'items': items, 'grid': grids(model, scale, axes), 'angle_deg': angle, 'true_north': true_north(model),
+    proposal = {}
+    if propose:
+        for level, ground in zip(levels, grounds):
+            ground.update(site_of_works(model, level, turned, rooms, clean))
+        proposal = {'top': round(max((m['high'] for m in meshes), default=0.), 4), 'statements': plan_statements(model)}
+    return {**proposal, 'schema': model.schema, 'project': name[:80], 'levels': grounds, 'items': items, 'grid': grids(model, scale, axes), 'angle_deg': angle, 'true_north': true_north(model),
             'elements': len(drawable), 'triangles': triangles, 'omitted': unread}
 
 

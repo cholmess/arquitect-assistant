@@ -46,6 +46,7 @@ def from_dwg(page,base,name,shots):
     expect(page.get_by_text('Supuestos sin confirmar')).to_be_visible()
     if shots:page.wait_for_timeout(300);page.screenshot(path=f'{shots}/laminas-{name}.png',full_page=True)
     manifest,z=package(page)
+    works=json.loads(z.read('especialidades/manifest.json'));assert len(works['proposal']['families'])==5 and all(s['proposed'] for s in works['sheets'])
     states={s['text'].split(' ')[0]:s['confirmed'] for s in manifest['origin']['statements']}
     assert manifest['areas']['gross_m2']==138.24 and states['Altura'] is True and states['Cubierta'] is False,states
     with fitz.open(stream=z.read('arquitectura/juego-completo.pdf'),filetype='pdf') as pdf:
