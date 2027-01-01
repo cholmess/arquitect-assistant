@@ -20,13 +20,18 @@ export function summary(changes){
   const parts=[modified&&plural(modified,'elemento modificado','elementos modificados'),added&&plural(added,'agregado','agregados'),removed&&plural(removed,'eliminado','eliminados')].filter(Boolean);
   return parts.length?join(parts)+'.':'Cambiaron relaciones internas del modelo, sin elementos visibles.';
 }
-// Many models already name a wall "Muro sur".
-export const element=i=>i.name?.toLowerCase().startsWith(i.kind?.toLowerCase())?i.name:[i.kind,i.name].filter(Boolean).join(' ');
-const STATUS={added:'nuevo',removed:'eliminado'};
+// A name that says what the thing is, like "Muro sur" or "Ventanal del estar", stands alone.
+// A code or the family name of a program ("Basic Wall:Generic 200") needs its kind.
+const tells=i=>i.kind==='Recinto'&&/\p{L}{3,}/u.test(i.name||'')||i.name?.toLowerCase().startsWith(i.kind?.toLowerCase())||!i.name?.includes(':')&&(i.name?.match(/\p{L}{3,}/gu)||[]).length>1;
+export const element=i=>tells(i)?i.name:[i.kind,i.name].filter(Boolean).join(' ');
+const STATUS={added:'se agrega',removed:'se saca'};
 export function what(item){
   if(STATUS[item.status])return STATUS[item.status];
-  return tellDetails(item.details)||'cambió';
+  return tellDetails(item.details)||'cambia';
 }
-export const tellDetails=details=>details.map(d=>d.before&&d.after?`${d.what}: de ${d.before} a ${d.after}`:d.after?d.what==='posición'?d.after:`${d.what}: ${d.after}`:`cambió ${d.what}`).join('; ');
+const BARE={forma:'cambia de forma',posición:'cambia de lugar'};
+// A new width already tells that the shape changed.
+export const tellDetails=details=>details.filter(d=>d.what!=='forma'||d.after||details.length===1)
+  .map(d=>d.what==='nombre'&&d.before?`antes era ${d.before}`:d.before&&d.after?`${d.what}: de ${d.before} a ${d.after}`:d.after?d.what==='posición'?d.after:`${d.what}: ${d.after}`:BARE[d.what]||`cambia ${d.what}`).join('; ');
 // What one side did to an element that both touched.
 export const side=value=>value==='removed'?'lo eliminó':value==='added'?'lo agregó':value==='same'?'no lo cambió':tellDetails(value)||'lo cambió';

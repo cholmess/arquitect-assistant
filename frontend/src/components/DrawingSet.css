@@ -1,8 +1,9 @@
 .set-file{overflow-wrap:anywhere}
 .set-sheet{display:block}
-.set-sheet img,.set-blank{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 2px rgba(27,29,31,.12),0 14px 40px rgba(27,29,31,.09)}
-.set-blank{aspect-ratio:594/420;position:relative}
-.set-blank::after{content:"";position:absolute;inset:2.4%;border:1px solid var(--studio-line)}
+.set-sheet img{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 2px rgba(27,29,31,.12),0 14px 40px rgba(27,29,31,.09)}
+.set-example{margin:0;display:grid;gap:12px}
+.set-example img{display:block;width:100%;height:auto;aspect-ratio:420/297;background:#fff;box-shadow:0 1px 2px rgba(27,29,31,.12),0 14px 40px rgba(27,29,31,.09);opacity:.62}
+.set-example figcaption{font-size:14px;color:var(--studio-muted)}
 .set-caption{display:flex;flex-wrap:wrap;gap:4px 28px;align-items:center;border-top:1px solid var(--studio-ink);padding-top:6px;font-size:14px}
 .set-caption strong{font-weight:600;margin-right:6px}
 .set-links{display:flex;gap:20px;margin-left:auto}
@@ -19,9 +20,18 @@
 .set-step .MuiButton-root{min-height:44px;padding-inline:0}
 .set-pdfs{display:flex;flex-wrap:wrap;column-gap:24px;font-size:14px}
 .set-pdfs a{color:var(--studio-blue);text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px}
-.set-layout{grid-template-rows:auto 1fr;row-gap:32px}
-.set-layout .compiler-view{grid-column:2;grid-row:1/span 2}
-.set-review{display:grid;gap:32px;min-width:0;grid-column:1}
+/* First the form beside an example. Once there are sheets, the sheet leads and the form follows. */
+.set-layout .compiler-view{grid-column:2;grid-row:1}
+.set-layout .compiler-form{grid-column:1;grid-row:1}
+.set-layout.is-drawn{grid-template-columns:232px minmax(0,1fr) minmax(0,1fr);gap:56px clamp(28px,3.2vw,52px)}
+.is-drawn .set-rail{grid-column:1;grid-row:1;min-width:0}
+.is-drawn .compiler-view{grid-column:2/-1;position:static}
+.is-drawn .compiler-form{grid-column:1/3;grid-row:2;border-top:1px solid var(--studio-ink);padding-top:28px}
+.is-drawn .set-review{grid-column:3;grid-row:2;border-top:1px solid var(--studio-ink);padding-top:28px}
+.is-drawn .set-review>section:first-child{border-top:0;padding-top:0}
+.set-rail .set-groups>div,.is-sheets .set-groups>div{grid-template-columns:minmax(0,1fr);gap:4px}
+.set-rail .set-groups h3,.is-sheets .set-groups h3{padding-top:0}
+.set-review{display:grid;gap:32px;min-width:0}
 .set-review>section{border-top:1px solid var(--studio-line);padding-top:24px;min-width:0}
 .set-groups{display:grid;gap:14px}
 .set-groups>div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:16px}
@@ -30,7 +40,10 @@
 .set-groups b{font-weight:500;font-variant-numeric:tabular-nums}
 .set-groups button:hover{color:var(--studio-ink)}
 .set-groups button[aria-pressed=true]{color:var(--studio-ink);background:var(--studio-canvas,#f3f5f5);box-shadow:inset 2px 0 var(--studio-ink)}
-@media(max-width:1080px){.set-layout{grid-template-rows:none}.set-layout .compiler-view,.set-review{grid-column:1;grid-row:auto}.set-review{max-width:600px}.set-groups button{min-height:44px;align-items:center}.set-groups h3{padding-top:13px}}
+@media(max-width:1080px){.set-layout,.set-layout.is-drawn{grid-template-columns:minmax(0,1fr)}.set-layout>*,.is-drawn .set-rail,.is-drawn .compiler-view,.is-drawn .compiler-form,.is-drawn .set-review,.set-layout .compiler-form,.set-layout .compiler-view{grid-column:1;grid-row:auto}
+ .set-layout:not(.is-drawn) .compiler-view{order:1}.is-drawn .set-review{max-width:600px}
+ .is-drawn .set-rail{overflow-x:auto;scrollbar-width:none;margin:-36px -22px 0;padding:0 22px}.set-rail h2{display:none}.set-rail .set-groups{display:flex;gap:28px}.set-rail .set-groups>div{flex:0 0 auto;display:block}.set-rail .set-groups>div>div{display:flex;width:max-content}.set-rail .set-groups button{width:auto;grid-template-columns:auto auto;gap:8px;white-space:nowrap;box-shadow:none!important}.set-rail .set-groups button[aria-pressed=true]{box-shadow:inset 0 -2px var(--studio-ink)!important;background:none}
+ .set-groups button{min-height:44px;align-items:center}}
 @media(max-width:480px){.set-links{margin-left:0;width:100%}.set-groups>div{grid-template-columns:minmax(0,1fr);gap:0}}
 .load-total{color:var(--studio-ink);font-weight:600}
 .load-rooms h3{font-size:14px;font-weight:600;margin:16px 0 4px}
@@ -44,3 +57,4 @@
 .set-action{display:grid;gap:16px}
 .set-layout .compiler-view .set-action{border-top:1px solid var(--studio-line);padding-top:20px}
 @media(max-width:1080px){.set-layout .compiler-view .set-action{order:-1;border:0;padding:0 0 16px}}
+@media(max-width:480px){.is-drawn .set-rail{margin-inline:-18px;padding-inline:18px}}

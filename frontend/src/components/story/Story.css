@@ -49,3 +49,4 @@
  .story-sheets{grid-template-columns:minmax(0,1fr)}.story-sheets>div{display:flex;overflow-x:auto;gap:20px;margin:0 -18px;padding:0 18px;scrollbar-width:none}.story-sheets button{flex:0 0 auto;border-top:0;gap:8px;white-space:nowrap}.story-sheets button b{flex:0 0 auto}.story-sheets button[aria-pressed=true]{box-shadow:inset 0 -2px var(--studio-ink)}
  .story-sheets a{margin:0 -18px;padding:10px}
  .story-log li{grid-template-columns:minmax(0,1fr);gap:2px}}
+@media(max-width:480px){.story-board .story-rail{margin-inline:-18px;padding-inline:18px}}

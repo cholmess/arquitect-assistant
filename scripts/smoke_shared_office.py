@@ -33,10 +33,12 @@ def lower(depth,name):
 def both(*steps):return lambda f:[s(f) for s in steps]
 def room(f):next(s for s in f.by_type('IfcSpace') if 'ormitorio' in (s.LongName or s.Name)).Name='Estudio'
 
-def propose(page,title,reason,file,first=False):
+def propose(page,title,reason,file,first=False,asked=None):
     page.get_by_role('button',name='Subir el modelo' if first else 'Proponer un cambio').click()
     page.get_by_label('Modelo con tus cambios').set_input_files(file)
     page.get_by_label('Qué cambiaste').fill(title);page.get_by_label('Por qué').fill(reason)
+    if asked:
+        page.get_by_label('Quién lo pidió').fill(asked[0]);page.get_by_label('Costo, en pesos').fill(asked[1]);page.get_by_label('Días de plazo').fill(asked[2])
     page.get_by_role('button',name='Enviar propuesta').click()
     expect(page.get_by_role('heading',name=title,exact=True)).to_be_visible(timeout=60000)
 def card(page,title):return page.locator('article.office-row').filter(has=page.get_by_role('heading',name=title,exact=True))
@@ -74,7 +76,8 @@ def run():
             for page in (ana,ben):page.get_by_role('link',name='Casa Los Robles').click(timeout=15000)
             # Both start from version 1. One wall is changed by both.
             names=[w.Name for w in ifcopenshell.file.from_string(HOUSE).by_type('IfcWall')]
-            propose(ana,'Antepecho más bajo','El cliente pidió más vista al jardín',model(both(lower(2.2,names[0]),lower(2.2,names[1]))))
+            propose(ana,'Antepecho más bajo','El cliente pidió más vista al jardín',model(both(lower(2.2,names[0]),lower(2.2,names[1]))),asked=('Mandante','1.240.000','5'))
+            expect(card(ana,'Antepecho más bajo').get_by_text('Lo pidió: Mandante')).to_be_visible();expect(card(ana,'Antepecho más bajo').get_by_role('img',name='Antepecho más bajo, Primer piso',exact=False)).to_be_visible(timeout=60000)
             propose(ben,'Dormitorio pasa a estudio','Cambió el programa',model(both(lower(2.4,names[0]),room)))
             expect(card(ben,'Dormitorio pasa a estudio').get_by_text('la propuesta de Ana Díaz')).to_be_visible(timeout=15000)
             # An observation with a deadline, which nobody answers in time.
@@ -88,6 +91,7 @@ def run():
             second=card(sofia,'Dormitorio pasa a estudio');second.get_by_role('button',name='Revisar y decidir').click();expect(second.get_by_text('Un elemento cambió')).to_be_visible(timeout=30000)
             expect(second.get_by_role('button',name='Falta elegir en 1 elemento')).to_be_disabled();second.get_by_label(re.compile('Propuesta de Benjamín')).check();shot(sofia,'conflicto')
             second.get_by_role('button',name='Aprobar versión 3').click();expect(sofia.get_by_role('heading',name='Versión vigente: 3')).to_be_visible(timeout=30000)
+            expect(sofia.locator('.office-sum').get_by_text('$1.240.000')).to_be_visible();expect(sofia.locator('.office-sum').get_by_text('1 cambio no lo declara')).to_be_visible()
             # Ana sees it without reloading, and her file has the work of both.
             expect(ana.get_by_role('heading',name='Versión vigente: 3')).to_be_visible(timeout=15000)
             with ana.expect_download() as event:ana.get_by_role('button',name='Descargar IFC').first.click()
