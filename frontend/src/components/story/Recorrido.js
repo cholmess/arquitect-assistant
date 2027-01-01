@@ -17,7 +17,7 @@ export default function Recorrido(){
 }
 
 function Told({story}){
-  const {project:p,waiting}=story,[id,setId]=useState('v2'),navigate=useNavigate(),[error,setError]=useState(''),[opening,setOpening]=useState(false);
+  const {project:p,waiting}=story,[id,setId]=useState('v2'),navigate=useNavigate(),[error,setError]=useState(''),[opening,setOpening]=useState(false),[all,setAll]=useState(false);
   const change=changesOf(story).find(c=>c.id===id),note=story.observations[0],late=Math.round((new Date(story.today)-new Date(note.due))/864e5);
   const touched=new Set(change.sheets?.changed.map(s=>s.code)),own=story.sheets.filter(s=>touched.has(s.code));
   const [code,setCode]=useState('A-01'),sheet=story.sheets.find(s=>s.code===code);
@@ -54,7 +54,8 @@ function Told({story}){
     </section>
 
     <section aria-labelledby="story-log"><h2 id="story-log">Historial</h2>
-      <ol className="story-log">{story.events.map((e,i)=><li key={i}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.text}</span></li>)}</ol></section>
+      <ol className="story-log">{(all?story.events:story.events.slice(0,8)).map((e,i)=><li key={i}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.text}</span></li>)}</ol>
+      {!all&&<Button variant="outlined" sx={{mt:2.5}} onClick={()=>setAll(true)}>Ver los {story.events.length} registros</Button>}</section>
 
     <section className="story-end" aria-labelledby="story-end"><h2 id="story-end">Con tu proyecto</h2><p>Parte por el modelo que ya tienes. Sus planos salen en menos de un minuto.</p><Button component={Link} to="/juego" variant="contained" size="large">Dibujar mis planos</Button></section>
   </div>;
