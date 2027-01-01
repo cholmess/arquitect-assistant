@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from app.core import brand, model_versions
+from app.core import brand, model_versions, sheet_print
 from app.core.office_words import tell
 
 OFFICE, CLIENT, BUILDER, ENGINEER, INSPECTOR = 'oficina', 'mandante', 'constructora', 'calculista', 'ito'
@@ -172,6 +172,8 @@ class Office:
                 for column in columns:
                     if column.split()[0] not in known:
                         db.execute(f'ALTER TABLE {table} ADD COLUMN {column}')
+            for table in ('proposals', 'versions'):  # fingerprints of another kind cannot be compared: drawn again
+                db.execute(f"UPDATE {table} SET sheets=NULL WHERE sheets IS NOT NULL AND json_extract(sheets,'$.print') IS NOT ?", (sheet_print.KIND,))
             db.commit()
         finally:
             db.close()
@@ -708,9 +710,9 @@ class Office:
         """Next model whose sheets are missing: (office, sha, where it is used)."""
         with self.db() as db:
             # What waits for a decision first, and with it the version it starts from.
-            row = db.execute("""SELECT p.sha, j.office FROM proposals p JOIN projects j ON j.id=p.project WHERE p.status='open' AND p.sheets IS NULL
-              UNION ALL SELECT v.sha, j.office FROM versions v JOIN projects j ON j.id=v.project WHERE v.sheets IS NULL
-                AND (v.number=j.version OR EXISTS(SELECT 1 FROM proposals p WHERE p.project=v.project AND p.status='open' AND p.base=v.number)) LIMIT 1""").fetchone()
+            row = db.execute("""SELECT p.sha, j.office, p.status<>'open' AS later FROM proposals p JOIN projects j ON j.id=p.project WHERE p.sheets IS NULL
+              UNION ALL SELECT v.sha, j.office, v.number<>j.version AND NOT EXISTS(SELECT 1 FROM proposals p WHERE p.project=v.project AND p.status='open' AND p.base=v.number)
+                FROM versions v JOIN projects j ON j.id=v.project WHERE v.sheets IS NULL ORDER BY later LIMIT 1""").fetchone()
             return (row['office'], row['sha'], self._load(db, row['office'], row['sha'])) if row else None
 
     def drawn(self, office, sha, sheets):
