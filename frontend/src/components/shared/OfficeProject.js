@@ -13,6 +13,8 @@ const FIELD={InputLabelProps:{shrink:true},size:'small'};
 const ASKED=['Mandante','Arquitectura','Constructora','Calculista','Municipalidad'];
 const slug=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'proyecto';
 
+const clientNews=c=>c?[c.objected&&`${c.company} objetó ${plural(c.objected,'cambio','cambios')}.`,c.unsent&&`${c.unsent===1?'Hay una versión':`Hay ${c.unsent} versiones`} sin presentar a ${c.company}.`].filter(Boolean).join(' '):'';
+
 export default function OfficeProject(){
   const {id}=useParams(),{key,state}=useOffice(),{busy,error,run}=useAction(),navigate=useNavigate(),{hash}=useLocation();
   const project=state.projects.find(p=>p.id===id),[detail,setDetail]=useState(null),[failed,setFailed]=useState(''),[open,setOpen]=useState('');
@@ -27,7 +29,7 @@ export default function OfficeProject(){
     <header className="office-head">
       <div className="tool-head"><Link className="office-back" to="/oficina">{state.office}</Link><Typography component="h1" variant="h4">{project.name}</Typography>
         <p className="office-facts"><span>{project.stage}</span><span>{project.lead_name?`A cargo de ${project.lead_name}`:'Nadie a cargo'}</span><Due project={project}/></p></div>
-      {can('manage')&&open!=='edit'&&<nav aria-label="Proyecto"><button type="button" onClick={()=>setOpen('edit')}>Editar datos</button></nav>}
+      <nav aria-label="Proyecto"><Link to={`/oficina/proyecto/${id}/mandante`}>{project.client?'Mandante':'Compartir con el mandante'}</Link>{can('manage')&&open!=='edit'&&<button type="button" onClick={()=>setOpen('edit')}>Editar datos</button>}</nav>
     </header>
     {open==='edit'&&<ProjectForm project={project} onDone={()=>setOpen('')}/>}
     {failed&&<Alert severity="error">{failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}{busy&&<LinearProgress/>}
@@ -41,6 +43,8 @@ export default function OfficeProject(){
         </div>
         {open==='propose'&&<ProposeForm project={project} versions={detail.versions} onDone={()=>setOpen('')}/>}
       </section>
+
+      {clientNews(project.client)&&<p className="office-note">{clientNews(project.client)} <Link to={`/oficina/proyecto/${id}/mandante`}>Ver lo del mandante</Link></p>}
 
       {!!waiting.length&&<section aria-labelledby="project-waiting"><h2 id="project-waiting">{plural(waiting.length,'propuesta por aprobar','propuestas por aprobar')}</h2>
         {waiting.map((p,i)=><Proposal key={p.id} drawn={!i} proposal={p} project={project} observations={detail.observations.filter(o=>o.proposal===p.id)}/>)}</section>}

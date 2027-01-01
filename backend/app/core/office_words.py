@@ -3,7 +3,7 @@ import csv
 import io
 from datetime import datetime, timedelta, timezone
 
-ROLES = {'gerencia': 'Gerente general', 'socio': 'Socio', 'arquitecto': 'Arquitecto'}
+ROLES = {'gerencia': 'Gerente general', 'socio': 'Socio', 'arquitecto': 'Arquitecto', 'mandante': 'Mandante'}
 FIELDS = {'name': 'nombre', 'stage': 'etapa', 'lead': 'a cargo', 'due_title': 'próxima entrega', 'due_date': 'fecha de entrega', 'archived': 'archivado'}
 
 
@@ -35,10 +35,73 @@ def price(d):
     return ''.join(f' {p}.' for p in parts if p)
 
 
+def amount_text(value, currency='CLP'):
+    if currency == 'UF':  # In hundredths.
+        whole, rest = divmod(abs(value), 100)
+        return f"{'-' if value < 0 else ''}UF {whole:,}".replace(',', '.') + (f',{rest:02}' if rest else '')
+    return pesos(value)
+
+
+def _terms(d):
+    """Cost and days of a change, as the office declared them."""
+    parts = [] if d['cost'] is None else [amount_text(d['cost']) if d['cost'] else 'sin costo']
+    if d['delay'] is not None:
+        parts.append(f"{d['delay']:+} {'día' if abs(d['delay']) == 1 else 'días'}" if d['delay'] else 'sin cambio de plazo')
+    return f" ({', '.join(parts)})" if parts else ''
+
+
+def _tell_client(e):
+    who, d, action = e['who'], e['data'], e['action']
+    note = f" Nota: {d['note']}" if d.get('note') else ''
+    if action == 'client.shared':
+        if d['again']:
+            return f"{who} {'empezó a' if d['model'] else 'dejó de'} compartir el modelo IFC con {d['company']}."
+        return f"{who} compartió el proyecto con {d['company']}."
+    if action == 'client.stopped':
+        return f"{who} dejó de compartir el proyecto con {d['company']}."
+    if action == 'client.person':
+        return f"{who} invitó a {d['name']}, de {d['company']}."
+    if action == 'client.delivered':
+        changes = '; '.join(f"«{c['title']}»{_terms(c)}" for c in d['changes'])
+        return f"{who} presentó la entrega {d['number']}: {changes}."
+    if action == 'client.received':
+        return f"{who} abrió {'los planos' if d['what'] == 'planos' else 'el modelo'} de la entrega {d['number']}."
+    if action == 'client.change.accepted':
+        return f"{who} dio su visto bueno a «{d['title']}»{_terms(d)}.{note}"
+    if action == 'client.change.objected':
+        return f"{who} objetó «{d['title']}»{_terms(d)}. Motivo: {d['note']}"
+    if action == 'client.change.again':
+        return f"{who} volvió a presentar «{d['title']}»{_terms(d)}. Respuesta: {d['answer']}"
+    if action.startswith('client.plan.'):
+        total = amount_text(d['total'], d['currency'])
+        if action == 'client.plan.sent':
+            return f"{who} propuso el plan de pagos {d['number']}, por {total}: " + '; '.join(f"{m['title']}, {amount_text(m['amount'], d['currency'])}" for m in d['milestones']) + '.'
+        return f"{who} aceptó el plan de pagos {d['number']}, por {total}.{note}" if action == 'client.plan.accepted' else f"{who} objetó el plan de pagos {d['number']}. Motivo: {d['note']}"
+    if action == 'client.paper.sent':
+        return f"{who} declaró entregado «{d['title']}».{note}"
+    if action == 'client.paper.received':
+        return f"{who} confirmó que recibió «{d['title']}»."
+    if action.startswith('client.payment.'):
+        what = f"el estado de pago {d['number']}, «{d['title']}», por {amount_text(d['amount'], d['currency'])}"
+        if action == 'client.payment.sent':
+            return f'{who} presentó {what}.'
+        if action == 'client.payment.accepted':
+            missing = f" Lo aceptó aunque faltaba: {' '.join(d['missing'])}" if d['missing'] else ''
+            return f'{who} aceptó {what}.{missing}{note}'
+        if action == 'client.payment.objected':
+            return f"{who} objetó {what}. Motivo: {d['note']}"
+        if action == 'client.payment.withdrawn':
+            return f'{who} retiró {what}.'
+        return f"{who} registró que pagó {what}, el {day(d['on'])}."
+    return action
+
+
 def tell(e):
     who, d = e['who'], e['data']
     shown = lambda k, v: 'sí' if v is True or k == 'archived' and v == 1 else 'no' if k == 'archived' else day(v) if k == 'due_date' and v else v or 'nada'
     action = e['action']
+    if action.startswith('client.'):
+        return _tell_client(e)
     if action == 'office.created':
         return f'{who} creó la oficina.'
     if action == 'member.invited':

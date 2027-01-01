@@ -10,6 +10,12 @@ export async function sharedEnabled(){
 export const savedKey=()=>{try{return localStorage.getItem(KEY)||'';}catch{return '';}};
 export const keepKey=key=>{try{if(key)localStorage.setItem(KEY,key);else localStorage.removeItem(KEY);}catch{/* the session lasts until the page closes */}};
 
+// A client has no use for the tools of an office, so the menu asks who is here.
+const CLIENT=KEY+':mandante';
+export const isClient=()=>{try{return !!savedKey()&&localStorage.getItem(CLIENT)==='1';}catch{return false;}};
+export const keepClient=value=>{try{if(value)localStorage.setItem(CLIENT,'1');else localStorage.removeItem(CLIENT);}catch{/* the menu stays whole */}window.dispatchEvent(new Event(CLIENT));};
+export const watchClient=told=>{window.addEventListener(CLIENT,told);return()=>window.removeEventListener(CLIENT,told);};
+
 export class OfficeError extends Error{constructor(message,status,extra={}){super(message);this.status=status;Object.assign(this,extra);}}
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
