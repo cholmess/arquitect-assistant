@@ -27,7 +27,7 @@ export default function StudioHome(){
     </header>
 
     {!failed&&<section className="home-story" aria-label="Cambios de un proyecto ficticio">
-      {story?<StoryBoard story={story}/>:<div className="home-wait"/>}
+      {story?<StoryBoard story={story} start={1}/>:<div className="home-wait"/>}
       <p className="home-credit">Casa Los Robles es un proyecto ficticio. {brand.name} dibujó estos cambios comparando los modelos de cada versión.</p>
     </section>}
 

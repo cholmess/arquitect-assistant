@@ -15,6 +15,10 @@ test('the fictional project can be followed from the change to the sheet',async(
   expect(screen.getByText('Benjamín Soto lo propuso y Sofía Rojas lo aprobó.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Antes'}));
   expect(screen.getAllByText('16,8 m²')).toHaveLength(2);
+  const pay=screen.getByRole('region',{name:'Qué está pagando el mandante'});
+  expect(within(pay).getByText('Cobra $2.150.000, pero el cambio se presentó por $1.850.000.')).toBeTruthy();
+  expect(within(pay).getByText('Memoria de cálculo firmada: no figura como entregado.')).toBeTruthy();
+  expect(within(pay).getAllByText('No cumple')).toHaveLength(2);
   expect(screen.getByText('Vence sin respuesta')).toBeTruthy();
   fireEvent.click(within(screen.getByRole('group',{name:'Láminas'})).getByRole('button',{name:/Cortes/}));
   expect(screen.getByRole('img',{name:'Lámina A-04, Cortes'})).toBeTruthy();

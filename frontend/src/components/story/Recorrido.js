@@ -2,6 +2,7 @@ import React,{useState} from 'react';
 import {Alert,Button,LinearProgress,Typography} from '@mui/material';
 import {Link,useNavigate} from 'react-router-dom';
 import {moment,pesos,plural} from '../shared/officeWords';
+import {MARK,money} from '../shared/clientWords';
 import {sendModel} from '../shared/modelHandoff';
 import StoryBoard from './StoryBoard';
 import {changesOf,FOLDER,useStory} from './useStory';
@@ -16,7 +17,7 @@ export default function Recorrido(){
 }
 
 function Told({story}){
-  const {project:p,waiting}=story,[id,setId]=useState('v2'),navigate=useNavigate(),[error,setError]=useState(''),[opening,setOpening]=useState(false);
+  const {project:p,waiting}=story,[id,setId]=useState('v2'),navigate=useNavigate(),[error,setError]=useState(''),[opening,setOpening]=useState(false),[all,setAll]=useState(false);
   const change=changesOf(story).find(c=>c.id===id),note=story.observations[0],late=Math.round((new Date(story.today)-new Date(note.due))/864e5);
   const touched=new Set(change.sheets?.changed.map(s=>s.code)),own=story.sheets.filter(s=>touched.has(s.code));
   const [code,setCode]=useState('A-01'),sheet=story.sheets.find(s=>s.code===code);
@@ -39,6 +40,8 @@ function Told({story}){
         <p>{own.length?<>Cambia {plural(touched.size,'lámina','láminas')}: {[...touched].join(', ')}. {plural(change.sheets.same,'lámina queda igual','láminas quedan iguales')}.</>:null}</p></div>
     </section>
 
+    <Paying client={story.client}/>
+
     <section aria-labelledby="story-note" className="story-note"><h2 id="story-note">La pregunta que nadie respondió</h2>
       <div><blockquote>{note.text}</blockquote><p>{note.author} se lo preguntó a {note.owner} el {date(note.created_at.slice(0,10))}, sobre «{waiting.title}». El plazo eran {note.days} días.</p></div>
       <ol><li><time>{date(note.created_at.slice(0,10))}</time>Se hace la observación</li><li className="is-late"><time>{date(note.due)}</time>Vence sin respuesta</li><li><time>{date(story.today)}</time>{plural(late,'día','días')} de atraso, a la vista de todos</li></ol>
@@ -51,8 +54,21 @@ function Told({story}){
     </section>
 
     <section aria-labelledby="story-log"><h2 id="story-log">Historial</h2>
-      <ol className="story-log">{story.events.map((e,i)=><li key={i}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.text}</span></li>)}</ol></section>
+      <ol className="story-log">{(all?story.events:story.events.slice(0,8)).map((e,i)=><li key={i}><time dateTime={e.at}>{moment(e.at)}</time><span>{e.text}</span></li>)}</ol>
+      {!all&&<Button variant="outlined" sx={{mt:2.5}} onClick={()=>setAll(true)}>Ver los {story.events.length} registros</Button>}</section>
 
     <section className="story-end" aria-labelledby="story-end"><h2 id="story-end">Con tu proyecto</h2><p>Parte por el modelo que ya tienes. Sus planos salen en menos de un minuto.</p><Button component={Link} to="/juego" variant="contained" size="large">Dibujar mis planos</Button></section>
   </div>;
+}
+
+// What the client is asked to pay, against what they agreed and what they received.
+function Paying({client}){
+  const open=client.payments.filter(p=>p.status==='open').sort((a,b)=>a.number-b.number),paid=client.payments.filter(p=>p.status==='paid');
+  return <section aria-labelledby="story-pay"><h2 id="story-pay">Qué está pagando el mandante</h2>
+    <p className="story-lead">{client.person} encargó la casa. Aceptó un plan de {money(client.plan.total,client.plan.currency)} y dio su visto bueno a cada cambio. Ahora tiene {plural(open.length,'cobro','cobros')} por revisar, y la aplicación compara cada uno con lo que aprobó y lo que le entregaron.</p>
+    <div className="story-pay">{open.map(p=>{const missing=p.checks.filter(c=>c.ok!==true);
+      return <article key={p.number}><header><small>Estado de pago {p.number}{p.extra?', por un cambio':''}</small><h3>{p.title}</h3><strong>{money(p.amount,p.currency)}</strong></header>
+        <ul>{[...missing,...p.checks.filter(c=>c.ok===true)].map(c=><li key={c.text} data-ok={String(c.ok)}><b>{MARK[c.ok]}</b><span>{c.text}</span></li>)}</ul></article>;})}</div>
+    {paid.map(p=><p key={p.number} className="story-paid">{p.title}, {money(p.amount,p.currency)}: cumplía con todo y se pagó el {date(p.paid_on)}.</p>)}
+  </section>;
 }
