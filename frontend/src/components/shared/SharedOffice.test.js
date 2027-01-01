@@ -80,5 +80,5 @@ test('a missed deadline stays visible after the late answer',async()=>{
 test('changes read as sentences',()=>{
   expect(summary({counts:{added:1,removed:2,modified:1}})).toBe('1 elemento modificado, 1 agregado y 2 eliminados.');
   expect([element({kind:'Muro',name:'Muro sur'}),element({kind:'Puerta',name:'P1'}),element({kind:'Losa',name:''})]).toEqual(['Muro sur','Puerta P1','Losa']);
-  expect([side('removed'),side([{what:'forma'}])]).toEqual(['lo eliminó','cambió forma']);
+  expect([side('removed'),side([{what:'forma'}])]).toEqual(['lo eliminó','cambia de forma']);
 });

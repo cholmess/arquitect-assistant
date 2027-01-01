@@ -1,4 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import SheetExample from './studio/SheetExample';
 import {Link} from 'react-router-dom';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,Stack,TextField,Typography} from '@mui/material';
 import {failure,requestTurn as request} from './studio/engineRequest';
@@ -18,9 +19,9 @@ import './PermitFile.css';
 const API='/api/v1/permit-file/',FOLDER='/examples/expediente/';
 // The same sheets as «Planos», with their review and documents. Other sets join as they are.
 const SETS=PLAN_SETS.map(s=>s.id==='arquitectura'?{...s,url:API+'build',working:'Dibujando las láminas y revisando el proyecto.',fallback:'No se pudo armar el expediente.'}:s);
-// The listing names the sheets of every set, so the architecture is made last.
-const DRAWN=[...SETS].sort((a,b)=>(a.id==='arquitectura')-(b.id==='arquitectura'));
-const othersOf=sets=>JSON.stringify(SETS.filter(s=>s.id!=='arquitectura').flatMap(s=>sets[s.id]?.pack?.manifest.sheets||[]).map(({code,title,drawings})=>({code,title,drawings})));
+const LISTING='documentos/listado-de-documentos-y-planos.docx';
+const sheetList=sets=>SETS.flatMap(s=>sets[s.id]?.pack?.manifest.sheets||[]).map(({code,title,drawings})=>({code,title,drawings}));
+const unlisted=sets=>{const made=sets.arquitectura?.pack,sheets=sheetList(sets);return !!made&&(made.listing?made.listing.key!==JSON.stringify(sheets):sheets.length!==made.sheets.length);};
 const STAGES=[['proyecto','Proyecto'],['laminas','Láminas y documentos'],['revision','Revisión'],['acta','Acta de observaciones']];
 const DETAILS=[['project','Proyecto'],['address','Dirección, con comuna'],['owner','Propietario'],['architect','Arquitecto']],NO_DETAILS={project:'',address:'',owner:'',architect:''};
 const EXAMPLE={details:{...NO_DETAILS,address:'Calle Inventada 123'},place:{form:{...BLANK,width:'19',depth:'19',left:'2,6',below:'4,5',ground:'-0,15',region:'Metropolitana',single:true},sides:[newSide('calle'),newSide('vecino'),newSide('vecino'),newSide('vecino')]}};
@@ -55,9 +56,9 @@ export default function PermitFile({model=null,onBack}){
   const optionsOf=(s,ctx)=>({...filled(s.details),dimensions:s.dimensions,...occupancyOptions(s.occupancy),...(s.place&&ctx?(({site})=>site?{site}:{})(siteOptions(s.place.form,s.place.sides,ctx)):{}),
     // Only asked for when the specialties engine knows how to propose what the model lacks.
     ...(PLAN_SETS.some(p=>p.model)?{propose:{energy:'gas'}}:{})});
-  const madeOf=(set,s,ctx,all)=>[s.file.name,s.file.size,s.file.lastModified,optionsFor(set,optionsOf(s,ctx)),...(set.id==='arquitectura'?[othersOf(all)]:[])].join('|');
+  const madeOf=(set,s,ctx)=>[s.file.name,s.file.size,s.file.lastModified,optionsFor(set,optionsOf(s,ctx))].join('|');
   const now={file,details,place,occupancy,dimensions};
-  const stale=!!pack&&SETS.some(s=>sets[s.id]&&sets[s.id].made!==madeOf(s,now,context,sets));
+  const stale=!!pack&&(unlisted(sets)||SETS.some(s=>sets[s.id]&&sets[s.id].made!==madeOf(s,now,context)));
   const ready=!!file&&!badOccupancy(occupancy)&&!lot.error;
 
   const free=e=>e?.pack?.urls.forEach(u=>URL.revokeObjectURL(u));
@@ -82,13 +83,12 @@ export default function PermitFile({model=null,onBack}){
     let ctx=manifest?.site_context||contextRef.current;
     const was=versionOf(current.current),mades=()=>SETS.map(x=>current.current[x.id]?.made).join(),made0=mades();
     if(current.current.arquitectura&&current.current.arquitectura.file!==s.file)ctx=null;
-    let late=null;
-    for(const set of DRAWN){
+    for(const set of SETS){
       for(let turn=0;turn<2;turn++){
-        const made=madeOf(set,s,ctx,current.current);
+        const made=madeOf(set,s,ctx);
         if(current.current[set.id]?.made===made)break;
         setBusy(set.working);
-        const f=new FormData();f.append('file',s.file);f.append('options',optionsFor(set,optionsOf(s,ctx)));if(set.id==='arquitectura')f.append('others',othersOf(current.current));
+        const f=new FormData();f.append('file',s.file);f.append('options',optionsFor(set,optionsOf(s,ctx)));
         const r=await request(set.url,{method:'POST',body:f});
         let entry;
         if(r.ok){
@@ -97,8 +97,7 @@ export default function PermitFile({model=null,onBack}){
           entry={made,file:s.file,pack:opened};
         }else{
           const reason=await failure(r,set.fallback);
-          if(set.id==='arquitectura')throw reason;
-          if(r.status!==422){late=reason;break;}
+          if(r.status!==422||set.id==='arquitectura')throw reason;
           entry={made,file:s.file,reason:reason.message};
         }
         if(!mounted.current){free(entry);return null;}
@@ -108,9 +107,20 @@ export default function PermitFile({model=null,onBack}){
       }
     }
     if(was&&mades()!==made0)setPrevious(was);
-    // Another set that failed for a passing reason doesn't take the architecture with it.
-    if(late)throw late;
-    return current.current.arquitectura.pack;
+    return relist(s);
+  }
+  // The listing names the sheets of every set, which are only known when the last one is drawn.
+  async function relist(s){
+    const entry=current.current.arquitectura,{pack:made}=entry,sheets=sheetList(current.current),key=JSON.stringify(sheets);
+    if(!unlisted(current.current))return made;
+    setBusy('Preparando el listado de planos.');
+    const r=await request(API+'listing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sheets,details:{...filled(s.details),project:s.details.project.trim()||made.manifest.project}})});
+    if(!r.ok)throw await failure(r,'No se pudo preparar el listado de planos.');
+    const blob=await r.blob(),bytes=new Uint8Array(await blob.arrayBuffer());
+    if(!mounted.current)return null;
+    const url=URL.createObjectURL(blob),next={...made,listing:{key,bytes},urls:[...made.urls,url],documents:made.documents.map(d=>LISTING.endsWith('/'+d.file)?{...d,blob,url}:d)};
+    keep({...current.current,arquitectura:{...entry,pack:next}});
+    return next;
   }
   const build=(s=now,to='revision')=>run(async()=>{if(await draw(s))go(to);});
   const onPlace=useCallback(({form,sides})=>setPlace(form?{form,sides}:null),[]);
@@ -202,7 +212,7 @@ export default function PermitFile({model=null,onBack}){
   const onSheet=code=>{setShown('arquitectura/'+code);if(window.matchMedia?.('(max-width:1080px)').matches)go('laminas');};
   const open=review?review.count.corregir+review.count.falta:0,unanswered=acta?items.length-(answer?answer.rows.filter(r=>r.state!=='pendiente').length:0):0;
   const changes=useMemo(()=>versionChanges(issued||previous,versionOf(sets)),[issued,previous,sets]),changed=new Set(changes?.sheets.map(s=>s.key)),keyOf=s=>[s.specialty_title||'',s.title,...s.drawings].join('|');
-  const whole=()=>{setIssued(versionOf(sets));blobUrl(joinPackages(SETS.filter(s=>sets[s.id]?.pack).map(s=>({folder:s.id==='arquitectura'?'expediente':s.id,data:sets[s.id].pack.data}))),'expediente-municipal.zip');};
+  const whole=()=>{setIssued(versionOf(sets));blobUrl(joinPackages(SETS.filter(s=>sets[s.id]?.pack).map(s=>({folder:s.id==='arquitectura'?'expediente':s.id,data:sets[s.id].pack.data,replace:sets[s.id].pack.listing?{[LISTING]:sets[s.id].pack.listing.bytes}:{}}))),'expediente-municipal.zip');};
   const choice={picked,values,busy:!!busy,onPick:pick,onValue:fill,onForm:toForm,onModel:replaceModel};
   const progress=<>{busy&&<Box role="status"><Typography variant="body2" color="text.secondary" sx={{mb:1}}>{busy}</Typography><LinearProgress/></Box>}{error&&<Alert severity="error">{error}</Alert>}</>;
   const viewer=sheet&&<div className="compiler-view">
@@ -247,7 +257,7 @@ export default function PermitFile({model=null,onBack}){
         {manifest&&<div id="permit-occupancy"><OccupancyLoad load={manifest.occupancy} areas={manifest.areas} value={occupancy} onChange={setOccupancy} disabled={!!busy} stale={stale}/></div>}
         <div className="set-action"><div className="compiler-go"><Button variant="contained" size="large" disabled={!ready||!!busy||(!!pack&&!stale)} onClick={()=>build(now,pack||place?'revision':'proyecto')}>{pack?'Actualizar el expediente':'Armar el expediente'}</Button>{!!pack&&!stale&&!busy&&<Typography variant="body2" color="text.secondary">El expediente está al día.</Typography>}</div>{progress}</div>
       </div>
-      {viewer||<div className="compiler-view"><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás las láminas del expediente.</Typography></div>}
+      {viewer||<div className="compiler-view"><SheetExample/></div>}
     </div>}
 
     {stage==='laminas'&&pack&&<div className="permit-work is-sheets">

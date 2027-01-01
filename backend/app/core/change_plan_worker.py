@@ -121,7 +121,7 @@ def shapes_of(meshes, level):
         else:
             shape = seen_from_above(m)
         if shape is not None and not shape.is_empty and shape.area > 1e-5:
-            out[m['guid']] = {'kind': kind, 'shape': shape.buffer(0), 'name': m['name'], 'label': m['label'], 'steps': treads_of(m) if m['type'].startswith('IfcStair') else []}
+            out[m['guid']] = {'kind': kind, 'shape': shape.buffer(0), 'name': m['name'], 'label': m['label'], 'slab': m['type'].startswith('IfcSlab'), 'wall': m['type'].startswith('IfcWall'), 'steps': treads_of(m) if m['type'].startswith('IfcStair') else []}
     return out
 
 
@@ -219,7 +219,14 @@ def draw(before, after, touched):
                           **({'was': previous} if other and previous != text else {}),
                           **({'was_m2': round(other['shape'].area, 2)} if other and abs(other['shape'].area - room['shape'].area) > .05 else {})})
             if guid in touched and not any(m['guid'] == guid for m in marks):
-                marks.append({'guid': guid, 'box': [round(float(v), 3) for v in room['shape'].bounds]})
+                moved = clean(room['shape'].symmetric_difference(other['shape'])) if other else room['shape']
+                marks.append({'guid': guid, 'box': [round(float(v), 3) for v in (room['shape'] if moved.is_empty else moved).bounds]})
+        # A terrace: the slab that goes out of the walls.
+        inside = unary_union([s['shape'] for s in (*a.values(), *b.values()) if s['wall']]).convex_hull.buffer(.05)
+        for guid, s in sorted(b.items()):
+            outside = s['shape'].difference(inside) if s['kind'] == 'oculto' and s['slab'] else None
+            if outside is not None and outside.area > .5 and guid in a and a[guid]['shape'].symmetric_difference(s['shape']).area < 1e-4:
+                same.append({'kind': 'objeto', 'rings': path(outside)})
         seen = unary_union([s['shape'] for s in (*a.values(), *b.values()) if s['kind'] not in ('oculto', 'instalacion')])
         out.append({'name': level['name'], 'z': level['z'], 'extent': [round(float(v), 3) for v in seen.bounds],
                     'walls': path(walls.intersection(was) if not was.is_empty else walls), 'walls_gone': path(gone), 'walls_new': path(fresh),

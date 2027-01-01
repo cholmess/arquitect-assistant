@@ -15,7 +15,9 @@ export default function ChangePlan({plan,items=[],title='Plano del cambio',start
   const names=useMemo(()=>new Map(items.map(i=>[i.guid,i])),[items]);
   const l=plan.levels[level],list=notes[level],drawn=useMemo(()=>paths(l),[l]);
   const [x0,y0,x1,y1]=l.extent,margin=Math.max(.9,(x1-x0)*.05),w=x1-x0+2*margin,h=y1-y0+2*margin,text=Math.min(.34,Math.max(.2,w*.019)),dot=text*1.05;
-  const told=new Set(notes.flat().flatMap(n=>n.guids)),rest=items.filter(i=>!told.has(i.guid));
+  const told=new Set(notes.flat().flatMap(n=>n.guids)),rest=items.filter(i=>!told.has(i.guid)&&!/^IfcOpening/.test(i.ifc_class));
+  // A room is told by its size; its new outline is already in the drawing.
+  const sizes=new Map(l.rooms.filter(r=>r.was_m2).map(r=>[r.guid,`de ${area(r.was_m2)} a ${area(r.area_m2)}`]));
   const named=n=>{const found=n.guids.map(g=>names.get(g)).filter(Boolean);return found.length?found:null;};
   const pick=n=>{setLevel(n);setFocus(-1);};
   return <figure className="change-plan" data-view={view}>
@@ -36,7 +38,7 @@ export default function ChangePlan({plan,items=[],title='Plano del cambio',start
     <figcaption>
       <p className="change-key"><span><i className="is-gone"/>Se saca</span><span><i className="is-new"/>Se construye</span><span><i/>Se mantiene</span></p>
       {list.length?<ol>{list.map((n,i)=><li key={i} data-focus={focus===i||undefined} onMouseEnter={()=>setFocus(i)} onMouseLeave={()=>setFocus(-1)}>
-        {(named(n)||[]).map(e=><span key={e.guid}><b>{element(e)}</b> {what(e)}</span>)}{!named(n)&&<span>Cambia la forma.</span>}</li>)}</ol>
+        {(named(n)||[]).map(e=><span key={e.guid}><b>{element(e)}</b> {[e.details.some(d=>d.what!=='forma')||!sizes.has(e.guid)?what(e):'',sizes.get(e.guid)].filter(Boolean).join('; ')}</span>)}{!named(n)&&<span>Cambia la forma.</span>}</li>)}</ol>
         :<p>En este piso no cambia nada.</p>}
       {!!rest.length&&<p className="is-muted">Además {rest.length===1?'cambia un elemento que no se ve':`cambian ${rest.length} elementos que no se ven`} en planta: {rest.slice(0,4).map(element).join(', ')}{rest.length>4?' y otros':''}.</p>}
     </figcaption>
