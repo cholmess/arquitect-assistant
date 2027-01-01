@@ -3,10 +3,10 @@ import {Alert,Button,LinearProgress,MenuItem,TextField} from '@mui/material';
 import {ask,saveFile} from './officeClient';
 import {calendar,join,late,moment,plural} from './officeWords';
 import {useAction,useOffice} from './SharedOffice';
-import {Changes} from './OfficeProposal';
 import {Observations} from './OfficeObservations';
 import {Decision,SheetsOf,Signed,Waiting,slug} from './ClientView';
 import ChangeOnPlan from './ChangeOnPlan';
+import ContractChanges from './ContractChanges';
 import './Client.css';
 import './Builder.css';
 
@@ -40,35 +40,20 @@ export default function BuilderView({view,readOnly}){
   </>;
 }
 
-const figure=(v,unit,sign)=>`${v<0?'-':sign&&v?'+':''}${Math.abs(v).toLocaleString('es-CL',{maximumFractionDigits:2})} ${unit}`;
-
 // What was contracted against what is delivered today: only what can be measured.
 function Comparison({view,readOnly}){
-  const {contract,new_contract:next,comparison:c}=view,ready=c?.state==='ready';
-  const rows=ready?[...(c.gross?[{kind:'Superficie edificada',unit:'m²',...c.gross,diff:c.gross.after-c.gross.before}]:[]),...c.quantities]:[];
+  const {contract,new_contract:next,comparison:c}=view;
   return <section aria-labelledby="builder-contract"><h2 id="builder-contract">Lo contratado y lo actual</h2>
     {next&&<Agreement c={next} ruling={contract} readOnly={readOnly}/>}
     {contract?<p className="is-muted">Plano contratado: entrega {contract.delivery}. {contract.decider} lo aceptó el {moment(contract.decided_at)}. Cada parte tiene {plural(contract.days,'día','días')} para responder.</p>
       :next?.status!=='open'&&<p>Todavía no hay un plano contratado. Cuando la oficina lo proponga y la constructora lo acepte, aquí se verá qué cambió desde entonces.</p>}
-    {c&&<div className="builder-verdict"><p>{c.verdict}</p>{c.state==='pending'&&<LinearProgress/>}{c.reason&&<p className="is-muted">{c.reason}</p>}</div>}
-    {ready&&<>
-      {!c.identity&&<Alert severity="warning">El programa de dibujo cambió la identidad de la mayoría de los elementos al exportar. El detalle por elemento no es confiable; las cantidades sí.</Alert>}
-      {c.unmeasured&&<Alert severity="info">No se pudieron medir las cantidades. {c.unmeasured}</Alert>}
-      {rows.length?<table className="office-table builder-sums"><thead><tr><th>Cuánto varía</th><th>Contratado</th><th>Actual</th><th>Diferencia</th></tr></thead><tbody>{rows.map(r=><tr key={r.kind+r.unit}><td data-label="">{r.kind}</td><td data-label="Contratado">{figure(r.before,r.unit)}</td><td data-label="Actual">{figure(r.after,r.unit)}</td><td data-label="Diferencia"><b>{Math.abs(r.diff)<.005?'Igual':figure(r.diff,r.unit,true)}</b></td></tr>)}</tbody></table>
-        :!c.unmeasured&&<p>Las cantidades medidas son las mismas.</p>}
-      <ChangeOnPlan key={`${c.contract}-${c.now}`} open path={`/builder/projects/${view.id}/drawing`} items={c.items} title={`Del plano contratado a la entrega ${c.now}`}/>
-      <Changes changes={{counts:c.counts,items:c.items}}/>{!!c.more&&<p className="is-muted">La lista muestra los primeros {c.items.length} elementos; hay {c.more} más.</p>}
-      {!!c.changes.length&&<><h3 className="client-sub">{plural(c.changes.length,'cambio desde el contrato','cambios desde el contrato')}</h3>
-        {c.changes.map(x=><article className="client-change" key={x.version}><header><h3>{x.title}</h3><span>{x.undone?'Se deshizo':`Versión ${x.version}`}</span></header>{x.reason&&<p>{x.reason}</p>}
-          <dl className="builder-facts">{x.facts.map(f=><div key={f.what}><dt>{f.what}</dt><dd>{f.text}</dd></div>)}</dl></article>)}</>}
-      <p className="is-muted">Mide diferencias y plazos. No dice de quién es la responsabilidad ni cuánto corresponde pagar: eso lo deciden las partes.</p>
-    </>}
+    <ContractChanges c={c} path={`/builder/projects/${view.id}/drawing`}/>
   </section>;
 }
 function Agreement({c,ruling,readOnly}){
   return <article className="client-plan builder-agreement" id={`contrato-${c.id}`} tabIndex={-1}>
     <header><h3>{c.status==='objected'?'Propuesta objetada':'Propuesta de la oficina'}: la entrega {c.delivery} como plano contratado</h3></header>
-    <p>Cada parte tendría {plural(c.days,'día','días')} para responder. {ruling?`Reemplazaría al acuerdo vigente, sobre la entrega ${ruling.delivery}.`:'Los cambios de las entregas siguientes se compararán con ella.'}{c.text?` ${c.text}`:''}</p>
+    <p>Cada parte tendría {plural(c.days,'día','días')} para responder. {ruling?`Reemplazaría al acuerdo vigente, sobre la entrega ${ruling.delivery}.`:'Los cambios de las entregas siguientes se compararán con ella.'} El mandante también puede ver esa comparación.{c.text?` ${c.text}`:''}</p>
     <Signed x={c} verbs={['Aceptado por','Objetado por']}/>
     {c.status==='open'&&<><p className={c.days_late>0?'is-late':'is-muted'}>{c.days_late>0?`${late(c.days_late,'Sin respuesta. Venció hace')}. No se da por aceptado.`:`Hasta el ${calendar(c.due)}.`}</p>
       <Decision path={`/builder/contracts/${c.id}/decide`} yes="Aceptar este plano como contratado" readOnly={readOnly}/></>}

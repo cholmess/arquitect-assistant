@@ -5,6 +5,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Spacer
 
+from app.core.builder_report_pdf import compared
 from app.core.office_report_pdf import HEAD, LATE, MUTED, PAD, SMALL, TITLE, table, text
 from app.core.office_words import amount_text, day
 
@@ -52,6 +53,9 @@ def build(found):
     if found['payments']:
         story += [text('Estados de pago', HEAD), table(['N.º', 'Por', 'Monto', 'Estado'], [[text(p['number']), text(p['title']), text(amount_text(p['amount'], p['currency'])),
                   text(PAID[p['status']] + (f" el {day(p['paid_on'])}" if p['paid_on'] else '') + (f". {p['note']}" if p['note'] else ''))] for p in found['payments']], (12, 66, 32, 64))]
+    works = found.get('works')
+    if works:
+        story += [text(f"Lo contratado con {works['company']}", HEAD), text(f"Plano contratado: la entrega {works['delivery']} a {works['company']}, que {works['decider']} aceptó el {day(works['decided_at'])}. Las entregas que se nombran aquí son las que recibió esa empresa.", SMALL), *compared(works['comparison'])]
     shown = found['events'][:200]
     if shown:
         story += [text('Historial', HEAD), table(['Cuándo', 'Qué pasó'], [[text(day(e['at']), SMALL), text(e['text'])] for e in shown], (24, 150))]
