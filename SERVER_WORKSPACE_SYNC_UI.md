@@ -35,7 +35,7 @@
 
 ```bash
 cd frontend
-CI=true npm test -- --watchAll=false --runInBand --runTestsByPath \
+CI=true npm test -- \
   src/components/serverWorkspaceClient.test.js \
   src/components/ServerWorkspaceSync.test.js \
   src/components/dossierModel.test.js \

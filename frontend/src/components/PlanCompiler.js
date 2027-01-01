@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {DISCIPLINES,disciplineColor,disciplineLabel} from './studio/disciplines';
 import {PlanSheet} from './studio/PlanDrawing';
+import {failure,request} from './studio/engineRequest';
 import {readPlanPackage} from './studio/planGeometry';
 import './PlanCompiler.css';
 import SheetProfileInput from './SheetProfileInput';
@@ -13,17 +14,6 @@ const EXAMPLE={path:'/examples/casa-patio/',scale:75,models:{'casa-patio-arquite
 const LEVEL_FIELDS=[['level','Nombre'],['section_z','Corte (m)'],['band_bottom','Desde (m)'],['band_top','Hasta (m)']];
 const filled=v=>v.trim()!==''&&Number.isFinite(Number(v));
 const levelReady=l=>l.level.trim()&&[l.section_z,l.band_bottom,l.band_top].every(filled)&&Number(l.band_bottom)<Number(l.section_z)&&Number(l.section_z)<Number(l.band_top);
-// A proxy or a stopped server answers with HTML; say what happened, not "Unexpected token".
-async function failure(r,fallback){
-  let detail=null;
-  try{detail=(await r.json()).detail;}catch{}
-  return new Error(typeof detail==='string'?detail:r.status>=502&&r.status<=504?'El motor de planos no responde. Comprueba que el servicio local esté iniciado y vuelve a intentar.':fallback);
-}
-async function request(url,options){
-  try{return await fetch(url,options);}
-  catch{throw new Error('No hay conexión con el motor de planos. Comprueba que el servicio local esté iniciado y vuelve a intentar.');}
-}
-
 export default function PlanCompiler(){
   const wantsExample=new URLSearchParams(useLocation().search).get('ejemplo')==='casa-patio';
   const [files,setFiles]=useState([]),[disc,setDisc]=useState({}),[levels,setLevels]=useState([{level:'Nivel 1',section_z:'1.2',band_bottom:'0',band_top:'3'}]),[scale,setScale]=useState(100),[paper,setPaper]=useState('A3'),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[done,setDone]=useState(false);

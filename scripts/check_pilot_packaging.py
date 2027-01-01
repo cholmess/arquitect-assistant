@@ -88,7 +88,7 @@ def check(root=ROOT,check_installed=False):
     require('USER 10001:10001' in api_docker and 'USER 10001:10001' in web_docker,'Dockerfile nonroot runtime missing.')
     require('python-requirements.lock' in api_docker and '--no-deps --only-binary=:all:' in api_docker and 'pip check' in api_docker,'Python exact lock installation missing.')
     require('tesseract-ocr-spa' in api_docker and 'grep -qx spa' in api_docker,'Spanish OCR language missing.')
-    require('npm ci' in web_docker and 'package-lock.json' in web_docker and 'INLINE_RUNTIME_CHUNK=false' in web_docker,'NPM lock/CSP build configuration missing.')
+    require('npm ci' in web_docker and 'package-lock.json' in web_docker and 'frontend/index.html frontend/vite.config.mjs' in web_docker,'NPM lock/CSP build configuration missing.')
     require('REACT_APP_ENABLE_SERVER_WORKSPACE=false' in web_docker and 'REACT_APP_ENABLE_SERVER_WORKSPACE_V2=false' in web_docker,
             'Private workspace panels must remain disabled in the pilot build.')
     require('COPY backend/main.py' in api_docker and 'large_ifc_main.py' not in api_docker,

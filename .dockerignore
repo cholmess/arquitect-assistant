@@ -9,6 +9,8 @@
 !frontend/
 !frontend/package.json
 !frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.mjs
 !frontend/src/
 !frontend/src/**
 !frontend/public/

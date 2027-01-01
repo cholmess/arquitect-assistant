@@ -1,11 +1,13 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
 from app.api import cabida_density_rules, cabida_planar_rules
-from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid, office_mapping_profile, office_format_triage
+from app.api import upload, calculate, validate, reports, coordination, cad_revision, plan_compiler, drawing_set, specialty_set, plan_source, cad_base, anchor_revision, issue_assembly, project_reissue, issue_gate, release_closure, release_ledger, ifc_products, ifc_product_delta, project_review, ifc_closure_verification, receipt_inspect, ifc_cross_guid, office_mapping_profile, office_format_triage
 from app.core.config import settings
 from app.core.upload_admission import DocumentAdmissionMiddleware
+from app.core.validation_errors import request_validation_error
 from app.core.local_browser_origin import DEV_ORIGINS, LocalBrowserOriginMiddleware
 
 app = FastAPI(
@@ -13,6 +15,8 @@ app = FastAPI(
     description="Producción y control documental; laboratorio de cabidas preliminares sin validación urbanística.",
     version="1.0.0"
 )
+
+app.add_exception_handler(RequestValidationError, request_validation_error)
 
 # Limitar cargas documentales antes de parsear multipart; CORS queda por fuera.
 app.add_middleware(DocumentAdmissionMiddleware)
@@ -38,6 +42,9 @@ app.include_router(validate.router, prefix="/api/v1/validate", tags=["validate"]
 app.include_router(reports.router, prefix="/api/v1/reports", tags=["reports"])
 app.include_router(coordination.router, prefix="/api/v1/coordination", tags=["coordination"])
 app.include_router(cad_revision.router, prefix="/api/v1/cad-revision", tags=["cad-revision"])
+app.include_router(drawing_set.router, prefix="/api/v1/drawing-set", tags=["drawing-set"])
+app.include_router(plan_source.router, prefix="/api/v1/plan-source", tags=["plan-source"])
+app.include_router(specialty_set.router, prefix="/api/v1/specialty-set", tags=["specialty-set"])
 app.include_router(plan_compiler.router, prefix="/api/v1/plan-compiler", tags=["plan-compiler"])
 app.include_router(cad_base.router, prefix="/api/v1/cad-base", tags=["cad-base"])
 app.include_router(anchor_revision.router, prefix="/api/v1/anchor-revision", tags=["anchor-revision"])
