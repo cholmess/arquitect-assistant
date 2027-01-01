@@ -194,8 +194,23 @@ def test_the_contract_against_what_is_built_today(monkeypatch, team, house, buil
     with fitz.open(stream=builder.ask('GET', f'/builder/projects/{house}/report.pdf').content, filetype='pdf') as pdf:
         text = ' '.join(''.join(p.get_text() for p in pdf).split())
     assert 'Superficie edificada' in text and 'Se deshizo después' in text and 'No dice de quién es la responsabilidad' in text
-    # Both read the same comparison.
+    # Both read the same comparison, and so does the client, with what was never put to them.
     assert site(socio, house)['comparison'] == found
+    theirs = owner.ask('GET', f'/client/projects/{house}')
+    assert theirs['works']['comparison'] == found and theirs['works']['unapproved'] == ['Muro más alto', 'Muro como estaba']
+    assert theirs['alerts'][-1] == 'Desde el contrato, Constructora Andes recibió 2 cambios sin tu visto bueno: Muro más alto, Muro como estaba.'
+    assert owner.ask('GET', f'/client/projects/{house}/drawing')['levels']
+    builder.ask('GET', f'/client/projects/{house}/drawing', 404)
+    owner.ask('GET', f'/builder/projects/{house}/drawing', 404)
+    with fitz.open(stream=owner.ask('GET', f'/client/projects/{house}/report.pdf').content, filetype='pdf') as pdf:
+        assert 'Lo contratado con Constructora Andes' in ' '.join(''.join(p.get_text() for p in pdf).split())
+    # Their page is asked for again when the builder answers, and not when the builder asks the office something.
+    rev = owner.ask('GET', '/state')['rev']
+    ask(builder, house, 'Consulta de obra')
+    owner.ask('GET', f'/state?rev={rev}', 204)
+    answer(builder, 'deliveries', site(builder, house)['deliveries'][0]['id'])
+    assert owner.ask('GET', f'/state?rev={rev}')['rev'] != rev
+    assert 'Consulta de obra' not in json.dumps(owner.ask('GET', f'/client/projects/{house}'), ensure_ascii=False)
 
 
 def test_the_agreed_drawings_change_only_when_both_agree(team, house, builder):

@@ -6,6 +6,7 @@ import {MARK,PAYMENT,STATUS,money,price,term} from './clientWords';
 import {useAction,useOffice} from './SharedOffice';
 import {Changes} from './OfficeProposal';
 import {Observations} from './OfficeObservations';
+import ContractChanges from './ContractChanges';
 import './Client.css';
 
 const ChangePlan=lazy(()=>import('./ChangePlan'));
@@ -35,6 +36,9 @@ export default function ClientView({view,readOnly}){
     </section>}
 
     {last&&<section aria-labelledby="client-last"><h2 id="client-last">Última entrega</h2><Delivery d={last} view={view} {...acts} open/></section>}
+    {view.works&&<section aria-labelledby="client-works"><h2 id="client-works">Lo contratado con la constructora</h2>
+      <p className="is-muted">Plano contratado: la entrega {view.works.delivery} a {view.works.company}. {view.works.decider} la aceptó como tal el {moment(view.works.decided_at)}. Las entregas que se nombran aquí son las que recibió esa empresa, con su propia numeración.</p>
+      <ContractChanges c={view.works.comparison} path={`/client/projects/${view.id}/drawing`} company={view.works.company} open={false}/></section>}
     {!!older.length&&<section aria-labelledby="client-older"><h2 id="client-older">Entregas anteriores</h2>{older.map(d=><Delivery key={d.id} d={d} view={view} {...acts}/>)}</section>}
 
     <Questions view={view} readOnly={readOnly}/>

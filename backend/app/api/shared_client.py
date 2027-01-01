@@ -116,6 +116,11 @@ async def change_drawing(request: Request, change: str):
     return answer(await run(office().change_drawing, await person(request), change))
 
 
+@router.get('/projects/{project}/drawing')
+async def contract_drawing(request: Request, project: str):
+    return answer(await run(office().client_contract_drawing, await person(request), project))
+
+
 @router.get('/deliveries/{delivery}/drawing')
 async def drawing(request: Request, delivery: str):
     return answer(await run(office().delivery_drawing, await person(request), delivery))
