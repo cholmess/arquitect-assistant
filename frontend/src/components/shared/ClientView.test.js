@@ -57,3 +57,15 @@ test('amounts survive the trip in pesos and in UF',()=>{
   expect(readMoney(writeMoney(118050,'UF'),'UF')).toBe(118050);
   expect([price(null),price(0),price(850000),term(0),term(1),term(-3)]).toEqual(['No dice','Sin costo','+$850.000','Sin cambio','+1 día','−3 días']);
 });
+test('the client reads what the builder got beyond the contract, from its own route',async()=>{
+  view.works={company:'Constructora Andes',delivery:1,decider:'Pedro',decided_at:at,unapproved:['Muro más alto'],comparison:{contract:1,now:2,state:'ready',verdict:'La entrega 2 no es igual al plano contratado.',reason:'',unmeasured:'',identity:true,counts:{added:0,removed:0,modified:1},items:[],more:0,gross:null,floors:[],quantities:[],
+    changes:[{version:2,delivery:2,title:'Muro más alto',reason:'',undone:false,elements:[],quantities:[],facts:[{what:'Entrega',text:'Llegó en la entrega 2.'}]}]}};
+  try{
+    await enter();
+    const part=(await screen.findByRole('heading',{name:'Lo contratado con la constructora'})).closest('section');
+    expect(part).toHaveTextContent('La entrega 2 no es igual al plano contratado.');expect(part).toHaveTextContent('En obraLlegó en la entrega 2.');
+    fireEvent.click(Array.from(part.querySelectorAll('button')).find(b=>b.textContent==='Ver en el plano'));
+    await waitFor(()=>expect(calls.some(c=>c.path==='/client/projects/p1/drawing')).toBe(true));
+    expect(calls.some(c=>c.path.startsWith('/builder'))).toBe(false);
+  }finally{delete view.works;}
+});

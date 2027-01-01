@@ -67,6 +67,11 @@ def listed(value, what, limit):
     return value
 
 
+def stamped(found):
+    """What an outsider sees, with a counter that moves only when that changes."""
+    return {**found, 'rev': zlib.crc32(json.dumps(found, sort_keys=True).encode()) or 1}
+
+
 class ProjectOffice(Office):
     """An office that also deals with the client of each project."""
 
@@ -683,7 +688,7 @@ class ProjectOffice(Office):
                         d.pop('diff')
                     projects.append(view)
         found = {'client': True, 'office': office, 'today': today().isoformat(), 'me': {'id': fresh['id'], 'name': fresh['name'], 'company': fresh['company_name']}, 'projects': projects}
-        return {**found, 'rev': zlib.crc32(json.dumps(found, sort_keys=True).encode()) or 1}
+        return stamped(found)
 
     def undrawn(self):
         """Also every version the client received: payments are compared with its sheets."""

@@ -27,7 +27,7 @@ export default function ClientOffice(){
   const can=a=>view.office.can.includes(a),shared=view.company&&view.active;
   return <div className="office client">
     <div className="tool-head"><Link className="office-back" to={`/oficina/proyecto/${id}`}>{project.name}</Link><Typography component="h1" variant="h4">{shared?view.company:'El mandante'}</Typography>
-      <Typography color="text.secondary">{shared?'Ve sólo lo que le presentas. Las propuestas, las observaciones internas y las versiones sin presentar quedan en la oficina.':'Dale a quien paga el proyecto una página donde vea qué cambió, quién lo pidió y qué está pagando. Tú decides qué le presentas.'}</Typography></div>
+      <Typography color="text.secondary">{shared?'Ve sólo lo que le presentas. Las propuestas, las observaciones internas y las versiones sin presentar quedan en la oficina. Cuando hay un plano contratado, también ve qué recibió la constructora desde entonces.':'Dale a quien paga el proyecto una página donde vea qué cambió, quién lo pidió y qué está pagando. Tú decides qué le presentas.'}</Typography></div>
     {!shared?can('people')?<Share view={view}/>:<p>Un socio o el gerente general puede compartir este proyecto con su mandante.</p>:<>
       <div className="client-tabs" role="group" aria-label="Vista"><button type="button" aria-pressed={tab==='office'} onClick={()=>setTab('office')}>Lo que preparas</button><button type="button" aria-pressed={tab==='client'} onClick={()=>setTab('client')}>Como lo ve el mandante</button></div>
       {tab==='client'?<ClientView view={view} readOnly/>:<>
