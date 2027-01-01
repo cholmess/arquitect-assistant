@@ -26,11 +26,12 @@ function Sketch({context,lot,sides}){
 }
 
 // The lot, declared by the architect. Reports {site, error} for the engine; site is null while it is closed or incomplete.
-export default function SiteForm({context,example=false,busy,onChange}){
-  const [open,setOpen]=useState(false),[form,setForm]=useState(BLANK),[sides,setSides]=useState([newSide('calle'),newSide('vecino'),newSide('vecino'),newSide('vecino')]);
+// initial: {form, sides} written before, to go on from there. What is written is reported with them.
+export default function SiteForm({context,example=false,busy,initial=null,onChange}){
+  const [open,setOpen]=useState(!!initial),[form,setForm]=useState(initial?.form||BLANK),[sides,setSides]=useState(initial?.sides||[newSide('calle'),newSide('vecino'),newSide('vecino'),newSide('vecino')]);
   const state=useMemo(()=>siteOptions(form,sides,context),[form,sides,context]);
   const count=state.lot?.length||0,terrain=context.terrain;
-  useEffect(()=>{onChange(open?{site:state.site,error:state.error}:{site:null,error:''});},[open,state,onChange]);
+  useEffect(()=>{onChange(open?{site:state.site,error:state.error,form,sides}:{site:null,error:''});},[open,state,form,sides,onChange]);
   const set=(key,value)=>setForm(f=>({...f,[key]:value}));
   const setSide=(i,key,value)=>setSides(rows=>Array.from({length:Math.max(rows.length,i+1)},(_,n)=>({...(rows[n]||newSide('vecino')),...(n===i?{[key]:value}:{})})));
   const field=(key,label,more={})=><TextField key={key} size="small" label={label} value={form[key]} disabled={busy} InputLabelProps={{shrink:true}} inputProps={{inputMode:'decimal',maxLength:20}} onChange={e=>set(key,e.target.value)} {...more}/>;
