@@ -14,13 +14,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'scripts')]
-MANAGER = 'Tomás Fuentes'
 ROLES = {
     'gerencia': ('Gerente general', 'Ve los atrasos, lo que espera aprobación y los pagos. No cambia los planos.'),
     'socio': ('Socia', 'Aprueba los cambios, le presenta las entregas al mandante y a la constructora, y cobra.'),
     'arquitecto': ('Equipo de arquitectura', 'Propone cambios al modelo y responde observaciones.'),
     'mandante': ('Mandante', 'Ve qué cambió, cuánto cuesta y qué le cobran, y lo acepta o lo objeta.'),
     'constructora': ('Constructora', 'Recibe los planos y compara lo contratado con lo actual.'),
+    'calculista': ('Calculista', 'Revisa la estructura y recibe sólo los cambios que la tocan.'),
+    'ito': ('ITO', 'Inspecciona la obra: revisa las entregas y deja observaciones con plazo.'),
 }
 
 
@@ -35,21 +36,35 @@ def web_hash():
 
 
 def seed(folder):
-    from app.core import shared_builder, shared_client, shared_office
     import generate_recorrido
-    clocks = [(m, name, getattr(m, name)) for m in (shared_office, shared_client, shared_builder) for name in ('now', 'today') if hasattr(m, name)]
     draft = folder / 'datos-preparando'
     shutil.rmtree(draft, ignore_errors=True)
     draft.mkdir(mode=0o700)
     generate_recorrido.build(draft)
-    for module, name, real in clocks:  # The story has its own calendar; from here on, today is today.
-        setattr(module, name, real)
-    office = shared_builder.SiteOffice(draft)
-    with office.db() as db:
-        partner = dict(office._member(db, db.execute("SELECT id FROM members WHERE role='socio'").fetchone()['id']))
-    office.join(office.invite(partner, MANAGER, 'gerencia'))
     shutil.rmtree(folder / 'datos', ignore_errors=True)
     draft.rename(folder / 'datos')
+
+
+def complete(office):
+    """Whoever the story does not have, once. Also in a copy that was made before that role existed."""
+    with office.db() as db:
+        roles = {r[0] for r in db.execute('SELECT DISTINCT role FROM members')}
+        partner = db.execute("SELECT id FROM members WHERE role='socio' AND active=1 ORDER BY rowid").fetchone()
+        project = db.execute("SELECT id, version FROM projects WHERE name='Casa Los Robles' AND archived=0").fetchone()
+        partner = partner and dict(office._member(db, partner['id']))
+    if not partner or not project:
+        return
+    project, version = project
+    if 'gerencia' not in roles:
+        office.join(office.invite(partner, 'Tomás Fuentes', 'gerencia'))
+    for kind, company, person in (('calculista', 'Cálculo Maipo', 'Elena Mora'), ('ito', 'Inspecciones Sur', 'Iván Pérez')):
+        if kind not in roles:
+            office.share_review(partner, project, kind, {'name': company})
+            office.join(office.invite_review(partner, project, kind, person))
+            if kind == 'calculista':
+                with office.db() as db:
+                    changes = [{'version': u['version'], 'title': u['title']} for u in office._pending_structure(db, project, None)]
+                office.send_engineer(partner, project, {'version': version, 'message': 'La casa completa, para revisar la estructura.', 'changes': changes})
 
 
 PAGE = """<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Accesos de prueba</title>
@@ -70,6 +85,7 @@ def application(folder):
     from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
     from app.api.shared_office import office
     from main import app
+    complete(office())
     web = (folder / 'web').resolve()
     app.router.routes = [r for r in app.router.routes if getattr(r, 'path', None) != '/']
 
@@ -77,8 +93,11 @@ def application(folder):
     def people():
         with office().db() as db:
             found = db.execute('SELECT m.id, m.name, m.role, c.name AS company FROM members m JOIN companies c ON c.id=m.company WHERE m.active=1 ORDER BY m.rowid').fetchall()
-        found = sorted(found, key=lambda m: list(ROLES).index(m['role']))
-        said = lambda m: f'<strong>{html.escape(m["name"])}</strong> · {ROLES[m["role"]][0]}, {html.escape(m["company"])}<small>{ROLES[m["role"]][1]}</small>'
+        found = sorted(found, key=lambda m: list(ROLES).index(m['role']) if m['role'] in ROLES else len(ROLES))
+
+        def said(m):
+            role, does = ROLES.get(m['role'], (m['role'].capitalize(), ''))
+            return f'<strong>{html.escape(m["name"])}</strong> · {html.escape(role)}, {html.escape(m["company"])}<small>{does}</small>'
         return HTMLResponse(PAGE.format(people=''.join(f'<li><a href="/accesos/{m["id"]}">{said(m)}</a></li>' for m in found)), headers={'Cache-Control': 'no-store'})
 
     @app.get('/accesos/{member}', include_in_schema=False)

@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 BASE = f"http://localhost:{os.environ.get('PUERTO', '8123')}"
 HOUSE = ROOT / 'frontend/public/examples/casa-dos-pisos/casa-especialidades.ifc'
-SEES = {'Tomás Fuentes': 'Estudio Norte', 'Sofía Rojas': 'Estudio Norte', 'Ana Díaz': 'Estudio Norte', 'Benjamín Soto': 'Estudio Norte', 'Marta Vidal': None, 'Pablo Reyes': None}
+SEES = {'Tomás Fuentes': 'Estudio Norte', 'Sofía Rojas': 'Estudio Norte', 'Ana Díaz': 'Estudio Norte', 'Benjamín Soto': 'Estudio Norte', 'Marta Vidal': None, 'Pablo Reyes': None, 'Elena Mora': None, 'Iván Pérez': None}
 
 
 def plans():

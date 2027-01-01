@@ -43,7 +43,7 @@ cd arquitect-assistant
 ./probar.sh
 ```
 
-Se abre `http://localhost:8123/accesos`, con una casa ficticia y un acceso por cada rol: gerente general, socia, arquitectura, mandante y constructora. Para actualizarla, `git pull && ./probar.sh`; para empezar de cero, `./probar.sh --de-nuevo`. Es sólo para mirar y probar: cualquiera que use ese computador puede entrar como cualquier persona ficticia. En un Mac, cada proceso de dibujo funciona sin su límite de memoria, porque macOS no lo permite. La lectura de documentos escaneados necesita además Tesseract.
+Se abre `http://localhost:8123/accesos`, con una casa ficticia y un acceso por cada rol: gerente general, socia, arquitectura, mandante, constructora, calculista e ITO. Para actualizarla, `git pull && ./probar.sh`; para empezar de cero, `./probar.sh --de-nuevo`. Es sólo para mirar y probar: cualquiera que use ese computador puede entrar como cualquier persona ficticia. En un Mac, cada proceso de dibujo funciona sin su límite de memoria, porque macOS no lo permite. La lectura de documentos escaneados necesita además Tesseract.
 
 ### Proyectos compartidos de la oficina
 
