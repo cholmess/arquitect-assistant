@@ -21,19 +21,20 @@ export function ObserveForm({project,proposal,onDone}){
   </form>;
 }
 
-export function Observations({list,project,empty}){
+export function Observations({list,project,empty,path}){
   if(!list.length)return empty?<p className="is-muted">{empty}</p>:null;
-  return <div className="office-notes">{list.map(o=><Observation key={o.id} o={o} project={project}/>)}</div>;
+  return <div className="office-notes">{list.map(o=><Observation key={o.id} o={o} project={project} path={path}/>)}</div>;
 }
-function Observation({o,project}){
+function Observation({o,project,path='/observations/'}){
   const {key,state}=useOffice(),{busy,error,run}=useAction(),[kind,setKind]=useState(''),[text,setText]=useState('');
-  const mine=o.owner_id===state.me.id,judge=o.author_id===state.me.id||project.can.includes('approve'),closed=o.status==='closed';
-  const send=async k=>{if(await run(()=>ask(key,`/observations/${o.id}`,{method:'POST',json:{kind:k,text}}))){setKind('');setText('');}};
+  // Whoever answers a question of the client answers for the office.
+  const mine=o.owner_id===state.me.id||o.client&&!state.client,judge=o.author_id===state.me.id||!o.client&&project.can.includes('approve'),closed=o.status==='closed';
+  const send=async k=>{if(await run(()=>ask(key,path+o.id,{method:'POST',json:{kind:k,text}}))){setKind('');setText('');}};
   const missed=o.replies.filter(r=>r.kind==='answered').at(-1)?.days_late||0;
   const status=closed?'Cerrada':o.status==='answered'?missed?`Respondida con ${plural(missed,'día','días')} de atraso`:'Respondida':o.days_late>0?late(o.days_late,'Sin respuesta. Venció hace'):`Responde ${o.owner} hasta el ${calendar(o.due)}`;
   return <article id={`obs-${o.number}`} className={closed?'is-closed':undefined}>
     <header><h4>{o.text}</h4><span className={o.status==='open'&&o.days_late>0||o.status==='answered'&&missed?'is-late':'is-muted'}>{status}</span></header>
-    <p className="is-muted">Observación {o.number} de {o.author}, {moment(o.created_at)}{o.proposal_title?`, sobre «${o.proposal_title}»`:o.version?`, sobre la versión ${o.version}`:''}.{o.status==='open'&&o.days_late>0?` Debía responder ${o.owner}.`:''}</p>
+    <p className="is-muted">{o.client?'Pregunta de ':`Observación ${o.number} de `}{o.author}{o.client&&!state.client?', por el mandante, que verá cada respuesta':''}, {moment(o.created_at)}{o.proposal_title?`, sobre «${o.proposal_title}»`:o.version?`, sobre la versión ${o.version}`:''}.{o.status==='open'&&o.days_late>0?` Debía responder ${o.owner}.`:''}</p>
     {o.replies.map(r=><p key={r.at+r.kind+r.author}><b>{r.author}</b> {KINDS[r.kind]}{r.text?`: ${r.text}`:'.'} <small>{moment(r.at)}</small></p>)}
     {!closed&&!kind&&project.can.includes('comment')&&<div className="office-actions"><Button size="small" variant={mine&&o.status==='open'?'contained':'text'} onClick={()=>setKind('reply')}>{mine&&o.status==='open'?'Responder':'Comentar'}</Button>
       {judge&&o.status==='answered'&&<Button size="small" disabled={busy} onClick={()=>setKind('again')}>Pedir otra respuesta</Button>}

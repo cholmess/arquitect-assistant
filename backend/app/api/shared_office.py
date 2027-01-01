@@ -19,7 +19,8 @@ from app.core import model_versions, office_report_pdf
 from app.core.drawing_set import slug
 from app.core.local_browser_origin import loopback_request_allowed
 from app.core.office_words import history_csv
-from app.core.shared_office import MAX_MODEL, Office, OfficeError, key_hash
+from app.core.shared_client import ProjectOffice
+from app.core.shared_office import MAX_MODEL, OfficeError, key_hash
 
 FOLDER = 'ARCHITECT_SHARED_OFFICE_DIR'
 SETUP = 'ARCHITECT_SHARED_OFFICE_SETUP_SHA256'
@@ -29,7 +30,7 @@ MAX_BODY = 64 * 1024
 
 @lru_cache(maxsize=1)
 def office():
-    return Office(os.environ[FOLDER])
+    return ProjectOffice(os.environ[FOLDER])
 
 
 def forwarded(request):
@@ -331,5 +332,7 @@ def mount(app):
     async def status():
         return JSONResponse({'enabled': enabled, 'setup': bool(os.getenv(SETUP))}, headers=PRIVATE)
     if enabled:
-        app.include_router(router, prefix='/api/v1/shared-office', tags=['shared-office'])
+        from app.api.shared_client import router as client_router
+        for part in (router, client_router):
+            app.include_router(part, prefix='/api/v1/shared-office', tags=['shared-office'])
     return enabled

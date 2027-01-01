@@ -56,6 +56,17 @@ Cómo funciona y qué no hace:
 - El historial no se puede editar desde la aplicación y cada registro lleva la huella del anterior. Quien administra el servidor sí tiene acceso a los archivos, así que no reemplaza una firma ni un tercero de confianza.
 - Cada persona entra con un enlace de un solo uso. No envía correos: el enlace se copia y se manda por otro medio.
 
+#### La vista del mandante
+
+Desde cada proyecto, un socio o el gerente general puede compartirlo con la empresa que lo encarga e invitar a sus personas. El mandante entra con su propio enlace a una página con tres cosas: qué cambió y quién lo pidió, qué espera su respuesta y qué le están cobrando.
+
+- **Ve sólo lo que se le presenta.** Las propuestas, las observaciones internas, las versiones sin presentar y el resto de los proyectos no llegan a su navegador. Al presentar una entrega hay que describir todos los cambios desde la anterior, porque el modelo ya los incluye.
+- **Da su visto bueno o su objeción a cada cambio**, con el costo y el plazo que declaró la oficina. Una respuesta no se edita: un cambio objetado se vuelve a presentar y ambos quedan en el historial.
+- **Cada cobro se compara con el plan de pagos acordado**: si la última entrega trae las láminas pedidas, si el mandante confirmó que recibió los documentos, si quedan cambios sin visto bueno y si el monto calza. Las instalaciones que propone el programa no cuentan como entregadas. Aceptar un cobro incompleto es posible, y queda escrito qué faltaba.
+- **Las preguntas tienen plazo.** Si la oficina no responde a tiempo, queda registrado.
+
+Lo que no hace: no evalúa la calidad del diseño ni de la obra, no mueve dinero y no verifica la identidad de las personas. Quien administra la oficina crea los enlaces, pero no puede generar otro para alguien del mandante que ya entró, y el mandante ve quiénes responden en su nombre. El visto bueno no es una firma electrónica. Los honorarios sólo los ven los socios, el gerente general y el mandante.
+
 ### Piloto local empaquetado
 
 **Antes de instalar:** [checklist breve de TI para elegir el modo local](docs/PILOTO_TI_INICIO.md).
