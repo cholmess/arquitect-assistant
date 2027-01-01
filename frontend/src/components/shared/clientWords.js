@@ -13,4 +13,4 @@ export const term=v=>v===null||v===undefined?'No dice':v===0?'Sin cambio':`${v>0
 export const price=v=>v===null||v===undefined?'No dice':v===0?'Sin costo':`${v>0?'+':'−'}${pesos(Math.abs(v))}`;
 export const STATUS={open:'Espera respuesta',accepted:'Con visto bueno',objected:'Objetado'};
 export const PAYMENT={open:'Por revisar',accepted:'Conforme, falta pagar',objected:'Objetado',withdrawn:'Retirado por la oficina',paid:'Pagado'};
-export const MARK={true:'Cumple',false:'Falta',null:'Por confirmar'};
+export const MARK={true:'Cumple',false:'No cumple',null:'Por confirmar'};
