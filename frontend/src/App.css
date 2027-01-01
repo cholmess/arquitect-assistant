@@ -15,6 +15,11 @@ html,body,#root{margin:0;min-height:100%;background:var(--studio-paper)}
 .tool-head h1{margin-bottom:14px;overflow-wrap:break-word}
 .tool-head h1~.MuiTypography-root{font-size:17px;line-height:1.5;max-width:66ch;text-wrap:pretty}
 .tool-head .MuiTypography-overline{color:var(--studio-muted);display:block;margin-bottom:8px;font-weight:400}
+/* Section titles share one size unless a screen says otherwise. */
+:where(.studio-main h2){font-size:1.2rem;font-weight:500;letter-spacing:-.012em;line-height:1.3}
+:where(.studio-main p a,.studio-main label a){color:var(--studio-blue);text-underline-offset:4px}
+.screen-loading{margin-top:8px;animation:screen-wait .2s .25s both}
+@keyframes screen-wait{from{opacity:0}}
 /* Buttons take the size of their label and fields a readable width. No specificity, so sx always wins. */
 :where(.studio-main .MuiStack-root)>:where(.MuiButton-root:not(.MuiButton-fullWidth)){width:fit-content;max-width:100%}
 :where(.studio-main .MuiStack-root)>:where(.MuiTextField-root:not(.MuiFormControl-fullWidth)){width:100%;max-width:560px}

@@ -8,6 +8,12 @@ export const calendar=day=>new Date(day+'T16:00:00Z').toLocaleDateString('es-CL'
 export const late=(n,prefix='Atrasada')=>`${prefix} ${plural(n,'día','días')}`;
 export const join=list=>list.length>1?list.slice(0,-1).join(', ')+' y '+list[list.length-1]:list[0]||'';
 
+export const pesos=v=>(v<0?'-':'')+'$'+Math.abs(v).toLocaleString('es-CL');
+// What a change costs, as whoever proposed it declared. Silence is said, not hidden.
+export const cost=c=>c.cost===null||c.cost===undefined?'Costo sin declarar':c.cost===0?'Sin costo':`${c.cost>0?'+ ':'- '}${pesos(Math.abs(c.cost))}`;
+export const delay=c=>!c.delay?'':`${c.delay>0?'+ ':'- '}${plural(Math.abs(c.delay),'día','días')}`;
+export const asked=c=>c.asked_by?`Lo pidió: ${c.asked_by}`:'No dice quién lo pidió';
+
 export function summary(changes){
   if(!changes)return 'Primer modelo del proyecto.';
   const {added,removed,modified}=changes.counts;

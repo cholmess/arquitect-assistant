@@ -1,4 +1,5 @@
 """Actual synthetic session, one exact review handoff, stale response refused."""
+from studio_menu import open_tool
 import csv,io,json,os,socket,threading,time,zipfile
 import uvicorn
 from playwright.sync_api import sync_playwright
@@ -64,7 +65,7 @@ def run():
             page.get_by_text("Recibo original conservado solo en la memoria de esta sesión.",exact=False).wait_for(timeout=10000)
             assert len(posts)==4 and not downloads and not pickers
             # Revisit without selecting any local files; one explicit package download.
-            click("Flujo de entrega","link")
+            open_tool(page,'Flujo de entrega')
             page.get_by_text("3 de 3 recibos exactos conservados en esta sesión",exact=True).wait_for()
             click("Abrir expediente","link")
             with page.expect_response(lambda r:r.url.endswith("/api/v1/release-ledger/review-package")) as event,page.expect_download() as dl:

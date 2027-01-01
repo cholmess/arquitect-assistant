@@ -43,7 +43,7 @@ async def deliver(request: Request, project: str):
 @router.post('/projects/{project}/plan')
 async def plan(request: Request, project: str):
     me, value = await person(request), await body(request)
-    await run(office().plan, me, project, value)
+    await run(office().propose_plan, me, project, value)
     return answer({})
 
 

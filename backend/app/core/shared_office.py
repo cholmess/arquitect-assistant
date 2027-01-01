@@ -39,6 +39,9 @@ INVITE_DAYS = 7
 ANSWER_DAYS = 7  # Proposed deadline; whoever observes may choose another.
 MAX_MODEL = 16 * 1024 * 1024
 MAX_PROJECTS, MAX_MEMBERS, MAX_OPEN, MAX_SESSIONS = 200, 100, 50, 10
+# Declared by whoever proposes: who asked for the change, its cost in pesos and its days.
+DECLARED = ("asked_by TEXT NOT NULL DEFAULT ''", 'cost INTEGER', 'delay INTEGER')
+MAX_PLANS = 24  # drawings of changes kept in memory
 TOKEN = re.compile(r'[A-Za-z0-9_-]{43}\Z')
 
 SCHEMA = """
@@ -93,6 +96,15 @@ def today():
         return (datetime.now(timezone.utc) - timedelta(hours=4)).date()
 
 
+def clean_amount(value, what, limit):
+    """A whole number that somebody declared, or nothing. It may be a saving."""
+    if value is None:
+        return None
+    if type(value) is not int or abs(value) > limit:
+        raise OfficeError(f'{what} no es un número válido.')
+    return value
+
+
 def key_hash(token):
     return hashlib.sha256(token.encode('utf-8', 'surrogatepass')).hexdigest()
 
@@ -124,6 +136,11 @@ def entry_hash(row):
     return hashlib.sha256(json.dumps([row[k] for k in ('office', 'project', 'at', 'member', 'who', 'role', 'company', 'action', 'data', 'previous')], ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
 
 
+def declared(row):
+    """Who asked, why and what it costs, in the words of whoever proposed it."""
+    return {k: row[k] if row else None for k in ('reason', 'asked_by', 'cost', 'delay')}
+
+
 class Office:
     def __init__(self, folder):
         folder = Path(folder)
@@ -133,12 +150,19 @@ class Office:
         info = folder.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
             raise OfficeError('La carpeta de proyectos compartidos debe ser privada del servicio (permisos 0700).', 503)
+        self.plans = {}
         self.path = folder / 'oficina.sqlite'
         if not self.path.exists():
             os.close(os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600))
         db = sqlite3.connect(self.path, timeout=10)
         try:
             db.executescript(SCHEMA)
+            for table, columns in (('proposals', DECLARED), ('observations', ('client INTEGER NOT NULL DEFAULT 0',))):  # offices created before these
+                known = {c[1] for c in db.execute(f'PRAGMA table_info({table})')}
+                for column in columns:
+                    if column.split()[0] not in known:
+                        db.execute(f'ALTER TABLE {table} ADD COLUMN {column}')
+            db.commit()
         finally:
             db.close()
 
@@ -391,8 +415,9 @@ class Office:
             me, project, row = self._proposal(db, me, proposal, 'download')
             return project['name'], self._load(db, me['office'], row['sha'])
 
-    def propose(self, me, project, base, title, reason, blob):
+    def propose(self, me, project, base, title, reason, blob, asked_by='', cost=None, delay=None):
         title, reason = clean(title, 'qué cambiaste'), clean(reason, 'por qué lo cambiaste', 400)
+        asked_by, cost, delay = clean(asked_by, 'quién pidió el cambio', required=False), clean_amount(cost, 'El costo', 10**12), clean_amount(delay, 'El plazo', 3650)
         if not blob or len(blob) > MAX_MODEL:
             raise OfficeError('El IFC debe pesar entre 1 byte y 16 MB.', 413 if blob else 422)
         with self.db() as db:
@@ -418,9 +443,9 @@ class Office:
                 raise OfficeError('El proyecto tiene demasiadas propuestas abiertas.')
             number = db.execute('SELECT COUNT(*) FROM proposals WHERE project=?', (project,)).fetchone()[0] + 1
             proposal = secrets.token_hex(8)
-            db.execute('INSERT INTO proposals(id,project,number,base,sha,author,title,reason,status,changes,touched,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                       (proposal, project, number, base, self._store(db, me['office'], blob), me['id'], title, reason, 'open', json.dumps(changes, ensure_ascii=False) if changes else None, json.dumps(touched), now()))
-            self._log(db, me, 'proposal.created', project, number=number, title=title, reason=reason, base=base, elements=elements, counts=changes['counts'] if changes else None)
+            db.execute('INSERT INTO proposals(id,project,number,base,sha,author,title,reason,status,changes,touched,created_at,asked_by,cost,delay) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (proposal, project, number, base, self._store(db, me['office'], blob), me['id'], title, reason, 'open', json.dumps(changes, ensure_ascii=False) if changes else None, json.dumps(touched), now(), asked_by, cost, delay))
+            self._log(db, me, 'proposal.created', project, number=number, title=title, reason=reason, base=base, elements=elements, counts=changes['counts'] if changes else None, asked_by=asked_by, cost=cost, delay=delay)
         return proposal
 
     def _three(self, db, me, project, row):
@@ -492,7 +517,7 @@ class Office:
                        (project['id'], number, sha, row['author'], me['id'], proposal, row['title'], json.dumps(changes, ensure_ascii=False) if changes else None, now()))
             db.execute('UPDATE projects SET version=? WHERE id=?', (number, project['id']))
             db.execute("UPDATE proposals SET status='approved', decided_at=?, decider=?, note=?, version=? WHERE id=?", (now(), me['id'], note, number, proposal))
-            self._log(db, me, 'proposal.approved', project['id'], number=row['number'], title=row['title'], reason=row['reason'], author=self._member(db, row['author'])['name'], own=row['author'] == me['id'],
+            self._log(db, me, 'proposal.approved', project['id'], number=row['number'], title=row['title'], reason=row['reason'], asked_by=row['asked_by'], cost=row['cost'], delay=row['delay'], author=self._member(db, row['author'])['name'], own=row['author'] == me['id'],
                       base=row['base'], version=number, joined=not direct, settled=settled, unanswered=db.execute("SELECT COUNT(*) FROM observations WHERE proposal=? AND status='open'", (proposal,)).fetchone()[0], note=note, sha256=sha, counts=changes['counts'] if changes else None)
         return number
 
@@ -540,6 +565,33 @@ class Office:
         found = model_versions.compare(*models)
         found.pop('touched')
         return {**found, 'sheets': sheet_changes(*(json.loads(r['sheets']) if r['sheets'] else None for r in rows))}
+
+    def plan(self, me, project, before, after):
+        """The difference between two versions, drawn."""
+        with self.db() as db:
+            me, _ = self._need(db, me, 'view', project)
+            pair = [self._version(db, project, n)['sha'] for n in (before, after)]
+        return self._drawn_change(me['office'], *pair)
+
+    def proposal_plan(self, me, proposal):
+        """What a proposal changes in the version it started from, drawn."""
+        with self.db() as db:
+            me, project, row = self._proposal(db, me, proposal)
+            if not row['base']:
+                raise OfficeError('El primer modelo no tiene con qué compararse.', 409)
+            pair = self._version(db, project['id'], row['base'])['sha'], row['sha']
+        return self._drawn_change(me['office'], *pair)
+
+    def _drawn_change(self, office, before, after):
+        key = (office, before, after)
+        if key not in self.plans:
+            with self.db() as db:
+                models = [self._load(db, office, sha) for sha in (before, after)]
+            found = model_versions.plan(*models)
+            while len(self.plans) >= MAX_PLANS:  # the oldest drawing goes first
+                self.plans.pop(next(iter(self.plans)), None)
+            self.plans[key] = found
+        return self.plans[key]
 
     # Observations: a question with somebody in charge and a deadline.
     def observe(self, me, project, raw):
@@ -678,7 +730,8 @@ class Office:
                 last = db.execute('SELECT at, who, action FROM events WHERE project=? ORDER BY seq DESC LIMIT 1', (p['id'],)).fetchone()
                 approved = db.execute('SELECT created_at, title, approver FROM versions WHERE project=? AND number=?', (p['id'], p['version'])).fetchone()
                 late = (day - date.fromisoformat(p['due_date'])).days if p['due_date'] else None
-                projects.append({'id': p['id'], 'name': p['name'], 'stage': p['stage'], 'lead': p['lead'], 'lead_name': names.get(p['lead'], ''), 'due_title': p['due_title'], 'due_date': p['due_date'],
+                sums = db.execute("SELECT COUNT(*) AS n, COUNT(cost) AS priced, SUM(cost) AS cost, SUM(delay) AS delay FROM proposals WHERE project=? AND status='approved' AND base>0", (p['id'],)).fetchone()
+                projects.append({'approved': {'changes': sums['n'], 'priced': sums['priced'], 'cost': sums['cost'] or 0, 'delay': sums['delay'] or 0}, 'id': p['id'], 'name': p['name'], 'stage': p['stage'], 'lead': p['lead'], 'lead_name': names.get(p['lead'], ''), 'due_title': p['due_title'], 'due_date': p['due_date'],
                                  'days_late': late, 'archived': bool(p['archived']), 'version': p['version'], 'version_at': approved['created_at'] if approved else None, 'version_title': approved['title'] if approved else '',
                                  'waiting': [{**{k: w[k] for k in ('id', 'number', 'title', 'created_at')}, 'author': names[w['author']]} for w in waiting], 'last': dict(last) if last else None, 'observations': self._observations(db, p['id'], names, True),
                                  'can': sorted(a for a in ('manage', 'approve', 'propose', 'download', 'comment', 'deliver') if self.may(fresh, a, p))})
@@ -694,8 +747,9 @@ class Office:
             # People who left still sign what they did.
             names = {m['id']: m['name'] for m in db.execute('SELECT id,name FROM members WHERE office=?', (me['office'],))}
             parse = lambda text: json.loads(text) if text else None
+            told = {p['id']: p for p in db.execute('SELECT id, reason, asked_by, cost, delay, base FROM proposals WHERE project=?', (project,))}
             drawn = {v['number']: parse(v['sheets']) for v in db.execute('SELECT number, sheets FROM versions WHERE project=?', (project,))}
-            versions = [{'number': v['number'], 'title': v['title'], 'author': names[v['author']], 'approver': names[v['approver']], 'created_at': v['created_at'], 'changes': parse(v['changes']),
+            versions = [{'number': v['number'], 'title': v['title'], 'author': names[v['author']], 'approver': names[v['approver']], 'created_at': v['created_at'], 'changes': parse(v['changes']), **declared(told.get(v['proposal'])),
                          'sheets': sheet_changes(drawn.get(v['number'] - 1), drawn[v['number']]), 'sha256': v['sha'],
                          'received': [r['who'] for r in db.execute("SELECT DISTINCT who FROM events WHERE project=? AND action='version.received' AND json_extract(data,'$.version')=? AND member<>?", (project, v['number'], v['author']))]}
                         for v in db.execute('SELECT * FROM versions WHERE project=? ORDER BY number DESC', (project,))]
@@ -704,7 +758,7 @@ class Office:
             proposals = []
             for r in rows:
                 shared = [{'number': o['number'], 'author': names[o['author']], 'elements': len(touched[r['id']] & touched[o['id']])} for o in rows if r['id'] in touched and o['id'] in touched and o['id'] != r['id'] and touched[r['id']] & touched[o['id']]]
-                proposals.append({'id': r['id'], 'number': r['number'], 'base': r['base'], 'author': names[r['author']], 'mine': r['author'] == me['id'], 'title': r['title'], 'reason': r['reason'], 'status': r['status'],
+                proposals.append({'id': r['id'], 'number': r['number'], 'base': r['base'], 'author': names[r['author']], 'mine': r['author'] == me['id'], 'title': r['title'], 'status': r['status'], **declared(r),
                                   'changes': parse(r['changes']), 'created_at': r['created_at'], 'decided_at': r['decided_at'], 'decider': names.get(r['decider'], ''), 'note': r['note'], 'version': r['version'],
                                   'sheets': sheet_changes(drawn.get(r['base']), parse(r['sheets'])) if r['base'] else None, 'overlaps': shared})
             return {'id': project, 'version': row['version'], 'versions': versions, 'proposals': proposals, 'observations': self._observations(db, project, names)}

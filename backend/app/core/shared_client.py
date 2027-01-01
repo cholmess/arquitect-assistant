@@ -273,7 +273,7 @@ class ProjectOffice(Office):
         last = db.execute('SELECT * FROM client_plans WHERE project=? ORDER BY number DESC LIMIT 1', (project,)).fetchone()
         return agreed, last if last and last['status'] in ('open', 'objected') else None
 
-    def plan(self, me, project, raw):
+    def propose_plan(self, me, project, raw):
         """Propose what is paid and against what. It rules only once the client agrees."""
         currency = raw.get('currency')
         if currency not in CURRENCIES:

@@ -189,6 +189,16 @@ async def compare(request: Request, project: str, before: int, after: int):
     return answer(await run(office().compare, await person(request), project, before, after))
 
 
+@router.get('/projects/{project}/plan')
+async def plan(request: Request, project: str, before: int, after: int):
+    return answer(await run(office().plan, await person(request), project, before, after))
+
+
+@router.get('/proposals/{proposal}/plan')
+async def proposal_plan(request: Request, proposal: str):
+    return answer(await run(office().proposal_plan, await person(request), proposal))
+
+
 @router.get('/projects/{project}/versions/{number}')
 async def version(request: Request, project: str, number: int):
     name, data = await run(office().version_file, await person(request), project, number)
@@ -210,10 +220,11 @@ def whole(value):
 
 
 @router.post('/models/{project}')
-async def propose(request: Request, project: str, file: UploadFile = File(...), base: int = Form(...), title: str = Form(...), reason: str = Form(...)):
+async def propose(request: Request, project: str, file: UploadFile = File(...), base: int = Form(...), title: str = Form(...), reason: str = Form(...),
+                  asked_by: str = Form(''), cost: int | None = Form(None), delay: int | None = Form(None)):
     me = await person(request)
     blob = await file.read(MAX_MODEL + 1)
-    proposal = await run(office().propose, me, project, base, title, reason, blob)
+    proposal = await run(office().propose, me, project, base, title, reason, blob, asked_by, cost, delay)
     wake()
     return answer({'id': proposal})
 

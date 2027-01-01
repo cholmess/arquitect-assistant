@@ -23,12 +23,23 @@ def day(at):
     return f'{d}-{m}-{y}'
 
 
+def pesos(value):
+    return f"{'-' if value < 0 else ''}${abs(value):,}".replace(',', '.')
+
+
+def price(d):
+    """Who asked for a change and what it costs, as declared. Older entries do not say."""
+    cost, delay = d.get('cost'), d.get('delay')
+    parts = [f"Lo pidió: {d['asked_by']}" if d.get('asked_by') else '', f'Costo declarado: {pesos(cost) if cost else "ninguno"}' if cost is not None else '',
+             f"Plazo: {delay:+d} {'día' if abs(delay) == 1 else 'días'}" if delay else '']
+    return ''.join(f' {p}.' for p in parts if p)
+
+
 def amount_text(value, currency='CLP'):
-    sign, value = '-' if value < 0 else '', abs(value)
-    thousands = lambda v: f'{v:,}'.replace(',', '.')
-    if currency == 'UF':
-        return f'{sign}UF {thousands(value // 100)}' + (f',{value % 100:02}' if value % 100 else '')
-    return f'{sign}${thousands(value)}'
+    if currency == 'UF':  # In hundredths.
+        whole, rest = divmod(abs(value), 100)
+        return f"{'-' if value < 0 else ''}UF {whole:,}".replace(',', '.') + (f',{rest:02}' if rest else '')
+    return pesos(value)
 
 
 def _terms(d):
@@ -108,14 +119,14 @@ def tell(e):
     if action == 'project.changed':
         return f'{who} cambió ' + '; '.join(f"{FIELDS[k]}: de {shown(k, d['before'][k])} a {shown(k, v)}" for k, v in d['after'].items()) + '.'
     if action == 'proposal.created':
-        return f"{who} propuso «{d['title']}». Motivo: {d['reason']}"
+        return f"{who} propuso «{d['title']}». Motivo: {d['reason'].rstrip('.')}.{price(d)}"
     if action == 'proposal.approved':
         whose = 'su propia propuesta' if d['own'] else f"la propuesta de {d['author']}"
         joined = ', unida a los cambios ya aprobados' if d['joined'] else ''
         note = f" Nota: {d['note']}" if d['note'] else ''
         pending = d['unanswered']
         pending = f" Tenía {pending} {'observación' if pending == 1 else 'observaciones'} sin responder." if pending else ''
-        return f"{who} aprobó {whose} «{d['title']}»{joined}. Es la versión {d['version']}.{pending}{note}"
+        return f"{who} aprobó {whose} «{d['title']}»{joined}. Es la versión {d['version']}.{price(d)}{pending}{note}"
     if action == 'proposal.rejected':
         return f"{who} rechazó la propuesta de {d['author']} «{d['title']}». Motivo: {d['note']}"
     if action == 'proposal.withdrawn':

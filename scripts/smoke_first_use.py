@@ -1,4 +1,5 @@
 """Real default SPA novice path, keyboard and mobile; no source/metadata persistence."""
+from studio_menu import open_tool
 import functools,http.server,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -64,7 +65,7 @@ def run():
             dialog.get_by_role('button',name='Crear proyecto',exact=True).click()
             page.get_by_role('heading',name='Proyecto nuevo').wait_for()
             page.get_by_role('button',name='Iniciar sesión de entrega de este proyecto').click()
-            page.get_by_role('link',name='Flujo de entrega').last.click()
+            open_tool(page,'Flujo de entrega')
             next_action=page.get_by_role('link',name='Conservar cierre',exact=True)
             next_action.wait_for();page.evaluate('scrollTo(0,0)')
             visible_in_first_view(next_action,844)
