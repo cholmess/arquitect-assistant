@@ -2,7 +2,7 @@ import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import PlanSource from './PlanSource';
 
-jest.mock('./DrawingSet',()=>({model,onBack})=><div><p>Juego desde {model.from}</p><p>{model.file.name}</p><button onClick={onBack}>Volver al plano</button></div>);
+vi.mock('./DrawingSet',()=>({default:({model,onBack})=><div><p>Juego desde {model.from}</p><p>{model.file.name}</p><button onClick={onBack}>Volver al plano</button></div>}));
 
 const walls=[[[0,0],[6,0]],[[6,0],[6,4]],[[6,4],[0,4]],[[0,4],[0,0]]].map(([a,b])=>({a,b,t:.2}));
 const floor=(name,more={})=>({name,title:name,use:true,fit:1,walls,openings:[{kind:'window',p:[3,0],width:1.2,wall:0}],gaps:[],stairs:[],stairs_known:false,labels:[],background:[],background_cut:false,...more});

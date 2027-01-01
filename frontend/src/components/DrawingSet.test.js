@@ -133,8 +133,9 @@ test('a declared lot is sent with the architecture alone, and an unfinished one 
   const site_context={angle_deg:0,building:[[[0,0],[10,0],[10,7],[0,7]]],ground_level:0,walls_box:[0,0,10,7],terrain:null};
   engine(good(pack({...manifest,site_context},'juego-completo.pdf','superficies.csv')),second());
   open();load();go();
-  fireEvent.click(await screen.findByRole('button',{name:'Agregar terreno'}));
-  await waitFor(()=>expect(screen.getByLabelText('Propietario').disabled).toBe(false));
+  // The form stays closed until every set is drawn.
+  await screen.findByRole('button',{name:'Descargar todo'});
+  fireEvent.click(screen.getByRole('button',{name:'Agregar terreno'}));
   fireEvent.click(screen.getByLabelText('Con cotas'));
   expect(screen.getByRole('button',{name:'Actualizar láminas'}).disabled).toBe(true);
   [['Ancho (m)','20'],['Fondo (m)','30'],['Retiro izquierdo (m)','4'],['Retiro inferior (m)','7'],['Nivel de suelo natural (m)','0']].forEach(([l,value])=>fireEvent.change(screen.getByLabelText(l),{target:{value}}));
