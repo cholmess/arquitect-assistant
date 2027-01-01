@@ -32,7 +32,7 @@ export default function PermitActa({acta,items,rows,deadline,changed,busy,onActa
     <div className="permit-head">{head('number','Acta N°')}{head('record','Expediente N°')}{head('date','Fecha de comunicación',{type:'date'})}{head('comuna','Comuna')}</div>
     <p className="permit-sum">{items.length===1?'1 observación':`${items.length} observaciones`}{rows?<>, <strong>{items.length-pending}</strong> con respuesta y <strong>{pending}</strong> {pending===1?'pendiente':'pendientes'}</>:''}.{deadline&&<> El plazo de 60 días vence el <strong>{day(deadline)}</strong>, contado en días corridos (OGUC 1.4.9). Confírmalo con la municipalidad.</>}</p>
     {items.map(o=>{
-      const answer=answers[o.id],[state,name]=answer?STATES[answer.state]:[{corregible:'corregir',manual:'revisar',aclarar:'sin_diferencias',antecedente:'falta'}[o.state]||'revisar',{corregible:'Se puede corregir',manual:'Requiere tu modelo',aclarar:'Se puede aclarar',antecedente:'Falta un documento'}[o.state]||'Por interpretar'];
+      const answer=answers[o.id],[state,name]=answer?STATES[answer.state]:[{corregible:'corregir',manual:'revisar',aclarar:'sin_diferencias',antecedente:'falta'}[o.state]||'revisar',{corregible:'Se puede corregir',manual:'Requiere tu modelo',aclarar:'Se puede aclarar',antecedente:'Falta un documento',sin_medir:'Revísala tú'}[o.state]||'Por interpretar'];
       const done=answer&&answer.state!=='pendiente'&&o.action==='corregir';
       return <article key={o.id} className="permit-row permit-observation" aria-label={`Observación ${o.number}`}>
         <header><h4>{o.number}. {o.topic_name}</h4><Mark state={state}>{name}</Mark></header>

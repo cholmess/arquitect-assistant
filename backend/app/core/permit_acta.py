@@ -160,7 +160,7 @@ TOPICS = {
     'accesos': ('Accesos', (), r'accesos?(?: peatonal(?:es)?| vehicular(?:es)?)?', 'sheet:access'),
     'superficies': ('Cuadro de superficies', (), r'cuadros? de superficies?|superficies? edificadas?', 'sheet:areas'),
     'emplazamiento': ('Plano de emplazamiento', (), r'emplazamiento|plano de ubicacion', 'sheet:site'),
-    'cubierta': ('Planta de cubiertas', (), r'plantas? de (?:cubiertas?|techumbres?|techos?)', 'sheet:roof'),
+    'cubierta': ('Planta de cubiertas', (), r'(?:plantas?|planos?) de (?:cubiertas?|techumbres?|techos?)', 'sheet:roof'),
     'cortes': ('Cortes', (), r'cortes?', 'sheet:section'),
     'elevaciones': ('Elevaciones', (), r'elevacion(?:es)?|fachadas?', 'sheet:elevation'),
     'direccion': ('Dirección de la obra', (), r'direccion (?:de la (?:obra|propiedad)|del (?:predio|inmueble))|numero municipal', 'data:address'),
@@ -188,6 +188,16 @@ OUTSIDE = {
     'estacionamiento': ('Estacionamientos', ('2.4.1', '2.4.2'), r'estacionamientos?', 'Revisa la dotación que exige el plan regulador y dibuja los estacionamientos en el modelo.'),
     'cierro': ('Cierro', ('2.5.1',), r'cierros?', 'Dibuja el cierro en el modelo y súbelo de nuevo.'),
 }
+# What an observation may ask inside a subject that the review does not look at: it must not be answered with a measure of something else.
+UNSEEN = (
+    (r'resistencia al fuego|cortafuegos?|f\s*-?\s*(?:15|30|60|90|120|150|180)', 'la resistencia al fuego'),
+    (r'(?:terreno|suelo) natural|niveles? de(?:l)? terreno|topograf\w*', 'el nivel del terreno natural'),
+    (r'pendientes?|aguas lluvias?|canaletas?|bajadas?', 'las pendientes ni las aguas lluvias'),
+    (r'no (?:coinciden?|concuerdan?|corresponden?)|inconsisten\w*|discrepan\w*|contradi\w*|difieren?|descuadr\w*', 'esa diferencia entre documentos'),
+)
+WET = r'banos?|cocinas?|logias?|lavaderos?|bodegas?|closets?|walk'
+SHEETS = ('emplazamiento', 'cubierta', 'cortes', 'elevaciones')  # reviewed for being there, not for everything they show
+WHOLE_SHEET = re.compile(r'^(?:se debe |debe(?:ra)? )?(?:faltan?|adjuntar|acompanar|incluir|agregar|presentar|no (?:se )?(?:incluye|adjunta|acompana|presenta)n?)\b.{0,45}$')
 LAW = {'distancia': 'OGUC 2.6.3', 'rasante': 'OGUC 2.6.3', 'altura_recinto': 'OGUC 4.1.1', 'ventana': 'OGUC 4.1.2', 'carga': 'OGUC 4.2.4'}
 NUMBER = r'(\d{1,4}(?:[.,]\d{1,2})?)'
 ASKED = re.compile(r'(?:exig\w*|minim[oa]s?|maxim[oa]s?|debe\w*|inferior(?:es)? a|superior(?:es)? a|menor(?:es)? (?:a|que)|mayor(?:es)? (?:a|que)|al menos|correspond\w*|establec\w*|permit\w*|requier\w*)[^.;\d]{0,45}?' + NUMBER + r'\s*(m2|m²|mts?|metros?|m|%|°|º|grados)?(?![\w²])', re.I)
@@ -276,6 +286,19 @@ def rooms_of(text, checks):
     return [t for t in found if not level or level in titles[t]] or found
 
 
+def unseen(key, text, manifest, checks):
+    """What an observation asks that the checks of its subject do not measure, or nothing."""
+    flat = words(text)
+    for pattern, name in UNSEEN:
+        if re.search(rf'\b(?:{pattern})\b', flat):
+            return f'La revisión no comprueba {name}.'
+    if key in ('ventana', 'altura_recinto') and re.search(rf'\b(?:{WET})\b', flat) and not rooms_of(text, [c for c in checks if c['id'].startswith('room:')]):
+        return 'La revisión sólo mide los recintos habitables, no baños, cocinas ni bodegas.'
+    if key in SHEETS and not WHOLE_SHEET.match(flat.rstrip('. ')) and all(c['status'] == CLEAR for c in linked(key, text, manifest, checks)):
+        return 'La lámina está en el expediente, pero la revisión no comprueba todo lo que debe mostrar.'
+    return ''
+
+
 def linked(key, text, manifest, checks):
     pattern = re.compile(TOPICS[key][3].replace('*', r'[^:]+') + '$')
     mine = [c for c in checks if pattern.match(c['id'])]
@@ -332,7 +355,10 @@ def plan(rows, manifest, review):
         limit = {'altura': ('height_m', None), 'constructibilidad': ('far', ('', None)), 'ocupacion': ('occupancy_pct', ('%',))}.get(key)
         asked = measure(row['text'], limit[1]) if limit else measure(row['text'], ('°', 'º', 'grados')) if key == 'rasante' else None
         bad = [c for c in mine if c['status'] in (FIX, MISSING)]
-        if wanted:
+        blind = '' if wanted else unseen(key, row['text'], manifest, checks)
+        if blind:  # no check is linked, so it can never be answered as corrected by one
+            item.update(state='sin_medir', checks=[], summary=f'{blind} Compruébalo y escribe la respuesta.')
+        elif wanted:
             item['state'] = 'corregible' if joint else 'manual'
             item['summary'] = f"La municipalidad exige {m(need)}; el expediente mide {m(min(c['nearest'] for c in mine if c.get('nearest') is not None))}."
             item['proposals'] = [joint] if joint else [manual('Reducir el edificio en el modelo', 'Con esa distancia el edificio no cabe en el terreno: moverlo no basta. Modifica el modelo y súbelo de nuevo.')]

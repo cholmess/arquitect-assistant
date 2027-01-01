@@ -5,11 +5,12 @@ import {failure,request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import {BLANK,newSide,siteOptions,written} from './studio/siteOptions';
-import {PAPERS,applyOwn,collect,dropDraft,loadDraft,placeFrom,readReview,remember,saveDraft} from './studio/permitFile';
+import {PAPERS,applyOwn,collect,dropDraft,loadDraft,placeFrom,readReview,remember,saveDraft,versionChanges,versionOf} from './studio/permitFile';
 import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
 import SiteForm from './SiteForm';
 import PermitReview from './PermitReview';
 import PermitActa,{ActaInput,firstAction} from './PermitActa';
+import PermitChanges from './PermitChanges';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 import './PermitFile.css';
@@ -43,6 +44,7 @@ export default function PermitFile({model=null,onBack}){
   const [sets,setSets]=useState({}),[shown,setShown]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState(''),[kept,setKept]=useState(null),[unsaved,setUnsaved]=useState(false);
   const [picked,setPicked]=useState({}),[values,setValues]=useState({}),[log,setLog]=useState([]);
   const [acta,setActa]=useState(null),[items,setItems]=useState([]),[before,setBefore]=useState(null),[answer,setAnswer]=useState(null);
+  const [previous,setPrevious]=useState(null),[issued,setIssued]=useState(null);
   const current=useRef({}),working=useRef(false),mounted=useRef(true),contextRef=useRef(null);
   const pack=sets.arquitectura?.pack,manifest=pack?.manifest,review=pack?.review,context=manifest?.site_context||contextRef.current;
   const lot=useMemo(()=>place&&context?siteOptions(place.form,place.sides,context):{site:null,error:''},[place,context]);
@@ -62,9 +64,9 @@ export default function PermitFile({model=null,onBack}){
   // What was done stays in this browser, so that the acta can be answered weeks later.
   useEffect(()=>{
     if(!file||!pack)return undefined;
-    const t=setTimeout(()=>saveDraft({file,details,norms,place,occupancy,dimensions,papers,log,acta,items,before,at:new Date().toISOString()}).then(ok=>mounted.current&&setUnsaved(!ok)),600);
+    const t=setTimeout(()=>saveDraft({file,details,norms,place,occupancy,dimensions,papers,log,acta,items,before,previous,issued,at:new Date().toISOString()}).then(ok=>mounted.current&&setUnsaved(!ok)),600);
     return()=>clearTimeout(t);
-  },[file,pack,details,norms,place,occupancy,dimensions,papers,log,acta,items,before]);
+  },[file,pack,details,norms,place,occupancy,dimensions,papers,log,acta,items,before,previous,issued]);
 
   async function run(work){
     if(working.current)return;
@@ -75,6 +77,7 @@ export default function PermitFile({model=null,onBack}){
   // place, which the first drawing tells, so that one is made again with it.
   async function draw(s){
     let ctx=manifest?.site_context||contextRef.current;
+    const was=versionOf(current.current),mades=()=>SETS.map(x=>current.current[x.id]?.made).join(),made0=mades();
     if(current.current.arquitectura&&current.current.arquitectura.file!==s.file)ctx=null;
     for(const set of SETS){
       for(let turn=0;turn<2;turn++){
@@ -99,6 +102,7 @@ export default function PermitFile({model=null,onBack}){
         ctx=contextRef.current=entry.pack.manifest.site_context;
       }
     }
+    if(was&&mades()!==made0)setPrevious(was);
     return current.current.arquitectura.pack;
   }
   const build=(s=now,to='revision')=>run(async()=>{if(await draw(s))go(to);});
@@ -165,9 +169,9 @@ export default function PermitFile({model=null,onBack}){
     reset();setFile(ifc);setDetails(EXAMPLE.details);setNorms({...out,used:true});setPlace(placed);setPlaceKey(k=>k+1);
     if(await draw({file:ifc,details:EXAMPLE.details,place:placed,occupancy:EMPTY_OCCUPANCY,dimensions:true}))go('revision');
   });
-  function reset(){release();setKept(null);setFile(null);setDetails(d=>({...NO_DETAILS,architect:d.architect}));setNorms(null);setPlace(null);setOccupancy(EMPTY_OCCUPANCY);setDimensions(true);setPapers([]);setLog([]);setPicked({});setValues({});setActa(null);setItems([]);setBefore(null);setAnswer(null);setShown('');}
+  function reset(){release();setKept(null);setFile(null);setDetails(d=>({...NO_DETAILS,architect:d.architect}));setNorms(null);setPlace(null);setOccupancy(EMPTY_OCCUPANCY);setDimensions(true);setPapers([]);setLog([]);setPicked({});setValues({});setActa(null);setItems([]);setBefore(null);setAnswer(null);setShown('');setPrevious(null);setIssued(null);}
   const resume=()=>run(async()=>{
-    const d=kept;release();setKept(null);setFile(d.file);setDetails(d.details);setNorms(d.norms);setPlace(d.place);setPlaceKey(k=>k+1);setOccupancy(d.occupancy);setDimensions(d.dimensions);setPapers(d.papers);setLog(d.log);setActa(d.acta);setItems(d.items);setBefore(d.before);
+    const d=kept;release();setKept(null);setFile(d.file);setDetails(d.details);setNorms(d.norms);setPlace(d.place);setPlaceKey(k=>k+1);setOccupancy(d.occupancy);setDimensions(d.dimensions);setPapers(d.papers);setLog(d.log);setActa(d.acta);setItems(d.items);setBefore(d.before);setPrevious(d.previous||null);setIssued(d.issued||null);
     if(await draw(d))go(d.acta?'acta':'revision');
   });
   useEffect(()=>{if(model&&model.file!==file){replaceModel(model.file);}},[model]);// eslint-disable-line react-hooks/exhaustive-deps
@@ -190,7 +194,8 @@ export default function PermitFile({model=null,onBack}){
   const groups=sheetGroups(sets),sheets=groups.flatMap(g=>g.sheets),at=Math.max(0,sheets.findIndex(s=>s.key===shown)),sheet=sheets[at];
   const onSheet=code=>{setShown('arquitectura/'+code);if(window.matchMedia?.('(max-width:1080px)').matches)go('laminas');};
   const open=review?review.count.corregir+review.count.falta:0,unanswered=acta?items.length-(answer?answer.rows.filter(r=>r.state!=='pendiente').length:0):0;
-  const whole=()=>blobUrl(joinPackages(SETS.filter(s=>sets[s.id]?.pack).map(s=>({folder:s.id==='arquitectura'?'expediente':s.id,data:sets[s.id].pack.data}))),'expediente-municipal.zip');
+  const changes=useMemo(()=>versionChanges(issued||previous,versionOf(sets)),[issued,previous,sets]),changed=new Set(changes?.sheets.map(s=>s.key)),keyOf=s=>[s.specialty_title||'',s.title,...s.drawings].join('|');
+  const whole=()=>{setIssued(versionOf(sets));blobUrl(joinPackages(SETS.filter(s=>sets[s.id]?.pack).map(s=>({folder:s.id==='arquitectura'?'expediente':s.id,data:sets[s.id].pack.data}))),'expediente-municipal.zip');};
   const choice={picked,values,busy:!!busy,onPick:pick,onValue:fill,onForm:toForm,onModel:replaceModel};
   const progress=<>{busy&&<Box role="status"><Typography variant="body2" color="text.secondary" sx={{mb:1}}>{busy}</Typography><LinearProgress/></Box>}{error&&<Alert severity="error">{error}</Alert>}</>;
   const viewer=sheet&&<div className="compiler-view">
@@ -240,7 +245,8 @@ export default function PermitFile({model=null,onBack}){
 
     {stage==='laminas'&&pack&&<div className="permit-work is-sheets">
       <div className="compiler-form">
-        <section><h2>Láminas</h2><div className="set-groups">{groups.map(g=><div key={g.title} role="group" aria-label={g.title}><h3>{g.title}</h3><div>{g.sheets.map(s=><button type="button" key={s.key} aria-pressed={s===sheet} onClick={()=>setShown(s.key)}><b>{s.code}</b> <span>{s.title}</span></button>)}</div></div>)}</div>
+        {!stale&&<PermitChanges changes={changes} issued={!!issued}/>}
+        <section><h2>Láminas</h2><div className="set-groups">{groups.map(g=><div key={g.title} role="group" aria-label={g.title}><h3>{g.title}</h3><div>{g.sheets.map(s=><button type="button" key={s.key} className={changed.has(keyOf(s))?'is-changed':undefined} aria-pressed={s===sheet} onClick={()=>setShown(s.key)}><b>{s.code}</b> <span>{s.title}</span></button>)}</div></div>)}</div>
           {SETS.filter(s=>sets[s.id]?.reason).map(s=><Typography key={s.id} variant="body2" color="text.secondary" sx={{mt:2}}>Sin láminas de {s.name}. {sets[s.id].reason}</Typography>)}</section>
         <section><h2>Documentos preparados</h2><ul className="permit-docs">{pack.documents.map(d=><li key={d.file}><span>{d.name}</span><a href={d.url} download={d.file}>Descargar Word</a></li>)}</ul></section>
         <section><h2>Documentos que debes reunir</h2><Typography variant="body2" color="text.secondary" sx={{mb:1}}>Los que pide el artículo 5.1.6 de la OGUC para una obra nueva. Algunos proyectos necesitan otros.</Typography>

@@ -170,3 +170,11 @@ def test_broken_requests_stay_readable():
     for path, kw in (('plan', {'json': {'observations': [{}]}}), ('response', {'json': {}}), ('acta', {'data': {'text': 'hola'}}), ('acta', {'files': {'file': ('a.pdf', b'x')}}), ('build', {'files': {'file': ('a.ifc', b'x')}, 'data': {'options': '{'}})):
         answer = client.post('/api/v1/permit-file/' + path, **kw)
         assert answer.status_code == 422 and isinstance(answer.json()['detail'], str), (path, answer.text)
+
+
+@pytest.mark.parametrize('text', ['Baños sin ventilación.', 'El muro de adosamiento debe cumplir F-60 conforme art. 2.6.2.', "Corte A-A' no indica nivel de terreno natural.",
+                                  'Cuadro de superficies no coincide con planta de segundo piso.', 'Falta plano de cubiertas indicando pendientes.', 'Elevación norte no muestra la materialidad.'])
+def test_what_the_review_does_not_measure_is_never_answered_by_it(first, text):
+    _, manifest, review = first
+    row = permit_acta.plan([{'id': 'o1', 'number': '1', 'text': text}], manifest, review)[0]
+    assert (row['state'], row['checks'], row['draft']) == ('sin_medir', [], '')

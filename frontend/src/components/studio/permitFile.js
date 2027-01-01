@@ -69,6 +69,37 @@ export function placeFrom(norms,place){
   return {form,sides};
 }
 
+// One version of the file in a few figures, enough to tell it from another: the print of
+// each sheet, the areas and the state of each check.
+export function versionOf(sets){
+  const main=sets.arquitectura?.pack;
+  if(!main)return null;
+  return {
+    sheets:Object.values(sets).flatMap(({pack})=>(pack?.manifest.sheets||[]).map(s=>({code:s.code,title:s.title,key:[s.specialty_title||'',s.title,...s.drawings].join('|'),sha:pack.manifest.files[s.preview]}))),
+    floors:main.manifest.areas.floors.map(f=>({name:f.level,m2:f.gross_m2})),
+    rooms:main.manifest.areas.floors.flatMap(f=>f.rooms.map(r=>({id:r.id,name:/\D/.test(r.name||'')?r.name:`Recinto ${r.number||r.name}`,m2:r.m2}))),
+    checks:main.review.checks.map(({id,title,status})=>({id,title,status})),
+  };
+}
+// What is different from an earlier version. `old` are the sheets printed then that no longer hold.
+export function versionChanges(before,after){
+  if(!before||!after)return null;
+  const was=new Map(before.sheets.map(s=>[s.key,s])),is=new Map(after.sheets.map(s=>[s.key,s]));
+  const sheets=after.sheets.filter(s=>was.get(s.key)?.sha!==s.sha).map(s=>({...s,added:!was.has(s.key)})),gone=before.sheets.filter(s=>!is.has(s.key));
+  const figures=[];
+  const compare=(a,b,id,label)=>{
+    const from=new Map(a.map(x=>[x[id],x]));
+    b.forEach(x=>{const o=from.get(x[id]);from.delete(x[id]);if(!o)figures.push(`${label(x)}: nuevo, ${written(x.m2)} m²`);else if(Math.abs(o.m2-x.m2)>.004)figures.push(`${label(x)}: de ${written(o.m2)} a ${written(x.m2)} m²`);if(o&&o.name!==x.name)figures.push(`${o.name} ahora es ${x.name}`);});
+    from.forEach(o=>figures.push(`${label(o)}: ya no está`));
+  };
+  compare(before.floors,after.floors,'name',f=>`Superficie de ${f.name}`);compare(before.rooms,after.rooms,'id',r=>r.name);
+  const fine=s=>s==='sin_diferencias',state=new Map(before.checks.map(c=>[c.id,c.status]));
+  // A room that got its name has no check about it any more.
+  const now=new Set(after.checks.map(c=>c.id)),rooms=new Set(after.rooms.map(r=>r.id));
+  const solved=after.checks.filter(c=>state.has(c.id)&&!fine(state.get(c.id))&&fine(c.status)).map(c=>c.title).concat(before.checks.filter(c=>c.id.endsWith(':name')&&!fine(c.status)&&rooms.has(c.id.split(':')[1])&&!now.has(c.id)).map(c=>c.title)),fresh=after.checks.filter(c=>!fine(c.status)&&(!state.has(c.id)||fine(state.get(c.id)))).map(c=>c.title);
+  return {sheets,gone,same:after.sheets.length-sheets.length,figures,solved,fresh,none:!sheets.length&&!gone.length&&!figures.length&&!solved.length&&!fresh.length};
+}
+
 // What each municipality has observed before: subjects and counts only, never the text of an acta.
 const MEMORY='edivetra:observaciones';
 export function remembered(comuna){

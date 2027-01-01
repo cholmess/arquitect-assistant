@@ -83,6 +83,9 @@ def say(d, text, grey=False, size=None, bold=False):
 def table(d, head, rows, widths):
     t = d.add_table(rows=1, cols=len(head))
     t.autofit = False
+    for column, width in zip(t.columns, widths):
+        column.width = Cm(width)
+    t.autofit = False
     borders = OxmlElement('w:tblBorders')
     for edge in ('top', 'bottom', 'insideH'):
         line = OxmlElement('w:' + edge)

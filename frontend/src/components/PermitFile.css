@@ -45,6 +45,10 @@
 .permit-docs li{border-top:1px solid var(--studio-line);min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .permit-docs a{color:var(--studio-blue);text-underline-offset:4px;white-space:nowrap}
 .permit-docs .MuiFormControlLabel-root{margin:0 0 0 -9px}
+.permit-changes{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0 16px;margin:14px 0 0;font-size:14px;line-height:1.45}
+.permit-changes dt,.permit-changes dd{border-top:1px solid var(--studio-line);padding:10px 0;margin:0}
+.permit-changes dt{font-weight:600}.permit-changes span{display:block;overflow-wrap:anywhere}
+.set-groups .is-changed span::after{content:"Cambió";margin-left:10px;font-size:12px;color:var(--studio-blue)}
 .permit-resume{border:1px solid var(--studio-line);padding:16px 20px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
 @media(max-width:1080px){.permit-work{grid-template-columns:minmax(0,1fr)}.permit-work .compiler-view{position:static}.permit-work.is-sheets .compiler-view{order:-1}.permit-work.is-list .compiler-view{display:none}.permit-steps button,.permit-sheets button{min-height:44px}}
 @media(max-width:480px){.permit-row header{flex-direction:column;gap:4px}.permit-steps{gap:0 22px}}
