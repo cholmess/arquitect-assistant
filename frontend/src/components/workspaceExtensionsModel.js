@@ -242,7 +242,8 @@ export async function writeWorkspaceV2(body,storage,expectedRaw,options={}){
    req(equal({...expected,workspace:{...expected.workspace,updatedAt:body.workspace.updatedAt}},body),'Eliminación v2 cambió más de lo aprobado.');
   }else await assertWorkspaceV2Forward(previous,body,options);
  }
- if(options.beforeWrite)options.beforeWrite();
- req(storage.getItem(V2_LOCAL_KEY)===expectedRaw,'La cartera v2 cambió; no se sobrescribe.');
+ const check=()=>{if(options.beforeWrite)options.beforeWrite();req(storage.getItem(V2_LOCAL_KEY)===expectedRaw,'La cartera v2 cambió; no se sobrescribe.');};
+ check();
+ if(options.beforeCommit){await options.beforeCommit(raw);check();}
  storage.setItem(V2_LOCAL_KEY,raw);return raw;
 }
