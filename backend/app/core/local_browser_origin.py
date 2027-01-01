@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse
 
 DEV_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 _LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[1-9][0-9]{0,4})?\Z", re.ASCII)
-_WORKSPACE_PREFIXES = ("/api/v1/server-workspaces", "/api/v2/server-workspaces")
+_WORKSPACE_PREFIXES = ("/api/v1/server-workspaces", "/api/v2/server-workspaces", "/api/v1/shared-office")
 
 
 def _loopback_origin(scope, hosts):
@@ -32,6 +32,18 @@ def _loopback_origin(scope, hosts):
         return f"{scheme}://{host}"
     except (UnicodeError, ValueError):
         return None
+
+
+def loopback_request_allowed(scope):
+    """Same rule as below, for a router that also accepts its own HTTPS site."""
+    headers = scope.get("headers", [])
+    values = lambda name: [v for k, v in headers if k.lower() == name]
+    expected, origins = _loopback_origin(scope, values(b"host")), values(b"origin")
+    if expected is None:
+        return False
+    if origins:
+        return len(origins) == 1 and origins[0].decode("latin-1") in (*DEV_ORIGINS, expected)
+    return not any(v.lower() == b"cross-site" for v in values(b"sec-fetch-site"))
 
 
 class LocalBrowserOriginMiddleware:

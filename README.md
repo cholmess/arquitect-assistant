@@ -24,13 +24,37 @@ Edivetra es el nombre de trabajo del producto del repositorio `arquitect-assista
 
 **Prueba de oficina desde cero:** [descarga LUMEN 12 (ZIP, ocho archivos ficticios)](frontend/public/examples/office-from-scratch/lumen-prueba-oficina.zip) o descárgala desde `/caso-entrega`. Es un ejercicio sin configuraciones, mapeos, vínculos ni resultados preparados; incluye documentos de trabajo ficticios, registro de emisión y una decisión documental expresamente inventada. No usa datos reales ni inicia una sesión, no acredita aprobación profesional, seguridad, productividad o ahorro comercial.
 
-El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
+El workspace actual administra metadatos **locales al navegador**, no almacena bytes fuente, no ofrece sincronización multiusuario (los [proyectos compartidos](#proyectos-compartidos-de-la-oficina) son aparte) y no autentica declaraciones profesionales. Exporta copias JSON regularmente. Los resultados documentales no son validación técnica, aprobación de autoridad ni avance físico/financiero. Consulta [PROJECT_WORKSPACE](docs/PROJECT_WORKSPACE.md), [DOSSIER_REPORTING](docs/DOSSIER_REPORTING.md) y [RELEASE_CASE_UX](docs/RELEASE_CASE_UX.md).
 
 **Práctica de planos desde IFC:** [dos IFC separados por especialidad](docs/ORDINARY_NATIVE_TRAINING.md) o [un IFC mixto con dos vistas y papelería DXF](docs/MIXED_NATIVE_TRAINING.md). Fuentes originales sintéticas, Tags explícitos, pasos separados de revisión y confirmación; no requiere archivos de clientes ni incluye planos preparados.
 
 **Demostración técnica del operador documental:** [guion y preparación reproducible de 90 segundos](docs/DEMO_DOCUMENTARY_AGENT_90S.md), con fuentes ficticias LUMEN, plan bloqueado y confirmación exacta; no es una medición de rendimiento.
 
 Antes de usar fuentes reales, consulta el [checklist de compatibilidad documental para piloto](docs/PILOT_SOURCE_COMPATIBILITY.md): formatos, alcance, fuentes autorizadas, límites y revisión humana.
+
+### Proyectos compartidos de la oficina
+
+En `/oficina`, varios arquitectos trabajan sobre el mismo modelo IFC. Cada uno propone sus cambios, el socio o el arquitecto a cargo los aprueba, y el gerente general ve los atrasos, lo que espera aprobación y las observaciones que nadie respondió. Viene apagado.
+
+Para probarlo en un solo equipo:
+
+```bash
+mkdir -m 700 /ruta/privada/oficina
+ARCHITECT_SHARED_OFFICE_DIR=/ruta/privada/oficina python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Para que cada persona entre desde su equipo, el servidor debe estar detrás de un proxy **HTTPS** que conserve el encabezado `Host`, envíe `X-Forwarded-Proto` desde una dirección que Uvicorn acepte (`--forwarded-allow-ips`) y sirva la interfaz y `/api` en el mismo origen. Sin HTTPS, las peticiones de otros equipos se rechazan. Además:
+
+- `ARCHITECT_SHARED_OFFICE_SETUP_SHA256`: SHA-256 de la clave que se pide para crear una oficina desde fuera del servidor. Sin ella, sólo se crea desde el propio servidor.
+- Respalda la carpeta completa con el servidor detenido: contiene los modelos, las versiones y el historial.
+- Usa un solo proceso del servidor por carpeta.
+
+Cómo funciona y qué no hace:
+
+- Dos propuestas que salieron de la misma versión se unen elemento por elemento, según el GlobalId del IFC. Si ambas tocaron lo mismo, quien aprueba elige con cuál quedarse. El programa de dibujo debe conservar los GlobalId al exportar; si los cambia, todo aparece como eliminado y agregado.
+- El modelo unido se vuelve a leer antes de guardarlo. Si no coincide con lo esperado, no se aprueba. Esto no revisa si el diseño resultante es correcto.
+- El historial no se puede editar desde la aplicación y cada registro lleva la huella del anterior. Quien administra el servidor sí tiene acceso a los archivos, así que no reemplaza una firma ni un tercero de confianza.
+- Cada persona entra con un enlace de un solo uso. No envía correos: el enlace se copia y se manda por otro medio.
 
 ### Piloto local empaquetado
 

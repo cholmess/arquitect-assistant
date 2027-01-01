@@ -6,6 +6,7 @@ import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
 import SiteForm from './SiteForm';
+import {takeModel} from './shared/modelHandoff';
 import './PlanCompiler.css';
 import './DrawingSet.css';
 
@@ -98,6 +99,8 @@ export default function DrawingSet({model=null,onBack}){
   const started=useRef(false);
   useEffect(()=>{if(wantsExample&&!started.current){started.current=true;drawExample();}},[wantsExample]);
   useEffect(()=>{if(model&&!started.current){started.current=true;draw(model.file);}},[model]);
+  // A version of a shared project, sent here to be drawn.
+  useEffect(()=>{const sent=model?null:takeModel();if(sent){started.current=true;choose(sent);draw(sent);}},[]);
 
   const manifest=sets.arquitectura?.pack?.manifest,specialties=sets.especialidades?.pack?.manifest;
   const groups=sheetGroups(sets),sheets=groups.flatMap(g=>g.sheets),at=Math.max(0,sheets.findIndex(s=>s.key===shown)),sheet=sheets[at];

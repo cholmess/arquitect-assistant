@@ -3,6 +3,7 @@ import {Box, Button, Collapse, Stack, Typography} from '@mui/material';
 import {Link, useLocation} from 'react-router-dom';
 import {plusEnabled} from './plusProjectDraft';
 import {cabidasEnabled} from './cabidasExperimental';
+import {sharedEnabled} from './shared/officeClient';
 import './StudioNavigation.css';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp';
@@ -31,7 +32,10 @@ export const TOOL_GROUPS = [
 export default function WorkspaceNavigation() {
   const {pathname}=useLocation();
   const [open,setOpen]=useState(false);
+  const [shared,setShared]=useState(false);
   useEffect(()=>{setOpen(false);},[pathname]);
+  // Shared projects appear only where the server keeps them.
+  useEffect(()=>{let here=true;sharedEnabled().then(r=>{if(here)setShared(r.enabled);});return()=>{here=false;};},[]);
   const groups=cabidasEnabled() ? TOOL_GROUPS.map((g,i)=>i===0?{...g,links:[['Cabidas experimental','/cabidas'],...g.links]}:g) : TOOL_GROUPS;
   const plans=pathname==='/juego'||pathname==='/desde-plano';
   const activeTool=!plans&&groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
@@ -49,6 +53,7 @@ export default function WorkspaceNavigation() {
       <nav aria-label="Navegación principal" className="studio-navigation-main">
         {routeButton('Inicio','/',pathname==='/')}
         {routeButton('Planos','/juego',plans)}
+        {shared&&routeButton('Oficina','/oficina',pathname.startsWith('/oficina'))}
         {routeButton('Cartera','/proyectos',projects)}
         {routeButton('Flujo de entrega','/caso-entrega',pathname==='/caso-entrega')}
         {plusEnabled()&&routeButton('Plus experimental','/plus',pathname==='/plus')}
