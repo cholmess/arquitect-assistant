@@ -256,3 +256,11 @@ def test_plans_and_model_only_when_shared(team, house, owner, monkeypatch):
     assert sum('abrió los planos de la entrega 2' in e['text'] for e in view(socio, house)['events']) == 1
     assert owner.ask('GET', f'/client/deliveries/{last}/drawing')
     owner.ask('GET', f'/client/deliveries/{first}/drawing', 404)
+    # Each change is drawn against the version just before it, only for whoever sees the project.
+    shown = view(owner, house)['deliveries']
+    told, start = shown[0]['changes'][0], shown[-1]['changes'][0]
+    assert told['drawn'] and not start['drawn']
+    drawing = owner.ask('GET', f"/client/changes/{told['id']}/drawing")
+    assert drawing['levels'] and drawing['items']
+    owner.ask('GET', f"/client/changes/{start['id']}/drawing", 404)
+    owner.ask('GET', '/client/changes/otro/drawing', 404)

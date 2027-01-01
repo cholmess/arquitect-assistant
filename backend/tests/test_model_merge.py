@@ -108,7 +108,7 @@ def test_comparison_tells_what_changed_in_words():
     result = compare(read(HOUSE), read(edited(both(change, window_in(3)))))
     assert result['counts'] == {'added': 1, 'removed': 0, 'modified': 3}
     told = {(i['kind'], i['status'], d['what'], d['after']) for i in result['items'] for d in i['details'] or [{'what': '', 'after': ''}]}
-    assert ('Ventana', 'added', '', '') in told and ('Muro', 'modified', 'forma', '') in told
+    assert ('Ventana', 'added', '', '') in told and ('Muro', 'modified', 'altura', '3,10 m') in told
     assert ('Recinto', 'modified', 'nombre', 'Estudio') in told and ('Puerta', 'modified', 'ancho', '1,05 m') in told
     assert all(i['storey'] for i in result['items'])
     json.dumps(result)

@@ -13,6 +13,7 @@ MAX_ELEMENTS = 3500
 MAX_TRIANGLES = 500_000
 MAX_LEVELS = 8
 MAX_POINTS = 120_000
+MAX_ELEVATIONS = 8
 CUT = 1.2
 SKIP = ('IfcOpeningElement', 'IfcVirtualElement', 'IfcGeographicElement', 'IfcReinforcingElement', 'IfcFeatureElementSubtraction')
 # Cut and filled, as in a printed plan. Everything else is drawn as an outline.
@@ -102,7 +103,7 @@ def swings_of(f, meshes, level):
     return {g: [[round(float(c), 3) for xy in line for c in xy[:2]] for line in lines] for g, lines in found if lines}
 
 
-def shapes_of(meshes, level):
+def shapes_of(meshes, level, touched=()):
     """Shape of every element that belongs to this plan, by GlobalId."""
     out = {}
     for m in meshes:
@@ -116,6 +117,9 @@ def shapes_of(meshes, level):
             shape = section(m, level['cut'])
             if kind in ('objeto', 'instalacion') or shape is None:
                 shape = seen_from_above(m)
+        elif kind == 'muro' and m['guid'] in touched and level['z'] - .25 <= m['low'] and m['high'] <= level['cut']:
+            # Lower than the cut: its outline is seen, and it is still there.
+            kind, shape = 'objeto', seen_from_above(m)
         elif kind in ('muro', 'recinto') or not level['z'] - .25 <= m['low'] < level['next'] - .25:
             continue
         else:
@@ -156,6 +160,71 @@ def levels_of(f, meshes):
     return storeys(f, unit.calculate_unit_scale(f), meshes)[0]
 
 
+def facing(mesh, along, origin):
+    """A mesh seen from the front: distance along the wall, and height."""
+    import shapely
+    flat = np.stack([(mesh['v'][:, :2] - origin) @ along, mesh['v'][:, 2]], axis=1)[mesh['f']]
+    a, b = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
+    flat = flat[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-8]
+    return shapely.union_all(shapely.polygons(flat)).buffer(0) if len(flat) else shapely.Polygon()
+
+
+def elevations(old, new, touched, drawn, levels, path):
+    """What a plan cannot show, a lower wall or a higher sill, seen from the front with what surrounds it."""
+    import shapely
+    from shapely.affinity import translate
+    now, found = {m['guid']: m for m in new}, []
+    for guid in sorted(touched):
+        x, y = old.get(guid), now.get(guid)
+        m = y or x
+        if m is None or m['type'] == 'IfcSpace' or m['service']:
+            continue
+        tall = x and y and max(abs(x['low'] - y['low']), abs(x['high'] - y['high'])) > .005
+        if not tall and guid in drawn:
+            continue
+        spots = np.concatenate([s['v'][:, :2] for s in (x, y) if s])
+        box = shapely.minimum_rotated_rectangle(shapely.MultiPoint(spots))
+        if box.geom_type != 'Polygon':
+            continue
+        corners = np.array(box.exterior.coords)
+        along = max((corners[1] - corners[0], corners[2] - corners[1]), key=lambda s: float(np.hypot(*s)))
+        along = along / np.hypot(*along)
+        along = along if (along[0], along[1]) > (1e-6, 0) or abs(along[0]) <= 1e-6 and along[1] > 0 else -along
+        across, origin = np.array([-along[1], along[0]]), spots[0]
+        a, b = (facing(s, along, origin) if s else shapely.Polygon() for s in (x, y))
+        gone, fresh = clean(a.difference(b)), clean(b.difference(a))
+        if gone.area + fresh.area < .002:
+            continue
+        found.append((gone.area + fresh.area, guid, x, y, a, b, gone, fresh, along, across, origin))
+    found.sort(key=lambda s: (-s[0], s[1]))
+    out = []
+    for _, guid, x, y, a, b, gone, fresh, along, across, origin in found[:MAX_ELEVATIONS]:
+        low, high = min(s['low'] for s in (x, y) if s), max(s['high'] for s in (x, y) if s)
+        level = max((l for l in levels if l['z'] <= low + .6), key=lambda l: l['z'], default=levels[0])
+        u0, _, u1, _ = a.union(b).bounds
+        frame = shapely.box(u0 - 1.2, min(low, level['z']) - .1, u1 + 1.2, high + .6)
+        depth = (np.concatenate([s['v'][:, :2] for s in (x, y) if s]) - origin) @ across
+        same = []
+        for m in new:
+            kind = group_of(m['type'])
+            if m['guid'] == guid or m['service'] or m['type'] == 'IfcSpace' or kind not in ('muro', 'vano'):
+                continue
+            d = (m['v'][:, :2] - origin) @ across
+            # Only what stands in the same wall line; a wall that arrives from behind is not in this view.
+            if d.max() < depth.min() - .05 or d.min() > depth.max() + .05 or np.ptp(d) > .7:
+                continue
+            shape = facing(m, along, origin).intersection(frame)
+            if shape.area > .01:
+                same.append((kind != 'muro', m['guid'], kind, shape))
+        put = lambda shape: path(translate(shape, -u0, -level['z']))
+        rounded = lambda s: [round(s['low'] - level['z'], 3), round(s['high'] - level['z'], 3)] if s else None
+        left, bottom, right, top = translate(frame, -u0, -level['z']).bounds
+        out.append({'guid': guid, 'level': level['name'], 'kind': group_of((y or x)['type']), 'extent': [round(float(v), 3) for v in (left, bottom, right, top)],
+                    'same': [{'kind': k, 'rings': put(s)} for _, _, k, s in sorted(same, key=lambda s: s[:2])],
+                    'kept': put(a.intersection(b)), 'gone': put(gone), 'new': put(fresh), 'before': rounded(x), 'after': rounded(y), 'span': [0, round(float(u1 - u0), 3)]})
+    return out
+
+
 def draw(before, after, touched):
     from shapely.ops import unary_union
     old, new = read_meshes(before), read_meshes(after)
@@ -167,10 +236,15 @@ def draw(before, after, touched):
             levels.append(l)
     levels.sort(key=lambda l: l['z'])
     top = max(m['high'] for m in [*old, *new]) + 1
-    path, out = Paths(), []
+    path, out, before_of, drawn = Paths(), [], {m['guid']: m for m in old}, set()
     for i, level in enumerate(levels[:MAX_LEVELS]):
         level = {**level, 'cut': level['z'] + CUT, 'next': levels[i + 1]['z'] if i + 1 < len(levels) else top}
-        a, b = shapes_of(old, level), shapes_of(new, level)
+        a, b = shapes_of(old, level, touched), shapes_of(new, level, touched)
+        for guid in a.keys() & b.keys():
+            x, y = a[guid], b[guid]
+            if x['wall'] and x['kind'] != y['kind']:  # only its height crossed the cut: the plan has not lost or won a wall
+                x['shape'] = seen_from_above(before_of[guid]) if y['kind'] == 'objeto' else x['shape'].intersection(y['shape'])
+                x['kind'] = y['kind']
         kinds = {s['kind'] for s in (*a.values(), *b.values())}
         if 'muro' not in kinds or not kinds & {'vano', 'recinto'}:  # an attic has gables, not a plan
             continue
@@ -198,6 +272,8 @@ def draw(before, after, touched):
                     for part, bag in zip(parts, (lost, added)):
                         if part is not None and not part.is_empty:
                             bag.append({'kind': kind, 'guid': guid, 'rings': path(part)})
+            if not equal:
+                drawn.add(guid)
             if not equal or guid in touched:
                 # Where to point in the plan: the part that changed, or the whole element.
                 part = clean(y['shape'].symmetric_difference(x['shape'])) if x and y and not equal else (y or x)['shape']
@@ -233,7 +309,7 @@ def draw(before, after, touched):
                     'same': same, 'gone': lost, 'new': added, 'rooms': rooms, 'marks': marks, 'swings': swings})
     if not out:
         raise InputError('Ningún piso tiene muros que dibujar.')
-    return {'levels': out, 'cut_height_m': CUT}
+    return {'levels': out, 'elevations': elevations(before_of, new, touched, drawn, levels, path), 'cut_height_m': CUT}
 
 
 def main():

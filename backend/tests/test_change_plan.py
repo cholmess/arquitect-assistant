@@ -69,3 +69,41 @@ def test_the_steps_of_a_stair_are_drawn_and_pipes_are_left_to_their_sheets():
     first = model_versions.plan(house, house)['levels'][0]
     assert any(len(e['rings']) > 8 for e in first['same'])
     assert len(first['same']) < 40 and first['extent'][2] < 11
+
+
+def compared(change):
+    f = ifcopenshell.file.from_string(HOUSE.decode())
+    change(f)
+    blob = f.to_string().encode()
+    return model_versions.compare(HOUSE, blob)['items'], model_versions.plan(HOUSE, blob)
+
+
+def test_a_lower_wall_tells_its_height_and_is_not_drawn_as_demolished():
+    def change(f):
+        body = named(f, 'IfcWall', 'Muro poniente P1').Representation.Representations[0].Items[0]
+        body.Depth = 1.1
+    items, drawn = compared(change)
+    assert [(i['name'], i['details']) for i in items] == [('Muro poniente P1', [{'what': 'altura', 'before': '2,50 m', 'after': '1,10 m'}])]
+    first = drawn['levels'][0]
+    assert not first['walls_gone'] and not first['walls_new'] and len(first['marks']) == 1
+    front, = drawn['elevations']
+    assert front['before'] == [0, 2.5] and front['after'] == [0, 1.1] and front['level'] == 'Primer piso'
+    assert front['gone'] and not front['new']
+
+
+def test_a_higher_sill_is_seen_from_the_front():
+    def change(f):
+        window = named(f, 'IfcWindow', 'Muro poniente P1 ventana 1')
+        for item in (window, window.FillsVoids[0].RelatingOpeningElement):
+            body = item.Representation.Representations[0].Items[0]
+            x, y, z = body.Position.Location.Coordinates if body.Position else (0., 0., 0.)
+            body.Position = f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((x, y, z + .3)))
+    items, drawn = compared(change)
+    assert [(i['name'], i['details']) for i in items] == [('Muro poniente P1 ventana 1', [{'what': 'posición', 'before': '', 'after': 'sube 0,30 m'}])]
+    front, = (e for e in drawn['elevations'] if e['guid'] == items[0]['guid'])
+    assert front['after'][0] - front['before'][0] == pytest.approx(.3) and any(s['kind'] == 'muro' for s in front['same'])
+
+
+def test_a_change_that_the_plan_shows_has_no_elevation():
+    items, drawn = compared(widen)
+    assert {'what': 'ancho', 'before': '1,60 m', 'after': '2,60 m'} in items[0]['details'] and not drawn['elevations']
