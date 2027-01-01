@@ -49,7 +49,7 @@ def run():
                 expect(page.get_by_role('heading',name='Distanciamiento en el deslinde poniente (lado 4-1)')).to_have_count(0,timeout=90000)
                 expect(page.get_by_text('ahora se llama «Pasillo»',exact=False)).to_be_visible(timeout=60000)
                 page.get_by_role('tab',name='Proyecto').click();expect(page.get_by_label('Retiro izquierdo (m)')).to_have_value('4');expect(page.get_by_label('Altura máxima (m)')).to_have_value('9');assert fits();shot('proyecto')
-                page.get_by_role('tab',name='Láminas y documentos').click();expect(page.get_by_role('link',name='Descargar Word')).to_have_count(4);change=page.get_by_role('region',name='Qué cambió');expect(change.get_by_text('Recinto 205 ahora es Pasillo')).to_be_visible();expect(change.get_by_text('A-01 Emplazamiento')).to_be_visible();assert fits();shot('laminas')
+                page.get_by_role('tab',name='Láminas y documentos').click();expect(page.get_by_role('link',name='Descargar Word')).to_have_count(4);change=page.get_by_role('region',name='Qué cambió');expect(change.get_by_text('Recinto 205 ahora es Pasillo')).to_be_visible();expect(change.get_by_text('A-01 Emplazamiento')).to_be_visible();expect(page.get_by_text('Electricidad',exact=True).first).to_be_visible();assert fits();shot('laminas')
                 page.get_by_role('tab',name='Acta de observaciones').click();page.get_by_role('button',name='Usar un acta ficticia').click()
                 expect(row(10)).to_be_visible(timeout=30000);expect(row(1).get_by_text('Se puede corregir')).to_be_visible();expect(row(3).get_by_text('Se puede aclarar')).to_be_visible();assert fits();shot('acta')
                 row(1).get_by_label('Desplazar la casa 0,50 m hacia el norte').check()
