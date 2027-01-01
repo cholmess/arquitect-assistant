@@ -5,7 +5,7 @@
 
 A house changes three times and a fourth change waits. Every step goes through the shared
 office: who proposes, who approves, what was declared, what was asked and not answered, what
-the client accepted and what each payment still lacks. People, dates and amounts are invented; drawings, areas, comparisons and sheets are not.
+the client accepted, what each payment still lacks, and how today differs from the contract drawings. People, dates and amounts are invented; drawings, areas, comparisons and sheets are not.
 """
 import argparse
 import io
@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / 'backend'))
 import ifcopenshell
 import ifcopenshell.api.root
 
-from app.core import model_versions, shared_client, shared_office
+from app.core import model_versions, shared_builder, shared_client, shared_office
 from app.core.drawing_set import compile_set
 
 HOUSE = ROOT / 'frontend/public/examples/casa-dos-pisos/casa-especialidades.ifc'
@@ -103,19 +103,19 @@ def open_kitchen(f):
 
 def build():
     clock = {'now': ''}
-    shared_office.now = shared_client.now = lambda: clock['now'] + '+00:00'
+    shared_office.now = shared_client.now = shared_builder.now = lambda: clock['now'] + '+00:00'
     shared_office.today = shared_client.today = lambda: date.fromisoformat(clock['now'][:10])
     at = lambda when: clock.update(now=when + ':00')
     with tempfile.TemporaryDirectory() as folder:
         Path(folder).chmod(0o700)
-        office = shared_client.ProjectOffice(folder)
+        office = shared_builder.SiteOffice(folder)
         at('2026-11-02T13:00')
         people = {'Sofía Rojas': office.who(office.create('Estudio Norte', 'Sofía Rojas', 'socio'))}
         sofia = people['Sofía Rojas']
         for name in ('Ana Díaz', 'Benjamín Soto'):
             people[name] = office.who(office.join(office.invite(sofia, name, 'arquitecto')))
         ana, ben = people['Ana Díaz'], people['Benjamín Soto']
-        project = office.create_project(sofia, {'name': 'Casa Los Robles', 'stage': 'Proyecto de ejecución', 'lead': ana['id'], 'due_title': 'Entrega a la constructora', 'due_date': '2027-01-15'})
+        project = office.create_project(sofia, {'name': 'Casa Los Robles', 'stage': 'Proyecto de ejecución', 'lead': ana['id'], 'due_title': 'Planos finales para la obra', 'due_date': '2027-01-15'})
         model = ifcopenshell.file.from_string(HOUSE.read_text())
         clear_doors(model)
         for old, new in NAMES.items():
@@ -163,6 +163,23 @@ def build():
         office.decide_payment(marta, paid, {'ok': True, 'missing': []})
         office.pay(marta, paid, {'on': '2026-11-06'})
 
+        # The construction company signs with the first drawings; later changes are compared with them.
+        at('2026-11-06T14:00')
+        office.share_builder(sofia, project, {'name': 'Constructora Litre'})
+        pablo = office.who(office.join(office.invite_builder(sofia, project, 'Pablo Reyes')))
+        site = lambda: office.builder_project(pablo, project)
+
+        def hand_over(message, sent, answered):
+            at(sent)
+            unsent = office.builder_project(sofia, project)['office']
+            office.deliver_builder(ana, project, {'version': unsent['version'], 'message': message, 'changes': unsent['unsent']})
+            at(answered)
+            office.decide_builder(pablo, site()['deliveries'][0]['id'], {'ok': True})
+        hand_over('Los planos con que se firma el contrato.', '2026-11-06T14:30', '2026-11-06T19:10')
+        office.propose_contract(sofia, project, {'delivery': site()['deliveries'][0]['id'], 'days': 7})
+        at('2026-11-07T13:00')
+        office.decide_contract(pablo, site()['new_contract']['id'], {'ok': True})
+
         for version, (edit, who, title, reason, asked, cost, delay, sent, done) in enumerate((
             (wider_window, ana, 'Ventana del estar hasta la esquina', 'Quiere ver el jardín completo desde el comedor.', 'Mandante', 1_850_000, 6, '2026-11-09T14:20', '2026-11-10T15:05'),
             (bigger_bedroom, ben, 'Dormitorio principal más grande', 'La cama y los veladores no caben con el clóset.', 'Mandante', 420_000, 2, '2026-11-23T18:40', '2026-11-24T12:30'),
@@ -174,8 +191,10 @@ def build():
             approve(proposal, version)
             if version == 2:
                 deliver('Los dos cambios que pediste, dibujados.', '2026-11-25T13:00', '2026-11-26T21:40')
+                hand_over('La ventana del estar y el dormitorio principal, ya aprobados por el mandante.', '2026-11-27T13:30', '2026-11-30T12:15')
         deliver('El estudio ya figura como dormitorio.', '2026-12-10T13:00', '2026-12-11T20:05')
-        at('2026-12-14T13:20')
+        hand_over('El estudio pasa a dormitorio. No cambia la obra gruesa.', '2026-12-14T12:30', '2026-12-15T13:40')
+        at('2026-12-15T14:20')
         window = next(c for d in seen()['deliveries'] for c in d['changes'] if c['cost'] == 1_850_000)
         bill(window['title'], 2_150_000, change=window['id'])
         current = text()
@@ -184,24 +203,33 @@ def build():
         at('2026-12-16T14:00')
         waiting = office.propose(ben, project, 4, 'Cocina abierta al pasillo', 'El vano propuesto deja pasar los muebles y la luz.', text(), 'Constructora', 2_400_000, 10)
         at('2026-12-17T12:10')
-        office.observe(ana, project, {'proposal': waiting, 'text': 'Ese tabique recibe la losa. ¿Quién calcula el dintel del vano nuevo?', 'days': 7})
+        office.ask_builder(pablo, project, {'text': 'La ventana del estar creció a tres metros. ¿Qué dintel lleva? Sin ese dato no podemos pedir el fierro.', 'days': 7})
         at('2026-12-21T13:00')
         bill('Planos para construir', 16000, milestone=final)
         at(f'{TODAY}T13:00')
         office.expire()
         draw()
+        while job := office.unmeasured():
+            kind, group, key, blob = job
+            value = {'elements': model_versions.quantities(blob)} if kind == 'measure' else model_versions.compare(*blob)
+            value.pop('touched', None)
+            office.measured(kind, group, key, value)
         state = next(p for p in office.state(sofia)['projects'] if p['id'] == project)
         detail = office.project(sofia, project)
         told = lambda d, **extra: {**{k: d[k] for k in ('number', 'title', 'reason', 'asked_by', 'cost', 'delay', 'author', 'created_at', 'changes', 'sheets')}, **extra}
         steps = [told(v, approver=v['approver'], plan=office.plan(sofia, project, v['number'] - 1, v['number']) if v['number'] > 1 else None) for v in reversed(detail['versions'])]
         proposal = next(p for p in detail['proposals'] if p['status'] == 'open')
-        notes = [{k: o[k] for k in ('number', 'author', 'owner', 'text', 'days', 'due', 'status', 'created_at') if k in o} for o in detail['observations']]
         history = office.history(sofia, project, limit=100)
         page = seen()
         client = {'company': page['company'], 'person': marta['name'], 'plan': {k: page['plan'][k] for k in ('currency', 'total')}, 'paid': page['paid'],
                   'payments': [{k: p[k] for k in ('number', 'title', 'extra', 'amount', 'currency', 'status', 'created_at', 'paid_on', 'checks')} for p in page['payments']]}
+        work = site()
+        question, compared = work['questions'][0], work['comparison']
+        builder = {'company': work['company'], 'person': pablo['name'], 'contract': {k: work['contract'][k] for k in ('delivery', 'decider', 'decided_at', 'days')}, 'punctuality': work['punctuality'],
+                   'question': {k: question[k] for k in ('author', 'owner', 'text', 'days', 'due', 'created_at')},
+                   'comparison': {k: compared[k] for k in ('verdict', 'now', 'gross', 'quantities', 'changes')}}
         story = {'fictional': True, 'today': TODAY.isoformat(), 'office': 'Estudio Norte', 'project': {k: state[k] for k in ('name', 'stage', 'lead_name', 'due_title', 'due_date', 'version', 'approved')},
-                 'versions': steps, 'waiting': told(proposal, base=proposal['base'], plan=office.proposal_plan(sofia, waiting)), 'observations': notes, 'client': client,
+                 'versions': steps, 'waiting': told(proposal, base=proposal['base'], plan=office.proposal_plan(sofia, waiting)), 'client': client, 'builder': builder,
                  'events': [{k: e[k] for k in ('at', 'who', 'text') if k in e} for e in history['events']]}
     with zipfile.ZipFile(io.BytesIO(compile_set('casa-los-robles.ifc', current, {'project': 'Casa Los Robles (proyecto ficticio)', 'office': 'Estudio Norte'}))) as pack:
         manifest = json.loads(pack.read('manifest.json'))
