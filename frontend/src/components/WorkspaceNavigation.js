@@ -48,7 +48,7 @@ export default function WorkspaceNavigation() {
   return (
     <Box component="aside" className="studio-nav">
       <Link to="/" aria-label={`${brand.name} · Inicio`} className="studio-wordmark">
-        <span className="studio-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M3 3h26v26H19M3 3v26h8" stroke="currentColor" strokeWidth="4"/><path d="M19 29V19" stroke="currentColor" strokeWidth="1.5"/></svg></span>
+        <span className="studio-mark" aria-hidden="true"><svg viewBox="0 0 32 32" dangerouslySetInnerHTML={{__html:brand.mark}}/></span>
         <span className="studio-brand-name">{brand.name}</span>
       </Link>
       {client?<nav aria-label="Navegación principal" className="studio-navigation-main">{routeButton('Tus proyectos','/oficina',pathname.startsWith('/oficina'))}</nav>:<nav aria-label="Navegación principal" className="studio-navigation-main">

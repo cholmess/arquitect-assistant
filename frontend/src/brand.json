@@ -1,5 +1,6 @@
 {
-  "name": "Edivetra",
-  "title": "Edivetra · Planos, cambios y permiso de una obra",
-  "description": "Los planos, los cambios y el expediente municipal de una obra, al día desde un mismo modelo."
+  "name": "Trazavera",
+  "title": "Trazavera · Planos, cambios y permiso de una obra",
+  "description": "Los planos, los cambios y el expediente municipal de una obra, al día desde un mismo modelo.",
+  "mark": "<path d='M6 7h10v19z' fill='currentColor'/><path d='M1 7h30M6 7l10 19L26 7' stroke='currentColor' stroke-width='2.5' stroke-linejoin='round' fill='none'/>"
 }

@@ -17,6 +17,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.core import brand
+
 
 UNVERIFIED = (
     "ESTIMACIÓN PRELIMINAR. NO ES PERMISO, APROBACIÓN PROFESIONAL "
@@ -280,9 +282,9 @@ class ReportGenerator:
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=50, leftMargin=50,
                                 topMargin=48, bottomMargin=48, title="Estimación preliminar de cabida",
-                                author="Edivetra")
+                                author=brand.NAME)
         story.append(Spacer(1, 15))
-        story.append(self._text("Edivetra · Generado en UTC: " + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")))
+        story.append(self._text(brand.NAME + " · Generado en UTC: " + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")))
         doc.build(story, onFirstPage=self._footer, onLaterPages=self._footer)
         return buffer.getvalue()
 
