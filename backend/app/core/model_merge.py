@@ -651,6 +651,58 @@ def describe(model, guid):
             'storey_guid': storey.GlobalId if storey is not None else None}
 
 
+MAX_MEASURED = 250
+
+
+def measures(model, guid):
+    """Sizes of an element in metres, named as a person would, and its centre. Empty when it has no readable body."""
+    item, done = model.objects[guid], model.__dict__.setdefault('measured', {})
+    if guid in done or len(done) >= MAX_MEASURED or not getattr(item, 'Representation', None):
+        return done.get(guid, ({}, None))
+    done[guid] = {}, None
+    try:
+        import ifcopenshell.geom as geom
+        import numpy as np
+        import shapely
+        settings = geom.settings()
+        settings.set('use-world-coords', True)
+        shape = geom.create_shape(settings, item)  # kept: its vertices are freed with it
+        body = shape.geometry
+        v = np.array(body.verts, dtype=float).reshape(-1, 3)
+        if not len(v) or not np.isfinite(v).all():
+            return done[guid]
+        corners = np.array(shapely.minimum_rotated_rectangle(shapely.MultiPoint(v[:, :2])).exterior.coords)
+        short, long = sorted(float(np.hypot(*(corners[i + 1] - corners[i]))) for i in (0, 1))
+        height = float(np.ptp(v[:, 2]))
+    except Exception:  # a shape the kernel cannot build, or one without width
+        return done[guid]
+    if item.is_a('IfcWall'):
+        found = {'largo': long, 'altura': height, 'espesor': short}
+    elif item.is_a('IfcDoor') or item.is_a('IfcWindow'):
+        found = {'ancho': long, 'alto': height}
+    elif item.is_a('IfcSpace'):
+        found = {'altura': height}
+    elif item.is_a('IfcSlab') or item.is_a('IfcRoof') or item.is_a('IfcCovering'):
+        found = {'largo': long, 'ancho': short, 'espesor' if item.is_a('IfcSlab') else 'altura': height}
+    else:
+        found = {'largo': long, 'ancho': short, 'altura': height}
+    done[guid] = found, (v.min(axis=0) + v.max(axis=0)) / 2
+    return done[guid]
+
+
+def metres(value):
+    return f'{value:.2f} m'.replace('.', ',')
+
+
+def shift(delta):
+    """A move in words: up and down are what a person notices, and plans do not show it."""
+    flat, up = float(sum(delta[:2] ** 2)) ** .5, float(delta[2])
+    told = [f'se movió {metres(flat)}'] if flat > .005 or abs(up) <= .005 else []
+    if abs(up) > .005:
+        told.append(f"{'sube' if up > 0 else 'baja'} {metres(abs(up))}")
+    return ' y '.join(told)
+
+
 def details(before, after, guid, facets, scale):
     """What changed, in words: values when they are short, otherwise only the topic."""
     a, b, found = before.objects[guid], after.objects[guid], []
@@ -665,14 +717,22 @@ def details(before, after, guid, facets, scale):
         if getattr(a, 'ObjectPlacement', None) is not None and getattr(b, 'ObjectPlacement', None) is not None:
             try:
                 p, q = (ifcopenshell.util.placement.get_local_placement(x.ObjectPlacement)[:3, 3] * scale for x in (a, b))
-                moved = float(sum((q - p) ** 2)) ** .5
+                moved, delta = float(sum((q - p) ** 2)) ** .5, q - p
             except (ValueError, TypeError, AttributeError):
                 pass
         same = before.value(getattr(a, 'Representation', None)) == after.value(getattr(b, 'Representation', None))
         if moved and moved > .0005:
-            found.append({'what': 'posición', 'before': '', 'after': f'se movió {moved:.2f} m'.replace('.', ',')})
-        if not same or not moved or moved <= .0005:
-            found.append({'what': 'forma' if not same else 'posición', 'before': '', 'after': ''})
+            found.append({'what': 'posición', 'before': '', 'after': shift(delta)})
+        if not same:
+            (old, was), (new, now) = measures(before, guid), measures(after, guid)
+            told = {x['what'] for x in found}
+            sizes = [{'what': k, 'before': metres(old[k]), 'after': metres(new[k])} for k in new if k in old and abs(new[k] - old[k]) > .005 and k not in told]
+            # A room that grows has another centre, but nobody moved it.
+            if not sizes and not b.is_a('IfcSpace') and was is not None and now is not None and not told and float(sum((now - was) ** 2)) ** .5 > .005:
+                sizes = [{'what': 'posición', 'before': '', 'after': shift(now - was)}]
+            found += sizes or [{'what': 'forma', 'before': '', 'after': ''}]
+        elif not moved or moved <= .0005:
+            found.append({'what': 'posición', 'before': '', 'after': ''})
     if 'host' in facets or 'IfcRelVoidsElement' in facets or 'IfcRelFillsElement' in facets:
         found.append({'what': 'ubicación en el edificio', 'before': '', 'after': ''})
     for facet in sorted(f for f in facets if f.startswith('pset:')):

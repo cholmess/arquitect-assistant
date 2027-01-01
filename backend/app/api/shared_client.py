@@ -111,6 +111,11 @@ async def decide(request: Request, kind: str, item: str):
     return answer({})
 
 
+@router.get('/changes/{change}/drawing')
+async def change_drawing(request: Request, change: str):
+    return answer(await run(office().change_drawing, await person(request), change))
+
+
 @router.get('/deliveries/{delivery}/drawing')
 async def drawing(request: Request, delivery: str):
     return answer(await run(office().delivery_drawing, await person(request), delivery))

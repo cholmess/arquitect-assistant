@@ -59,7 +59,7 @@ def run():
             expect(pedro.locator('.builder-verdict').get_by_text('no es igual al plano contratado, que es la entrega 1')).to_be_visible(timeout=90000)
             sums=pedro.locator('.builder-sums');expect(sums.get_by_role('row',name='Muros')).to_be_visible();expect(sums.get_by_role('row',name='Ventanas')).to_contain_text('+');expect(sums.get_by_role('row',name='Muros')).to_contain_text('-')
             expect(pedro.get_by_text('Marta Vidal, mandante, según declaró la oficina.')).to_be_visible();assert not pedro.get_by_text('850.000').count()
-            expect(pedro.locator('.change-plan svg')).to_be_visible(timeout=60000)
+            expect(pedro.locator('.change-plan > svg')).to_be_visible(timeout=60000)
             # An objection is a question with a deadline; the office asks too.
             pedro.get_by_role('button',name='Objetar').click();pedro.get_by_label('Qué objetas').fill('La ventana nueva queda sobre la cadena. ¿Qué dintel va?');pedro.get_by_role('button',name='Enviar objeción').click();expect(pedro.get_by_text('Objetada por Pedro Lagos')).to_be_visible()
             expect(sofia.get_by_role('heading',name='¿Qué dintel va?')).to_be_visible(timeout=15000)

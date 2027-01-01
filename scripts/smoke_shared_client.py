@@ -69,7 +69,9 @@ def run():
             sofia.get_by_role('button',name='Presentar un estado de pago').click();sofia.get_by_label('Qué cobras').click();sofia.get_by_role('option',name='Expediente municipal').click();expect(sofia.get_by_label('Monto, en UF')).to_have_value('180,5');sofia.get_by_role('button',name='Presentar',exact=True).click()
             expect(marta.get_by_role('heading',name='Expediente municipal')).to_be_visible(timeout=15000)
             expect(marta.get_by_text('Alcantarillado: la entrega 2 no trae láminas')).to_be_visible(timeout=90000);expect(marta.get_by_text('Comprobante de ingreso a la DOM: no figura como entregado.')).to_be_visible()
-            expect(marta.locator('.change-plan svg')).to_be_visible(timeout=60000);shot(marta,'mandante-escritorio')
+            expect(marta.locator('.client-change .change-plan')).to_have_count(2,timeout=90000)
+            # Each change stands beside its own drawing, with its sizes and seen from the front.
+            one_=marta.locator('.client-change').filter(has=marta.get_by_role('heading',name='Antepecho más bajo'));expect(one_.get_by_text('a 2,20 m').first).to_be_visible();expect(one_.get_by_role('img',name='visto de frente')).to_have_count(1);expect(one_.locator('.cf-now text')).to_have_text('2,20 m');shot(marta,'mandante-escritorio')
             marta.set_viewport_size({'width':390,'height':844});shot(marta,'mandante-telefono');marta.set_viewport_size({'width':1440,'height':900})
             change=marta.locator('.client-change').filter(has=marta.get_by_role('heading',name='Antepecho más bajo'));change.get_by_role('button',name='Dar mi visto bueno').click();change.get_by_role('button',name='Dar mi visto bueno').click();expect(change.get_by_text('Visto bueno de Marta Vidal')).to_be_visible()
             change=marta.locator('.client-change').filter(has=marta.get_by_role('heading',name='Muro del estar más bajo'));change.get_by_role('button',name='Objetar').click();change.get_by_label('Qué objetas').fill('Nadie me dijo cuánto cuesta');change.get_by_role('button',name='Enviar objeción').click();expect(change.get_by_text('Objetado por Marta Vidal')).to_be_visible()

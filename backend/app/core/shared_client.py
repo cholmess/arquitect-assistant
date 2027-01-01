@@ -75,6 +75,10 @@ class ProjectOffice(Office):
         db = sqlite3.connect(self.path, timeout=10)
         try:
             db.executescript(SCHEMA)
+            if 'version' not in {c[1] for c in db.execute('PRAGMA table_info(client_changes)')}:  # offices created before it
+                db.execute('ALTER TABLE client_changes ADD COLUMN version INTEGER')
+            db.execute("CREATE TRIGGER IF NOT EXISTS client_changes_version BEFORE UPDATE OF version ON client_changes BEGIN SELECT RAISE(ABORT, 'changes are kept'); END")
+            db.commit()
         finally:
             db.close()
 
@@ -204,14 +208,14 @@ class ProjectOffice(Office):
                 raise OfficeError('Otra persona ya presentó una entrega. Vuelve a revisarla.', 409)
             delivery, sequence, due = secrets.token_hex(8), (last['number'] if last else 0) + 1, (today() + timedelta(days=days)).isoformat()
             db.execute('INSERT INTO client_deliveries VALUES(?,?,?,?,?,?,?,?,?,?)', (delivery, project, sequence, row['version'], last['version'] if last else None, message, json.dumps(changes, ensure_ascii=False) if changes else None, due, person['id'], now()))
-            for _, c in items:
-                self._add_change(db, person, project, delivery, c, first=not last)
+            for version, c in items:
+                self._add_change(db, person, project, delivery, c, version, first=not last)
             self._log(db, person, 'client.delivered', project, number=sequence, version=row['version'], message=message, due=due, changes=[c for _, c in items])
         return sequence
 
-    def _add_change(self, db, me, project, delivery, c, first=False, replaces=None, answer=''):
-        db.execute('INSERT INTO client_changes(id,project,delivery,first,title,reason,asked_by,cost,delay,replaces,answer,author,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                   (secrets.token_hex(8), project, delivery, int(first), c['title'], c['reason'], c['asked_by'], c['cost'], c['delay'], replaces, answer, me['id'], now()))
+    def _add_change(self, db, me, project, delivery, c, version, first=False, replaces=None, answer=''):
+        db.execute('INSERT INTO client_changes(id,project,delivery,first,title,reason,asked_by,cost,delay,replaces,answer,author,created_at,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                   (secrets.token_hex(8), project, delivery, int(first), c['title'], c['reason'], c['asked_by'], c['cost'], c['delay'], replaces, answer, me['id'], now(), version))
 
     def present_again(self, me, change, raw):
         """An objected change, with an answer and perhaps another cost or term."""
@@ -222,7 +226,7 @@ class ProjectOffice(Office):
             self._shared(db, old['project'])
             if old['status'] != 'objected' or db.execute('SELECT 1 FROM client_changes WHERE replaces=?', (change,)).fetchone():
                 raise OfficeError('Sólo se vuelve a presentar un cambio objetado.', 409)
-            self._add_change(db, me, old['project'], old['delivery'], found, bool(old['first']), change, answer)
+            self._add_change(db, me, old['project'], old['delivery'], found, old['version'], bool(old['first']), change, answer)
             self._log(db, me, 'client.change.again', old['project'], **found, answer=answer)
 
     def _verdict(self, raw):
@@ -265,6 +269,17 @@ class ProjectOffice(Office):
         if not found['before']:
             raise OfficeError('La primera entrega no tiene una anterior con qué compararla.', 404)
         return self._drawn_change(found['office'], found['before'], found['after'])
+
+    def change_drawing(self, me, change):
+        """One change alone: the version that brought it against the one before, with its elements."""
+        with self.db() as db:
+            row = self._item(db, 'client_changes', change, 'Ese cambio')
+            me, project, _ = self._side(db, me, row['project'], 'view')
+            if row['first'] or not row['version'] or row['version'] < 2:
+                raise OfficeError('Este cambio no tiene una versión anterior con qué compararse.', 404)
+            before, after = (self._version(db, project['id'], v) for v in (row['version'] - 1, row['version']))
+        changes = json.loads(after['changes']) if after['changes'] else None
+        return {**self._drawn_change(me['office'], before['sha'], after['sha']), 'items': changes['items'] if changes else []}
 
     # Payment plan.
     def _plans(self, db, project):
@@ -528,7 +543,7 @@ class ProjectOffice(Office):
                                'diff': json.loads(d['changes']) if d['changes'] else None, 'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''),
                                'sheet_changes': sheet_changes(drawn[d['previous']], sheets) if d['previous'] else None,
                                'areas': {'now': (sheets or {}).get('areas'), 'before': (drawn.get(d['previous']) or {}).get('areas')},
-                               'changes': [{'id': c['id'], 'title': c['title'], 'reason': c['reason'], 'asked_by': c['asked_by'], 'cost': c['cost'], 'delay': c['delay'], 'first': bool(c['first']), 'answer': c['answer'],
+                               'changes': [{'id': c['id'], 'title': c['title'], 'reason': c['reason'], 'asked_by': c['asked_by'], 'cost': c['cost'], 'delay': c['delay'], 'first': bool(c['first']), 'drawn': not c['first'] and (c['version'] or 0) > 1, 'answer': c['answer'],
                                             'replaced': c['id'] in replaced, 'replaces': c['replaces'], **signed(c)} for c in mine]})
         said = [c for c in facts['changes'] if not c['first']]
         accepted, pending = ([c for c in said if c['status'] == s] for s in ('accepted', 'open'))
