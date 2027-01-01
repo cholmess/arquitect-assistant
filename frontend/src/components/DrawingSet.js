@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
+import SheetExample from './studio/SheetExample';
 import {Link,useLocation} from 'react-router-dom';
 import {Alert,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography,Box} from '@mui/material';
-import {failure,request} from './studio/engineRequest';
+import {failure,requestTurn as request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import OccupancyLoad,{EMPTY_OCCUPANCY,badOccupancy,occupancyOptions} from './OccupancyLoad';
@@ -132,8 +133,21 @@ export default function DrawingSet({model=null,onBack}){
       {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{/ocupado|tarda demasiado/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
     </div>;
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography><Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, desde el plano que revisaste, y una propuesta de instalaciones. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.':'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además la estructura y las instalaciones que ya traiga. En una vivienda, las instalaciones que falten se proponen. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography></Box>
-    <div className="compiler set-layout">
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography>{!sheet&&<Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, desde el plano que revisaste, y una propuesta de instalaciones. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.':'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además la estructura y las instalaciones que ya traiga. En una vivienda, las instalaciones que falten se proponen. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography>}</Box>
+    <div className={`compiler set-layout${sheet?' is-drawn':''}`}>
+      <div className="compiler-view" ref={view}>
+        {sheet?<>
+          <a className="set-sheet" href={sheet.pdfUrl} target="_blank" rel="noreferrer" aria-label={`Abrir ${sheet.code} en PDF`}><img src={sheet.image} alt={`Lámina ${sheet.code}: ${sheet.drawings.join('; ')}`} width={sheet.manifest.paper_mm[0]} height={sheet.manifest.paper_mm[1]}/></a>
+          <div className="set-caption">
+            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{['areas','site','rasantes'].includes(sheet.kind)?'Escala indicada':`1:${sheet.manifest.scale}`} en {sheet.manifest.paper}</span>
+            {!old&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
+          </div>
+          <div className="set-step"><Button size="small" disabled={!at} onClick={()=>step(-1)}>Anterior</Button><span>Lámina {at+1} de {sheets.length}</span><Button size="small" disabled={at===sheets.length-1} onClick={()=>step(1)}>Siguiente</Button></div>
+          {action}
+        </>:<><SheetExample/></>}
+      </div>
+      {sheet&&<nav className="set-rail" aria-labelledby="set-rail"><h2 id="set-rail">Láminas</h2><div className="set-groups">{groups.map(g=><div key={g.title} role="group" aria-label={g.title}><h3>{g.title}</h3>
+        <div>{g.sheets.map(s=><button type="button" key={s.key} aria-pressed={s===sheet} onClick={()=>{setShown(s.key);reveal();}}><b>{s.code}</b> <span>{s.title}</span></button>)}</div></div>)}</div></nav>}
       <div className="compiler-form">
         {model?<section><h2>Modelo</h2><Stack spacing={2}>
           <Typography variant="body2" className="set-file">Construido desde {model.from}.</Typography>
@@ -176,20 +190,7 @@ export default function DrawingSet({model=null,onBack}){
         {!sheet&&action}
       </div>
 
-      <div className="compiler-view" ref={view}>
-        {sheet?<>
-          <a className="set-sheet" href={sheet.pdfUrl} target="_blank" rel="noreferrer" aria-label={`Abrir ${sheet.code} en PDF`}><img src={sheet.image} alt={`Lámina ${sheet.code}: ${sheet.drawings.join('; ')}`} width={sheet.manifest.paper_mm[0]} height={sheet.manifest.paper_mm[1]}/></a>
-          <div className="set-caption">
-            <span><strong>{sheet.code}</strong> {sheet.title}</span><span>{['areas','site','rasantes'].includes(sheet.kind)?'Escala indicada':`1:${sheet.manifest.scale}`} en {sheet.manifest.paper}</span>
-            {!old&&<span className="set-links"><a href={sheet.pdfUrl} target="_blank" rel="noreferrer">Abrir PDF</a><a href={sheet.dxfUrl} download={sheet.dxf.split('/').pop()}>DXF</a></span>}
-          </div>
-          <div className="set-step"><Button size="small" disabled={!at} onClick={()=>step(-1)}>Anterior</Button><span>Lámina {at+1} de {sheets.length}</span><Button size="small" disabled={at===sheets.length-1} onClick={()=>step(1)}>Siguiente</Button></div>
-          {action}
-        </>:<><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás cada lámina antes de descargarla.</Typography></>}
-      </div>
       {sheet&&<div className="set-review">
-        <section><h2>Láminas</h2><div className="set-groups">{groups.map(g=><div key={g.title} role="group" aria-label={g.title}><h3>{g.title}</h3>
-          <div>{g.sheets.map(s=><button type="button" key={s.key} aria-pressed={s===sheet} onClick={()=>{setShown(s.key);reveal();}}><b>{s.code}</b> <span>{s.title}</span></button>)}</div></div>)}</div></section>
         {!stale&&<ProposalReview proposal={proposal} model={sets.especialidades?.pack?.model}/>}
         <section><h2>Cantidades y omisiones</h2><Stack spacing={1.5}>
           {manifest&&<Typography className="set-areas">{manifest.areas.gross_m2===null?<span>La superficie edificada no se pudo calcular: {unknown}</span>:<span>Superficie edificada: <strong>{metres(manifest.areas.gross_m2)} m²</strong></span>}{!stale&&<a href={sets.arquitectura.pack.table} download="superficies.csv">Descargar cuadro en CSV</a>}</Typography>}

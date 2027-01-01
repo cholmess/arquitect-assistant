@@ -5,6 +5,7 @@
 .permit-steps b{font-weight:500;font-size:13px;margin-left:8px;color:var(--studio-red);font-variant-numeric:tabular-nums}
 .permit-work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(32px,4vw,64px);align-items:start}
 .permit-work .compiler-view{position:sticky;top:28px}
+.permit-work.is-sheets{grid-template-columns:minmax(260px,320px) minmax(0,1fr)}
 .permit-list{display:grid;gap:28px;min-width:0}
 .permit-list h3{font-size:1.2rem;font-weight:500;letter-spacing:-.012em;margin:0 0 4px}
 .permit-list p{margin:0;font-size:15px;line-height:1.5}
@@ -42,7 +43,7 @@
 .permit-read td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .permit-read small{display:block;color:var(--studio-muted);font-size:13px;overflow-wrap:anywhere}
 .permit-docs{list-style:none;margin:0;padding:0;font-size:14px}
-.permit-docs li{border-top:1px solid var(--studio-line);min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.permit-docs li{border-top:1px solid var(--studio-line);min-height:44px;padding:5px 0;box-sizing:border-box;line-height:1.35;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .permit-docs a{color:var(--studio-blue);text-underline-offset:4px;white-space:nowrap}
 .permit-docs .MuiFormControlLabel-root{margin:0 0 0 -9px}
 .permit-changes{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0 16px;margin:14px 0 0;font-size:14px;line-height:1.45}
@@ -50,5 +51,5 @@
 .permit-changes dt{font-weight:600}.permit-changes span{display:block;overflow-wrap:anywhere}
 .set-groups .is-changed span::after{content:"Cambió";margin-left:10px;font-size:12px;color:var(--studio-blue)}
 .permit-resume{border:1px solid var(--studio-line);padding:16px 20px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
-@media(max-width:1080px){.permit-work{grid-template-columns:minmax(0,1fr)}.permit-work .compiler-view{position:static}.permit-work.is-sheets .compiler-view{order:-1}.permit-work.is-list .compiler-view{display:none}.permit-steps button,.permit-sheets button{min-height:44px}}
+@media(max-width:1080px){.permit-work,.permit-work.is-sheets{grid-template-columns:minmax(0,1fr)}.permit-work .compiler-view{position:static}.permit-work.is-sheets .compiler-view{order:-1}.permit-work.is-list .compiler-view{display:none}.permit-steps button,.permit-sheets button{min-height:44px}}
 @media(max-width:480px){.permit-row header{flex-direction:column;gap:4px}.permit-steps{gap:0 22px}}

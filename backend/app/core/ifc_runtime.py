@@ -99,6 +99,7 @@ _WORKERS = {
     'installation_ifc': ('installation_ifc_worker.py',60,16*1024**2),
     'drawing_set': ('drawing_set_worker.py',300,64*1024**2),
     'model_merge': ('model_merge_worker.py',150,64*1024**2),
+    'change_plan': ('change_plan_worker.py',120,16*1024**2),
     'permit': ('permit_worker.py',120,24*1024**2),
 }
 IFC_ENV = {

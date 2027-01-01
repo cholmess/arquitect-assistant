@@ -3,6 +3,7 @@
 No configuration is imported, no prepared mapping CSV is supplied, and no
 source bytes are persisted in project storage. Test-only literal choices.
 """
+from studio_menu import open_tool
 import csv,io,json,os,socket,threading,time,tempfile,zipfile
 from pathlib import Path
 import uvicorn
@@ -50,7 +51,7 @@ def run():
                     d.get_by_role('button',name='Crear proyecto',exact=True).click()
                 page.get_by_role('heading',name='LUMEN prueba de recuperación').wait_for()
                 click('Iniciar sesión de entrega de este proyecto')
-                page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+                open_tool(page,'Flujo de entrega')
             enter_project()
             click('Abrir cierre de cambios','link')
             fill('Responsable que autorizó el cambio','Coordinación DEMO Lumen')

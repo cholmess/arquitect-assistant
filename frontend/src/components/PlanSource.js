@@ -1,11 +1,13 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
+import SheetExample from './studio/SheetExample';
 import {Link,useLocation} from 'react-router-dom';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack,TextField,Typography} from '@mui/material';
-import {failure,request} from './studio/engineRequest';
+import {failure,requestTurn as request} from './studio/engineRequest';
 import PlanEditor from './plansource/PlanEditor';
 import {HEIGHTS,KINDS,axis,calibrate,changeOpening,distance,draftOf,emptyFloor,extent,fillGap,floorsFrom,metres,noteText,number,removeItem} from './plansource/planDraft';
 import DrawingSet from './DrawingSet';
 import PermitFile from './PermitFile';
+import brand from '../brand.json';
 import './PlanCompiler.css';
 import './plansource/PlanSource.css';
 
@@ -214,11 +216,11 @@ export default function PlanSource(){
               {selected.type==='label'&&<><strong>Nombre del recinto</strong><TextField {...FIELD} className="source-wide" label="Nombre" value={at.name} autoFocus inputProps={{maxLength:60}} onChange={e=>replace('labels',{name:e.target.value})}/>{remove}</>}
             </div>}
             {!!floor.gaps.length&&!at&&<Typography variant="body2">{floor.gaps.length===1?'Hay un muro interrumpido':`Hay ${floor.gaps.length} muros interrumpidos`} sin puerta ni ventana reconocida, en amarillo. Tócalo{floor.gaps.length===1?'':'s'} para indicar qué hay.</Typography>}
-          </>:<><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás el plano con los muros, vanos y recintos reconocidos.</Typography></>}
+          </>:<><SheetExample/></>}
         </div>
       </div>
       <section className="compiler-scope"><Typography component="h2" variant="h6">Qué conviene saber</Typography>
-        <Typography color="text.secondary">Se reconocen muros rectos dibujados con doble línea, puertas, ventanas, tramos rectos de escalera y nombres de recinto. No se leen muros curvos, referencias externas ni cortes o elevaciones ya dibujados. El archivo DWG se procesa en el motor de Edivetra, sin servicios de terceros. El resultado es un borrador para revisión profesional. Si ya tienes un modelo, úsalo en <Link to="/juego">Planos</Link>.</Typography></section>
+        <Typography color="text.secondary">Se reconocen muros rectos dibujados con doble línea, puertas, ventanas, tramos rectos de escalera y nombres de recinto. No se leen muros curvos, referencias externas ni cortes o elevaciones ya dibujados. El archivo DWG se procesa en el motor de {brand.name}, sin servicios de terceros. El resultado es un borrador para revisión profesional. Si ya tienes un modelo, úsalo en <Link to="/juego">Planos</Link>.</Typography></section>
     </Stack>
   </>;
 }

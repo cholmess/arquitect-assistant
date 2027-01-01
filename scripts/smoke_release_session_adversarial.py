@@ -1,4 +1,5 @@
 """Actual browser/project-route handoff adversarial smoke. Synthetic files only."""
+from studio_menu import open_tool
 import hashlib
 import json
 import os
@@ -73,7 +74,7 @@ def run():
             context.route('**/*',lambda route:route.continue_() if route.request.url.startswith(origin+'/') else route.abort())
             page=context.new_page();page.goto(origin+'/proyectos');project(page,'Proyecto handoff A')
             page.get_by_role('button',name='Iniciar sesión de entrega de este proyecto').click()
-            page.get_by_role('link',name='Flujo de entrega').first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_role('link',name='Abrir control de entrega').click()
             page.get_by_text('Sesión de entrega: Proyecto handoff A',exact=True).wait_for()
             gate_inputs(page)
@@ -126,7 +127,7 @@ def run():
             marker=b'SYNTHETIC-DELAYED-EVIDENCE'
             page.get_by_label('Adjuntar evidencia Registro de documentos y láminas').set_input_files({'name':'delayed.txt','mimeType':'text/plain','buffer':marker})
             page.wait_for_function('window.qaHashReady===true')
-            page.get_by_role('link',name='Flujo de entrega').first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_role('link',name='Abrir control de entrega').wait_for()
             page.evaluate('window.qaReleaseHash()')
             page.wait_for_timeout(200)
@@ -140,7 +141,7 @@ def run():
             page.get_by_role('dialog').get_by_role('button',name='Confirmar').click()
             expect(page.get_by_role('button',name='Iniciar sesión de entrega de este proyecto')).to_be_disabled()
             expect(page.get_by_text('Los cambios sólo en memoria se pierden',exact=False)).to_be_visible()
-            page.get_by_role('link',name='Flujo de entrega').first.click()
+            open_tool(page,'Flujo de entrega')
             page.get_by_text('Sin sesión de entrega.',exact=False).wait_for()
             other.get_by_role('button',name='Editar proyecto').click()
             dialog=other.get_by_role('dialog');dialog.get_by_label('Nombre del proyecto').fill('Otra decisión de copia guardada')

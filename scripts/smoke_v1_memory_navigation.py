@@ -1,4 +1,5 @@
 """Actual v1 memory-only workflow navigation guard (no V2 required)."""
+from studio_menu import open_tool
 import functools,http.server,os,threading,json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -28,10 +29,10 @@ def run():
             dialog.get_by_role('button',name='Guardar proyecto').click();page.get_by_role('heading',name='Cambio sólo memoria').wait_for()
             dialogs=[]
             def dismiss(d):dialogs.append(d.message);d.dismiss()
-            page.once('dialog',dismiss);page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+            page.once('dialog',dismiss);open_tool(page,'Flujo de entrega')
             assert dialogs and 'Salir de Proyectos los descarta' in dialogs[0]
             page.get_by_role('heading',name='Cambio sólo memoria').wait_for()
-            page.once('dialog',lambda d:d.accept());page.get_by_role('link',name='Flujo de entrega',exact=True).first.click()
+            page.once('dialog',lambda d:d.accept());open_tool(page,'Flujo de entrega')
             page.get_by_text('Sin sesión de entrega.',exact=False).wait_for()
             page.go_back();page.get_by_role('heading',name='Base guardada').wait_for()
             assert json.loads(page.evaluate('(k)=>localStorage.getItem(k)',V1))['projects'][0]['project']['name']=='Base guardada'

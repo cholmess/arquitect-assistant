@@ -16,11 +16,11 @@ class Busy(Exception):
     """The engine is drawing something else."""
 
 
-def _ask(op, models, **extra):
+def _ask(op, models, worker='model_merge', **extra):
     payload = json.dumps({'op': op, 'models': {k: base64.b64encode(v).decode() for k, v in models.items()}, **extra}).encode()
     for attempt in range(3):
         try:
-            answer = run_json_worker('model_merge', payload)
+            answer = run_json_worker(worker, payload)
             break
         except IFCWorkerError as exc:
             raise ModelError('El modelo es demasiado grande o complejo para compararlo.' if exc.reason_code in ('wall_timeout', 'response_too_large') else 'No se pudo leer el modelo IFC.') from exc
@@ -38,6 +38,11 @@ def check(blob):
 
 def compare(before, after):
     return _ask('compare', {'before': before, 'after': after})
+
+
+def plan(before, after):
+    """What was there, what is new and what stayed, drawn for every storey."""
+    return _ask('plan', {'before': before, 'after': after}, 'change_plan')
 
 
 def merge(base, proposed, current, choices=None, write=False):

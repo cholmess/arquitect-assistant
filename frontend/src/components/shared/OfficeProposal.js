@@ -1,11 +1,14 @@
 import React,{useState} from 'react';
 import {Alert,Button,LinearProgress,TextField} from '@mui/material';
 import {ask,saveFile} from './officeClient';
-import {element,join,moment,plural,side,summary,what} from './officeWords';
+import ChangeOnPlan from './ChangeOnPlan';
+import {asked,cost,delay,element,join,moment,plural,side,summary,what} from './officeWords';
 import {useAction,useOffice} from './SharedOffice';
 import {Observations,ObserveForm} from './OfficeObservations';
 
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
+
+export const Declared=({change:c})=><p className="office-declared"><span>{asked(c)}</span><span>{cost(c)}</span>{!!delay(c)&&<span>{delay(c)}</span>}</p>;
 
 export function Changes({changes,empty}){
   if(!changes)return <p>{summary(null)}</p>;
@@ -23,7 +26,7 @@ export function Sheets({sheets}){
     {!!sheets.same&&<small>{plural(sheets.same,'lámina queda igual','láminas quedan iguales')}</small>}</p>;
 }
 
-export function Proposal({proposal:p,project,observations}){
+export function Proposal({proposal:p,project,observations,drawn=false}){
   const {key}=useOffice(),{busy,error,run,setError}=useAction(),can=w=>project.can.includes(w);
   const [mode,setMode]=useState(''),[check,setCheck]=useState(null),[choices,setChoices]=useState({}),[note,setNote]=useState('');
   const open=observations.filter(o=>o.status==='open').length,stale=p.base!==project.version;
@@ -40,7 +43,8 @@ export function Proposal({proposal:p,project,observations}){
   const missing=check?.conflicts.filter(c=>!choices[c.guid]).length||0;
   return <article className="office-row">
     <header><h3>{p.title}</h3><time dateTime={p.created_at}>{moment(p.created_at)}</time></header>
-    <p>De {p.author}. {p.reason}</p>
+    <p>De {p.author}. {p.reason}</p>{!!p.base&&<Declared change={p}/>}
+    {!!p.base&&<ChangeOnPlan path={`/proposals/${p.id}/plan`} items={p.changes?.items} title={p.title} open={drawn}/>}
     <Changes changes={p.changes}/>{!!p.base&&<Sheets sheets={p.sheets}/>}
     {stale&&!!p.base&&<p className="is-muted">Partió de la versión {p.base}. Al aprobarla se une a los cambios de la {project.version}.</p>}
     {!!p.overlaps.length&&<p className="office-note">Toca elementos que también cambia {join(p.overlaps.map(o=>`la propuesta de ${o.author}`))}. Conviene que se pongan de acuerdo antes.</p>}

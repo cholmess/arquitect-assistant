@@ -1,6 +1,7 @@
 import React,{useMemo} from 'react';
 import {PAPERS,boundsOf,closedRings,layerParts,linePath,ringPath} from './planGeometry';
 import {disciplineColor} from './disciplines';
+import './PlanDrawing.css';
 
 const SOLID=/^IFC(WALL|COLUMN)/,FINE=/^IFC(WINDOW|DOOR|FURNISHING)/;
 
@@ -18,14 +19,6 @@ function Model({layers,labels,hidden,textSize}){
     </g>)}
     {labels.map(([text,x,y],i)=><text key={i} className="plan-label" data-code={/^\d+$/.test(text)||undefined} transform={`translate(${x} ${y}) scale(1 -1)`} fontSize={textSize} textAnchor="middle" dominantBaseline="central">{text}</text>)}
   </>;
-}
-
-export function PlanDrawing({layers,labels=[],hidden=[],label,textSize=.26,margin=.12}){
-  const b=useMemo(()=>boundsOf(layers),[layers]);
-  if(!b)return null;
-  return <svg className="plan-drawing" role="img" aria-label={label} viewBox={`${b[0]-margin} ${-b[3]-margin} ${b[2]-b[0]+2*margin} ${b[3]-b[1]+2*margin}`}>
-    <g transform="scale(1 -1)"><Model layers={layers} labels={labels} hidden={hidden} textSize={textSize}/></g>
-  </svg>;
 }
 
 // Same placement as the compiler: the plan is centred in the drawing area of the

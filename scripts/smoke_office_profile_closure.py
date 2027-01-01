@@ -1,6 +1,7 @@
 """Real ReleaseClosure + session provider + profile panel + bounded native APIs.
 Three synthetic retail repeats, no inference or human time-saving benchmark.
 """
+from studio_menu import open_tool
 import json,os,socket,sys,tempfile,threading,time
 from pathlib import Path
 import uvicorn
@@ -48,7 +49,7 @@ def initial_close(page,root):
     d=page.get_by_role("dialog");d.get_by_label("Nombre del proyecto").fill("Retail synthetic repeat")
     d.get_by_role("button",name="Crear proyecto",exact=True).click()
     page.get_by_role("button",name="Iniciar sesión de entrega de este proyecto").click()
-    page.get_by_role("link",name="Flujo de entrega").last.click()
+    open_tool(page,'Flujo de entrega')
     page.get_by_role("link",name="Abrir cierre de cambios").click()
     page.get_by_text("Importar contrato y mapeos JSON",exact=True).click()
     page.get_by_label("JSON de contrato y mapeos").fill(json.dumps({"contract":c,"mappings":m}))

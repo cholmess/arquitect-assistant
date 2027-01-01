@@ -1,7 +1,8 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import SheetExample from './studio/SheetExample';
 import {Link} from 'react-router-dom';
 import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,Stack,TextField,Typography} from '@mui/material';
-import {failure,request} from './studio/engineRequest';
+import {failure,requestTurn as request} from './studio/engineRequest';
 import {joinPackages,openPackage,save} from './studio/drawingPackage';
 import {PLAN_SETS,optionsFor,sheetGroups} from './studio/planSets';
 import {BLANK,newSide,siteOptions,written} from './studio/siteOptions';
@@ -256,7 +257,7 @@ export default function PermitFile({model=null,onBack}){
         {manifest&&<div id="permit-occupancy"><OccupancyLoad load={manifest.occupancy} areas={manifest.areas} value={occupancy} onChange={setOccupancy} disabled={!!busy} stale={stale}/></div>}
         <div className="set-action"><div className="compiler-go"><Button variant="contained" size="large" disabled={!ready||!!busy||(!!pack&&!stale)} onClick={()=>build(now,pack||place?'revision':'proyecto')}>{pack?'Actualizar el expediente':'Armar el expediente'}</Button>{!!pack&&!stale&&!busy&&<Typography variant="body2" color="text.secondary">El expediente está al día.</Typography>}</div>{progress}</div>
       </div>
-      {viewer||<div className="compiler-view"><div className="set-blank" aria-hidden="true"/><Typography variant="body2" color="text.secondary">Aquí verás las láminas del expediente.</Typography></div>}
+      {viewer||<div className="compiler-view"><SheetExample/></div>}
     </div>}
 
     {stage==='laminas'&&pack&&<div className="permit-work is-sheets">
