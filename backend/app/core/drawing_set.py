@@ -537,7 +537,7 @@ def write_pdf(doc, sheet, project, office, scale, paper, layers=LAYERS, details=
                 shape.finish(color=color, width=weight * PT, lineCap=1, lineJoin=1, closePath=False, dashes='[' + ' '.join(f'{v * PT:.2f}' for v in dash) + '] 0' if dash else None)
                 shape.commit()
         fill([row for row in d.fills if row[0] in d.under])
-        for layer in sorted({p[0] for p in d.paths}, key=lambda name: layers[name][0]):
+        for layer in sorted({p[0] for p in d.paths}, key=lambda name: (layers[name][0], name)):  # by name too, so that the same model always leaves the same line on top
             for closed in (False, True):
                 draw(layer, [p for name, p, c in d.paths if name == layer and c == closed], closed)
         fill([row for row in d.fills if row[0] not in d.under])

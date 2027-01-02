@@ -520,7 +520,7 @@ class SiteOffice(ProjectOffice):
         for d in rows:
             sheets = drawn[d['version']]
             deliveries.append({'id': d['id'], 'number': d['number'], 'message': d['message'], 'first': d['previous'] is None, 'current': d['id'] == rows[0]['id'], 'changes': changes.get(d['id'], []), 'receipts': receipts.get(d['id'], []),
-                               'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''), 'sheet_changes': sheet_changes(drawn[d['previous']], sheets) if d['previous'] else None,
+                               'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''), 'sheets_failed': (sheets or {}).get('failed') or {}, 'sheet_changes': sheet_changes(drawn[d['previous']], sheets) if d['previous'] else None,
                                'areas': {'now': (sheets or {}).get('areas')}, **signed(d)})
         agreed, waiting = self._agreed(db, project)
         shown = lambda c: c and {'id': c['id'], 'delivery': next(d['number'] for d in rows if d['id'] == c['delivery']), 'delivery_id': c['delivery'], 'days': c['days'], 'text': c['text'], **signed(c)}

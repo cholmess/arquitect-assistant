@@ -359,7 +359,7 @@ class ReviewOffice(SiteOffice):
             if changes and not full:
                 changes = {k: changes[k] for k in ('counts', 'unsure')}
             reviews.append({'message': r['message'], 'version': r['version'], 'first': r['previous'] is None, 'told': json.loads(r['told']), 'changes': changes, 'receipts': receipts.get(r['id'], []),
-                            'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''), 'sheet_changes': sheet_changes(drawn[r['previous']], sheets) if r['previous'] else None, 'areas': {'now': (sheets or {}).get('areas')}, **self._signed(r, names, rows[0])})
+                            'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''), 'sheets_failed': (sheets or {}).get('failed') or {}, 'sheet_changes': sheet_changes(drawn[r['previous']], sheets) if r['previous'] else None, 'areas': {'now': (sheets or {}).get('areas')}, **self._signed(r, names, rows[0])})
         questions, of = self._observations(db, project, names, engineer=True), {r['version']: r['number'] for r in rows}
         for q in questions:
             q['review'] = of.get(q.pop('version'))

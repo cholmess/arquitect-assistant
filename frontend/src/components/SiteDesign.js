@@ -4,7 +4,7 @@ import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack
 import {failure,requestTurn as request} from './studio/engineRequest';
 import {KINDS,REGIONS,side,written} from './studio/siteOptions';
 import LotPlan from './sitedesign/LotPlan';
-import {EMPTY,EXAMPLE,FIELDS,applied,forChat,number,placed,ready,remember,restore,valueOf,withValue} from './sitedesign/siteDesignState';
+import {EMPTY,EXAMPLE,VINA,FIELDS,applied,forChat,number,placed,ready,remember,restore,valueOf,withValue} from './sitedesign/siteDesignState';
 import DrawingSet from './DrawingSet';
 import brand from '../brand.json';
 import './sitedesign/SiteDesign.css';
@@ -57,13 +57,13 @@ export default function SiteDesign(){
   // A change of the lot or the programme leaves the proposals behind.
   const change=next=>{setBuilding(null);setState(s=>({...s,brief:next,options:[],chosen:null,info:null}));};
 
-  const send=(words,file=document)=>run('Leyendo y calculando.',async()=>{
+  const send=(words,file=document,start=null)=>run('Leyendo y calculando.',async()=>{
     const said=words.trim()||(file?`Lee este documento: ${file.name}.`:'');
     if(!said)return;
-    const before=latest.current,next={...before,messages:[...before.messages,{role:'user',text:said}]};
+    const before=latest.current,brief=start||before.brief,next={...before,brief,messages:[...before.messages,{role:'user',text:said}]};
     setState(next);setText('');setPicked([]);
     try{
-      const answer=await post('chat',{messages:next.messages.slice(-40).map(({role,text:t})=>({role,text:t})),brief:before.brief,options:forChat(before.options),chosen:before.chosen,...(file?{document:{name:file.name,text:file.text}}:{})},'El asistente no pudo responder.');
+      const answer=await post('chat',{messages:next.messages.slice(-40).map(({role,text:t})=>({role,text:t})),brief,options:forChat(before.options),chosen:before.chosen,...(file?{document:{name:file.name,text:file.text}}:{})},'El asistente no pudo responder.');
       if(!mounted.current)return;
       const after=applied(next,answer);
       setState(after);setDocument(null);setLots(null);
@@ -131,7 +131,7 @@ export default function SiteDesign(){
             <div className="talk-actions">
               <Button type="submit" variant="contained" disabled={!!busy||(!text.trim()&&!document)}>Enviar</Button>
               <Button component="label" variant="outlined" disabled={!!busy}>Cargar plano o bases<input type="file" hidden aria-label="Plano del terreno o bases" accept=".dwg,.dxf,.pdf,.txt,.csv" onChange={e=>{const f=e.target.files[0];e.target.value='';if(f)attach(f);}}/></Button>
-              {state.messages.length===1&&!brief.lot?<Button disabled={!!busy} onClick={()=>send(EXAMPLE)}>Usar un ejemplo</Button>:<Button disabled={!!busy} onClick={()=>{setState(EMPTY);setDocument(null);setLots(null);setPicked([]);setBuilding(null);setError('');}}>Empezar de nuevo</Button>}
+              {state.messages.length===1&&!brief.lot?<><Button disabled={!!busy} onClick={()=>send(EXAMPLE)}>Ejemplo de 32 viviendas</Button><Button disabled={!!busy} onClick={()=>send(VINA.text,null,VINA.brief)}>Concurso real en Viña del Mar</Button></>:<Button disabled={!!busy} onClick={()=>{setState(EMPTY);setDocument(null);setLots(null);setPicked([]);setBuilding(null);setError('');}}>Empezar de nuevo</Button>}
             </div>
             <Typography variant="caption" color="text.secondary">{ai?'El asistente usa Claude, de Anthropic: tus mensajes, los datos del encargo y el texto de los documentos se envían a ese servicio. Los planos DWG y DXF se leen aquí.':`Los mensajes y los archivos se leen en el motor de ${brand.name}, sin servicios de terceros.`}</Typography>
           </form>

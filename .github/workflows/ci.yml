@@ -308,7 +308,9 @@ jobs:
           python scripts/smoke_plan_studio.py
           python scripts/smoke_drawing_set.py
           python scripts/smoke_plan_source.py
+          python scripts/smoke_site_design.py
           python scripts/smoke_shared_office.py
+          python scripts/smoke_office_documents.py
           python scripts/smoke_shared_client.py
           python scripts/smoke_shared_builder.py
           python scripts/smoke_shared_review.py

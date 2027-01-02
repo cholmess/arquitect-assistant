@@ -130,7 +130,7 @@ def test_each_role_sees_and_does_its_part(team, house):
     ana, manager, socio = team['Ana'], team['Gerardo'], team['socio']
     state = manager.ask('GET', '/state')
     project = state['projects'][0]
-    assert project['days_late'] > 2000 and project['version'] == 1 and state['me']['can'] == ['bill', 'comment', 'deliver', 'manage', 'people', 'report', 'view']
+    assert project['days_late'] > 2000 and project['version'] == 1 and state['me']['can'] == ['bill', 'comment', 'deliver', 'documents', 'manage', 'people', 'report', 'view']
     manager.ask('GET', f'/projects/{house}/versions/1', 403)
     manager.propose(house, HOUSE, 1, status=403)
     ana.ask('GET', '/report', 403)
@@ -280,8 +280,8 @@ def test_fingerprints_of_another_kind_are_drawn_again(tmp_path):
     socio = office.who(office.create('Estudio', 'Sofía', 'socio'))
     project = office.create_project(socio, {'name': 'Casa'})
     office.approve(socio, office.propose(socio, project, 0, 'Inicial', 'Anteproyecto', HOUSE.encode()), 0, {}, '')
-    kept = {'sheets': [], 'areas': None, 'print': sheet_print.KIND}
-    for sheets, again in ({'sheets': [], 'areas': None}, True), (kept, False):
+    kept = {'sheets': [], 'areas': None, 'failed': {}, 'print': sheet_print.KIND}
+    for sheets, again in ({'sheets': [], 'areas': None}, True), ({**kept, 'failed': {'especialidades': 'x'}}, True), ({'error': 'x', 'print': sheet_print.KIND}, True), (kept, False):
         office.drawn(*office.undrawn()[:2], sheets)
         assert office.undrawn() is None
         office = core.Office(folder)

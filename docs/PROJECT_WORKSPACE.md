@@ -2,6 +2,8 @@
 
 Integrar `ProjectWorkspace.js` como puerta de entrada, por ejemplo `/proyectos`, sin cambiar rutas antiguas. Desde el workspace se abre `DossierDashboard.js` (fuente única del checklist) y `/caso-entrega`. Props opcionales `ProjectReporting` y `PortfolioReporting` permiten incorporar las vistas derivadas sin duplicar registros: `<ProjectWorkspace ProjectReporting={ProjectReporting} PortfolioReporting={PortfolioReporting}/>`.
 
+Con una oficina compartida activa en el navegador, `/proyectos` lleva a `/oficina` cuando no queda ningún proyecto sin pasar. Un proyecto que ya se pasó queda aquí como respaldo de sólo lectura.
+
 ## Funcionalidad
 
 - Cartera de hasta 30 proyectos: crear con plantilla inicial, editar nombre/código/responsable/fecha, archivar/restaurar con razón y actor declarados, eliminar de la cartera activa sólo escribiendo el nombre exacto. Archivo conserva historial y deja sólo lectura. Con guardado habilitado, la eliminación exige escritura local satisfactoria con la base esperada; un fallo conserva el proyecto visible. Con guardado desactivado, sólo elimina de la vista en memoria: la copia guardada previa puede reaparecer al recargar. No borra originales, exportaciones, copias históricas v1, otros perfiles o copias remotas independientes.

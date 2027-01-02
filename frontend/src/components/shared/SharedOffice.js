@@ -1,8 +1,10 @@
-import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from 'react';
+import React,{Suspense,lazy,useCallback,useEffect,useRef,useState} from 'react';
 import {Link,Route,Routes,useLocation,useNavigate} from 'react-router-dom';
 import {Alert,Button,LinearProgress,MenuItem,Stack,TextField,Typography} from '@mui/material';
 import {ask,keepClient,keepKey,saveFile,savedKey,sharedEnabled} from './officeClient';
 import {ROLES,calendar,late,moment,plural,roleName} from './officeWords';
+import {OfficeContext,useAction,useOffice} from './OfficeContext';
+import {LocalNotes,MoveAll,MoveForm,copyAt,useLocalProjects} from './LocalProjects';
 import OfficeProject from './OfficeProject';
 import OfficePeople from './OfficePeople';
 import ClientHome from './ClientHome';
@@ -11,25 +13,14 @@ import BuilderOffice from './BuilderOffice';
 import EngineerOffice from './EngineerOffice';
 import './Office.css';
 
+// The lists of documents bring their own tools: they load when somebody opens one.
+const OfficeDocuments=lazy(()=>import('./OfficeDocuments'));
+
 const EVERY=8000;
 // Somebody from another company: never sees the office's own pages.
 const outside=s=>!!(s?.client||s?.builder||s?.engineer||s?.inspector);
-export const OfficeContext=createContext(null);
-export const useOffice=()=>useContext(OfficeContext);
+export {useAction,useOffice};
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
-
-// One action at a time: says it is working, shows its error, then reads the office again.
-export function useAction(){
-  const {refresh}=useOffice(),[busy,setBusy]=useState(false),[error,setError]=useState(''),here=useRef(true);
-  useEffect(()=>{here.current=true;return()=>{here.current=false;};},[]);
-  const run=useCallback(async work=>{
-    setBusy(true);setError('');
-    try{const value=await work();await refresh();return value===undefined?true:value;}
-    catch(e){if(here.current)setError(e.message);return null;}
-    finally{if(here.current)setBusy(false);}
-  },[refresh]);
-  return {busy,error,setError,run};
-}
 
 export default function SharedOffice(){
   const [server,setServer]=useState(null),[key,setKey]=useState(savedKey),[state,setState]=useState(null),[error,setError]=useState(''),[ended,setEnded]=useState('');
@@ -63,6 +54,7 @@ export default function SharedOffice(){
     {outside(state)?<ClientHome/>:<Routes>
       <Route index element={<Home/>}/>
       <Route path="proyecto/:id" element={<OfficeProject/>}/>
+      <Route path="proyecto/:id/documentos" element={<Suspense fallback={<LinearProgress/>}><OfficeDocuments/></Suspense>}/>
       <Route path="proyecto/:id/mandante" element={<ClientOffice/>}/>
       <Route path="proyecto/:id/constructora" element={<BuilderOffice/>}/>
       <Route path="proyecto/:id/calculista" element={<EngineerOffice/>}/>
@@ -102,9 +94,13 @@ function Entry({invite,setup,onEnter,ended,member}){
 
 export const Due=({project})=>project.due_date?<span className={project.days_late>0?'is-late':undefined}>{project.due_title||'Entrega'}, {calendar(project.due_date)}{project.days_late>0&&<> · {late(project.days_late)}</>}</span>:<span className="is-muted">Sin fecha</span>;
 
+// Required documents of a project and how many somebody already reviewed.
+const Documents=({to,required,reviewed})=><Link to={to}>{required?`${reviewed} de ${required} revisados`:'Sin requeridos'}</Link>;
+const Owed=({overdue})=>overdue?<small className="is-late">{plural(overdue,'vencido','vencidos')}</small>:null;
+
 function Home(){
-  const {state,leave}=useOffice(),{me}=state,[creating,setCreating]=useState(false);
-  const can=what=>me.can.includes(what),current=state.projects.filter(p=>!p.archived),archived=state.projects.filter(p=>p.archived);
+  const {state,leave}=useOffice(),{me}=state,[creating,setCreating]=useState(false),[moving,setMoving]=useState(''),local=useLocalProjects(state.projects);
+  const can=what=>me.can.includes(what),only=[...local.current,...local.archived],current=state.projects.filter(p=>!p.archived),archived=state.projects.filter(p=>p.archived);
   const decide=current.flatMap(p=>p.can.includes('approve')?p.waiting.map(w=>({...w,project:p})):[]);
   const answer=current.flatMap(p=>p.observations.filter(o=>o.owner_id===me.id).map(o=>({...o,project:p})));
   return <div className="office">
@@ -121,19 +117,29 @@ function Home(){
     </ul></section>}
 
     <section aria-labelledby="office-projects">
-      <div className="office-bar"><h2 id="office-projects">Proyectos</h2>{can('manage')&&!creating&&<Button variant="outlined" onClick={()=>setCreating(true)}>Nuevo proyecto</Button>}</div>
+      <div className="office-bar"><h2 id="office-projects">Proyectos</h2><div className="office-tools"><MoveAll rows={only}/>{can('manage')&&!creating&&<Button variant="outlined" onClick={()=>setCreating(true)}>Nuevo proyecto</Button>}</div></div>
       {creating&&<ProjectForm onDone={()=>setCreating(false)}/>}
-      {current.length?<table className="office-table"><thead><tr><th>Proyecto</th><th>A cargo</th><th>Próxima entrega</th><th>Versión vigente</th><th>Pendiente</th></tr></thead><tbody>
+      <LocalNotes local={local}/>
+      {current.length||local.current.length?<table className="office-table"><thead><tr><th>Proyecto</th><th>A cargo</th><th>Próxima entrega</th><th>Documentos</th><th>Versión vigente</th><th>Pendiente</th></tr></thead><tbody>
         {current.map(p=>{const missed=p.observations.filter(o=>o.days_late>0).length;return <tr key={p.id}>
           <td data-label=""><Link to={`/oficina/proyecto/${p.id}`}>{p.name}</Link><small>{p.stage}</small></td>
-          <td data-label="A cargo">{p.lead_name||<span className="is-muted">Nadie</span>}</td>
+          <td data-label="A cargo">{p.lead_name||(p.documents?.owner?<>{p.documents.owner}<small>Según la lista de documentos</small></>:<span className="is-muted">Nadie</span>)}</td>
           <td data-label="Próxima entrega"><Due project={p}/></td>
+          <td data-label="Documentos">{p.documents?<><Documents to={`/oficina/proyecto/${p.id}/documentos`} {...p.documents}/><Owed {...p.documents}/></>:<Link className="is-muted" to={`/oficina/proyecto/${p.id}/documentos`}>Sin lista</Link>}</td>
           <td data-label="Versión vigente">{p.version?<>{p.version}<small>{p.version_title}, {moment(p.version_at)}</small></>:<span className="is-muted">Sin modelo</span>}</td>
           <td data-label="Pendiente">{p.waiting.length?<span>{plural(p.waiting.length,'propuesta','propuestas')} por aprobar</span>:!p.observations.length&&<span className="is-muted">Nada</span>}
             {!!p.observations.length&&<small className={missed?'is-late':undefined}>{plural(p.observations.length,'observación','observaciones')} sin responder{missed?`, ${plural(missed,'vencida','vencidas')}`:''}</small>}</td>
         </tr>;})}
+        {local.current.map(r=><React.Fragment key={r.origin}><tr className="is-local">
+          <td data-label=""><Link to={copyAt(r)}>{r.name}</Link><small>Sólo en este navegador</small></td>
+          <td data-label="A cargo">{r.owner||<span className="is-muted">Nadie</span>}</td>
+          <td data-label="Próxima entrega">{r.due?calendar(r.due):<span className="is-muted">Sin fecha</span>}</td>
+          <td data-label="Documentos"><Documents to={copyAt(r)} {...r}/></td>
+          <td data-label="Versión vigente"><span className="is-muted">Sin modelo</span></td>
+          <td data-label="Pendiente">{moving===r.origin?<span className="is-muted">Pasando a la oficina</span>:<Button size="small" variant="outlined" onClick={()=>setMoving(r.origin)} aria-label={'Pasar '+r.name+' a la oficina'}>Pasar a la oficina</Button>}</td>
+        </tr>{moving===r.origin&&<tr className="is-form"><td colSpan={6} data-label=""><MoveForm row={r} onDone={()=>setMoving('')}/></td></tr>}</React.Fragment>)}
       </tbody></table>:!creating&&<p>{can('manage')?'Crea el primer proyecto para subir su modelo e invitar al equipo.':'Todavía no hay proyectos. Los crea un socio o el gerente general.'}</p>}
-      {!!archived.length&&<details className="office-more"><summary>{plural(archived.length,'proyecto archivado','proyectos archivados')}</summary><ul>{archived.map(p=><li key={p.id}><Link to={`/oficina/proyecto/${p.id}`}>{p.name}</Link></li>)}</ul></details>}
+      {!!(archived.length+local.archived.length)&&<details className="office-more"><summary>{plural(archived.length+local.archived.length,'proyecto archivado','proyectos archivados')}</summary><ul>{archived.map(p=><li key={p.id}><Link to={`/oficina/proyecto/${p.id}`}>{p.name}</Link></li>)}{local.archived.map(r=><li key={r.origin}><Link to={copyAt(r)}>{r.name}</Link>, sólo en este navegador. {moving===r.origin?<MoveForm row={r} onDone={()=>setMoving('')}/>:<Button size="small" onClick={()=>setMoving(r.origin)}>Pasar a la oficina</Button>}</li>)}</ul></details>}
     </section>
   </div>;
 }

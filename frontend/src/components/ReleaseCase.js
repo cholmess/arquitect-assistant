@@ -88,8 +88,8 @@ export default function ReleaseCase(){
   const attachments=activeSession?.kind==='project'?release.ledgerAttachments():[];
   const currentAttachments=attachments.filter(x=>x.current);
   const fullNextSession= !linked.closure?['Conservar cierre','/cierre-cambios']:!linked.gate?['Conservar control y registro','/control-entrega']:!e.mapping?['Declarar y conservar mapeo','/expediente-cambio']:!linked.ledger?['Preparar y conservar expediente','/expediente-cambio']:
-    activeSession?.kind==='project'&&!currentAttachments.length?['Elegir requisito y adjuntar expediente','/proyectos']:
-    activeSession?.kind==='project'?['Revisar requisitos del proyecto','/proyectos']:['Revisar contenido de planos','/verificacion-campos-pdf'];
+    activeSession?.kind==='project'&&!currentAttachments.length?['Elegir requisito y adjuntar expediente',activeSession.home]:
+    activeSession?.kind==='project'?['Revisar requisitos del proyecto',activeSession.home]:['Revisar contenido de planos','/verificacion-campos-pdf'];
 
   const needsDemoInputs=activeSession?.kind==='demo'&&!current?.demoInputs;
   const nativeMode=mode==='native';
@@ -158,7 +158,7 @@ export default function ReleaseCase(){
         {n>0&&<Typography variant="caption" color="text.secondary">Las marcas se pierden al salir de esta vista; no validan archivos ni significan aprobación.</Typography>}
       </>:<Typography variant="body2" color="text.secondary">Abre la herramienta correspondiente y lee su resultado; aquí no se comprueba ningún archivo ni se da por finalizada la revisión.</Typography>}
     </Stack></Box>
-    {selected.steps.map((id,index)=>id==='native'?<NativePartialOperatorGuide key={id} project={activeSession?.kind==='project'?{name:activeSession.name}:null} showReturnLink/>:<StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} single={selected.steps.length===1} next={id===(activeSession?selected.required.find(x=>!linked[x]):next)||!selected.required.length} sessionLinked={activeSession?!!linked[id]:null}/>)}
+    {selected.steps.map((id,index)=>id==='native'?<NativePartialOperatorGuide key={id} project={activeSession?.kind==='project'?{name:activeSession.name}:null} showReturnLink returnTo={activeSession?.home}/>:<StageCard key={id} id={id} index={index} marked={!!marked[id]} onMark={mark} full={mode==='full'} single={selected.steps.length===1} next={id===(activeSession?selected.required.find(x=>!linked[x]):next)||!selected.required.length} sessionLinked={activeSession?!!linked[id]:null}/>)}
     {!nativeMode&&<Fold className="release-case-references" title="Comprobaciones adicionales" hint="Si el cambio viene de un IFC o reemitiste láminas PDF"><ul>
       <li><Button component={Link} to="/verificar-cierre-ifc" variant="text">Reverificar origen IFC y copias</Button><Typography variant="body2" color="text.secondary">Vuelve a leer ambos IFC y el ZIP de cierre, y comprueba las copias emitidas, incluidos los atributos DXF declarados. No sustituye la revisión profesional.</Typography></li>
       <li><Button component={Link} to="/verificacion-campos-pdf" variant="text">Contrastar campos de PDF</Button><Typography variant="body2" color="text.secondary">Compara el texto de una zona elegida de la lámina con la versión aprobada. Si la evidencia es ambigua, queda en revisión humana. No valida el resto del plano.</Typography></li>

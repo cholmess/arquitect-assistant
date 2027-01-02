@@ -19,6 +19,7 @@ from app.core import model_versions, office_report_pdf
 from app.core.drawing_set import slug
 from app.core.local_browser_origin import loopback_request_allowed
 from app.core.office_words import history_csv
+from app.core.shared_documents import MAX_DOCUMENTS
 from app.core.shared_review import ReviewOffice
 from app.core.shared_office import MAX_MODEL, OfficeError, key_hash
 
@@ -87,11 +88,11 @@ def download(name, data, kind):
     return Response(data, media_type=kind, headers={**PRIVATE, 'Content-Disposition': f'attachment; filename="{name}"'})
 
 
-async def body(request):
+async def body(request, limit=MAX_BODY):
     raw = bytearray()
     async for part in request.stream():
         raw += part
-        if len(raw) > MAX_BODY:
+        if len(raw) > limit:
             raise OfficeError('La solicitud es demasiado grande.', 413)
     try:
         value = json.loads(raw)
@@ -182,6 +183,27 @@ async def change_project(request: Request, project: str):
     me, value = await person(request), await body(request)
     await run(office().change_project, me, project, value)
     return answer({})
+
+
+@router.get('/projects/{project}/documents')
+async def documents(request: Request, project: str):
+    return answer(await run(office().documents, await person(request), project))
+
+
+@router.put('/projects/{project}/documents')
+async def save_documents(request: Request, project: str):
+    me, value = await person(request), await body(request, MAX_DOCUMENTS + MAX_BODY)
+    return answer({'rev': await run(office().save_documents, me, project, value.get('rev'), value.get('body'))})
+
+
+@router.post('/documents')
+async def move_documents(request: Request):
+    """A project kept in somebody's browser joins the office."""
+    me, value = await person(request), await body(request, MAX_DOCUMENTS + MAX_BODY)
+    project = value.get('project')
+    if project is not None and not isinstance(project, str):
+        raise OfficeError('Ese proyecto no existe.', 404)
+    return answer({'id': await run(office().move_documents, me, value.get('body'), project or None, value.get('name'))})
 
 
 @router.get('/projects/{project}/compare')

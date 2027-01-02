@@ -3,7 +3,7 @@ import {Box, Button, Collapse, Stack, Typography} from '@mui/material';
 import {Link, useLocation} from 'react-router-dom';
 import {plusEnabled} from './plusProjectDraft';
 import {cabidasEnabled} from './cabidasExperimental';
-import {isClient,sharedEnabled,watchClient} from './shared/officeClient';
+import {isClient,savedKey,sharedEnabled,watchClient} from './shared/officeClient';
 import brand from '../brand.json';
 import './StudioNavigation.css';
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown';
@@ -37,7 +37,9 @@ export default function WorkspaceNavigation() {
   useEffect(()=>{setOpen(false);},[pathname]);
   // Shared projects appear only where the server keeps them.
   useEffect(()=>{let here=true;sharedEnabled().then(r=>{if(here)setShared(r.enabled);});return()=>{here=false;};},[]);
-  const groups=cabidasEnabled() ? TOOL_GROUPS.map(g=>g.id==='revisar'?{...g,links:[['Cabidas experimental','/cabidas'],...g.links]}:g) : TOOL_GROUPS;
+  const groups=TOOL_GROUPS.map(g=>g.id==='revisar'&&cabidasEnabled()?{...g,links:[['Cabidas experimental','/cabidas'],...g.links]}:
+    // With an office there is one list of projects, and it is there.
+    g.id==='ordenar'&&shared&&savedKey()?{...g,links:g.links.filter(([,path])=>path!=='/proyectos')}:g);
   const plans=['/juego','/desde-plano','/desde-terreno'].includes(pathname);
   const activeTool=!plans&&pathname!=='/expediente'&&(shared||pathname!=='/proyectos')&&groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
   const projects=pathname.startsWith('/proyectos');
@@ -53,7 +55,7 @@ export default function WorkspaceNavigation() {
       </Link>
       {client?<nav aria-label="Navegación principal" className="studio-navigation-main">{routeButton('Tus proyectos','/oficina',pathname.startsWith('/oficina'))}</nav>:<nav aria-label="Navegación principal" className="studio-navigation-main">
         {routeButton('Inicio','/',pathname==='/')}
-        {shared?routeButton('Oficina','/oficina',pathname.startsWith('/oficina')):routeButton('Cartera','/proyectos',projects)}
+        {shared?routeButton('Oficina','/oficina',pathname.startsWith('/oficina')||projects&&!!savedKey()):routeButton('Cartera','/proyectos',projects)}
         {routeButton('Planos','/juego',plans)}
         {routeButton('Expediente','/expediente',pathname==='/expediente')}
         {plusEnabled()&&routeButton('Plus experimental','/plus',pathname==='/plus')}
