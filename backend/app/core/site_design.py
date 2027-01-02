@@ -45,7 +45,7 @@ def validate(raw):
         raise ValueError('Indica con qué limita cada lado del terreno.')
     site = site_sheet.validate({'lot': lot, 'edges': edges, 'ground': raw.get('ground', 0), 'region': raw.get('region'), 'angle_deg': raw.get('angle_deg'), 'limits': limits,
                                 'single_family': programme.get('kind') == 'casas', 'source': raw.get('source') or '', **({'relief': raw['relief']} if raw.get('relief') else {})})
-    if raw.get('relief_kind') not in (None, 'topografia', 'estimado', 'declarado'):
+    if raw.get('relief_kind') not in (None, 'topografia', *site_relief.TOLD):
         raise ValueError('Los datos del relieve no son válidos.')
     number = lambda v, low, high: type(v) in (int, float) and math.isfinite(v) and low <= v <= high
     p = {**PROGRAMME, **{k: v for k, v in programme.items() if v is not None}}
@@ -380,19 +380,20 @@ def parking(lot, buildings, wanted=None, fast=False):
     doors = {(i, j) for j, i in zip(*np.where(inside & shapely.contains_xy(door, xs, ys)))}
     if not doors:
         return empty
-    best = empty
+    best, need = empty, reserved(lot.p, wanted)
+    limit = math.ceil(1.1 * wanted) + math.ceil(need / 2) if wanted else None  # some room for visitors; the rest of the ground stays free
+    worth = lambda park: (min(len(park['stalls']), limit or math.inf), -sum(g.area for g in (*park['aisles'], *park['drive'])) if limit else 0)
     for total, a, shift in tries[:4]:
         found = rows(affinity.rotate(free, -a, origin=(0, 0)), a, shift - 16 + 2 * LENGTH + AISLE)
-        if sum(n for r in found for *_, n in r['cars']) <= len(best['stalls']):
+        if sum(n for r in found for *_, n in r['cars']) < len(best['stalls']):
             continue
-        got = lay(lot, found, a, cells, doors, (x0, y0), streets, around)
-        if len(got['stalls']) > len(best['stalls']):
+        got = lay(lot, found, a, cells, doors, (x0, y0), streets, limit)
+        if worth(got) > worth(best):
             best = got
-    need = reserved(lot.p, wanted)
     return accessible(best, need, solid) if need else best
 
 
-def lay(lot, found, angle, cells, doors, origin, streets, around):
+def lay(lot, found, angle, cells, doors, origin, streets, limit=None):
     back = lambda shape: affinity.rotate(shape, angle, origin=(0, 0))
     lanes, cars = [], []
     for r in found:
@@ -411,7 +412,13 @@ def lay(lot, found, angle, cells, doors, origin, streets, around):
         spines.append({names[k] for k in np.where(hit)[0]})
     weight = [sum(c['lane'] == i for c in cars) for i in range(len(lanes))]
     joined, paths, reached, entries = None, [], set(), 0
-    for i in sorted(range(len(lanes)), key=lambda i: (-weight[i], i)):
+    order = (lambda i: (-min(weight[i], limit), round(min(lanes[i].distance(s) for s in streets)), i)) if limit else (lambda i: (-weight[i], i))
+    roads = lambda: unary_union([line.buffer(DRIVE / 2, join_style='mitre') for line, _ in paths]) if paths else Polygon()
+    for i in sorted(range(len(lanes)), key=order):
+        if limit and sum(weight[n] for n in reached) >= limit:
+            over = roads()
+            if sum(c['lane'] in reached and c['shape'].intersection(over).area <= .3 for c in cars) >= limit:
+                break
         if not spines[i]:
             continue
         path = route(cells, blocked, sorted(spines[i]), doors if joined is None else joined | doors if entries < 3 and weight[i] >= 6 else joined)
@@ -440,9 +447,19 @@ def lay(lot, found, angle, cells, doors, origin, streets, around):
             edge = min(streets, key=lambda e: e.distance(end))
             line = LineString([edge.interpolate(edge.project(end)).coords[0], *line.coords])
         wide.append(line.buffer(DRIVE / 2, join_style='mitre', cap_style='flat'))
-    lanes = [lanes[i] for i in sorted(reached)]
     drive = unary_union(wide).intersection(lot.shape) if wide else Polygon()
     kept = [c for c in cars if c['lane'] in reached and c['shape'].intersection(drive).area <= .3]
+    if limit and len(kept) > limit:
+        # The cars farthest from the way in go first, and their aisle ends with the last one that stays.
+        start = {i: drive.intersection(lanes[i]) for i in reached}
+        far = lambda c: c['shape'].distance(start[c['lane']]) if not start[c['lane']].is_empty else c['shape'].distance(unary_union(streets))
+        kept = sorted(sorted(kept, key=lambda c: (round(far(c), 1), c['run'], c['i']))[:limit], key=lambda c: (c['run'], c['i']))
+        flat = lambda shape: affinity.rotate(shape, -angle, origin=(0, 0)).bounds
+        for i in sorted(reached):
+            uses = [flat(s) for s in (*(c['shape'] for c in kept if c['lane'] == i), *([start[i]] if not start[i].is_empty else []))]
+            x0, y0, x1, y1 = flat(lanes[i])
+            lanes[i] = back(box(max(x0, min(u[0] for u in uses) - 1), y0, min(x1, max(u[2] for u in uses) + 1), y1)) if uses else Polygon()
+    lanes = [lanes[i] for i in sorted(reached) if not lanes[i].is_empty]
     road = drive.difference(unary_union(lanes))
     parts = [g for g in getattr(road, 'geoms', [road]) if g.geom_type == 'Polygon' and g.area > .5]
     return {'stalls': [{'ring': c['shape'], 'run': c['run'], 'i': c['i'], 'accessible': False} for c in kept], 'aisles': lanes, 'drive': parts}
@@ -673,14 +690,16 @@ def propose(raw):
     ratio = p['parking_per_unit'] or 0
     goal = p['units'] or max(q[0] for q in quick)
     full = lambda q: min(q[0], goal)
-    # On a slope, cars beyond the ones asked for are worth less than moving less earth.
-    autos = lambda q: q[1] if lot.flat or not ratio else min(q[1], math.ceil(goal * ratio) / .88)
+    # Cars beyond the ones asked for are worth nothing: the ground is better left free.
+    autos = lambda q: q[1] if not ratio else min(q[1], math.ceil(goal * ratio) / .88)
     orders = [('completa', 'Todas las viviendas' if any(full(q) >= goal for q in quick) and p['units'] else 'Más viviendas', lambda q: (-full(q), -autos(q) if lot.flat else -min(autos(q), goal * ratio), q[2], q[4])),
               ('equilibrada', 'Viviendas y autos en equilibrio' if ratio else 'Más espacio libre', lambda q: (-min(full(q), .88 * autos(q) / ratio), full(q), q[2], q[4]) if ratio else (-q[1], -full(q), q[2], q[4])),
               ('baja', 'La más baja', lambda q: (q[2], -full(q), -autos(q), q[4]))]
+    spread = lambda buildings: sum(b['modules'] for b in buildings)
+    free = ('libre', 'Más suelo libre', lambda q: (-full(q), -min(q[1], goal * ratio), spread(q[3]), -q[1], q[4]))  # in place of a third that is not lower
     pool, most = {}, max(full(q) for q in quick)
     kind = lambda placed: tuple(sorted((b['modules'], b['floors'], round(b['angle_deg'] / 10) % 18) for b in placed))
-    for _, _, order in orders:
+    for _, _, order in (*orders, free):
         kinds, taken = {}, 0
         for n in sorted(range(len(quick)), key=lambda n: order(quick[n])):
             same = kind(quick[n][3])
@@ -695,9 +714,13 @@ def propose(raw):
     good, options = [o for o in pool.values() if not o['problems']], []
     top = lambda o: max(b['floors'] for b in o['buildings'])
     for key, name, order in orders:
+        if key == 'baja' and options and min(map(top, good)) >= min(map(top, options)) and min(spread(o['buildings']) for o in good) < min(spread(o['buildings']) for o in options):
+            key, name, order = free
         left = [o for o in good if all(kind(o['buildings']) != kind(other['buildings']) for other in options) and (key != 'baja' or full((o['units'],)) >= .6 * most)]
         if left:
-            best = min(left, key=lambda o: order((o['units'], o['parking']['total'] / (.88 if key == 'equilibrada' else 1), top(o), None, o['earth_m3'])))
+            best = min(left, key=lambda o: order((o['units'], o['parking']['total'] / (.88 if key == 'equilibrada' else 1), top(o), o['buildings'], o['earth_m3'])))
+            if key == 'libre' and spread(best['buildings']) >= min(spread(o['buildings']) for o in options):
+                name = 'Otra disposición'
             if options and (key == 'baja' and top(best) >= min(top(o) for o in options) or key == 'equilibrada' and best['parking']['total'] <= options[0]['parking']['total'] and best['units'] >= options[0]['units']):
                 name = 'Otra disposición'
             options.append({'id': key, 'name': name, **best})
@@ -723,8 +746,8 @@ def notes(lot):
     if lot.flat:
         out.append('El terreno se supuso plano. Carga la topografía, escribe la pendiente o estímala con datos públicos.')
     else:
-        if lot.brief['relief_kind'] == 'estimado':
-            out.append(site_relief.ESTIMATED)
+        if lot.brief['relief_kind'] in site_relief.TOLD:
+            out.append(site_relief.TOLD[lot.brief['relief_kind']])
         elif not site.get('relief'):
             out.append('El suelo se interpoló entre los niveles de los vértices: una topografía mostraría lo que pasa al centro.')
         steep = 100 * lot.no_cars.area / lot.shape.area
@@ -784,7 +807,7 @@ def draft(raw, buildings, chosen, project):
     basis = [f"Edificio {me['name']} de la propuesta: {me['units']} viviendas en {b['floors']} {'pisos' if b['floors'] > 1 else 'piso'}.",
              f"Planta tipo de {site_types.NAMES[t['bedrooms']]} generada por Trazavera, {comma(site_types.area(t), 1)} m² interiores. El arquitecto la ajusta.",
              f'Altura entre pisos de {comma(site_types.FLOOR)} m y libre de {comma(site_types.CLEAR)} m.', f"Primer piso en la cota {comma(me['level_m'])}, {'promedio del suelo bajo el edificio' if 'own_level_m' not in b else 'indicada por el arquitecto'}.",
-             *([site_relief.ESTIMATED] if lot.brief['relief_kind'] == 'estimado' else [])]
+             *[t for k, t in site_relief.TOLD.items() if lot.brief['relief_kind'] == k]]
     return {'draft': {'project': project, 'north_deg': raw.get('north_deg'), 'levels': levels, 'base_z': me['level_m'], 'placed': [round(corner[0], 4), round(corner[1], 4), b['angle_deg']],
                       'heights': {'clear': site_types.CLEAR, 'slab': round(site_types.FLOOR - site_types.CLEAR, 3)},
                       'roof': {'kind': 'gable', 'slope': site_types.GABLE_SLOPE * 100, 'eave': site_types.EAVE, 'axis': 'long'} if p['kind'] == 'casas' else {'kind': 'flat'},

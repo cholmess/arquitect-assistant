@@ -11,6 +11,8 @@ from shapely.geometry import Polygon
 from app.core.site_geometry import MAX_POINTS, Ground, level_lines
 TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'  # public, some 30 m between real measurements in Chile
 ZOOM, GRID = 14, 10.
+EARTH = 'Las alturas vienen de un archivo de Google Earth o GPS: dan una idea del suelo, pero no reemplazan un levantamiento topográfico.'
+DECLARED = 'El suelo es una pendiente pareja declarada: una topografía mostraría sus desniveles reales.'
 ESTIMATED = 'Relieve estimado con datos públicos de elevación, con una medida cada 30 m aprox.: no reemplaza un levantamiento topográfico.'
 
 
@@ -50,6 +52,21 @@ def describe(points, levels, relief):
             'slope_pct': round(100 * float(slope.mean()), 1), 'steep_pct': round(100 * float(np.percentile(slope, 95)), 1)}
 
 
+TOLD = {'estimado': ESTIMATED, 'mapa': EARTH, 'declarado': DECLARED}
+TOWARD = {'norte': 0, 'nororiente': 45, 'oriente': 90, 'suroriente': 135, 'sur': 180, 'surponiente': 225, 'poniente': 270, 'norponiente': 315}
+
+
+def plane(points, slope_pct, toward, north_deg=None):
+    """The corners of a lot on an even slope that goes down towards a side of the compass. Its lowest corner is level 0."""
+    if type(slope_pct) not in (int, float) or not 0 <= slope_pct <= 100 or toward not in TOWARD:
+        raise ValueError('Indica una pendiente entre 0 y 100 % y hacia dónde baja.')
+    turn = math.radians(north_deg or 0)
+    east, north = math.sin(math.radians(TOWARD[toward])), math.cos(math.radians(TOWARD[toward]))
+    x, y = east * math.cos(turn) - north * math.sin(turn), east * math.sin(turn) + north * math.cos(turn)
+    down = [p[0] * x + p[1] * y for p in points]
+    return [[float(p[0]), float(p[1]), round((max(down) - d) * slope_pct / 100, 2)] for p, d in zip(points, down)]
+
+
 # --- public data -------------------------------------------------------------
 
 def geographic(east, north, zone):
@@ -81,14 +98,17 @@ def tile(x, y):
     return rgb[:, :, 0] * 256 + rgb[:, :, 1] + rgb[:, :, 2] / 256 - 32768
 
 
-def estimate(points, latitude=None, longitude=None, zone=None, north_deg=None, fetch=tile):
+def estimate(points, latitude=None, longitude=None, zone=None, north_deg=None, fetch=tile, away=(0, 0)):
     """Levels for the corners of a lot and points around it, from its place on the map."""
     points = np.asarray([p[:2] for p in points], float)
     centre = (points.min(axis=0) + points.max(axis=0)) / 2
     if zone is not None:
-        if zone not in (12, 18, 19) or not (1.5e5 < centre[0] < 8.5e5 and 3.5e6 < centre[1] < 8.2e6):
+        if not isinstance(away, (list, tuple)) or len(away) != 2 or any(type(v) not in (int, float) or not abs(v) <= 1e7 for v in away):
+            away = (0, 0)
+        place = centre + np.asarray(away, float)
+        if zone not in (12, 18, 19) or not (1.5e5 < place[0] < 8.5e5 and 3.5e6 < place[1] < 8.2e6):
             raise ValueError('El terreno no está en coordenadas UTM de Chile. Indica su latitud y longitud.')
-        latitude, longitude = geographic(*centre, zone)
+        latitude, longitude = geographic(*place, zone)
     elif type(latitude) not in (int, float) or type(longitude) not in (int, float) or not (-57 < latitude < -17 and -110 < longitude < -66):
         raise ValueError('Indica la latitud y la longitud del centro del terreno, dentro de Chile. Ej.: -33,0153, -71,5500.')
     x0, y0, x1, y1 = *(points.min(axis=0) - 2 * GRID), *(points.max(axis=0) + 2 * GRID)
