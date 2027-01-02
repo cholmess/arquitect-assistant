@@ -441,6 +441,8 @@ def layout(model, options):
         drawings = [d for d, _ in rows if d] + area_drawings(model, scale)
         omitted = [o for _, group in rows for o in group]
         fits = {paper: sheets for paper in (PAPERS if options['paper'] == 'auto' else (options['paper'],)) if (sheets := pack(drawings, scale, paper, note_height(model, paper)))}
+        if list(fits) == ['A0'] and scale == 50 and options['scale'] == options['paper'] == 'auto':
+            continue  # 1:100 on a common paper reads better than a nearly empty A0
         if fits and options['site']:
             fits = {paper: lot + sheets for paper, sheets in fits.items() if (lot := site_sheets(model, options, scale, paper, note_height(model, paper)))}
             if not fits:
@@ -659,7 +661,7 @@ def slug(value):
 def extract(blob, options):
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('El IFC está vacío o supera 16 MB.')
-    header = json.dumps({'cut_height_m': options['cut_height_m'], 'sections': options['sections'], 'site': options['site']}).encode() + b'\n'
+    header = json.dumps({'cut_height_m': options['cut_height_m'], 'sections': options['sections'], 'site': options['site'] and {k: v for k, v in options['site'].items() if k != 'areas'}}).encode() + b'\n'
     try:
         model = run_json_worker('drawing_set', header + blob)
     except IFCWorkerError as exc:

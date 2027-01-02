@@ -25,7 +25,7 @@ class Model:
         import ifcopenshell.guid
         self.guids, self.seed, self.count = ifcopenshell.guid, seed, 0
         self.f = f = ifcopenshell.file(schema='IFC4')
-        self.axes = self.frame((0, 0, 0))
+        self.axes, self.parent = self.frame((0, 0, 0)), None  # parent: where a building sits on its lot
         north = None if draft['north_deg'] is None else f.createIfcDirection((math.sin(math.radians(draft['north_deg'])), math.cos(math.radians(draft['north_deg']))))
         self.context = f.createIfcGeometricRepresentationContext(None, 'Model', 3, 1e-5, self.axes, north)
         units = f.createIfcUnitAssignment([f.createIfcSIUnit(None, 'LENGTHUNIT', None, 'METRE'), f.createIfcSIUnit(None, 'AREAUNIT', None, 'SQUARE_METRE'), f.createIfcSIUnit(None, 'PLANEANGLEUNIT', None, 'RADIAN')])
@@ -48,7 +48,7 @@ class Model:
         return f.createIfcAxis2Placement3D(f.createIfcCartesianPoint(numbers(origin)), f.createIfcDirection(numbers(z)), f.createIfcDirection(numbers(x)))
 
     def storey(self, name, elevation):
-        item = self.f.createIfcBuildingStorey(self.guid(), None, name, None, None, self.f.createIfcLocalPlacement(None, self.frame((0, 0, elevation))), None, None, 'ELEMENT', round(float(elevation), 6))
+        item = self.f.createIfcBuildingStorey(self.guid(), None, name, None, None, self.f.createIfcLocalPlacement(self.parent, self.frame((0, 0, elevation))), None, None, 'ELEMENT', round(float(elevation), 6))
         self.storeys.append((item, []))
         return self.storeys[-1]
 
@@ -65,7 +65,7 @@ class Model:
         profile = f.createIfcArbitraryProfileDefWithVoids('AREA', None, outer, holes) if holes else f.createIfcArbitraryClosedProfileDef('AREA', None, outer)
         body = f.createIfcExtrudedAreaSolid(profile, self.frame(origin, z, x), f.createIfcDirection((0., 0., 1.)), float(depth))
         shape = f.createIfcProductDefinitionShape(None, None, [f.createIfcShapeRepresentation(self.context, 'Body', 'SweptSolid', [body])])
-        item = f.create_entity(kind, GlobalId=self.guid(), Name=name, ObjectPlacement=f.createIfcLocalPlacement(None, placement or self.axes), Representation=shape, **extra)
+        item = f.create_entity(kind, GlobalId=self.guid(), Name=name, ObjectPlacement=f.createIfcLocalPlacement(self.parent, placement or self.axes), Representation=shape, **extra)
         if storey:
             if kind == 'IfcSpace':
                 self.aggregate(storey[0], [item])
@@ -168,6 +168,11 @@ def draw_stairs(m, stairs, z, height, storey):
             m.plate('IfcStair', 'Descanso', landings(stairs)[n], base - .15, base, storey)
 
 
+def flights(level):
+    """One staircase of a traced plan, or the several of a building with more than one core."""
+    return level.get('staircases') or ([level['stairs']] if level['stairs'] else [])
+
+
 def draw_opening(m, wall, o, pieces, z, storey, name):
     import shapely
     from shapely.geometry import LineString
@@ -225,33 +230,40 @@ def gable(m, area, z, roof, storey, warnings):
 
 def run(draft, seed):
     import plan_trace as trace
-    from shapely.geometry import Point, Polygon
+    from shapely.geometry import Point, Polygon, box
     from shapely.ops import unary_union
     m, h, warnings, report = Model(draft, seed), draft['heights'], [], []
-    levels, high = draft['levels'], h['clear'] + h['slab']
-    plans = []
+    levels, high, base = draft['levels'], h['clear'] + h['slab'], draft.get('base_z', 0)
+    if draft.get('placed'):
+        x, y, angle = draft['placed']
+        angle = math.radians(angle)
+        m.parent = m.f.createIfcLocalPlacement(None, m.frame((x, y, 0), x=(math.cos(angle), math.sin(angle), 0)))
+    plans, same = [], {}
     for level in levels:
-        whole, shapes = wall_shapes(level['walls'])
-        rooms = trace.rooms(level['walls'])
-        named, patios = [], []
+        key = json.dumps(level['walls'])
+        if key not in same:  # storeys repeated one over the other share their walls
+            outline = wall_shapes(level['walls'])
+            same[key] = (*outline, trace.rooms(level['walls']), footprint(outline[0]))
+        whole, shapes, rooms, area = same[key]
+        named, patios, longs = [], [], {}
         for room in rooms:
-            names = list(dict.fromkeys(l['name'] for l in level['labels'] if room.contains(Point(l['at']))))
-            name = ' / '.join(names)[:60]
+            inside = [l for l in level['labels'] if room.contains(Point(l['at']))]
+            name = ' / '.join(dict.fromkeys(l['name'] for l in inside))[:60]
+            longs[name, round(room.centroid.x, 3), round(room.centroid.y, 3)] = ' / '.join(dict.fromkeys(l.get('room', l['name']) for l in inside))[:60]
             (patios if re.search(r'\bpatio\b', trace.plain(name)) else named).append((room, name))
         if not rooms:
             warnings.append(f"{level['name']}: los muros no encierran ningún recinto. Revisa si falta un muro o un vano.")
         nameless = sum(not name for _, name in named)
         if nameless:
             warnings.append(f"{level['name']}: {nameless} {'recintos' if nameless > 1 else 'recinto'} sin nombre.")
-        plans.append({'whole': whole, 'shapes': shapes, 'rooms': named, 'patios': unary_union([p for p, _ in patios]) if patios else Polygon(), 'area': footprint(whole)})
+        plans.append({'whole': whole, 'shapes': shapes, 'rooms': named, 'patios': unary_union([p for p, _ in patios]) if patios else Polygon(), 'area': area, 'longs': longs})
     for i, (level, plan) in enumerate(zip(levels, plans)):
-        z = i * high
+        z = base + i * high
         storey = m.storey(level['name'], z)
         floor = plan['area'] if i == 0 else unary_union([plan['area'], plans[i - 1]['area'].difference(plans[i - 1]['patios'])])
         if i:
             floor = floor.difference(plan['patios'])
-            stairs = levels[i - 1]['stairs']
-            if stairs:
+            for stairs in flights(levels[i - 1]):
                 shaft = unary_union([*[flight_box(s) for s in stairs], *[p.buffer(.001, join_style='mitre') for p in landings(stairs)]])
                 floor = floor.difference(shaft.difference(unary_union([plan['whole'], plans[i - 1]['whole']]).buffer(.001)))
         m.plate('IfcSlab', 'Radier' if i == 0 else f"Losa {level['name']}", floor, z - h['slab'], z, storey)
@@ -262,12 +274,19 @@ def run(draft, seed):
         for n, o in enumerate(level['openings'], 1):
             word = {'door': 'Puerta', 'window': 'Ventana', 'void': 'Paso'}[o['kind']]
             draw_opening(m, level['walls'][o['wall']], o, solids, z, storey, f'{word} {i + 1}.{n}')
-        if level['stairs']:
-            draw_stairs(m, level['stairs'], z, high, storey)
+        for stairs in flights(level):
+            draw_stairs(m, stairs, z, high, storey)
         for room, name in plan['rooms']:
-            m.plate('IfcSpace', name or None, room, z, z + h['clear'], storey, LongName=name or None)
+            m.plate('IfcSpace', name or None, room, z, z + h['clear'], storey, LongName=plan['longs'][name, round(room.centroid.x, 3), round(room.centroid.y, 3)] or None)
+        for x0, y0, x1, y1 in level.get('balconies', ()):
+            slab = box(x0, y0, x1, y1)
+            m.plate('IfcSlab', 'Terraza', slab, z - h['slab'], z, storey)
+            edge = slab.difference(slab.buffer(-.05, join_style='mitre')).difference(plan['area'].buffer(.06, join_style='mitre'))
+            m.plate('IfcRailing', 'Baranda de terraza', edge, z, z + 1., storey)
+        for name, rect, tall in level.get('fixtures', ()):
+            m.plate('IfcFurniture' if name in ('Cama', 'Mueble de cocina') else 'IfcSanitaryTerminal', name, box(*rect), z, z + tall, storey)
         report.append({'name': level['name'], 'z_m': round(z, 4), 'walls': len(level['walls']), 'openings': len(level['openings']), 'rooms': len(plan['rooms'])})
-    top, z = plans[-1], len(levels) * high - h['slab']
+    top, z = plans[-1], base + len(levels) * high - h['slab']
     storey = m.storey('Cubierta', z + h['slab'])
     cover = top['area'].difference(top['patios'])
     m.plate('IfcSlab', 'Losa de cubierta' if draft['roof']['kind'] == 'flat' else 'Losa de cielo', cover, z, z + h['slab'], storey)

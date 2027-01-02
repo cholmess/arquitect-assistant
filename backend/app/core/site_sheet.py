@@ -9,6 +9,7 @@ import io
 import math
 
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
+from shapely.ops import unary_union
 
 from app.core.drawing_dimensions import upright
 
@@ -23,11 +24,14 @@ REGIONS = {name: angle for angle, names in ((80, ('Arica y Parinacota', 'Tarapac
 MINIMUM, MINIMUM_OPENINGS = (1.4, 2.5, 4.), 3.
 BANDS = ('Hasta 3,5 m de altura', 'Entre 3,5 y 7 m', 'Sobre 7 m')
 SCALES = (100, 200, 500, 1000, 2000)
+# What else stands on the lot, declared as outlines: it is drawn, not measured against the rules.
+AREAS = ('estacionamiento', 'accesible', 'franja', 'calle_interior', 'edificio')
 ACCESS = {'peatonal': 'Acceso peatonal', 'vehicular': 'Acceso vehicular'}
 INK, GREY, RED = (.09, .1, .11), (.42, .44, .46), (.72, .2, .13)
 LAYERS = {
     'A-DESLINDE': (.5, INK, 7, (9, 1.6, 1, 1.6)), 'A-LINEA-OFICIAL': (.35, INK, 7, (7, 1.8)), 'A-EJE-CALLE': (.13, GREY, 8, (9, 1.6, 1, 1.6)),
     'A-ANTEJARDIN': (.18, INK, 7, (2, 1.4)), 'A-SILUETA': (.35, INK, 7, None), 'A-TERRENO': (.4, INK, 7, None), 'A-TERRENO-NATURAL': (.25, INK, 7, (4, 1.6)), 'A-RASANTE': (.3, RED, 1, None),
+    'A-ESTACIONAMIENTO': (.18, INK, 7, None), 'A-CALLE-INTERIOR': (.25, GREY, 8, None),
 }
 
 
@@ -35,7 +39,7 @@ def validate(raw):
     """Clean site options; ValueError with a message for the person."""
     if raw is None:
         return None
-    keys = {'lot', 'edges', 'ground', 'angle_deg', 'region', 'single_family', 'limits', 'accesses', 'source'}
+    keys = {'lot', 'edges', 'ground', 'angle_deg', 'region', 'single_family', 'limits', 'accesses', 'source', 'areas'}
     if not isinstance(raw, dict) or set(raw) - keys:
         raise ValueError('Datos del terreno no válidos.')
     number = lambda v, low, high: type(v) in (int, float) and math.isfinite(v) and low <= v <= high
@@ -82,9 +86,18 @@ def validate(raw):
             raise ValueError(f"El acceso del lado {name(a['edge'], len(lot))} debe quedar sobre un lado que da a la calle, dentro de su largo.")
     if not isinstance(raw.get('single_family', False), bool) or not isinstance(raw.get('source', ''), str) or len(raw.get('source', '')) > 120:
         raise ValueError('Datos del terreno no válidos.')
+    areas = raw.get('areas') or []
+    ring = lambda v: isinstance(v, list) and 3 <= len(v) <= 400 and all(isinstance(p, list) and len(p) == 2 and all(number(n, -1e7, 1e7) for n in p) for p in v)
+    if not isinstance(areas, list) or len(areas) > 3000:
+        raise ValueError('Datos del conjunto no válidos.')
+    for a in areas:
+        built = {'footprint_m2', 'built_m2'}
+        if not isinstance(a, dict) or a.get('kind') not in AREAS or set(a) - {'kind', 'ring', 'label', *built} or not ring(a.get('ring')) or not isinstance(a.get('label', ''), str) or len(a.get('label', '')) > 60 or (
+                a['kind'] == 'edificio' and not all(number(a.get(k), 0, 1e6) for k in built)):
+            raise ValueError('Datos del conjunto no válidos.')
     return {'lot': [[float(v) for v in p[:size]] for p in lot], 'edges': clean, 'ground': ground, 'region': region, 'declared_angle': angle is not None,
             'angle_deg': angle if angle is not None else REGIONS.get(region), 'single_family': raw.get('single_family', False),
-            'limits': {k: v for k, v in limits.items() if v is not None}, 'accesses': accesses, 'source': ' '.join(raw.get('source', '').split())}
+            'limits': {k: v for k, v in limits.items() if v is not None}, 'accesses': accesses, 'source': ' '.join(raw.get('source', '').split()), **({'areas': areas} if areas else {})}
 
 
 def name(i, count):
@@ -142,9 +155,12 @@ def figures(site, options, areas):
     limits = options['limits']
     first = next((f['gross_m2'] for f in areas['floors']), None)
     ratio = lambda v: None if v is None else round(v / site['area_m2'], 4)
+    others = [a for a in options.get('areas', ()) if a['kind'] == 'edificio']  # the rest of the group counts on the same lot
+    first = first if first is None else first + sum(a['footprint_m2'] for a in others)
+    built = areas['gross_m2'] if areas['gross_m2'] is None else areas['gross_m2'] + sum(a['built_m2'] for a in others)
     whole = [('Superficie del predio, m²', None, site['area_m2']),
              ('Ocupación de suelo, %', limits.get('occupancy_pct'), None if first is None else ratio(first * 100)),
-             ('Constructibilidad', limits.get('far'), ratio(areas['gross_m2'])),
+             ('Constructibilidad', limits.get('far'), ratio(built)),
              ('Altura máxima, m', limits.get('height_m'), site['height_without_chimneys']['over_ground_m'])]
     return {'sides': sides, 'whole': [{'label': a, 'required': b, 'measured': c, 'difference': None if b is None or c is None else round(b - c, 4)} for a, b, c in whole]}
 
@@ -195,6 +211,7 @@ def plan(site, options, view, roof, model, scale, new, width):
                 for g in getattr(line, 'geoms', [line]):
                     if g.geom_type == 'LineString' and g.length > .1:
                         d.path('A-ANTEJARDIN', list(g.coords))
+    group(d, options.get('areas', ()), model['angle_deg'], k)
     for i, (edge, row, inward) in enumerate(zip(site['edges'], options['edges'], site['inward'])):
         a, b = ring[i], ring[(i + 1) % count]
         street = row['kind'].startswith('calle')
@@ -272,6 +289,39 @@ def plan(site, options, view, roof, model, scale, new, width):
     return d
 
 
+def group(d, areas, angle, k):
+    """Parking, inner streets and the other buildings, turned like the rest of the sheet."""
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    flat = lambda ring: [(x * c + y * s, -x * s + y * c) for x, y in ring]
+    rings = [(a, flat(a['ring'])) for a in areas]
+    lanes = [Polygon(r).buffer(.02, join_style='mitre') for a, r in rings if a['kind'] == 'calle_interior']
+    if lanes:
+        road = unary_union(lanes).buffer(-.02, join_style='mitre')
+        for g in getattr(road, 'geoms', [road]):
+            for line in (g.exterior, *g.interiors):
+                d.path('A-CALLE-INTERIOR', list(line.coords)[:-1], True)
+    count = 0
+    for a, r in rings:
+        if a['kind'] == 'edificio':
+            d.fill('A-SUPERFICIE', [r])
+            d.path('A-SILUETA', r, True)
+            middle = Polygon(r).centroid
+            sides = [(math.dist(p, q), p, q) for p, q in zip(r, r[1:] + r[:1])]
+            _, p, q = max(sides)
+            if a.get('label'):
+                d.turned.append(('A-TEXTO', a['label'], (middle.x, middle.y), 2.5, upright(math.degrees(math.atan2(q[1] - p[1], q[0] - p[0])))))
+        elif a['kind'] == 'franja':
+            d.path('A-ESTACIONAMIENTO', r, True)
+            (x0, y0), (x1, y1), (x2, y2), (x3, y3) = r[:4] if len(r) >= 4 else [*r, r[0]]
+            d.path('A-ESTACIONAMIENTO', [(x0, y0), (x2, y2)])
+            d.path('A-ESTACIONAMIENTO', [(x1, y1), (x3, y3)])
+        elif a['kind'] != 'calle_interior':
+            count += 1
+            d.path('A-ESTACIONAMIENTO', r, True)
+            middle, size = Polygon(r).centroid, min(1.8, 1.1 / k)
+            d.text(f"{'A' if a['kind'] == 'accesible' else ''}{count}", (middle.x, middle.y - size * k / 2), size, layer='A-NIVEL')
+
+
 def table(site, options, sums, scale, new, width):
     """What is asked against what was measured, side by side, in paper millimetres."""
     k = scale / 1000
@@ -282,6 +332,13 @@ def table(site, options, sums, scale, new, width):
                       '' if row['difference'] is None else level(row['difference'], digits), off(row)))
     if not options['limits']:
         lines.append(('note', 'Sin valores del plan regulador declarados', '', '', '', False))
+    areas = options.get('areas', ())
+    others, cars = [a for a in areas if a['kind'] == 'edificio'], [a for a in areas if a['kind'] in ('estacionamiento', 'accesible')]
+    if others:
+        lines.append(('note', f"Ocupación y constructibilidad suman {'los otros ' + str(len(others)) + ' edificios' if len(others) > 1 else 'el otro edificio'} de la propuesta", '', '', '', False))
+    if cars:
+        lines.append(('row', 'Estacionamientos en superficie', '-', str(len(cars)), '', False))
+        lines.append(('row', 'De ellos, accesibles (A en el plano)', '-', str(sum(a['kind'] == 'accesible' for a in cars)), '', False))
     for side in sums['sides']:
         lines.append(('head', f"Lado {side['side']}, {KINDS[side['kind']].lower()}, {comma(side['length_m'])} m", '', '', '', False))
         for row in side['rows']:

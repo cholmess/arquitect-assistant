@@ -18,6 +18,7 @@ const ScheduleRevision=lazy(()=>import('./components/ScheduleRevision'));
 const ReissueReview=lazy(()=>import('./components/ReissueReview'));
 const DrawingSet=lazy(()=>import('./components/DrawingSet'));
 const PlanSource=lazy(()=>import('./components/PlanSource'));
+const SiteDesign=lazy(()=>import('./components/SiteDesign'));
 const SharedOffice=lazy(()=>import('./components/shared/SharedOffice'));
 const PermitFile=lazy(()=>import('./components/PermitFile'));
 const PlanCompiler=lazy(()=>import('./components/PlanCompiler'));
@@ -148,6 +149,7 @@ function App() {
               <Route path="/reemision" element={<ReissueReview />} />
               <Route path="/juego" element={<DrawingSet />} />
               <Route path="/desde-plano" element={<PlanSource />} />
+              <Route path="/desde-terreno" element={<SiteDesign />} />
               <Route path="/oficina/*" element={<SharedOffice />} />
               <Route path="/expediente" element={<PermitFile />} />
               <Route path="/especialidades" element={<Navigate to="/juego" replace />} />

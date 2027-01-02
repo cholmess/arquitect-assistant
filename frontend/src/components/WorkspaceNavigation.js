@@ -18,7 +18,7 @@ export const TOOL_GROUPS = [
     ['Revisión de proyecto','/revision-proyecto'],
   ]},
   {id:'producir',label:'Producir y actualizar', links:[
-    ['Planos desde un IFC','/juego'], ['Planos desde un DWG o croquis','/desde-plano'], ['Expediente municipal','/expediente'], ['Producción IFC','/produccion'], ['Producción por contrato','/contrato'],
+    ['Proyecto desde el terreno','/desde-terreno'], ['Planos desde un IFC','/juego'], ['Planos desde un DWG o croquis','/desde-plano'], ['Expediente municipal','/expediente'], ['Producción IFC','/produccion'], ['Producción por contrato','/contrato'],
     ['Anclajes','/anclajes'], ['Producción CAD','/cad-base'], ['Viñeta de oficina','/vineta-cad'],
     ['CAD','/cad'], ['Cuadros','/cuadros'], ['Normalizar DXF','/cad-normalizar'],
     ['Anotaciones DXF','/cad-anotaciones'],
@@ -40,7 +40,7 @@ export default function WorkspaceNavigation() {
   const groups=TOOL_GROUPS.map(g=>g.id==='revisar'&&cabidasEnabled()?{...g,links:[['Cabidas experimental','/cabidas'],...g.links]}:
     // With an office there is one list of projects, and it is there.
     g.id==='ordenar'&&shared&&savedKey()?{...g,links:g.links.filter(([,path])=>path!=='/proyectos')}:g);
-  const plans=pathname==='/juego'||pathname==='/desde-plano';
+  const plans=['/juego','/desde-plano','/desde-terreno'].includes(pathname);
   const activeTool=!plans&&pathname!=='/expediente'&&(shared||pathname!=='/proyectos')&&groups.flatMap(g=>g.links).find(([,path])=>path===pathname);
   const projects=pathname.startsWith('/proyectos');
   const client=useSyncExternalStore(watchClient,isClient);

@@ -13,6 +13,7 @@ export const TOOL_NOTES={
   '/productos-ifc-revision':'Qué productos cambiaron entre dos modelos.',
   '/revision-proyecto':'Pendientes de una emisión hecha aquí.',
   '/juego':'Arquitectura, estructura e instalaciones de un solo modelo.',
+  '/desde-terreno':'Qué cabe en un terreno, con alternativas medidas, y las láminas de la que elijas.',
   '/desde-plano':'Láminas de arquitectura a partir de un DWG o un croquis.',
   '/expediente':'De las normas del lugar a la respuesta del acta.',
   '/produccion':'Plantas por especialidad desde el modelo.',

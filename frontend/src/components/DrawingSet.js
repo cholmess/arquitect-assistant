@@ -19,13 +19,14 @@ const list=names=>names.length>1?names.slice(0,-1).join(', ')+' ni '+names[names
 const metres=v=>v.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});
 
 // model: an IFC made here from a 2D plan, as {file, from, warnings}; onBack returns to that plan.
+// From a proposal on a lot it also brings {site, many, units, back}: the site options, whether it has several dwellings and the useful area of each.
 export default function DrawingSet({model=null,onBack}){
   const wantsExample=new URLSearchParams(useLocation().search).get('ejemplo')==='casa-dos-pisos';
   const [file,setFile]=useState(model?.file||null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
-  const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY),[propose,setPropose]=useState(PROPOSE);
-  const [cuts,setCuts]=useState({A:'',B:''}),[lot,setLot]=useState({site:null,error:''}),[models,setModels]=useState(0);
+  const [occupancy,setOccupancy]=useState({...EMPTY_OCCUPANCY,units:model?.units||''}),[propose,setPropose]=useState(model?.many?{...PROPOSE,on:false}:PROPOSE);
+  const [cuts,setCuts]=useState({A:'',B:''}),[lot,setLot]=useState({site:model?.site||null,error:''}),[models,setModels]=useState(0);
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[shown,setShown]=useState('');
   // One entry per set: the options it was drawn with, and its sheets or the reason there are none.
   const [sets,setSets]=useState({});
@@ -133,7 +134,7 @@ export default function DrawingSet({model=null,onBack}){
       {!!drawn.length&&!busy&&refused.map(p=><Alert key={p.id} severity="info">Sin láminas de {p.name}. {sets[p.id].reason}{/ocupado|tarda demasiado/.test(sets[p.id].reason)&&<Button size="small" onClick={()=>draw(file,options(),p.id)}>Reintentar</Button>}</Alert>)}
     </div>;
   return <Stack spacing={4}>
-    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography>{!sheet&&<Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, desde el plano que revisaste, y una propuesta de instalaciones. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.':'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además la estructura y las instalaciones que ya traiga. En una vivienda, las instalaciones que falten se proponen. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography>}</Box>
+    <Box className="tool-head"><Typography component="h1" variant="h4">Planos</Typography>{!sheet&&<Typography color="text.secondary">{model?'Plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, '+(model.site?'emplazamiento y rasantes, desde la propuesta que elegiste. Lo que se supuso va escrito en las láminas.':'desde el plano que revisaste, y una propuesta de instalaciones. Lo que no confirmaste va escrito como supuesto. Si declaras el terreno, también el emplazamiento y las rasantes.'):'Carga el modelo una vez. Recibes plantas, cortes, elevaciones, cubierta, superficies y carga de ocupación, y además la estructura y las instalaciones que ya traiga. En una vivienda, las instalaciones que falten se proponen. Si declaras el terreno, también el emplazamiento y las rasantes.'}</Typography>}</Box>
     <div className={`compiler set-layout${sheet?' is-drawn':''}`}>
       <div className="compiler-view" ref={view}>
         {sheet?<>
@@ -152,7 +153,7 @@ export default function DrawingSet({model=null,onBack}){
         {model?<section><h2>Modelo</h2><Stack spacing={2}>
           <Typography variant="body2" className="set-file">Construido desde {model.from}.</Typography>
           {model.warnings.map(w=><Typography key={w} variant="body2">{w}</Typography>)}
-          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}><Button variant="outlined" onClick={onBack}>Volver al plano</Button><Button onClick={()=>{const url=URL.createObjectURL(model.file);save(url,model.file.name);setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Descargar el IFC</Button></Stack>
+          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}><Button variant="outlined" onClick={onBack}>{model.back||'Volver al plano'}</Button><Button onClick={()=>{const url=URL.createObjectURL(model.file);save(url,model.file.name);setTimeout(()=>URL.revokeObjectURL(url),1000);}}>Descargar el IFC</Button></Stack>
         </Stack></section>:<section><h2>Modelo</h2><Stack spacing={2}>
           <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}>
             <Button component="label" variant={file?'outlined':'contained'} disabled={!!busy}>{file?'Cambiar IFC':'Cargar IFC'}<input aria-label="Modelo IFC" type="file" hidden accept=".ifc" onChange={e=>{const next=e.target.files[0];e.target.value='';if(next)choose(next);}}/></Button>
@@ -185,7 +186,7 @@ export default function DrawingSet({model=null,onBack}){
 
         {file&&<Installations value={propose} onChange={setPropose} floors={manifest?.areas.floors} proposal={proposal} refused={propose.on&&!!visible.especialidades?.reason} disabled={!!busy}/>}
 
-        {manifest?.site_context&&<SiteForm key={models} context={manifest.site_context} example={example} busy={!!busy} onChange={setLot}/>}
+        {model?.site?<section><h2>Emplazamiento</h2><Typography variant="body2" color="text.secondary">El terreno, los estacionamientos y los otros edificios vienen de la propuesta. Para cambiarlos, vuelve a ella.</Typography></section>:manifest?.site_context&&<SiteForm key={models} context={manifest.site_context} example={example} busy={!!busy} onChange={setLot}/>}
 
         {!sheet&&action}
       </div>
