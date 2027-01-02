@@ -306,3 +306,22 @@ def test_admission_is_exclusive_and_bounded():
     from app.core.upload_admission import HEAVY_ROUTES, ROUTE_LIMITS
     assert '/api/v1/drawing-set/generate' in HEAVY_ROUTES
     assert ROUTE_LIMITS['/api/v1/drawing-set'] == 18 * 1024 * 1024
+
+
+def test_a_far_window_is_not_seen_through_a_door():
+    """Found with a real lot: the glass of the street side tinted the door of the other one."""
+    import sys
+
+    import numpy as np
+    core = str(ROOT / 'backend/app/core')  # the worker runs as a script, next to its modules
+    sys.path.append(core)
+    try:
+        from drawing_set_worker import Surfaces
+    finally:
+        sys.path.remove(core)
+
+    def panel(kind, x0, x1, depth):
+        return {'type': kind, 'v': np.array([(x0, depth, 0.), (x1, depth, 0.), (x1, depth, 2.), (x0, depth, 2.)]), 'f': np.array([(0, 1, 2), (0, 2, 3)])}
+    near, far, door = panel('IfcWindow', 0, 2, -1.), panel('IfcWindow', 1.5, 4, -9.), panel('IfcDoor', 2, 4, -1.05)  # set back from the glass beside it
+    seen = Surfaces([near, far, door], np.zeros(3), np.array((1., 0, 0)), np.array((0, 0, 1.)), np.array((0, 1., 0))).glass()
+    assert sum(p.area for p in seen) == pytest.approx(4, abs=.05)
