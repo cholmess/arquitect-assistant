@@ -19,6 +19,15 @@ FENCE, FENCE_HEIGHT = .3, 2.5
 STEP = .25
 
 
+def merged(shapes):
+    """Union of many pieces. Long rows of equal dwellings can defeat the exact method; then a tenth of a millimetre is enough."""
+    shapes = np.asarray(shapes)
+    try:
+        return shapely.union_all(shapes)
+    except shapely.errors.GEOSException:
+        return shapely.union_all(shapes, grid_size=.0001)
+
+
 def kind_of(mesh, *names):
     return mesh['type'].startswith(names)
 
@@ -372,7 +381,7 @@ def analyse(site, meshes, terrain, turn, contours, storeys, hosts):
         flat = np.stack([(faces[:, :, :2] - side.a) @ side.n, faces[:, :, 2]], axis=2)
         e1, e2 = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
         flat = flat[np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]) > 1e-6]
-        shape = shapely.union_all(shapely.polygons(np.concatenate([flat, flat[:, :1]], axis=1))).buffer(.002, join_style='mitre').buffer(-.002, join_style='mitre').simplify(.002)
+        shape = merged(shapely.polygons(np.concatenate([flat, flat[:, :1]], axis=1))).buffer(.002, join_style='mitre').buffer(-.002, join_style='mitre').simplify(.002)
         middle = np.asarray(out[i]['plane']['at'][:2])
         cross = shapely.intersection(lot, LineString([middle - side.n * 2000, middle + side.n * 2000]))
         reach = [(np.asarray(c)[:2] - side.a) @ side.n for g in getattr(cross, 'geoms', [cross]) for c in g.coords] or [0., 10.]
@@ -397,7 +406,7 @@ def lot_candidate(terrain):
     flat = flat[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-6]
     if not len(flat):
         return None
-    shape = shapely.union_all(shapely.polygons(np.concatenate([flat, flat[:, :1]], axis=1))).buffer(.01, join_style='mitre').buffer(-.01, join_style='mitre')
+    shape = merged(shapely.polygons(np.concatenate([flat, flat[:, :1]], axis=1))).buffer(.01, join_style='mitre').buffer(-.01, join_style='mitre')
     shape = max(getattr(shape, 'geoms', [shape]), key=lambda g: g.area)
     ring = list(shape.simplify(.03).exterior.coords)[:-1] if shape.geom_type == 'Polygon' else []
     return [[round(x, 3), round(y, 3)] for x, y in ring] if 3 <= len(ring) <= 40 else None

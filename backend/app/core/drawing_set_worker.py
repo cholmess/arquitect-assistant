@@ -156,7 +156,7 @@ class Surfaces:
         self.tree = shapely.STRtree(self.polygons)
 
     def outline(self):
-        return self.shapely.union_all(self.polygons)
+        return site_geometry.merged(self.polygons)
 
     def glass(self):
         """Visible part of windows and glazed panels."""

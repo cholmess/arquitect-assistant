@@ -103,6 +103,7 @@ export default function SiteDesign(){
     if(!mounted.current)return;
     const name=own.buildings[index].name,one=own.buildings[index].units===1;
     setMade({key:(made?.key||0)+1,file:new File([got.ifc],`edificio-${name}.ifc`),from:`la propuesta «${own.name}», ${from.brief.programme.kind==='casas'?'fila':'edificio'} ${name}`,back:'Volver a la propuesta',site:got.site,many:!one,
+      units:one||!from.info?.type?.area_m2?'':Array(own.buildings[index].units).fill(written(from.info.type.area_m2)).join('; '),
       warnings:[...got.warnings,...(one?[]:['Las instalaciones se proponen sólo para modelos de una vivienda: aquí no van incluidas.'])]});
     window.scrollTo?.(0,0);
   }

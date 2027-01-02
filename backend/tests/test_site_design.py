@@ -287,3 +287,34 @@ def test_without_connection_the_rules_answer(monkeypatch):
 @pytest.mark.parametrize('body', [{}, {'messages': []}, {'messages': [{'role': 'user', 'text': 'x'}], 'options': [{}]}, {'messages': [{'role': 'user', 'text': 'x'}], 'chosen': 2}, {'messages': [{'role': 'user', 'text': 'x'}], 'brief': {'edges': ['a']}}])
 def test_broken_requests_are_rejected(body):
     assert client.post('/api/v1/site-design/chat', json=body).status_code == 422
+
+
+def test_a_house_type_says_when_the_floors_asked_are_not_met():
+    raw = {'lot': [[0, 0], [40, 0], [40, 30], [0, 30]], 'edges': [{'kind': 'calle', 'width_m': 12, 'setback_m': 3}] + [{'kind': 'vecino'}] * 3, 'region': 'Valparaíso',
+           'programme': {'kind': 'casas', 'units': 2, 'floors_min': 2, 'floors_max': 2, 'bedrooms': 3}}
+    rows = {r['key']: r for r in site_design.propose(raw)['options'][0]['rows']}
+    assert rows['floors']['asked'] == '2' and rows['floors']['got'] == '1' and rows['floors']['ok'] is False
+    raw['programme'].update(floors_min=None, floors_max=None)
+    assert {r['key']: r for r in site_design.propose(raw)['options'][0]['rows']}['floors']['ok'] is None
+
+
+def test_houses_keep_the_distance_of_their_gable():
+    raw = {'lot': [[0, 0], [40, 0], [40, 30], [0, 30]], 'edges': [{'kind': 'calle', 'width_m': 12, 'setback_m': 3}] + [{'kind': 'vecino'}] * 3, 'region': 'Valparaíso', 'programme': {'kind': 'casas', 'units': 4, 'bedrooms': 3}}
+    for option in site_design.propose(raw)['options']:
+        for b in option['buildings']:
+            assert min(min(40 - x, 30 - y, x) for x, y in b['ring']) >= 2.49 and not b['issues']
+    tight = site_design.evaluate(raw, [{'x': 30, 'y': 16, 'angle_deg': 90, 'modules': 2, 'floors': 1}])
+    assert '2,50 m' in ' '.join(tight['buildings'][0]['issues'])
+
+
+def test_a_union_that_defeats_the_exact_method_is_still_drawn(monkeypatch):
+    import shapely
+    from app.core import site_geometry
+    exact = shapely.union_all
+
+    def brittle(shapes, grid_size=None, **more):
+        if grid_size is None:
+            raise shapely.errors.GEOSException('TopologyException')
+        return exact(shapes, grid_size=grid_size, **more)
+    monkeypatch.setattr(site_geometry.shapely, 'union_all', brittle)
+    assert site_geometry.merged([shapely.box(0, 0, 1, 1), shapely.box(1, 0, 2, 1)]).area == pytest.approx(2)

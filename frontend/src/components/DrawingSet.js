@@ -19,13 +19,13 @@ const list=names=>names.length>1?names.slice(0,-1).join(', ')+' ni '+names[names
 const metres=v=>v.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2});
 
 // model: an IFC made here from a 2D plan, as {file, from, warnings}; onBack returns to that plan.
-// From a proposal on a lot it also brings {site, many, back}: the site options, and whether it has several dwellings.
+// From a proposal on a lot it also brings {site, many, units, back}: the site options, whether it has several dwellings and the useful area of each.
 export default function DrawingSet({model=null,onBack}){
   const wantsExample=new URLSearchParams(useLocation().search).get('ejemplo')==='casa-dos-pisos';
   const [file,setFile]=useState(model?.file||null),[example,setExample]=useState(false);
   const [project,setProject]=useState(''),[office,setOffice]=useState(''),[scale,setScale]=useState('auto'),[paper,setPaper]=useState('auto');
   const [dimensions,setDimensions]=useState(true),[details,setDetails]=useState(EMPTY);
-  const [occupancy,setOccupancy]=useState(EMPTY_OCCUPANCY),[propose,setPropose]=useState(model?.many?{...PROPOSE,on:false}:PROPOSE);
+  const [occupancy,setOccupancy]=useState({...EMPTY_OCCUPANCY,units:model?.units||''}),[propose,setPropose]=useState(model?.many?{...PROPOSE,on:false}:PROPOSE);
   const [cuts,setCuts]=useState({A:'',B:''}),[lot,setLot]=useState({site:model?.site||null,error:''}),[models,setModels]=useState(0);
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[shown,setShown]=useState('');
   // One entry per set: the options it was drawn with, and its sheets or the reason there are none.

@@ -20,6 +20,7 @@ from app.core.site_sheet import comma
 KINDS = ('departamentos', 'casas')
 STALL, LENGTH, AISLE, STRIP = 2.5, 5., 6., 1.1     # OGUC 2.4.1 and 2.4.2; the aisle is a design criterion
 DRIVE = 5.5
+GABLE_END = 2.5  # the gable of the typical house rises over 3.5 m, where a blind wall keeps this distance
 GAPS = {'departamentos': (2., 5.), 'casas': (1.5, 3.)}  # kept around each building: blind end, facade
 MAX_BUILDINGS, MAX_MODULES = 40, 4
 PROGRAMME = {'kind': 'departamentos', 'units': None, 'unit_m2': None, 'bedrooms': 2, 'floors_min': 1, 'floors_max': None, 'parking_per_unit': None, 'accessible_units': 0, 'lift': False, 'terrace': True}
@@ -60,12 +61,14 @@ def validate(raw):
     for good, message in checks:
         if not good:
             raise ValueError(message)
+    said = None if programme.get('floors_min') is None and p['floors_max'] is None else (p['floors_min'], p['floors_max'] or 8)  # what was asked, before the type's own limit
     if p['kind'] == 'casas':
         p.update(floors_min=1, floors_max=1, lift=False, terrace=False)
     elif p['floors_max'] is None:
         p['floors_max'] = 5 if p['lift'] else 4
     if p['floors_min'] > p['floors_max']:
         raise ValueError('El mínimo de pisos supera el máximo.')
+    p['said'] = said
     return {'site': site, 'programme': p, 'density_viv_ha': raw.get('density_viv_ha'), 'north_deg': raw.get('north_deg'), 'area_m2': raw.get('area_m2')}
 
 
@@ -144,6 +147,8 @@ class Lot:
             for i, edge in enumerate(self.edges):
                 near = facade if self.site['edges'][i]['kind'] in ('vecino', 'area_verde') else bodies
                 keep &= shapely.distance(near, edge) >= self.need(i, top, base) - 1e-6
+                if near is not bodies:
+                    keep &= shapely.distance(bodies, edge) >= GABLE_END
             at = at[keep]
         self.masks[key] = at
         return at
@@ -485,6 +490,8 @@ def measure(lot, buildings):
             row = site['edges'][i]
             body = lot.outline(b, (0., 1.6 - site_types.EAVE)) if p['kind'] == 'casas' and row['kind'] in ('vecino', 'area_verde') else shape
             need, got = float(lot.need(i, top, np.array(level))), float(body.distance(edge))
+            if body is not shape and shape.distance(edge) - GABLE_END < got - need:
+                need, got = GABLE_END, float(shape.distance(edge))
             if worst is None or got - need < worst:
                 worst = got - need
             if got < need - .005:
@@ -511,8 +518,10 @@ def measure(lot, buildings):
     row('unit_m2', 'Superficie interior por vivienda', f"{comma(p['unit_m2'], 1)} m²" if p['unit_m2'] else None, f'{comma(useful, 1)} m²', useful >= p['unit_m2'] - .05 if p['unit_m2'] else None,
         f"Planta tipo de {site_types.NAMES[t['bedrooms']]}, suma de sus recintos")
     floors = sorted({b['floors'] for b in buildings})
-    row('floors', 'Pisos', f"{p['floors_min']} a {p['floors_max']}" if p['floors_min'] > 1 else f"hasta {p['floors_max']}", ' y '.join(map(str, floors)) if len(floors) < 3 else f'{floors[0]} a {floors[-1]}',
-        p['floors_min'] <= floors[0] and floors[-1] <= p['floors_max'], 'Sin ascensor' if not p['lift'] and floors[-1] > 1 else '')
+    low, high = p['said'] or (1, 8)
+    row('floors', 'Pisos', None if not p['said'] else str(low) if low == high else f'{low} a {high}' if low > 1 else f'hasta {high}', ' y '.join(map(str, floors)) if len(floors) < 3 else f'{floors[0]} a {floors[-1]}',
+        low <= floors[0] and floors[-1] <= high if p['said'] else None,
+        'La casa tipo tiene un piso' if p['kind'] == 'casas' else 'Sin ascensor' if not p['lift'] and floors[-1] > 1 else '')
     if asked is not None or cars:
         row('parking', 'Estacionamientos', count(asked) if asked is not None else None, count(len(cars)), len(cars) >= asked if asked is not None else None, f'En superficie, {len(cars) - asked} sobre lo pedido' if asked is not None and len(cars) > asked else 'En superficie')
     special = sum(s['accessible'] for s in cars)
