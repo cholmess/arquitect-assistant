@@ -659,7 +659,7 @@ def slug(value):
 def extract(blob, options):
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('El IFC está vacío o supera 16 MB.')
-    header = json.dumps({'cut_height_m': options['cut_height_m'], 'sections': options['sections'], 'site': options['site']}).encode() + b'\n'
+    header = json.dumps({'cut_height_m': options['cut_height_m'], 'sections': options['sections'], 'site': options['site'] and {k: v for k, v in options['site'].items() if k != 'areas'}}).encode() + b'\n'
     try:
         model = run_json_worker('drawing_set', header + blob)
     except IFCWorkerError as exc:

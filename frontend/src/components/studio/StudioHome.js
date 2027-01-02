@@ -7,6 +7,7 @@ import {useStory} from '../story/useStory';
 import './StudioHome.css';
 
 const STARTS=[
+  ['Un terreno y un programa','Qué cabe con tus normas, en alternativas que puedes mover, y las láminas de la que elijas.','/desde-terreno','Partir del terreno'],
   ['Un modelo IFC','Arquitectura y las especialidades que traiga, en láminas DXF y PDF, con superficies y cantidades.','/juego','Dibujar los planos'],
   ['Un DWG o un croquis, sin modelo','Las mismas láminas de arquitectura, después de que revises escala, alturas y vanos.','/desde-plano','Partir del plano'],
   ['Un permiso por pedir, o un acta por responder','La revisión del expediente con su artículo, las correcciones en los planos y la respuesta a la municipalidad.','/expediente','Armar el expediente'],

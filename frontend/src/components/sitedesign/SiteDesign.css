@@ -1,0 +1,60 @@
+.design{display:grid;grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:clamp(28px,4vw,64px);align-items:start}
+.design h2{font-size:1.2rem;font-weight:500;letter-spacing:-.012em;line-height:1.3;margin:0 0 12px}
+.talk{display:flex;flex-direction:column;gap:20px;min-width:0}
+.talk-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:20px;max-height:min(62vh,680px);overflow-y:auto;overscroll-behavior:contain}
+.talk-list li{flex:none;overflow-wrap:anywhere;line-height:1.5}
+.talk-list p{margin:0;white-space:pre-line}
+.talk-list p+p,.talk-list p+details{margin-top:8px}
+.talk-mine{align-self:flex-end;max-width:88%;background:var(--studio-canvas,#f3f5f5);padding:10px 14px;border-radius:3px}
+.talk-mine p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:9;overflow:hidden}
+.talk-note{color:var(--studio-muted);font-size:14px}
+.talk-found{font-size:14px}
+.talk-found summary{cursor:pointer;color:var(--studio-muted);padding:4px 0}
+.talk-found dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+.talk-found dt{color:var(--studio-muted)}
+.talk-found dd{margin:0}
+.talk-found q{display:block;color:var(--studio-muted);font-size:13px;quotes:'«' '»'}
+.talk-form{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--studio-line);padding-top:16px}
+.talk-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.design-view{display:flex;flex-direction:column;gap:18px;min-width:0;position:sticky;top:28px}
+.lot-plan{display:block;width:100%;height:auto;max-height:min(70vh,760px);background:#fff;border:1px solid var(--studio-line);touch-action:manipulation}
+.lot-plan text{fill:var(--studio-ink);font-family:var(--studio-sans);pointer-events:none;user-select:none}
+.lot-ground{fill:#f6f7f5}
+.lot-lane{fill:#e3e6e7}
+.lot-stall{fill:#fff;stroke:#8d9497}
+.lot-stall.is-accessible{fill:#cdd7f6;stroke:#1f3fbf}
+.lot-strip{fill:none;stroke:#1f3fbf}
+.lot-side>line:first-child{stroke:var(--studio-ink)}
+.lot-side.is-street>line:first-child{stroke:#1f3fbf}
+.lot-side.is-street text{fill:#1f3fbf}
+.lot-hit{stroke:transparent;cursor:pointer;outline:none}
+.lot-hit:hover,.lot-hit:focus-visible{stroke:rgba(31,63,191,.18)}
+.lot-building{outline:none}
+.lot-building polygon{fill:#fff;stroke:var(--studio-ink)}
+.lot-building.can-move{cursor:grab;touch-action:none}
+.lot-building.is-on polygon,.lot-building:focus-visible polygon{fill:#e9edfa;stroke:#1f3fbf}
+.lot-building.is-wrong polygon{fill:#fbe9e7;stroke:#b3261e}
+.lot-name{font-weight:600}
+.design-tabs{display:flex;flex-wrap:wrap;gap:4px 24px}
+.design-tabs button{font:inherit;text-align:left;background:none;border:0;border-bottom:2px solid transparent;color:var(--studio-muted);min-height:52px;padding:4px 0;cursor:pointer}
+.design-tabs button[aria-pressed=true]{color:var(--studio-ink);border-bottom-color:var(--studio-ink)}
+.design-tabs strong{display:block;font-weight:500}
+.design-tabs span{font-size:14px}
+.design-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.design-controls .MuiTextField-root{width:150px}
+.design-table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.design-table th,.design-table td{text-align:right;padding:8px 0 8px 16px;border-bottom:1px solid var(--studio-line);vertical-align:top}
+.design-table th:first-child{text-align:left;padding-left:0;font-weight:400}
+.design-table thead th{font-size:13px;color:var(--studio-muted)}
+.design-table small{display:block;color:var(--studio-muted);font-size:13px}
+.design-table .is-short{color:#b3261e;font-weight:500}
+.design-shapes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.design-shapes button{font:inherit;background:none;border:1px solid var(--studio-line);padding:10px;cursor:pointer;border-radius:3px}
+.design-shapes button[aria-pressed=true]{border-color:var(--studio-ink)}
+.design-shapes .lot-plan{border:0;max-height:220px}
+.design-data summary{cursor:pointer;font-weight:500;padding:4px 0}
+.design-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-top:14px}
+.design-empty{color:var(--studio-muted);border:1px solid var(--studio-line);padding:clamp(24px,6vw,72px);max-width:none}
+.design-go{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+@media(max-width:1000px){.design{grid-template-columns:minmax(0,1fr)}.design-view{position:static}.talk-list{max-height:none}}
+@media(max-width:480px){.design-table th,.design-table td{padding-left:10px}.design-go .MuiButton-root{width:100%}}
