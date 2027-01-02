@@ -217,3 +217,35 @@ def test_without_a_lot_the_set_is_the_same_and_the_form_gets_its_data():
     assert manifest['site'] is None and manifest['sheets'][0]['title'] == 'Planta Primer piso'
     context = manifest['site_context']
     assert context['walls_box'] == [0, 0, 10.4, 7.2] and context['terrain'] is None and Polygon(context['building'][0]).contains(Point(5, 3))
+
+
+def test_a_curved_street_is_one_front():
+    """Found with a real lot whose streets come as 17 short sides."""
+    arc = [[20 * math.cos(a), 20 * math.sin(a)] for a in (math.radians(d) for d in range(-90, 1, 15))]  # seven corners
+    lot = [*arc, [20, 20], [0, 20]]
+    row = {'kind': 'calle', 'width_m': 12, 'setback_m': 3}
+    edges = [row] * 6 + [{'kind': 'vecino', 'width_m': None, 'setback_m': None}] * 3
+    runs = site_sheet.bends({'lot': lot}, {'edges': edges})
+    assert sorted(map(sorted, runs)) == [[0, 1, 2, 3, 4, 5], [6], [7], [8]]
+    # Two streets at a corner stay two fronts, and so do different declared figures.
+    assert len(site_sheet.bends({'lot': LOT}, {'edges': [row, row, *edges[-2:]]})) == 4
+    edges[3] = {**row, 'setback_m': 5}
+    assert len(site_sheet.bends({'lot': lot}, {'edges': edges})) == 6
+
+
+def test_cut_outlines_that_cross_themselves_are_repaired():
+    from app.core.drawing_plan_geometry import sound
+    square, crossed = Polygon([(0, 0), (1, 0), (1, 1), (0, 1)]), Polygon([(0, 0), (2, 0), (2, 1), (1, -1e-6), (0, 1)])
+    assert sound(square) == [square] and not crossed.is_valid
+    assert all(p.is_valid for p in sound(crossed)) and sum(p.area for p in sound(crossed)) == pytest.approx(1, abs=1e-4)
+
+
+def test_a_room_turned_on_the_sheet_gets_no_false_width():
+    from app.core.drawing_dimensions import inside
+    room = lambda turn: {'name': 'Sala', 'area_m2': 12, 'polygon': [(x * math.cos(turn) - y * math.sin(turn), x * math.sin(turn) + y * math.cos(turn)) for x, y in ((0, 0), (4, 0), (4, 3), (0, 3))]}
+    wall = lambda r: Polygon(r['polygon']).buffer(.2, join_style='mitre').difference(Polygon(r['polygon']))
+    straight, turned = room(0), room(math.radians(25))
+    width = lambda text, size: len(text) * size * .5
+    dims, lost = inside([straight], wall(straight), [], [], .05, width)
+    assert sorted(round(d['b'] - d['a'], 2) for d in dims) == [3, 4] and not lost
+    assert inside([turned], wall(turned), [], [], .05, width) == ([], ['Sala'])

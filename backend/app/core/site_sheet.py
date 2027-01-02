@@ -153,6 +153,21 @@ def off(row):
     return row['difference'] is not None and row['difference'] < -.0049
 
 
+def bends(site, options):
+    """Runs of sides that follow one curved street: same declared figures and less than 35 degrees between them."""
+    ring, rows, count = site['lot'], options['edges'], len(site['lot'])
+    way = [math.atan2(ring[(i + 1) % count][1] - ring[i][1], ring[(i + 1) % count][0] - ring[i][0]) for i in range(count)]
+    follows = lambda i, j: rows[i]['kind'].startswith('calle') and rows[i] == rows[j] and abs(math.remainder(way[j] - way[i], math.tau)) < math.radians(35)
+    start = next((i for i in range(count) if not follows(i - 1, i)), 0)
+    runs = []
+    for i in ((start + n) % count for n in range(count)):
+        if runs and follows(runs[-1][-1], i):
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    return runs
+
+
 def plan(site, options, view, roof, model, scale, new, width):
     """The lot from above, squared to the building like every plan of the set."""
     k, count = scale / 1000, len(site['lot'])
@@ -166,6 +181,20 @@ def plan(site, options, view, roof, model, scale, new, width):
 
     def turned(value, at, size, angle, layer='A-TEXTO'):
         d.turned.append((layer, value, tuple(at), size, angle))
+    gap = lambda i: min((b['distance_m'] for b in site['edges'][i]['bands'] if b), default=math.inf)
+    bent, lead, closest = set(), set(), set()  # a curved street is labelled once and dimensioned where the building is nearest
+    for run in bends(site, options):
+        lead.add(max(run, key=lambda i: site['edges'][i]['length_m']))
+        closest.add(min(run, key=gap))
+        if len(run) > 1:
+            bent.update(run)
+            setback = options['edges'][run[0]]['setback_m']
+            if setback:
+                street = LineString([ring[run[0]], *(ring[(i + 1) % count] for i in run)])
+                line = street.buffer(setback, cap_style='flat', join_style='mitre').boundary.intersection(lot.buffer(-.01)).difference(street.buffer(setback - .01))
+                for g in getattr(line, 'geoms', [line]):
+                    if g.geom_type == 'LineString' and g.length > .1:
+                        d.path('A-ANTEJARDIN', list(g.coords))
     for i, (edge, row, inward) in enumerate(zip(site['edges'], options['edges'], site['inward'])):
         a, b = ring[i], ring[(i + 1) % count]
         street = row['kind'].startswith('calle')
@@ -179,9 +208,9 @@ def plan(site, options, view, roof, model, scale, new, width):
         middle = edge['length_m'] / 2
         turned(label, at(middle, 16 * k), 2.5, angle)
         on_axis = bool(edge['axis']) and row['width_m'] / 2 > 24 * k
-        if edge['plane'] and not on_axis:
+        if edge['plane'] and not on_axis and i in lead:
             turned(f"Punto de aplicación de rasante {degrees(edge['plane']['angle_deg'])}, N.S.N. {level(edge['plane']['foot_z'])}", at(middle, 20.5 * k), 1.8, angle, 'A-NIVEL')
-        if row['setback_m'] and street:
+        if row['setback_m'] and street and i not in bent:
             line = LineString([at(-200, -row['setback_m']), at(edge['length_m'] + 200, -row['setback_m'])]).intersection(lot)
             for g in getattr(line, 'geoms', [line]):
                 if g.geom_type == 'LineString' and g.length > .1:
@@ -193,18 +222,19 @@ def plan(site, options, view, roof, model, scale, new, width):
             p, q = edge['axis']
             d.path('A-EJE-CALLE', [p, q])
             reach = row['width_m']
-            if on_axis:
+            if on_axis and i in lead:
                 words = f"plicación de rasante {degrees(edge['plane']['angle_deg'])}, N.S.N. {level(edge['plane']['foot_z'])}"
                 turned('Punto medio entre líneas oficiales, a' + words if edge['length_m'] > 120 * k else 'A' + words, ((p[0] + q[0]) / 2 - inward[0] * 2.4 * k, (p[1] + q[1]) / 2 - inward[1] * 2.4 * k), 1.8, angle, 'A-NIVEL')
             d.path('A-LINEA-OFICIAL', [at(0, reach), at(edge['length_m'], reach)])
-            turned('Línea oficial al frente', at(middle, reach + 2.6 * k), 1.8, angle, 'A-NIVEL')
-            end = edge['length_m'] - 5 * k
-            d.aligned.append((at(end, 0), at(end, reach), t, 0))
+            if i in lead:
+                turned('Línea oficial al frente', at(middle, reach + 2.6 * k), 1.8, angle, 'A-NIVEL')
+                end = edge['length_m'] - 5 * k
+                d.aligned.append((at(end, 0), at(end, reach), t, 0))
             mark(at(middle, reach / 2))
         elif edge['plane']:
             mark(at(middle, 0))
         near = min((b for b in edge['bands'] if b), key=lambda b: b['distance_m'], default=None)
-        if near and near['distance_m'] > .05:
+        if near and near['distance_m'] > .05 and i in closest:
             foot, point = edge['drawn']['foot'], edge['drawn']['at']
             d.aligned.append((tuple(foot), tuple(point), t, 0))
         x, y = a

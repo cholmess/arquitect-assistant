@@ -20,10 +20,11 @@ export function Changes({changes,empty}){
 export function Sheets({sheets}){
   if(!sheets)return <p className="is-muted">Láminas afectadas: se están dibujando para compararlas.</p>;
   if(sheets.error)return <p className="is-muted">No se pudo saber qué láminas cambian. {sheets.error}</p>;
+  const lost=(sheets.unknown||[]).map(u=><small key={u.part}>No se pudo saber si cambian las láminas de {u.part}. {u.reason}</small>);
   const names=list=>list.map(s=><span key={s.code} title={s.title}>{s.code}</span>);
-  if(!sheets.changed.length&&!sheets.added.length&&!sheets.gone.length)return <p>No cambia ninguna lámina.</p>;
+  if(!sheets.changed.length&&!sheets.added.length&&!sheets.gone.length)return <p className={lost.length?'office-sheets':undefined}>{!lost.length?'No cambia ninguna lámina.':sheets.same?'No cambia ninguna de las láminas que se pudieron comparar.':null}{lost}</p>;
   return <p className="office-sheets">{!!sheets.changed.length&&<>Cambian las láminas {names(sheets.changed)}</>}{!!sheets.added.length&&<> Se agregan {names(sheets.added)}</>}{!!sheets.gone.length&&<> Dejan de salir {names(sheets.gone)}</>}
-    {!!sheets.same&&<small>{plural(sheets.same,'lámina queda igual','láminas quedan iguales')}</small>}</p>;
+    {!!sheets.same&&<small>{plural(sheets.same,'lámina queda igual','láminas quedan iguales')}</small>}{lost}</p>;
 }
 
 export function Proposal({proposal:p,project,observations,drawn=false}){

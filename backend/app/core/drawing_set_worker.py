@@ -11,11 +11,11 @@ import re
 import sys
 
 import numpy as np
-from drawing_plan_geometry import FURNITURE, floor_plan, polygons, roof_slopes, stair_paths
+from drawing_plan_geometry import FURNITURE, floor_plan, polygons, roof_slopes, sound, stair_paths
 import site_geometry
 from plan_geometry import cut_triangles, room_polygon
 
-MAX_ELEMENTS = 3500
+MAX_ELEMENTS = 5000
 MAX_TRIANGLES = 500_000
 MAX_SEGMENTS = 150_000
 MAX_LEVELS = 8
@@ -149,6 +149,7 @@ class Surfaces:
         keep = (np.abs(area) > 1e-8) & (depth.min(axis=1) < 1e-6)
         self.flat, self.depth, self.area, self.e1, self.e2 = flat[keep], depth[keep], area[keep], e1[keep], e2[keep]
         self.kind = np.array([m['type'] for m in meshes], dtype=object)[kinds[keep]]
+        self.part = kinds[keep]
         self.rank = np.unique(self.kind.astype(str), return_inverse=True)[1]
         closed = np.concatenate([self.flat, self.flat[:, :1]], axis=1)
         self.polygons = shapely.polygons(closed)
@@ -160,16 +161,18 @@ class Surfaces:
     def glass(self):
         """Visible part of windows and glazed panels."""
         out = []
-        for kind in ('IfcWindow', 'IfcPlate'):
-            mine = np.array([str(k).startswith(kind) for k in self.kind])
+        glazed = np.array([str(k).startswith(('IfcWindow', 'IfcPlate')) for k in self.kind])
+        # One element at a time: a window on the far side never borrows the depth of a nearer one.
+        for part in np.unique(self.part[glazed]):
+            mine = self.part == part
             for shape in polygons(self.shapely.union_all(self.polygons[mine]).buffer(.002, join_style='mitre').buffer(-.002, join_style='mitre'), .02) if mine.any() else []:
                 near = self.tree.query(shape, predicate='intersects')
                 own = near[mine[near]]
                 front = self.depth[own].max()
-                hidden = near[~mine[near] & (self.depth[near].min(axis=1) > front - .001)]
+                hidden = near[~glazed[near] & (self.depth[near].min(axis=1) > front - .001)]
                 rest = shape.difference(self.shapely.union_all(self.polygons[hidden])) if len(hidden) else shape
                 out += polygons(rest.simplify(.001), .02)
-        return out
+        return polygons(self.shapely.union_all(out).buffer(.002, join_style='mitre').buffer(-.002, join_style='mitre'), .02)
 
     def nearest(self, points):
         """Visible face at each point: triangle index (-1 for none), depth and slopes."""
@@ -586,9 +589,9 @@ def run():
             for polygon in getattr(union, 'geoms', [union]):
                 if polygon.geom_type != 'Polygon' or polygon.area < 1e-5:
                     continue
-                polygon = polygon.simplify(.0005)
-                boundary.append(polygon)
-                filled.append({'group': group, 'rings': [[(x, y) for x, y in r.coords] for r in (polygon.exterior, *polygon.interiors)]})
+                for polygon in sound(polygon.simplify(.0005)):
+                    boundary.append(polygon)
+                    filled.append({'group': group, 'rings': [[(x, y) for x, y in r.coords] for r in (polygon.exterior, *polygon.interiors)]})
         surfaces = Surfaces(meshes, plane['origin'], plane['u'], plane['v'], plane['n'])
         lines = [((a[0] + du, a[1] + dv), (b[0] + du, b[1] + dv), strong and plane['kind'] != 'plan') for a, b, strong in surfaces.classify(merge_collinear(lines))]
         if boundary:

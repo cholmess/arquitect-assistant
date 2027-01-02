@@ -172,8 +172,8 @@ class Office:
                 for column in columns:
                     if column.split()[0] not in known:
                         db.execute(f'ALTER TABLE {table} ADD COLUMN {column}')
-            for table in ('proposals', 'versions'):  # fingerprints of another kind cannot be compared: drawn again
-                db.execute(f"UPDATE {table} SET sheets=NULL WHERE sheets IS NOT NULL AND json_extract(sheets,'$.print') IS NOT ?", (sheet_print.KIND,))
+            for table in ('proposals', 'versions'):  # fingerprints of another kind cannot be compared, and what failed may work now: drawn again
+                db.execute(f"UPDATE {table} SET sheets=NULL WHERE sheets IS NOT NULL AND (json_extract(sheets,'$.print') IS NOT ? OR json_extract(sheets,'$.error') IS NOT NULL OR COALESCE(json_extract(sheets,'$.failed'),'{{}}')<>'{{}}')", (sheet_print.KIND,))
             db.commit()
         finally:
             db.close()
@@ -822,12 +822,15 @@ class Office:
 
 
 def sheet_changes(before, after):
-    """Sheets that differ between two drawn versions; None while they are being drawn."""
+    """Sheets that differ between two drawn versions; None while they are being drawn.
+    A set that could not be drawn in one of them is `unknown`: none of its sheets counts as added, gone or equal."""
     if before is None or after is None:
         return None
     if 'error' in before or 'error' in after:
         return {'error': before.get('error') or after['error']}
-    old, new = ({s['code']: s for s in x['sheets']} for x in (before, after))
+    lost = {**(before.get('failed') or {}), **(after.get('failed') or {})}
+    old, new = ({s['code']: s for s in x['sheets'] if s.get('part') not in lost} for x in (before, after))
     row = lambda s: {'code': s['code'], 'title': s['title']}
     return {'changed': [row(s) for k, s in new.items() if k in old and old[k]['sha'] != s['sha']], 'added': [row(s) for k, s in new.items() if k not in old],
-            'gone': [row(s) for k, s in old.items() if k not in new], 'same': sum(k in old and old[k]['sha'] == s['sha'] for k, s in new.items())}
+            'gone': [row(s) for k, s in old.items() if k not in new], 'same': sum(k in old and old[k]['sha'] == s['sha'] for k, s in new.items()),
+            'unknown': [{'part': part, 'reason': reason} for part, reason in lost.items()]}

@@ -21,6 +21,11 @@ def polygons(shape, minimum=0.):
     return [g for g in getattr(shape, 'geoms', [shape]) if g.geom_type == 'Polygon' and g.area > minimum]
 
 
+def sound(polygon, minimum=1e-5):
+    """Rings that later unions accept: a rotated block can leave a hair-thin crossing in a cut outline."""
+    return [polygon] if polygon.is_valid else polygons(polygon.buffer(0), minimum)
+
+
 def opened(shape, size):
     """Remove what is thinner than twice the size; keep square corners."""
     return shape.buffer(-size, join_style='mitre').buffer(size, join_style='mitre')

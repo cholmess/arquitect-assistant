@@ -13,6 +13,7 @@ import zlib
 from datetime import date, timedelta
 
 from app.core import model_versions
+from app.core.model_versions import ARCHITECTURE, SPECIALTIES
 from app.core.office_words import amount_text, day, local, tell
 from app.core.shared_documents import DocumentOffice
 from app.core.shared_office import CLIENT, OFFICE, OfficeError, clean, clean_date, entry_hash, now, sheet_changes, today
@@ -25,6 +26,7 @@ ID = re.compile(r'[0-9a-f]{16}\Z')
 # Sheets a payment may ask for: how they are recorded, and their name.
 FAMILIES = {'plan': 'Plantas', 'roof': 'Planta de cubierta', 'section': 'Cortes', 'elevation': 'Elevaciones', 'site': 'Emplazamiento', 'areas': 'Cuadro de superficies', 'estructura': 'Estructura',
             'agua_potable': 'Agua potable', 'alcantarillado': 'Alcantarillado', 'gas': 'Gas', 'electricidad': 'Electricidad', 'climatizacion': 'Climatización'}
+DRAWN_WITH_ARCHITECTURE = ('plan', 'roof', 'section', 'elevation', 'site', 'areas')
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS client_access(project TEXT PRIMARY KEY REFERENCES projects, company TEXT NOT NULL REFERENCES companies, model INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, since TEXT NOT NULL);
@@ -452,7 +454,8 @@ class ProjectOffice(DocumentOffice):
 
     @staticmethod
     def _need_state(need, facts):
-        """ok is True or False, or None when it can't be told."""
+        """ok is True or False, or None when it can't be told.
+        It only says whether something is there: nobody here reads if it is complete or well done."""
         if need['kind'] == 'paper':
             p = facts['papers'].get(need['id'])
             if not p:
@@ -467,6 +470,8 @@ class ProjectOffice(DocumentOffice):
             return {'ok': None, 'text': f"{name}: se están dibujando las láminas de la entrega {last['number']}."}
         if 'error' in drawn:
             return {'ok': None, 'text': f"{name}: no se pudieron dibujar las láminas de la entrega {last['number']}."}
+        if (ARCHITECTURE if need['family'] in DRAWN_WITH_ARCHITECTURE else SPECIALTIES) in (drawn.get('failed') or {}):
+            return {'ok': None, 'text': f"{name}: no se pudo dibujar esa parte de la entrega {last['number']}, así que no se sabe si trae láminas."}
         found = [s for s in drawn['sheets'] if s.get('family') == need['family']]
         own = [s['code'] for s in found if not s.get('proposed')]
         if own:
@@ -491,7 +496,7 @@ class ProjectOffice(DocumentOffice):
         m = next((m for m in json.loads(facts['agreed']['milestones']) if m['id'] == payment['milestone']), None) if facts['agreed'] else None
         if not m:
             return [{'ok': False, 'text': 'Este pago ya no está en el plan acordado.'}]
-        found = [self._need_state(x, facts) for x in m['needs']]
+        found = [{**self._need_state(x, facts), 'kind': x['kind']} for x in m['needs']]
         if not m['needs']:
             found.append({'ok': None, 'text': 'El plan no pide nada a cambio de este pago.'})
         if any(x['kind'] == 'sheets' for x in m['needs']):
@@ -546,7 +551,7 @@ class ProjectOffice(DocumentOffice):
             waits = any(c['status'] == 'open' for c in mine)
             sheets, late = drawn[d['version']], (day_now - date.fromisoformat(d['due'])).days
             deliveries.append({'id': d['id'], 'number': d['number'], 'author': names[d['author']], 'created_at': d['created_at'], 'message': d['message'], 'due': d['due'], 'days_late': late if waits else None, 'first': d['previous'] is None,
-                               'diff': json.loads(d['changes']) if d['changes'] else None, 'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''),
+                               'diff': json.loads(d['changes']) if d['changes'] else None, 'sheets': sheets['sheets'] if sheets and 'sheets' in sheets else None, 'sheets_error': (sheets or {}).get('error', ''), 'sheets_failed': (sheets or {}).get('failed') or {},
                                'sheet_changes': sheet_changes(drawn[d['previous']], sheets) if d['previous'] else None,
                                'areas': {'now': (sheets or {}).get('areas'), 'before': (drawn.get(d['previous']) or {}).get('areas')},
                                'changes': [{'id': c['id'], 'title': c['title'], 'reason': c['reason'], 'asked_by': c['asked_by'], 'cost': c['cost'], 'delay': c['delay'], 'first': bool(c['first']), 'drawn': not c['first'] and (c['version'] or 0) > 1, 'answer': c['answer'],
