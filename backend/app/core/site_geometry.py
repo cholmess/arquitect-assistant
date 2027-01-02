@@ -96,6 +96,32 @@ class Ground:
         return t[:, 0, 2] + s * a[:, 2] + r * b[:, 2]
 
 
+def level_lines(ground, shape, low, high):
+    """Level lines inside the lot, at a round interval."""
+    rise = high - low
+    step = next((s for s in (.25, .5, 1., 2., 5., 10.) if rise / s <= 14), 20.)
+    out, tri = [], ground.flat
+    for n in range(math.ceil(low / step), math.floor(high / step) + 1):
+        level, lines = n * step, []
+        over = tri[:, :, 2] >= level
+        for t, o in zip(tri, over):
+            if o.all() or not o.any():
+                continue
+            ends = []
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                if o[a] != o[b]:
+                    s = (level - t[a, 2]) / (t[b, 2] - t[a, 2])
+                    ends.append(tuple(np.round(t[a, :2] + s * (t[b, :2] - t[a, :2]), 3)))
+            if len(ends) == 2 and ends[0] != ends[1]:
+                lines.append(LineString(ends))
+        if lines:
+            joined = shapely.line_merge(shapely.union_all(lines)).intersection(shape)
+            for g in getattr(joined, 'geoms', [joined]):
+                if g.geom_type == 'LineString' and g.length > 1:
+                    out.append({'z': round(level, 2), 'line': [[round(x, 2), round(y, 2)] for x, y in g.coords], 'main': n % 5 == 0})
+    return out
+
+
 class Edge:
     """One side of the lot, or the street axis in front of it, with its ground level."""
     def __init__(self, a, b, inward, levels, lot):
@@ -415,6 +441,7 @@ def analyse(site, meshes, terrain, turn, contours, storeys, hosts):
             'height': spot(everything[top], meshes[owner[top]], over_ground_m=round(float(height[top]), 4)),
             'height_without_chimneys': spot(everything[top_plain], meshes[owner[top_plain]], over_ground_m=round(float(height[top_plain]), 4)),
             'fences': [{'name': (m.get('name') or '')[:80], 'type': m['type'], 'guid': m['guid']} for m in enclosure],
+            'contours': level_lines(ground, lot, float(ground.flat[:, :, 2].min()), float(ground.flat[:, :, 2].max())) if site['ground'] == 'vertices' else [],
             'ground': ground}
 
 

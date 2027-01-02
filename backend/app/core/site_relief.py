@@ -6,9 +6,9 @@ import urllib.request
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import Polygon
 
-from app.core.site_geometry import MAX_POINTS, Ground
+from app.core.site_geometry import MAX_POINTS, Ground, level_lines
 TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'  # public, some 30 m between real measurements in Chile
 ZOOM, GRID = 14, 10.
 ESTIMATED = 'Relieve estimado con datos públicos de elevación, con una medida cada 30 m aprox.: no reemplaza un levantamiento topográfico.'
@@ -37,32 +37,6 @@ def steepness(ground, at, reach=2.5):
     return np.hypot(ground.z(at + east) - ground.z(at - east), ground.z(at + north) - ground.z(at - north)) / (2 * reach)
 
 
-def contours(ground, shape, low, high):
-    """Level lines inside the lot, at a round interval."""
-    rise = high - low
-    step = next((s for s in (.25, .5, 1., 2., 5., 10.) if rise / s <= 14), 20.)
-    out, tri = [], ground.flat
-    for n in range(math.ceil(low / step), math.floor(high / step) + 1):
-        level, lines = n * step, []
-        over = tri[:, :, 2] >= level
-        for t, o in zip(tri, over):
-            if o.all() or not o.any():
-                continue
-            ends = []
-            for a, b in ((0, 1), (1, 2), (2, 0)):
-                if o[a] != o[b]:
-                    s = (level - t[a, 2]) / (t[b, 2] - t[a, 2])
-                    ends.append(tuple(np.round(t[a, :2] + s * (t[b, :2] - t[a, :2]), 3)))
-            if len(ends) == 2 and ends[0] != ends[1]:
-                lines.append(LineString(ends))
-        if lines:
-            joined = shapely.line_merge(shapely.union_all(lines)).intersection(shape)
-            for g in getattr(joined, 'geoms', [joined]):
-                if g.geom_type == 'LineString' and g.length > 1:
-                    out.append({'z': round(level, 2), 'line': [[round(x, 2), round(y, 2)] for x, y in g.coords], 'main': n % 5 == 0})
-    return out
-
-
 def describe(points, levels, relief):
     """What is drawn and told about the ground of a lot."""
     shape = Polygon(points)
@@ -72,7 +46,7 @@ def describe(points, levels, relief):
     slope = steepness(ground, at[shapely.contains_xy(shape.buffer(-2.5), at)]) if shape.buffer(-2.5).area > 20 else np.zeros(1)
     if not len(slope):
         slope = np.zeros(1)
-    return {'contours': contours(ground, shape, float(z.min()), float(z.max())), 'low_m': round(float(z.min()), 2), 'high_m': round(float(z.max()), 2),
+    return {'contours': level_lines(ground, shape, float(z.min()), float(z.max())), 'low_m': round(float(z.min()), 2), 'high_m': round(float(z.max()), 2),
             'slope_pct': round(100 * float(slope.mean()), 1), 'steep_pct': round(100 * float(np.percentile(slope, 95)), 1)}
 
 
