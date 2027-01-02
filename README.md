@@ -97,6 +97,15 @@ Las cantidades se miden en la geometría del IFC, de la misma forma en ambas ver
 
 Ninguno de los dos ve las propuestas internas, los costos declarados ni los pagos del mandante. Su revisión no reemplaza la memoria de cálculo, los planos firmados ni los informes de inspección.
 
+### Memoria de cada oficina
+
+`/oficina/memoria` guarda cómo diseña una oficina: sus plantas tipo, sus detalles (altura libre, antepechos, pasillos, terrazas, aleros) y lo que suele corregir. `/desde-terreno` parte con esos valores, así que el mismo terreno da un proyecto distinto a cada oficina.
+
+- Una planta tipo se guarda desde `/desde-plano` (DWG, DXF o croquis) o ajustando las medidas de la de partida. Una planta dibujada debe ser una vivienda de un piso, de contorno rectangular y con uno a tres dormitorios nombrados; en edificios, con ventanas a un solo lado y la entrada por un costado. Si no se puede repetir, se dice por qué.
+- Cuando un mismo cambio llega a los planos en dos encargos, o una misma observación aparece en dos propuestas, la aplicación pregunta. Nada se recuerda sin que alguien lo confirme. Las coincidencias se buscan con reglas, sin servicios externos ni clave de Anthropic.
+- Todos en la oficina la ven; la cambian y borran los socios y arquitectos. Cada consulta se limita a la oficina de la persona: mandantes, constructoras, calculistas, ITO y otras oficinas no la reciben. Se descarga completa en JSON. Borrar elimina el contenido de la memoria; el historial conserva quién lo hizo y el nombre de lo borrado.
+- Si el asistente con Claude está activo, recibe las medidas y los detalles del encargo, no el dibujo de las plantas.
+
 ### Piloto local empaquetado
 
 **Antes de instalar:** [checklist breve de TI para elegir el modo local](docs/PILOTO_TI_INICIO.md).

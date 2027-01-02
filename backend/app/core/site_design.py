@@ -31,7 +31,7 @@ PROGRAMME = {'kind': 'departamentos', 'units': None, 'unit_m2': None, 'bedrooms'
 
 def validate(raw):
     """Clean brief, or ValueError with a message for the person."""
-    if not isinstance(raw, dict) or set(raw) - {'lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind'}:
+    if not isinstance(raw, dict) or set(raw) - {'lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind', 'style'}:
         raise ValueError('Los datos del encargo no son válidos.')
     programme = raw.get('programme') or {}
     if not isinstance(programme, dict) or set(programme) - set(PROGRAMME):
@@ -74,7 +74,7 @@ def validate(raw):
     if p['floors_min'] > p['floors_max']:
         raise ValueError('El mínimo de pisos supera el máximo.')
     p['said'] = said
-    return {'site': site, 'programme': p, 'relief_kind': raw.get('relief_kind'), 'density_viv_ha': raw.get('density_viv_ha'), 'north_deg': raw.get('north_deg'), 'area_m2': raw.get('area_m2')}
+    return {'style': site_types.clean_style(raw.get('style')), 'site': site, 'programme': p, 'relief_kind': raw.get('relief_kind'), 'density_viv_ha': raw.get('density_viv_ha'), 'north_deg': raw.get('north_deg'), 'area_m2': raw.get('area_m2')}
 
 
 class Lot:
@@ -94,7 +94,7 @@ class Lot:
             self.ground = Ground(self.points.tolist(), levels, relief=self.site.get('relief'))
             if self.site.get('relief'):
                 self.low = [float(self.ground.z(shapely.get_coordinates(e.segmentize(1.))).min()) for e in self.edges]
-        self.t = site_types.dwelling(self.p['bedrooms'], self.p['unit_m2'], self.p['kind'])
+        self.t = site_types.dwelling(self.p['bedrooms'], self.p['unit_m2'], self.p['kind'], brief['style'])
         self.slope = math.tan(math.radians(self.site['angle_deg'])) if self.site['angle_deg'] else None
         self.masks, self.rings, self.drop = {}, {}, DROP
         self.no_cars, self.no_lanes = (Polygon(), Polygon()) if self.flat else self.steep()
@@ -170,7 +170,7 @@ class Lot:
             keep, top = np.ones(len(at), bool), site_types.height(self.t, floors)
             facade = bodies
             if self.p['kind'] == 'casas':  # windows look out of the long sides only
-                wide = self.corners(modules, floors, angle, (0., 1.6 - site_types.EAVE))
+                wide = self.corners(modules, floors, angle, (0., 1.6 - self.t['d']['eave_m']))
                 facade = shapely.polygons(at[:, None, :] + wide[None])
             for i, edge in enumerate(self.edges):
                 near = facade if self.site['edges'][i]['kind'] in ('vecino', 'area_verde') else bodies
@@ -549,7 +549,7 @@ def measure(lot, buildings):
             issues.append('sale del terreno')
         for i, edge in enumerate(lot.edges):
             row = site['edges'][i]
-            body = lot.outline(b, (0., 1.6 - site_types.EAVE)) if p['kind'] == 'casas' and row['kind'] in ('vecino', 'area_verde') else shape
+            body = lot.outline(b, (0., 1.6 - t['d']['eave_m'])) if p['kind'] == 'casas' and row['kind'] in ('vecino', 'area_verde') else shape
             need, got = float(lot.need(i, top, np.array(level))), float(body.distance(edge))
             if body is not shape and shape.distance(edge) - GABLE_END < got - need:
                 need, got = GABLE_END, float(shape.distance(edge))
@@ -577,7 +577,7 @@ def measure(lot, buildings):
         f'{units - p["units"]} sobre lo pedido' if p['units'] and units > p['units'] else '')
     useful = site_types.area(t)
     row('unit_m2', 'Superficie interior por vivienda', f"{comma(p['unit_m2'], 1)} m²" if p['unit_m2'] else None, f'{comma(useful, 1)} m²', useful >= p['unit_m2'] - .05 if p['unit_m2'] else None,
-        f"Planta tipo de {site_types.NAMES[t['bedrooms']]}, suma de sus recintos")
+        f"{typical(t)}, suma de sus recintos")
     floors = sorted({b['floors'] for b in buildings})
     low, high = p['said'] or (1, 8)
     row('floors', 'Pisos', None if not p['said'] else str(low) if low == high else f'{low} a {high}' if low > 1 else f'hasta {high}', ' y '.join(map(str, floors)) if len(floors) < 3 else f'{floors[0]} a {floors[-1]}',
@@ -591,7 +591,7 @@ def measure(lot, buildings):
         row('parking_accessible', 'Estacionamientos accesibles', count(need), count(special), special >= need, 'OGUC 2.4.2, o uno por vivienda accesible')
     if p['accessible_units']:
         ground = sum(b['modules'] * m['units'] for b in buildings)
-        row('accessible', 'Viviendas accesibles', count(p['accessible_units']), count(min(ground, p['accessible_units'])), ground >= p['accessible_units'], 'En primer piso')
+        row('accessible', 'Viviendas accesibles', count(p['accessible_units']), count(min(ground, p['accessible_units'])), False if ground < p['accessible_units'] else None if t['layout'] else True, 'En primer piso. Tu planta no trae una variante accesible: revisa sus medidas' if t['layout'] else 'En primer piso')
     row('occupancy', 'Ocupación de suelo', f"{comma(limits['occupancy_pct'], 1)} %" if 'occupancy_pct' in limits else None, f'{comma(100 * foot / lot.area, 1)} %', 100 * foot / lot.area <= limits['occupancy_pct'] + 1e-6 if 'occupancy_pct' in limits else None)
     row('far', 'Constructibilidad', comma(limits['far']) if 'far' in limits else None, comma(built / lot.area), built / lot.area <= limits['far'] + 1e-6 if 'far' in limits else None, 'Con toda la superficie común, sin descuentos')
     density = units / lot.area * 1e4
@@ -729,10 +729,20 @@ def propose(raw):
     return {'options': options, 'type': describe(lot), 'lot': {'area_m2': round(lot.area, 2), 'drawn_m2': round(lot.shape.area, 2), 'flat': lot.flat}, 'notes': notes(lot)}
 
 
+def typical(t):
+    return f"Planta «{t['own']['name']}»" if t['own'] and t['own']['name'] else f"Planta tipo de {site_types.NAMES[t['bedrooms']]}{', dibujada por ti' if t['layout'] else ', con tus medidas' if t['own'] else ''}"
+
+
 def describe(lot):
     t = lot.t
-    return {'bedrooms': t['bedrooms'], 'area_m2': round(site_types.area(t), 1), 'length_m': t['length'], 'depth_m': t['depth'],
-            'rooms': [{'name': n, 'size': [round(c - a, 2), round(d - b, 2)], 'box': [round(v, 3) for v in (a, b, c, d)]} for n, a, b, c, d in site_types.rooms(t)]}
+    # Its measures, when it is not a drawing of the office: what the page lets somebody change.
+    return {'bedrooms': t['bedrooms'], **site_types.drawing(t), **({} if t['layout'] else {'plan': {'living_m': round(t['living'], 3), 'beds_m': [round(b, 3) for b in t['beds']], 'depth_m': round(t['depth'], 3)}})}
+
+
+def custom(lot):
+    """Measures that are not the starting ones, in words."""
+    used = ('clear_m', 'slab_m', 'sill_m', *(() if lot.t['layout'] else ('window_m', 'corridor_m')), *(('eave_m', 'slope_pct') if lot.p['kind'] == 'casas' else ('terrace_m',) if (site_types.terraces(lot.t['layout']) if lot.t['layout'] else lot.p['terrace']) else ()))
+    return [f"{site_types.DETAILS[k][0].lower()}, {comma(v, 0 if k == 'slope_pct' else 2)} {site_types.DETAILS[k][4]}" for k, v in lot.t['d'].items() if k in used and abs(v - site_types.DETAILS[k][1]) > 1e-9]
 
 
 def notes(lot):
@@ -757,6 +767,9 @@ def notes(lot):
             out.append(f'Ninguna ubicación baja de {comma(DROP, 1)} m de desnivel bajo un edificio: conviene un proyecto escalonado, que esta propuesta no dibuja.')
     if not p['lift'] and p['floors_max'] > 4:
         out.append(f"Se pidieron hasta {p['floors_max']} pisos sin ascensor: confirma que el encargo y la norma lo permiten.")
+    own = custom(lot)
+    if lot.t['own'] or own:
+        out.append('Medidas propias en uso: ' + '; '.join([*([typical(lot.t)] if lot.t['own'] else []), *own]) + '.')
     front = [site_sheet.name(i, len(lot.edges)) for i, r in enumerate(site['edges']) if r['kind'].startswith('calle') and r['setback_m'] is None]
     if front:
         out.append(f"Sin antejardín declarado en {'los lados' if len(front) > 1 else 'el lado'} {', '.join(front)}.")
@@ -805,12 +818,12 @@ def draft(raw, buildings, chosen, project):
             areas.append({'kind': 'edificio', 'ring': other['ring'], 'label': f"{'Casas' if p['kind'] == 'casas' else 'Edificio'} {other['name']}, {one['floors']} {'pisos' if one['floors'] > 1 else 'piso'}",
                           'footprint_m2': round(site_types.gross(t, one['modules'], 1, p['lift']), 2), 'built_m2': round(site_types.gross(t, one['modules'], one['floors'], p['lift']), 2)})
     basis = [f"Edificio {me['name']} de la propuesta: {me['units']} viviendas en {b['floors']} {'pisos' if b['floors'] > 1 else 'piso'}.",
-             f"Planta tipo de {site_types.NAMES[t['bedrooms']]} generada por Trazavera, {comma(site_types.area(t), 1)} m² interiores. El arquitecto la ajusta.",
-             f'Altura entre pisos de {comma(site_types.FLOOR)} m y libre de {comma(site_types.CLEAR)} m.', f"Primer piso en la cota {comma(me['level_m'])}, {'promedio del suelo bajo el edificio' if 'own_level_m' not in b else 'indicada por el arquitecto'}.",
+             f"{typical(t)}, {comma(site_types.area(t), 1)} m² interiores, {'dibujada por la oficina' if t['layout'] else 'con la distribución de partida de Trazavera'}. El arquitecto la ajusta.",
+             f"Altura entre pisos de {comma(t['floor'])} m y libre de {comma(t['d']['clear_m'])} m.", f"Primer piso en la cota {comma(me['level_m'])}, {'promedio del suelo bajo el edificio' if 'own_level_m' not in b else 'indicada por el arquitecto'}.",
              *[t for k, t in site_relief.TOLD.items() if lot.brief['relief_kind'] == k]]
     return {'draft': {'project': project, 'north_deg': raw.get('north_deg'), 'levels': levels, 'base_z': me['level_m'], 'placed': [round(corner[0], 4), round(corner[1], 4), b['angle_deg']],
-                      'heights': {'clear': site_types.CLEAR, 'slab': round(site_types.FLOOR - site_types.CLEAR, 3)},
-                      'roof': {'kind': 'gable', 'slope': site_types.GABLE_SLOPE * 100, 'eave': site_types.EAVE, 'axis': 'long'} if p['kind'] == 'casas' else {'kind': 'flat'},
+                      'heights': {'clear': t['d']['clear_m'], 'slab': t['d']['slab_m']},
+                      'roof': {'kind': 'gable', 'slope': t['d']['slope_pct'], 'eave': t['d']['eave_m'], 'axis': 'long' if m['width'] * b['modules'] >= m['depth'] else 'short'} if p['kind'] == 'casas' else {'kind': 'flat'},
                       'source': {'kind': 'Propuesta sobre el terreno', 'file': '', 'sha256': ''}, 'basis': [{'views': ['plan'], 'text': text, 'confirmed': False} for text in basis]},
             'site': {'lot': site['lot'], 'edges': site['edges'], 'ground': site['ground'], 'region': site['region'], 'angle_deg': site['angle_deg'] if site['declared_angle'] else None,
                      'single_family': site['single_family'], 'limits': site['limits'], 'accesses': [], 'source': site['source'], 'areas': areas, **({'relief': site['relief']} if site.get('relief') else {})}}

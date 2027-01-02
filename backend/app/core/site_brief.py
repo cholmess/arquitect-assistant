@@ -6,7 +6,7 @@ not understand stays out and is asked.
 import io
 import re
 
-from app.core import permit_norms, site_lot, site_relief
+from app.core import permit_norms, site_lot, site_relief, site_types
 from app.core.site_lot import NUMBER, flat, number
 from app.core.site_sheet import REGIONS, comma
 
@@ -44,11 +44,15 @@ RULES = [
     ('front_m', rf'antejardin(?:es)?[^\d\n]{{0,30}}?({NUMBER})\s*(?:m\b|mts|metros)', lambda m: number(m[1])),
     ('street_m', rf'(?:calle|pasaje|avenida|ancho entre lineas oficiales)[^.;\n\d]{{0,40}}(?:de )({NUMBER})\s*(?:m|metros|mts)\s+(?:de ancho|entre lineas)', lambda m: number(m[1])),
     ('street_m', rf'(?:entre lineas oficiales|ancho de (?:la )?(?:calle|via))[^\d\n]{{0,20}}?({NUMBER})\s*(?:m\b|mts|metros)', lambda m: number(m[1])),
+    ('clear_m', rf'altura (?:libre|interior|de piso a cielo)[^\d\n.;]{{0,30}}?({NUMBER})\s*(?:m\b|mts|metros)', lambda m: number(m[1])),
+    ('sill_m', rf'antepechos?[^\d\n.;]{{0,30}}?({NUMBER})\s*(?:m\b|mts|metros)', lambda m: number(m[1])),
+    ('corridor_m', rf'pasillos?\b[^\d\n.;]{{0,20}}?({NUMBER})\s*(?:m\b|mts|metros)', lambda m: number(m[1])),
+    ('terrace_m', rf'terrazas? (?:de|con) ({NUMBER})\s*(?:m\b|mts|metros) de (?:fondo|profundidad|ancho)', lambda m: number(m[1])),
     ('angle_deg', rf'rasantes?[^\d\n]{{0,20}}?({NUMBER})\s*(?:°|º|grados)', lambda m: number(m[1])),
 ]
 LABELS = {'units': 'Viviendas', 'unit_m2': 'Superficie por vivienda', 'bedrooms': 'Dormitorios', 'floors': 'Pisos', 'parking_per_unit': 'Estacionamientos por vivienda', 'accessible_units': 'Viviendas accesibles', 'lift': 'Ascensor', 'terrace': 'Terrazas',
-          'far': 'Constructibilidad', 'occupancy_pct': 'Ocupación de suelo', 'height_m': 'Altura máxima', 'density_viv_ha': 'Densidad', 'front_m': 'Antejardín', 'street_m': 'Ancho entre líneas oficiales', 'angle_deg': 'Rasante', 'region': 'Región', 'kind': 'Programa', 'lot': 'Terreno'}
-BOUNDS = {'units': (1, 2000), 'unit_m2': (25, 200), 'bedrooms': (1, 3), 'parking_per_unit': (0, 5), 'accessible_units': (0, 500), 'far': (.05, 20), 'occupancy_pct': (1, 100), 'height_m': (2, 300), 'density_viv_ha': (1, 5000), 'front_m': (0, 50), 'street_m': (2, 200), 'angle_deg': (1, 89)}
+          'far': 'Constructibilidad', 'occupancy_pct': 'Ocupación de suelo', 'height_m': 'Altura máxima', 'density_viv_ha': 'Densidad', 'front_m': 'Antejardín', 'street_m': 'Ancho entre líneas oficiales', 'angle_deg': 'Rasante', 'region': 'Región', 'kind': 'Programa', 'lot': 'Terreno', **{k: v[0] for k, v in site_types.DETAILS.items()}}
+BOUNDS = {'units': (1, 2000), 'unit_m2': (25, 200), 'bedrooms': (1, 3), 'parking_per_unit': (0, 5), 'accessible_units': (0, 500), 'far': (.05, 20), 'occupancy_pct': (1, 100), 'height_m': (2, 300), 'density_viv_ha': (1, 5000), 'front_m': (0, 50), 'street_m': (2, 200), 'angle_deg': (1, 89), **{k: v[2:4] for k, v in site_types.DETAILS.items()}}
 
 
 def shown(key, value):
@@ -59,7 +63,7 @@ def shown(key, value):
         return 'Sí' if value else 'No'
     if isinstance(value, str):
         return value
-    unit = {'unit_m2': ' m²', 'occupancy_pct': ' %', 'height_m': ' m', 'density_viv_ha': ' viv/ha', 'front_m': ' m', 'street_m': ' m', 'angle_deg': '°'}.get(key, '')
+    unit = {'unit_m2': ' m²', 'occupancy_pct': ' %', 'height_m': ' m', 'density_viv_ha': ' viv/ha', 'front_m': ' m', 'street_m': ' m', 'angle_deg': '°', **{k: f' {v[4]}' for k, v in site_types.DETAILS.items()}}.get(key, '')
     return (f'{value:g}'.replace('.', ',')) + unit
 
 
@@ -131,6 +135,9 @@ def merge(brief, found):
             brief['limits'][key] = value
         elif key in ('region', 'density_viv_ha', 'angle_deg'):
             brief[key] = value
+        elif key in site_types.DETAILS:
+            style = brief.get('style') or {}
+            brief['style'] = {**style, 'details': {**(style.get('details') or {}), key: value}}
         elif key in ('front_m', 'street_m'):
             for e in brief['edges']:
                 if e['kind'] == 'calle':
@@ -189,7 +196,7 @@ def missing(brief):
 
 def clean(brief):
     """Only the keys the calculation takes."""
-    keys = ('lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind')
+    keys = ('lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind', 'style')
     return {k: brief[k] for k in keys if brief.get(k) is not None}
 
 

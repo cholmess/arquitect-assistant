@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from app.core import site_assistant, site_brief, site_design, site_kml, site_relief
+from app.core import site_assistant, site_brief, site_design, site_kml, site_relief, site_types
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 from app.api.plan_source import answer
 
@@ -35,7 +35,7 @@ async def reply(request, work):
 
 @router.get('/assistant')
 async def assistant():
-    return {'ai': site_assistant.enabled()}
+    return {'ai': site_assistant.enabled(), 'style': site_types.catalog()}
 
 
 @router.post('/read')
@@ -90,7 +90,7 @@ async def model(request: Request):
 async def relief(request: Request):
     """Contour lines and slope of the lot of a brief."""
     def work(raw):
-        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k != 'programme'})
+        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k not in ('programme', 'style')})
         site = brief['site']
         if site['ground'] != 'vertices':
             raise ValueError('El terreno no tiene niveles.')
@@ -102,7 +102,7 @@ async def relief(request: Request):
 async def elevation(request: Request):
     """Levels for a lot: an even slope told by the person or, when they ask for it, public data. Only then its place leaves the engine."""
     def work(raw):
-        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k not in ('programme', 'relief', 'relief_kind')})
+        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k not in ('programme', 'style', 'relief', 'relief_kind')})
         if raw.get('slope_pct') is not None:
             return {'lot': site_relief.plane(brief['site']['lot'], raw['slope_pct'], raw.get('toward'), brief['north_deg']), 'relief': [], 'relief_kind': 'declarado'}
         found = site_relief.estimate(brief['site']['lot'], raw.get('latitude'), raw.get('longitude'), raw.get('zone'), brief['north_deg'], away=raw.get('away') or (0, 0))

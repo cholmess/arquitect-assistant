@@ -20,7 +20,7 @@ from app.core.drawing_set import slug
 from app.core.local_browser_origin import loopback_request_allowed
 from app.core.office_words import history_csv
 from app.core.shared_documents import MAX_DOCUMENTS
-from app.core.shared_review import ReviewOffice
+from app.core.shared_memory import MemoryOffice
 from app.core.shared_office import MAX_MODEL, OfficeError, key_hash
 
 FOLDER = 'ARCHITECT_SHARED_OFFICE_DIR'
@@ -31,7 +31,7 @@ MAX_BODY = 64 * 1024
 
 @lru_cache(maxsize=1)
 def office():
-    return ReviewOffice(os.environ[FOLDER])
+    return MemoryOffice(os.environ[FOLDER])
 
 
 def forwarded(request):
@@ -165,6 +165,42 @@ async def change_member(request: Request, member: str):
     me, value = await person(request), await body(request)
     await run(office().change_member, me, member, value.get('role'), value.get('active'))
     return answer({})
+
+
+@router.get('/memory')
+async def memory(request: Request):
+    return answer(await run(office().memory, await person(request)))
+
+
+@router.post('/memory')
+async def remember(request: Request):
+    me, value = await person(request), await body(request, 4 * MAX_BODY)
+    return answer({'id': await run(office().remember, me, value)})
+
+
+@router.delete('/memory/{item}')
+async def forget(request: Request, item: str):
+    await run(office().forget, await person(request), item)
+    return answer({})
+
+
+@router.post('/memory/seen')
+async def saw(request: Request):
+    me, value = await person(request), await body(request, 4 * MAX_BODY)
+    return answer({'suggestions': await run(office().saw, me, value.get('work'), value.get('style'))})
+
+
+@router.post('/memory/decline')
+async def decline(request: Request):
+    me, value = await person(request), await body(request)
+    await run(office().decline, me, value.get('key'), value.get('value'))
+    return answer({})
+
+
+@router.get('/memory.json')
+async def memory_file(request: Request):
+    found = await run(office().memory_file, await person(request))
+    return download('memoria-de-la-oficina.json', json.dumps(found, ensure_ascii=False, indent=2).encode(), 'application/octet-stream')  # a file to keep, not an answer to read
 
 
 @router.post('/projects')

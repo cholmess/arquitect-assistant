@@ -7,6 +7,7 @@ import {OfficeContext,useAction,useOffice} from './OfficeContext';
 import {LocalNotes,MoveAll,MoveForm,copyAt,useLocalProjects} from './LocalProjects';
 import OfficeProject from './OfficeProject';
 import OfficePeople from './OfficePeople';
+import OfficeMemory from './OfficeMemory';
 import ClientHome from './ClientHome';
 import ClientOffice from './ClientOffice';
 import BuilderOffice from './BuilderOffice';
@@ -59,6 +60,7 @@ export default function SharedOffice(){
       <Route path="proyecto/:id/constructora" element={<BuilderOffice/>}/>
       <Route path="proyecto/:id/calculista" element={<EngineerOffice/>}/>
       <Route path="personas" element={<OfficePeople/>}/>
+      <Route path="memoria" element={<OfficeMemory/>}/>
       <Route path="historial" element={<HistoryPage/>}/>
       <Route path="*" element={<Home/>}/>
     </Routes>}
@@ -106,7 +108,7 @@ function Home(){
   return <div className="office">
     <header className="office-head">
       <div className="tool-head"><Typography component="h1" variant="h4">{state.office}</Typography><Typography color="text.secondary">{me.name}, {roleName(me.role).toLowerCase()}</Typography></div>
-      <nav aria-label="Oficina"><Link to="/oficina/personas">Personas</Link><Link to="/oficina/historial">Historial</Link><button type="button" onClick={()=>{if(window.confirm('¿Salir de la oficina en este navegador? Para volver a entrar necesitarás un enlace nuevo.'))leave();}}>Salir</button></nav>
+      <nav aria-label="Oficina"><Link to="/oficina/memoria">Memoria{state.memory?.suggestions?` (${state.memory.suggestions})`:''}</Link><Link to="/oficina/personas">Personas</Link><Link to="/oficina/historial">Historial</Link><button type="button" onClick={()=>{if(window.confirm('¿Salir de la oficina en este navegador? Para volver a entrar necesitarás un enlace nuevo.'))leave();}}>Salir</button></nav>
     </header>
 
     {can('report')&&<Report/>}
