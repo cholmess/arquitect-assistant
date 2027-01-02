@@ -244,3 +244,20 @@ def test_without_asking_nothing_is_proposed():
 def test_wrong_options_are_refused(raw):
     with pytest.raises(ValueError, match='no válidas'):
         compile_specialties('casa.ifc', HOUSE, {'propose': raw})
+
+
+def test_kitchen_outlets_of_an_open_room_stay_by_the_sink():
+    """Found with a real lot: the sofa of a living room with kitchen was taken for a counter."""
+    def open_plan(model):
+        next(s for s in model.by_type('IfcSpace') if s.Name == '101').LongName = 'Estar, comedor y cocina'
+        next(s for s in model.by_type('IfcSpace') if s.Name == '102').LongName = 'Estudio'
+        sink = next(i for i in model.by_type('IfcSanitaryTerminal') if i.Name == 'Lavamanos')
+        sink.Name = 'Lavaplatos'
+        points = sink.Representation.Representations[0].Items[0].SweptArea.OuterCurve.Points
+        # To the free north wall of the living room, across the room from the sofa.
+        corners = [(4.6, 6.5), (5.2, 6.5), (5.2, 7.), (4.6, 7.)]
+        for p, c in zip(points, [*corners, corners[0]]):
+            p.Coordinates = c
+    items, _ = proposal(variant(open_plan))
+    outlets = [i['at'] for i in items if i.get('text') == 'Enchufe doble 10/16 A' and i['level'] == 0 and i['at'][0] < 6.3]
+    assert len(outlets) == 3 and all(math.dist(p, (4.9, 6.75)) < 2.2 for p in outlets), outlets

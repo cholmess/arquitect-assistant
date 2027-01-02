@@ -840,6 +840,15 @@ class Proposal:
                 t -= usable
         return out
 
+    def beside(self, strips, shape, count, apart=.5):
+        """The free places closest to a footprint, kept apart: [(point, normal)]."""
+        tries = [(s.at(float(t)), s.n) for s in strips if s.size >= .2 for t in np.arange(.1, s.size - .1 + .001, .05)]
+        out = []
+        for p, n in sorted(tries, key=lambda r: round(shape.distance(Point(r[0])), 3)):
+            if len(out) < count and all(math.dist(p, q) >= apart for q, _ in out):
+                out.append((p, n))
+        return out
+
     def panel_spot(self):
         """Main board: near the entrance, never in bedrooms, bathrooms, laundries or closets (RIC 10, 5.1.3.2)."""
         order = {'circulacion': 0, 'estar': 0, 'estudio': 1, 'cocina': 2, 'garage': 2}
@@ -886,16 +895,22 @@ class Proposal:
             if k & set(HABITABLE):
                 wanted.append(('enchufe', math.ceil(perimeter / 8 - 1e-6), room.low, .3, None))
             if 'cocina' in k:
-                counters = unary_union([s for s, c, h in room.floor.taken if .6 <= h <= 1.1 or c == 'LP']).buffer(.12)
-                over = [p for s in room.high for p in s.part(lambda q: counters.contains(Point(add(q, s.n, .06))))]
-                wanted.append(('cocina', 3, over if sum(s.size for s in self.free(over, zones)) >= 1.2 else room.high, 1.1, None))
+                tops = [s for s, c, h in room.floor.taken if .6 <= h <= 1.1 or c == 'LP']
+                # A sofa or a table of an open room is no counter: only what stands with the sink or the cooker.
+                wet = unary_union([s for s, c, _ in room.floor.taken if c in ('LP', 'CO') and s.intersects(room.shape)]).buffer(.15)
+                counters = unary_union([s for s in tops if s.intersects(wet)] or tops)
+                near = counters.buffer(.12)
+                over = [p for s in room.high for p in s.part(lambda q: near.contains(Point(add(q, s.n, .06))))]
+                roomy = sum(s.size for s in self.free(over, zones)) >= 1.2
+                # With a window over the counter: the free wall closest to it, not anywhere in the room.
+                wanted.append(('cocina', 3, over if roomy else room.high, 1.1, None if roomy or counters.is_empty else counters))
             if 'lavadero' in k:
                 wanted.append(('cocina', 1, room.high, 1.1, next((f['at'] for f in self.fixtures if f['room'] is room and f['code'] == 'LV'), None)))
             if k & {'bano', 'medio_bano'}:
                 wanted.append(('enchufe', 1, room.high, 1.1, next((f['at'] for f in self.fixtures if f['room'] is room and f['code'] == 'LM'), None)))
             for use, count, strips, height, goal in wanted:
                 strips = self.free(strips, zones)
-                spots = [s for s in [self.nearest(strips, goal, .1)] if s] if goal else self.spread(strips, count)
+                spots = self.beside(strips, goal, count) if hasattr(goal, 'geom_type') else [s for s in [self.nearest(strips, goal, .1)] if s] if goal else self.spread(strips, count)
                 if len(spots) < count:
                     self.ask('electricidad', f"{name}: {'faltan' if count > 1 else 'falta'} {count - len(spots)} de {count} enchufes por falta de muro libre." if count > 1 else f'{name}: sin muro libre para el enchufe a la distancia exigida.')
                 points += [{'use': use, 'room': room, 'at': p, 'n': n, 'z': base + height} for p, n in spots]
