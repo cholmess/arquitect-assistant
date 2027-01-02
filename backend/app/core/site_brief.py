@@ -146,6 +146,7 @@ def with_lot(brief, lot, pick=0):
     for e in rows:
         if e['kind'] == 'calle':
             e.update(width_m=e.get('width_m') or brief.get('street_m'), setback_m=e.get('setback_m') if e.get('setback_m') is not None else brief.get('front_m'))
+    brief = {k: v for k, v in brief.items() if k not in ('relief', 'relief_kind')}  # another lot, another ground
     return {**brief, 'lot': points, 'edges': rows, 'ground': 'vertices' if all(len(p) > 2 for p in points) else 0, 'area_m2': lot.get('area_m2')}
 
 
@@ -165,7 +166,7 @@ def missing(brief):
 
 def clean(brief):
     """Only the keys the calculation takes."""
-    keys = ('lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2')
+    keys = ('lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind')
     return {k: brief[k] for k in keys if brief.get(k) is not None}
 
 

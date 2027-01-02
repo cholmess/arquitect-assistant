@@ -246,7 +246,7 @@ class Desk:
         if not 0 <= n < len(option['buildings']):
             raise ValueError('Ese edificio no existe.')
         keys = ('x', 'y', 'angle_deg', 'modules', 'floors')
-        buildings = [{k: b[k] for k in keys} for b in option['buildings']]
+        buildings = [{k: b[k] for k in (*keys, 'own_level_m') if k in b} for b in option['buildings']]
         b = buildings[n]
         b.update(x=b['x'] + este_m, y=b['y'] + norte_m, angle_deg=b['angle_deg'] + giro_grados, floors=pisos or b['floors'])
         told = site_design.evaluate(site_brief.clean(self.brief), buildings)
@@ -271,7 +271,7 @@ class Desk:
     def now(self):
         b = self.brief
         lines = [f"Lado {name(i, len(b['edges']))} (número {i + 1}): {KINDS[e['kind']]}" + (f", {comma(e['width_m'], 1)} m entre líneas oficiales" if e.get('width_m') else '') + (f", retiro de {comma(e['setback_m'], 1)} m" if e.get('setback_m') else '') for i, e in enumerate(b.get('edges') or [])]
-        rest = {k: v for k, v in b.items() if k not in ('lot', 'edges') and v not in (None, {}, [])}
+        rest = {k: v for k, v in b.items() if k not in ('lot', 'edges', 'relief') and v not in (None, {}, [])}
         text = 'Estado del encargo: ' + json.dumps({**rest, 'vertices': b.get('lot')}, ensure_ascii=False) + '\n' + '\n'.join(lines)
         if self.options and all('rows' in o for o in self.options):
             text += '\nPropuestas a la vista:\n' + summary(self.options)

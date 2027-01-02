@@ -39,7 +39,7 @@ def validate(raw):
     """Clean site options; ValueError with a message for the person."""
     if raw is None:
         return None
-    keys = {'lot', 'edges', 'ground', 'angle_deg', 'region', 'single_family', 'limits', 'accesses', 'source', 'areas'}
+    keys = {'lot', 'edges', 'ground', 'angle_deg', 'region', 'single_family', 'limits', 'accesses', 'source', 'areas', 'relief'}
     if not isinstance(raw, dict) or set(raw) - keys:
         raise ValueError('Datos del terreno no válidos.')
     number = lambda v, low, high: type(v) in (int, float) and math.isfinite(v) and low <= v <= high
@@ -95,9 +95,15 @@ def validate(raw):
         if not isinstance(a, dict) or a.get('kind') not in AREAS or set(a) - {'kind', 'ring', 'label', *built} or not ring(a.get('ring')) or not isinstance(a.get('label', ''), str) or len(a.get('label', '')) > 60 or (
                 a['kind'] == 'edificio' and not all(number(a.get(k), 0, 1e6) for k in built)):
             raise ValueError('Datos del conjunto no válidos.')
+    relief = raw.get('relief') or []
+    if relief:
+        if ground != 'vertices':
+            raise ValueError('El relieve necesita el nivel de cada vértice del terreno.')
+        from app.core.site_relief import check
+        relief = check(relief)
     return {'lot': [[float(v) for v in p[:size]] for p in lot], 'edges': clean, 'ground': ground, 'region': region, 'declared_angle': angle is not None,
             'angle_deg': angle if angle is not None else REGIONS.get(region), 'single_family': raw.get('single_family', False),
-            'limits': {k: v for k, v in limits.items() if v is not None}, 'accesses': accesses, 'source': ' '.join(raw.get('source', '').split()), **({'areas': areas} if areas else {})}
+            'limits': {k: v for k, v in limits.items() if v is not None}, 'accesses': accesses, 'source': ' '.join(raw.get('source', '').split()), **({'areas': areas} if areas else {}), **({'relief': relief} if relief else {})}
 
 
 def name(i, count):

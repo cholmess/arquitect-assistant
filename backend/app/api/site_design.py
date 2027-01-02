@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from app.core import site_assistant, site_brief, site_design
+from app.core import site_assistant, site_brief, site_design, site_relief
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 from app.api.plan_source import answer
 
@@ -79,3 +79,25 @@ async def evaluate(request: Request):
 async def model(request: Request):
     """IFC of one building of the proposal, and the site options of its drawings."""
     return await reply(request, lambda raw: site_design.model(site_brief.clean(raw.get('brief') or {}), raw.get('buildings'), raw.get('chosen', 0), raw.get('project') or 'Proyecto sobre el terreno'))
+
+
+@router.post('/relief')
+async def relief(request: Request):
+    """Contour lines and slope of the lot of a brief."""
+    def work(raw):
+        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k != 'programme'})
+        site = brief['site']
+        if site['ground'] != 'vertices':
+            raise ValueError('El terreno no tiene niveles.')
+        return site_relief.describe([p[:2] for p in site['lot']], [p[2] for p in site['lot']], site.get('relief'))
+    return await reply(request, work)
+
+
+@router.post('/elevation')
+async def elevation(request: Request):
+    """Rough levels for a lot from public data. Only when the person asks: its place leaves the engine."""
+    def work(raw):
+        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k not in ('programme', 'relief', 'relief_kind')})
+        found = site_relief.estimate(brief['site']['lot'], raw.get('latitude'), raw.get('longitude'), raw.get('zone'), brief['north_deg'])
+        return {**found, 'note': site_relief.ESTIMATED}
+    return await reply(request, work)

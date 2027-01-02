@@ -17,6 +17,22 @@ OVERHANG = ('IfcRoof', 'IfcBeam', 'IfcCovering', 'IfcShadingDevice')
 GLAZED = ('IfcWindow', 'IfcDoor', 'IfcCurtainWall', 'IfcPlate')
 FENCE, FENCE_HEIGHT = .3, 2.5
 STEP = .25
+MAX_POINTS = 300  # of a survey, that travel with the lot
+
+
+def thin(points, limit=MAX_POINTS):
+    """Few points that keep the shape: one per cell, the nearest to its centre."""
+    points = np.asarray(points, float)
+    span = np.ptp(points[:, :2], axis=0)
+    size = max(.25, math.sqrt(max(span[0] * span[1], 1.) / limit) * .7)
+    while True:
+        cell = np.floor((points[:, :2] - points[:, :2].min(axis=0)) / size)
+        off = np.linalg.norm(points[:, :2] - points[:, :2].min(axis=0) - (cell + .5) * size, axis=1)
+        order = np.lexsort((off, cell[:, 1], cell[:, 0]))
+        first = np.unique(cell[order], axis=0, return_index=True)[1]
+        if len(first) <= limit:
+            return points[order[first]]
+        size *= 1.15
 
 
 def merged(shapes):
@@ -33,8 +49,8 @@ def kind_of(mesh, *names):
 
 
 class Ground:
-    """Natural ground: one level, levels at the corners of the lot, or the terrain of the model."""
-    def __init__(self, lot, levels=None, terrain=None):
+    """Natural ground: one level, levels at the corners of the lot and at points of a survey, or the terrain of the model."""
+    def __init__(self, lot, levels=None, terrain=None, relief=None):
         self.level = levels if isinstance(levels, (int, float)) else None
         self.lot, self.levels = np.asarray(lot, float), None if self.level is not None else levels
         self.flat = None
@@ -43,8 +59,11 @@ class Ground:
                 self.flat = terrain
             else:
                 corner = {tuple(p): z for p, z in zip(self.lot.tolist(), levels)}
-                faces = shapely.delaunay_triangles(MultiPoint(self.lot)).geoms
-                self.flat = np.array([[(*p, corner[min(corner, key=lambda q: math.dist(p, q))]) for p in list(f.exterior.coords)[:3]] for f in faces])
+                for x, y, z in relief or ():
+                    if all(math.dist((x, y), p) > .5 for p in self.lot):
+                        corner[(x, y)] = z
+                faces = shapely.delaunay_triangles(MultiPoint(list(corner))).geoms
+                self.flat = np.array([[(*p, corner[p] if p in corner else corner[min(corner, key=lambda q: math.dist(p, q))]) for p in list(f.exterior.coords)[:3]] for f in faces])
             tri = self.flat[:, :, :2]
             a, b = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
             self.flat = self.flat[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > 1e-9]
@@ -220,18 +239,20 @@ def analyse(site, meshes, terrain, turn, contours, storeys, hosts):
             raise ValueError('El modelo no trae un terreno que se pueda leer. Escribe el nivel de suelo natural.')
         ground = Ground(points, terrain=np.concatenate([terrain[:, :, :2] @ turn[:2], terrain[:, :, 2:]], axis=2))
     elif site['ground'] == 'vertices':
-        ground = Ground(points, [p[2] for p in site['lot']])
+        relief = site.get('relief')
+        ground = Ground(points, [p[2] for p in site['lot']], relief=relief and [(*(np.array(p[:2]) @ turn[:2]).tolist(), p[2]) for p in relief])
     else:
         ground = Ground(points, float(site['ground']))
 
+    bare = site['ground'] != 'model' and not site.get('relief')  # the ground runs straight between corners
     inward, sides, reentrant = [], [], []
     for i in range(count):
         a, b = points[i], points[(i + 1) % count]
         t = (b - a) / np.linalg.norm(b - a)
         inward.append(np.array([-t[1], t[0]]) * way)
         size = float(np.linalg.norm(b - a))
-        stops = np.linspace(0, size, 2 if site['ground'] != 'model' else max(2, min(200, int(size / .5) + 1)))
-        if site['ground'] == 'vertices':
+        stops = np.linspace(0, size, 2 if bare else max(2, min(200, int(size / .5) + 1)))
+        if site['ground'] == 'vertices' and bare:
             levels = np.array([site['lot'][i][2], site['lot'][(i + 1) % count][2]], float)
         else:
             levels = ground.z(a + stops[:, None] * t)
