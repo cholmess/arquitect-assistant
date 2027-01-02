@@ -20,6 +20,8 @@ app.router.routes=[r for r in app.router.routes if getattr(r,'path',None)!='/']
 @app.get('/oficina/{rest:path}')
 def page_shell(rest=''):return FileResponse(BUILD/'index.html')
 
+# The office reads what the others did every 8 seconds, longer than the default wait.
+expect.set_options(timeout=20000)
 V1,V2='arquitect-assistant:project-workspace:v1','arquitect-assistant:project-workspace:v2'
 # A portfolio with dependencies and a milestone, as the browser saved it.
 KEPT=json.loads((ROOT/'backend/tests/fixtures/workspace_extensions_v2.json').read_bytes())['portableJson']
