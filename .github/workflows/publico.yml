@@ -42,6 +42,14 @@ jobs:
           python deploy/publico/preparar.py "$SMOKE_SITE" > /tmp/clave.txt
           echo 'CADDY_TLS=tls internal' >> .env
           echo 'MEMORIA_API=4g' >> .env
+          # Algunos runners de GitHub ya ocupan 127.0.0.2:443 (actions/runner-images#15496),
+          # y eso impide publicar en todas las direcciones. Aquí basta con 127.0.0.1.
+          cat > compose.ensayo.yml <<'YML'
+          services:
+            web:
+              ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443/udp"]
+          YML
+          sed -i 's/^COMPOSE_FILE=.*/&:compose.ensayo.yml/' .env
           docker compose config -q
       - name: Build both images
         run: docker compose build
