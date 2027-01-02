@@ -211,7 +211,7 @@ def talk(*texts):
 
 def test_guided_conversation_waits_for_the_architect(monkeypatch):
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
-    assert client.get('/api/v1/site-design/assistant').json() == {'ai': False}
+    assert client.get('/api/v1/site-design/assistant').json()['ai'] is False
     first = 'Quiero 16 departamentos de 2 dormitorios, máximo 4 pisos, un estacionamiento por departamento'
     lot = 'Terreno de 45 x 45 m en Valparaíso'
     assert 'terreno' in talk(first)['reply']

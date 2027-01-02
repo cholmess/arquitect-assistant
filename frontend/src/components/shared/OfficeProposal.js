@@ -5,6 +5,7 @@ import ChangeOnPlan from './ChangeOnPlan';
 import {asked,cost,delay,element,join,moment,plural,side,summary,what} from './officeWords';
 import {useAction,useOffice} from './SharedOffice';
 import {Observations,ObserveForm} from './OfficeObservations';
+import {Lessons} from './OfficeMemory';
 
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
 
@@ -59,6 +60,7 @@ export function Proposal({proposal:p,project,observations,drawn=false}){
     {busy&&<LinearProgress/>}{error&&<Alert severity="error" action={mode&&!check?<Button onClick={review}>Revisar de nuevo</Button>:undefined}>{error}</Alert>}
     {mode==='observe'&&<ObserveForm project={project} proposal={p} onDone={close}/>}
     {mode==='review'&&check&&<form className="office-review" onSubmit={approve}>
+      <Lessons/>
       {check.state==='blocked'&&<Alert severity="warning">No se puede unir a la versión {check.version}. {check.reason}</Alert>}
       {check.state==='joined'&&<p>No choca con lo que ya se aprobó. La versión {check.version+1} tendrá ambos cambios.</p>}
       {check.state==='direct'&&<p>Parte de la versión vigente. Al aprobarla será la versión {check.version+1}.</p>}

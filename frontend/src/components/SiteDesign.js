@@ -6,6 +6,9 @@ import {KINDS,REGIONS,side,written} from './studio/siteOptions';
 import LotPlan from './sitedesign/LotPlan';
 import Ground from './sitedesign/Ground';
 import {EMPTY,EXAMPLE,VINA,FIELDS,applied,forChat,level,levelled,number,placed,ready,remember,restore,valueOf,withValue} from './sitedesign/siteDesignState';
+import {bare,newWork,planIn,seeded} from './sitedesign/officeStyle';
+import TypicalPlan from './sitedesign/TypicalPlan';
+import {ask,isClient,savedKey} from './shared/officeClient';
 import DrawingSet from './DrawingSet';
 import brand from '../brand.json';
 import './sitedesign/SiteDesign.css';
@@ -37,10 +40,18 @@ function Requirements({option}){
 
 export default function SiteDesign(){
   const [state,setState]=useState(restore),[text,setText]=useState(''),[busy,setBusy]=useState(''),[error,setError]=useState(''),[ai,setAi]=useState(false);
+  const [key]=useState(()=>isClient()?'':savedKey()),[catalog,setCatalog]=useState(null),[memory,setMemory]=useState(null),[asked,setAsked]=useState([]);
   const [document,setDocument]=useState(null),[lots,setLots]=useState(null),[picked,setPicked]=useState([]),[building,setBuilding]=useState(null),[which,setWhich]=useState(0),[made,setMade]=useState(null),[soil,setSoil]=useState(null);
   const mounted=useRef(true),working=useRef(false),list=useRef(null),latest=useRef(state);
   latest.current=state;
-  useEffect(()=>{mounted.current=true;request(API+'assistant').then(r=>r.ok?r.json():{}).then(r=>{if(mounted.current)setAi(!!r.ai);}).catch(()=>{});return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{mounted.current=true;request(API+'assistant').then(r=>r.ok?r.json():{}).then(r=>{if(mounted.current){setAi(!!r.ai);setCatalog(r.style||null);}}).catch(()=>{});return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{
+    let live=true;
+    const use=found=>{if(live){setMemory(found);setState(s=>seeded(s,found));}};
+    // Without an office, or when its server does not answer, the page works with its starting plans.
+    if(key)ask(key,'/memory').then(use,e=>{if([401,403,404].includes(e.status))use(null);});else use(null);
+    return()=>{live=false;};
+  },[key]);
   useEffect(()=>{remember(state);},[state]);
   useEffect(()=>{const box=list.current;if(box)box.scrollTop=box.scrollHeight;},[state.messages.length,busy]);
   const {brief,options,chosen,shapes}=state,shown=Math.min(state.shown,Math.max(0,options.length-1)),option=options[shown]||null;
@@ -71,7 +82,7 @@ export default function SiteDesign(){
   const send=(words,file=document,start=null)=>run('Leyendo y calculando.',async()=>{
     const said=words.trim()||(file?`Lee este documento: ${file.name}.`:'');
     if(!said)return;
-    const before=latest.current,brief=start||before.brief,next={...before,brief,messages:[...before.messages,{role:'user',text:said}]};
+    const before=latest.current,brief=start?{...start,...(before.brief.style?{style:before.brief.style}:{})}:before.brief,next={...before,brief,messages:[...before.messages,{role:'user',text:said}]};
     setState(next);setText('');setPicked([]);
     try{
       const answer=await post('chat',{messages:next.messages.slice(-40).map(({role,text:t})=>({role,text:t})),brief,options:forChat(before.options),chosen:before.chosen,...(file?{document:{name:file.name,text:file.text}}:{})},'El asistente no pudo responder.');
@@ -115,6 +126,22 @@ export default function SiteDesign(){
       if(mounted.current)setState(s=>({...s,options:s.options.map((o,n)=>n===shown?{...o,...got,edited:true}:o)}));
     });
   };
+  const keepInOffice=rows=>run('Guardando en la memoria de la oficina.',async()=>{
+    for(const json of rows)await ask(key,'/memory',{method:'POST',json});
+    const found=await ask(key,'/memory');
+    if(!mounted.current)return;
+    setMemory(found);setAsked(l=>l.filter(s=>found.suggestions.some(x=>x.key===s.key&&JSON.stringify(x.value)===JSON.stringify(s.value))));
+    const named=rows.find(r=>r.kind==='planta');  // the same plan, now with its name: the proposals stay
+    if(named)setState(s=>({...s,brief:{...s.brief,style:{...s.brief.style,plans:s.brief.style.plans.map(p=>p===planIn(s.brief)?bare(named.plan):p)}}}));
+  });
+  const dontKeep=s=>run('Un momento.',async()=>{await ask(key,'/memory/decline',{method:'POST',json:{key:s.key,value:s.value}});if(mounted.current)setAsked(l=>l.filter(x=>x!==s));});
+  // What was corrected to reach these drawings. Nothing is remembered: if it repeats, the office is asked.
+  function tell(from){
+    if(!memory?.can||!from.brief.style)return;
+    const work=from.work||newWork(),plan=planIn(from.brief);
+    if(!from.work)setState(s=>({...s,work}));
+    ask(key,'/memory/seen',{method:'POST',json:{work,style:{details:from.brief.style.details||{},plans:plan?[plan]:[]}}}).then(r=>{if(mounted.current)setAsked(r.suggestions);},()=>{});
+  }
   async function build(from=latest.current){
     const own=from.options[from.chosen],index=Math.min(which,own.buildings.length-1);
     setBusy('Armando el modelo.');
@@ -124,6 +151,7 @@ export default function SiteDesign(){
     setMade({key:(made?.key||0)+1,file:new File([got.ifc],`edificio-${name}.ifc`),from:`la propuesta «${own.name}», ${from.brief.programme.kind==='casas'?'fila':'edificio'} ${name}`,back:'Volver a la propuesta',site:got.site,many:!one,
       units:one||!from.info?.type?.area_m2?'':Array(own.buildings[index].units).fill(written(from.info.type.area_m2)).join('; '),
       warnings:[...got.warnings,...(one?[]:['Las instalaciones se proponen sólo para modelos de una vivienda: aquí no van incluidas.'])]});
+    tell(from);
     window.scrollTo?.(0,0);
   }
   const pick=i=>{setBuilding(null);setPicked(l=>l.includes(i)?l.filter(n=>n!==i):[...l,i]);};
@@ -151,9 +179,9 @@ export default function SiteDesign(){
             <div className="talk-actions">
               <Button type="submit" variant="contained" disabled={!!busy||(!text.trim()&&!document)}>Enviar</Button>
               <Button component="label" variant="outlined" disabled={!!busy}>Cargar plano o bases<input type="file" hidden aria-label="Plano del terreno o bases" accept=".dwg,.dxf,.kml,.kmz,.pdf,.txt,.csv" onChange={e=>{const f=e.target.files[0];e.target.value='';if(f)attach(f);}}/></Button>
-              {state.messages.length===1&&!brief.lot?<><Button disabled={!!busy} onClick={()=>send(EXAMPLE)}>Ejemplo de 32 viviendas</Button><Button disabled={!!busy} onClick={()=>send(VINA.text,null,VINA.brief)}>Concurso real en Viña del Mar</Button></>:<Button disabled={!!busy} onClick={()=>{setState(EMPTY);setDocument(null);setLots(null);setPicked([]);setBuilding(null);setError('');}}>Empezar de nuevo</Button>}
+              {state.messages.length===1&&!brief.lot?<><Button disabled={!!busy} onClick={()=>send(EXAMPLE)}>Ejemplo de 32 viviendas</Button><Button disabled={!!busy} onClick={()=>send(VINA.text,null,VINA.brief)}>Concurso real en Viña del Mar</Button></>:<Button disabled={!!busy} onClick={()=>{setState(seeded(EMPTY,memory));setAsked([]);setDocument(null);setLots(null);setPicked([]);setBuilding(null);setError('');}}>Empezar de nuevo</Button>}
             </div>
-            <Typography variant="caption" color="text.secondary">{ai?'El asistente usa Claude, de Anthropic: tus mensajes, los datos del encargo y el texto de los documentos se envían a ese servicio. Los planos DWG, DXF y KML se leen aquí.':`Los mensajes y los archivos se leen en el motor de ${brand.name}, sin servicios de terceros.`}</Typography>
+            <Typography variant="caption" color="text.secondary">{ai?'El asistente usa Claude, de Anthropic: tus mensajes, los datos del encargo, con las medidas de tus plantas tipo y detalles, y el texto de los documentos se envían a ese servicio. Los planos DWG, DXF y KML se leen aquí.':`Los mensajes y los archivos se leen en el motor de ${brand.name}, sin servicios de terceros.`}</Typography>
           </form>
         </section>
 
@@ -192,6 +220,8 @@ export default function SiteDesign(){
             </>:<div className="design-go"><Button variant="contained" size="large" disabled={!!busy||!ready(brief)} onClick={calculate}>Ver qué cabe</Button>{!ready(brief)&&<Typography variant="body2" color="text.secondary">{!brief.edges?.some(e=>e.kind.startsWith('calle'))?'Falta indicar qué lado da a la calle.':'Falta decir si son departamentos o casas.'}</Typography>}</div>}
           </>:<p className="design-empty">Aquí aparece el terreno cuando lo describas o cargues su plano o su archivo de Google Earth. Después, las propuestas dibujadas encima.</p>)}
 
+          <TypicalPlan brief={brief} info={state.info} catalog={memory?.catalog||catalog} memory={memory} asked={asked} busy={!!busy} Field={Field} onChange={change} onSave={keepInOffice} onDecline={dontKeep}/>
+
           <details className="design-data"><summary>Datos del encargo</summary>
             <div className="design-fields">
               <TextField {...FIELD} select label="Programa" value={brief.programme?.kind||''} disabled={!!busy} onChange={e=>setProgramme({kind:e.target.value})}><MenuItem value="departamentos">Departamentos</MenuItem><MenuItem value="casas">Casas pareadas en fila</MenuItem></TextField>
@@ -203,7 +233,7 @@ export default function SiteDesign(){
         </section>
       </div>
       <section className="compiler-scope"><Typography component="h2" variant="h6">Qué conviene saber</Typography>
-        <Typography color="text.secondary">Las propuestas usan una planta tipo de partida, edificios rectos y estacionamientos en superficie. Miden distancias y rasantes de la OGUC 2.6.3 con las normas que tú declaras; no revisan sombras, vías de evacuación, mecánica de suelos ni el plan regulador completo. La pendiente se mide y evita los sectores más fuertes, pero los cortes, rellenos, muros y rasantes de calles los defines tú. Es un punto de partida para tu proyecto y requiere revisión profesional. ¿Ya tienes las plantas? Parte <Link to="/desde-plano">desde un DWG o un croquis</Link>.</Typography></section>
+        <Typography color="text.secondary">Las propuestas repiten una planta tipo, la de partida o la de tu oficina, en edificios rectos y estacionamientos en superficie. Miden distancias y rasantes de la OGUC 2.6.3 con las normas que tú declaras; no revisan sombras, vías de evacuación, mecánica de suelos ni el plan regulador completo. La pendiente se mide y evita los sectores más fuertes, pero los cortes, rellenos, muros y rasantes de calles los defines tú. Es un punto de partida para tu proyecto y requiere revisión profesional. ¿Ya tienes las plantas? Parte <Link to="/desde-plano">desde un DWG o un croquis</Link>.</Typography></section>
     </Stack>
   </>;
 }

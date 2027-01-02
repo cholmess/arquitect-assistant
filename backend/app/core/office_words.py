@@ -183,6 +183,9 @@ def tell(e):
         return _tell_review(e)
     if action.startswith('builder.'):
         return _tell_builder(e)
+    if action.startswith('memory.'):
+        does = {'memory.saved': 'guardó en la memoria de la oficina', 'memory.changed': 'cambió en la memoria de la oficina', 'memory.erased': 'borró de la memoria de la oficina'}[action]
+        return f"{who} {does}: {d['what'].rstrip('.')}."
     if action == 'office.created':
         return f'{who} creó la oficina.'
     if action == 'member.invited':

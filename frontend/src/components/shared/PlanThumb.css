@@ -1,0 +1,4 @@
+.plan-thumb{display:block;width:100%;height:auto;max-height:300px;margin-bottom:8px}
+.plan-thumb-walls{fill:var(--studio-ink,#1c2224)}
+.plan-thumb polygon{fill:#fff}
+.plan-thumb text{fill:var(--studio-ink,#1c2224);font-family:var(--studio-sans)}

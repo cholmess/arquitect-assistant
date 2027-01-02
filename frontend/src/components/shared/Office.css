@@ -103,3 +103,12 @@ section>.office-actions{margin-top:18px}
  .office-table td[data-label=""]{display:block;font-size:17px}.office-table .is-form{border-top:0;padding-top:0}.office-table .is-form>td{font-size:15px}.office-table .MuiButton-sizeSmall{min-height:44px}.office-table td[data-label=""]::before{display:none}
  .office-table td>*{grid-column:2}.office-table td[data-label=""]>*{grid-column:auto}
 }
+.memory-plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:32px}
+.memory-plans article{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;min-width:0}
+.memory-ask{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:start}
+.memory-ask .plan-thumb{flex:0 1 240px;width:240px}
+.memory-ask form{flex:1 1 300px;display:grid;gap:12px;max-width:640px}
+.memory-edit{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:start;max-width:640px}
+.memory-edit .MuiTextField-root{flex:1 1 200px}
+.memory-lessons{margin:14px 0 20px}
+.memory-plans .MuiButton-text,.memory-lessons .MuiButton-text,.office-table .office-actions .MuiButton-text{min-width:0}

@@ -6,7 +6,7 @@ export const EXAMPLE='Terreno de 60 x 50 m en Viña del Mar. Quiero 32 departame
 const VINA_LOT=[[0.0,63.17],[7.26,45.75],[13.67,29.77],[19.85,19.85],[27.47,12.11],[36.54,5.57],[47.19,1.46],[57.96,0.0],[68.37,0.73],[63.17,12.95],[57.96,25.17],[53.36,38.85],[51.07,51.07],[51.07,63.17],[53.36,75.51],[59.54,87.61],[67.16,99.11],[77.08,112.06],[17.06,144.85]],VINA_STREETS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 export const VINA={text:'Concurso de Serviu en Viña del Mar, Lote 4, 6.405,72 m². 120 departamentos de dos dormitorios y 58 m² útiles como mínimo, de 5 a 8 pisos, sin ascensor, con 1 estacionamiento por vivienda y 6 viviendas accesibles. Ocupación de suelo 0,6, constructibilidad 2,0, antejardín 3 m y calle de 12 m entre líneas oficiales. El contorno está calcado de la figura de las bases.',
   brief:{lot:VINA_LOT,ground:0,area_m2:6405.72,edges:VINA_LOT.map((_,i)=>VINA_STREETS.includes(i)?{kind:'calle',width_m:12,setback_m:3}:{kind:'vecino',width_m:null,setback_m:null})}};
-export const EMPTY={messages:[{role:'assistant',text:START}],brief:{},options:[],chosen:null,shown:0,info:null,shapes:null,away:null,place:null};
+export const EMPTY={messages:[{role:'assistant',text:START}],brief:{},options:[],chosen:null,shown:0,info:null,shapes:null,away:null,place:null,office:null,work:''};
 
 const KEY='trazavera:proyectar';
 export function restore(){

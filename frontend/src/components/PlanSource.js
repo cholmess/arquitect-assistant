@@ -5,6 +5,7 @@ import {Alert,Box,Button,Checkbox,FormControlLabel,LinearProgress,MenuItem,Stack
 import {failure,requestTurn as request} from './studio/engineRequest';
 import PlanEditor from './plansource/PlanEditor';
 import {HEIGHTS,KINDS,axis,calibrate,changeOpening,distance,draftOf,emptyFloor,extent,fillGap,floorsFrom,metres,noteText,number,removeItem} from './plansource/planDraft';
+import SavePlan from './plansource/SavePlan';
 import DrawingSet from './DrawingSet';
 import PermitFile from './PermitFile';
 import brand from '../brand.json';
@@ -189,6 +190,7 @@ export default function PlanSource(){
             <Button variant="contained" size="large" disabled={!!busy||!!blocker} onClick={build}>Dibujar juego de planos</Button>
             <Typography variant="body2" color="text.secondary">{blocker||(pending?`${pending===1?'Queda 1 dato':`Quedan ${pending} datos`} sin confirmar: saldrá${pending===1?'':'n'} como supuesto${pending===1?'':'s'}.`:'Todo confirmado.')}</Typography>
           </div>}
+          {!!floor&&<SavePlan key={floor.id} floor={floor} ready={sketch?!!floor.image?.known:scaleChecked} disabled={!!busy}/>}
           {busy&&<><LinearProgress/><Typography variant="body2" role="status">{busy}</Typography></>}{error&&<Alert severity="error">{error}</Alert>}
         </div>
 

@@ -32,6 +32,7 @@ function Observation({o,project,path='/observations/'}){
   const {key,state}=useOffice(),{busy,error,run}=useAction(),[kind,setKind]=useState(''),[text,setText]=useState('');
   const side=sideOf(state),own=o.by===side||!o.by,between=o.client||o.builder||o.engineer,shared=o.builder||o.engineer;
   const mine=o.owner_id===state.me.id||between&&o.owes===side,judge=o.author_id===state.me.id||!o.client&&own&&(side!=='oficina'||project.can.includes('approve')),closed=o.status==='closed';
+  const inside=side==='oficina'&&own&&!between&&project.can.includes('propose'),kept=state.memory?.lessons.some(l=>l.text===o.text);
   const send=async k=>{if(await run(()=>ask(key,path+o.id,{method:'POST',json:{kind:k,text}}))){setKind('');setText('');}};
   const missed=o.replies.filter(r=>r.kind==='answered').at(-1)?.days_late||0;
   const status=closed?'Cerrada':o.status==='answered'?missed?`Respondida con ${plural(missed,'día','días')} de atraso`:'Respondida':o.days_late>0?late(o.days_late,'Sin respuesta. Venció hace'):`Responde ${o.owner} hasta el ${calendar(o.due)}`;
@@ -41,6 +42,7 @@ function Observation({o,project,path='/observations/'}){
     {o.replies.map(r=><p key={r.at+r.kind+r.author}><b>{r.author}</b> {KINDS[r.kind]}{r.text?`: ${r.text}`:'.'} <small>{moment(r.at)}</small></p>)}
     {!closed&&!kind&&project.can.includes('comment')&&<div className="office-actions"><Button size="small" variant={mine&&o.status==='open'?'contained':'text'} onClick={()=>setKind('reply')}>{mine&&o.status==='open'?'Responder':'Comentar'}</Button>
       {judge&&o.status==='answered'&&<Button size="small" disabled={busy} onClick={()=>setKind('again')}>Pedir otra respuesta</Button>}
+      {inside&&!kept&&<Button size="small" disabled={busy} onClick={()=>run(()=>ask(key,'/memory',{method:'POST',json:{kind:'correccion',text:o.text}}))}>Recordar en la oficina</Button>}
       {judge&&<Button size="small" disabled={busy} onClick={()=>send('close')}>{o.status==='answered'?'Dar por resuelta':'Cerrar sin respuesta'}</Button>}</div>}
     {kind&&<form onSubmit={e=>{e.preventDefault();send(kind);}}><TextField {...FIELD} required autoFocus multiline minRows={2} label={kind==='again'?'Qué falta':'Tu respuesta'} value={text} inputProps={{maxLength:1000}} onChange={e=>setText(e.target.value)}/>
       <div className="office-actions"><Button type="submit" variant="contained" disabled={busy}>Enviar</Button><Button disabled={busy} onClick={()=>{setKind('');setText('');}}>Cancelar</Button></div></form>}

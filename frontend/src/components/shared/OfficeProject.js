@@ -8,6 +8,7 @@ import {Due,History,ProjectForm,useAction,useOffice} from './SharedOffice';
 import ChangeOnPlan from './ChangeOnPlan';
 import {Changes,Declared,Proposal,Sheets} from './OfficeProposal';
 import {Observations,ObserveForm} from './OfficeObservations';
+import {Lessons} from './OfficeMemory';
 
 const FIELD={InputLabelProps:{shrink:true},size:'small'};
 const ASKED=['Mandante','Arquitectura','Constructora','Calculista','Municipalidad'];
@@ -82,6 +83,7 @@ function ProposeForm({project,versions,onDone}){
   return <form className="office-form is-wide" onSubmit={submit}>
     <div className="office-file"><Button component="label" variant={file?'outlined':'contained'} disabled={busy}>{file?'Cambiar IFC':'Elegir IFC'}<input hidden type="file" accept=".ifc" aria-label="Modelo con tus cambios" onChange={e=>{setFile(e.target.files[0]||null);e.target.value='';}}/></Button><span>{file?file.name:'El modelo completo, con tus cambios, de hasta 16 MB.'}</span></div>
     {!!project.version&&<label className="office-select">Trabajaste desde la <select value={base} disabled={busy} onChange={e=>setBase(Number(e.target.value))}>{versions.map(v=><option key={v.number} value={v.number}>versión {v.number}{v.number===project.version?' (vigente)':''}</option>)}</select></label>}
+    <Lessons/>
     <TextField {...FIELD} required label="Qué cambiaste" placeholder="Ventana más ancha en el estar" value={title} disabled={busy} inputProps={{maxLength:80}} onChange={e=>setTitle(e.target.value)}/>
     <TextField {...FIELD} required multiline minRows={2} label="Por qué" value={reason} disabled={busy} inputProps={{maxLength:400}} onChange={e=>setReason(e.target.value)}/>
     {!!project.version&&<div className="office-declare">

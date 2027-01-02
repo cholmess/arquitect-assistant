@@ -66,3 +66,13 @@
 .design-go{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
 @media(max-width:1000px){.design{grid-template-columns:minmax(0,1fr)}.design-view{position:static}.talk-list{max-height:none}}
 @media(max-width:480px){.design-table th,.design-table td{padding-left:10px}.design-go .MuiButton-root{width:100%}}
+.design-type p{margin:0}
+.design-type-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:24px;align-items:start;margin-bottom:16px}
+.design-type-side{display:grid;gap:14px}
+.design-type-side .design-fields{margin:0}
+.design-type .design-data{margin-bottom:14px}
+.design-type-empty{border:1px solid var(--studio-line);color:var(--studio-muted);padding:36px 18px;text-align:center}
+.design-save,.design-ask{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.design-save .MuiTextField-root{flex:1 1 180px}
+.design-ask{border-left:2px solid #1f3fbf;padding-left:14px;margin-bottom:16px}
+@media(max-width:600px){.design-type-body{grid-template-columns:minmax(0,1fr)}}
