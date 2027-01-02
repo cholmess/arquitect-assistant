@@ -13,7 +13,7 @@ try{
 await p.goto(B+'/desde-terreno',{waitUntil:'networkidle'});await p.evaluate(()=>document.fonts.ready);
 s.on('Page.screencastFrame',e=>{const f=`${String(n++).padStart(4,'0')}.jpg`;fs.writeFileSync(O+f,Buffer.from(e.data,'base64'));log.frames.push([e.metadata.timestamp,f]);s.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})});
 const cast=k=>s.send('Page.startScreencast',{format:'jpeg',quality:88,everyNthFrame:k}),cut=()=>s.send('Page.stopScreencast');
-await cast(2);await wait(500);mark('inicio');await box('talk',p.locator('.talk'));await wait(1300);
+await cast(1);await wait(500);mark('inicio');await box('talk',p.locator('.talk'));await wait(1300);
 await click(p.getByRole('button',{name:'Concurso real en Viña del Mar'}),'encargo');
 await p.locator('.lot-plan').first().waitFor();mark('lote');await box('plan0',p.locator('.lot-plan').first());
 await p.locator('.design-tabs button').nth(2).waitFor();mark('propuestas');await box('plan',p.locator('.lot-plan').first());await box('tabs',p.locator('.design-tabs'));await box('list',p.locator('.talk-list'));await wait(2600);
@@ -26,7 +26,7 @@ log.table=await p.locator('.design-table').innerText();await box('table',p.locat
 await click(p.getByRole('button',{name:'Elegir esta propuesta'}),'elegir');await wait(1200);
 await click(p.getByLabel('Dibujar',{exact:true}),'lista');await wait(700);await click(p.getByRole('option',{name:/Edificio B/}),'edificio B');await wait(900);await box('go',p.locator('.design-go'));
 if(!SHORT){await click(p.getByRole('button',{name:'Hacer los planos'}),'planos');await wait(3500);await cut();await cast(150);
-await p.getByText(/Lámina 1 de \d+/).waitFor({timeout:320000});mark('laminas');await cut();await cast(2);log.total=await p.getByText(/Lámina 1 de \d+/).innerText();await wait(1800);await box('list2',p.locator('button:visible',{has:p.locator('b:text-is("A-01")')}).first());
+await p.getByText(/Lámina 1 de \d+/).waitFor({timeout:320000});mark('laminas');await cut();await cast(1);log.total=await p.getByText(/Lámina 1 de \d+/).innerText();await wait(1800);await box('list2',p.locator('button:visible',{has:p.locator('b:text-is("A-01")')}).first());
 for(const k of ['A-06','A-15','A-16','A-01']){await click(p.locator('button:visible',{has:p.locator(`b:text-is("${k}")`)}).first(),'ver '+k);await wait(2200)}}
 }catch(e){console.log('ERR',e.message);await p.screenshot({path:'/tmp/err_'+F+'.png'})}
 const L=save();await b.close();console.log(F,L.frames.length);for(const a of L.acts)console.log(a.t,a.name,a.x|0,a.y|0);console.log(L.boxes,L.counts,L.total,L.ppm);console.log(L.table)})()
