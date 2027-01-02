@@ -2,7 +2,7 @@ import React,{lazy,Suspense,useEffect,useState} from 'react';
 import {Alert,Button,LinearProgress,TextField} from '@mui/material';
 import {ask,saveFile} from './officeClient';
 import {calendar,late,moment,plural} from './officeWords';
-import {MARK,PAYMENT,STATUS,money,price,term} from './clientWords';
+import {PAYMENT,STATUS,mark,money,onlyLooks,price,term} from './clientWords';
 import {useAction,useOffice} from './SharedOffice';
 import {Changes} from './OfficeProposal';
 import {Observations} from './OfficeObservations';
@@ -57,7 +57,7 @@ export default function ClientView({view,readOnly}){
 const WAIT={change:['Dar tu visto bueno a','#cambio-'],plan:['Revisar el','#plan-'],payment:['Revisar el cobro','#pago-'],paper:['Confirmar que recibiste','#documento-']};
 export function Waiting({w,wait=WAIT}){
   const [verb,to]=wait[w.kind];
-  const note=w.kind==='payment'?w.missing?`${plural(w.missing,'punto','puntos')} por aclarar`:'Cumple lo acordado':w.due?w.days_late>0?late(w.days_late,'Venció hace'):`Hasta el ${calendar(w.due)}`:'';
+  const note=w.kind==='payment'?w.missing?`${plural(w.missing,'punto','puntos')} por aclarar`:'Sin puntos pendientes':w.due?w.days_late>0?late(w.days_late,'Venció hace'):`Hasta el ${calendar(w.due)}`:'';
   return <li><a href={to+w.id} onClick={e=>{e.preventDefault();const el=document.getElementById(to.slice(1)+w.id);el?.closest('details')?.setAttribute('open','');el?.scrollIntoView({block:'center',behavior:'smooth'});el?.focus({preventScroll:true});}}>
     <strong>{verb} {w.kind==='plan'?'plan de pagos':w.title}</strong><span>{w.kind==='payment'?money(w.amount,w.currency):''}</span><span className={w.missing||w.days_late>0?'is-late':undefined}>{note}</span></a></li>;
 }
@@ -130,6 +130,8 @@ export function SheetsOf({d}){
   const own=d.sheets.filter(s=>!s.proposed),proposed=d.sheets.length-own.length,area=d.areas.now?.gross_m2,c=d.sheet_changes&&!d.sheet_changes.error?d.sheet_changes:null;
   return <div className="client-sheets"><p>{plural(own.length,'lámina','láminas')}{area?`, ${area.toLocaleString('es-CL',{maximumFractionDigits:1})} m² construidos`:''}.{c?` Cambian ${c.changed.length}${c.added.length?`, se agregan ${c.added.length}`:''}${c.gone.length?`, salen ${c.gone.length}`:''}.`:''}</p>
     {!!proposed&&<p className="is-muted">El PDF trae además {plural(proposed,'lámina','láminas')} de instalaciones que propone el programa. No son parte de lo que entregó la oficina.</p>}
+    {Object.entries(d.sheets_failed||{}).map(([part,reason])=><p className="is-late" key={part}>No se pudieron dibujar las láminas de {part}, así que faltan en esta lista. {reason}</p>)}
+    {c?.unknown?.length>0&&<p className="is-muted">No se pudo comparar con la entrega anterior: {c.unknown.map(u=>u.part).join(' y ')}.</p>}
     <details className="office-changes"><summary>Ver la lista de láminas</summary><ul>{own.map(s=><li key={s.code}><b>{s.code} {s.title}</b>{c?.changed.some(x=>x.code===s.code)&&<small>cambió</small>}</li>)}</ul></details></div>;
 }
 function Change({c,old,readOnly,draw}){
@@ -146,15 +148,17 @@ function Change({c,old,readOnly,draw}){
   </article>;
 }
 
-const Checks=({checks})=><ul className="client-checks">{checks.map(c=><li key={c.text} data-ok={String(c.ok)}><span>{MARK[c.ok]}</span><p>{c.text}</p></li>)}</ul>;
+const LIMIT='La aplicación sólo mira si la última entrega trae láminas de cada tipo y si confirmaste que recibiste los documentos. No revisa si están completos ni bien hechos.';
+const Checks=({checks})=><ul className="client-checks">{checks.map(c=><li key={c.text} data-ok={String(c.ok)}><span>{mark(c)}</span><p>{c.text}</p></li>)}</ul>;
 function Payment({p,readOnly}){
   const {key,state}=useOffice(),{busy,error,run}=useAction(),[on,setOn]=useState(state.today),[paying,setPaying]=useState(false);
   const missing=p.checks.filter(c=>c.ok!==true),open=p.status==='open';
   return <article className="client-payment" id={`pago-${p.id}`} tabIndex={-1} data-status={p.status}>
     <header><div><small>Estado de pago {p.number}{p.extra?', por un cambio':''}. {moment(p.created_at)}</small><h3>{p.title}</h3></div><strong>{money(p.amount,p.currency)}</strong></header>
     {p.message&&<p>{p.message}</p>}
-    {open&&<p className={`client-verdict${missing.length?' is-late':''}`}>{missing.length?missing.some(c=>c.ok===false)?'Todavía falta algo de lo acordado para este pago.':'Hay algo por confirmar antes de pagar.':'Cumple con todo lo acordado para este pago.'}</p>}
-    {open?<Checks checks={p.checks}/>:!!p.checks.length&&<details className="office-changes"><summary>Lo que se comparó ese día</summary><Checks checks={p.checks}/></details>}
+    {open&&<p className={`client-verdict${missing.length?' is-late':''}`}>{missing.length?missing.some(c=>c.ok===false)?'Todavía falta algo de lo acordado para este pago.':'Hay algo por confirmar antes de pagar.':onlyLooks(p.checks)?'Está lo que pide el plan y el monto calza.':'El monto calza con lo acordado.'}</p>}
+    {open&&onlyLooks(p.checks)&&<p className="is-muted">{LIMIT} Revísalos antes de dar tu conformidad.</p>}
+    {open?<Checks checks={p.checks}/>:!!p.checks.length&&<details className="office-changes"><summary>Lo que se comparó ese día</summary><Checks checks={p.checks}/>{onlyLooks(p.checks)&&<p className="is-muted">{LIMIT}</p>}</details>}
     {['accepted','paid','withdrawn'].includes(p.status)&&<p className="client-signed"><b>{PAYMENT[p.status]}{p.paid_on?` el ${calendar(p.paid_on)}`:''}.</b></p>}
     <Signed x={p} verbs={['Conformidad de','Objetado por']}/>
     {open&&<Decision path={`/client/payments/${p.id}/decide`} yes="Dar mi conformidad" extra={{missing:missing.map(c=>c.text)}} readOnly={readOnly}
@@ -172,7 +176,7 @@ function Plan({plan,agreed,project,readOnly}){
     {!ruling&&plan.status==='open'&&<p>{agreed?`Reemplazaría al plan vigente, de ${money(agreed.total,agreed.currency)}. `:''}Cada cobro se comparará con lo que dice aquí. Rige sólo si lo aceptas.</p>}
     <table className="office-table client-table"><thead><tr><th>Pago</th><th>Monto</th>{ruling&&<th>Pagado</th>}<th>A cambio de</th></tr></thead><tbody>{plan.milestones.map(m=><tr key={m.id}>
       <td data-label="">{m.title}</td><td data-label="Monto">{money(m.amount,plan.currency)}</td>{ruling&&<td data-label="Pagado">{m.paid?money(m.paid,plan.currency):<span className="is-muted">Nada</span>}{m.asked>m.paid&&<small>{money(m.asked-m.paid,plan.currency)} cobrados sin pagar</small>}</td>}
-      <td data-label="A cambio de">{m.needs.length?<ul className="client-needs">{m.needs.map(x=><li key={x.id||x.family} id={x.id&&ruling?`documento-${x.id}`:undefined} tabIndex={-1} data-ok={ruling?String(x.ok):undefined}>{x.title}{ruling&&<small title={x.text}>{x.kind==='paper'&&x.ok===null?'Por confirmar':x.ok===null?'Dibujándose':x.ok?x.kind==='paper'?'Recibido':'Entregado':'Falta'}</small>}
+      <td data-label="A cambio de">{m.needs.length?<ul className="client-needs">{m.needs.map(x=><li key={x.id||x.family} id={x.id&&ruling?`documento-${x.id}`:undefined} tabIndex={-1} data-ok={ruling?String(x.ok):undefined}>{x.title}{ruling&&<small title={x.text}>{mark(x)}</small>}
         {ruling&&x.kind==='paper'&&x.sent&&!x.received&&!readOnly&&<Button size="small" variant="outlined" disabled={busy} onClick={()=>run(()=>ask(key,`/client/projects/${project}/papers/received`,{method:'POST',json:{need:x.id}}))}>Confirmar que lo recibí</Button>}</li>)}</ul>:<span className="is-muted">Nada en particular</span>}</td></tr>)}</tbody></table>
     <Signed x={plan} verbs={['Aceptado por','Objetado por']}/>{error&&<Alert severity="error">{error}</Alert>}
     {plan.status==='open'&&<Decision path={`/client/plans/${plan.id}/decide`} yes="Aceptar el plan" readOnly={readOnly}/>}

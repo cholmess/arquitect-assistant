@@ -4,7 +4,7 @@ import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import SharedOffice from './SharedOffice';
 import WorkspaceNavigation from '../WorkspaceNavigation';
-import {money,price,readMoney,term,writeMoney} from './clientWords';
+import {mark,money,price,readMoney,term,writeMoney} from './clientWords';
 
 const at='2027-01-01T15:00:00+00:00',open={status:'open',decider:'',decided_at:null,note:'',author:'Sofía',created_at:at};
 const change={id:'c1',title:'Ventana más ancha',reason:'',asked_by:'',cost:null,delay:null,first:false,answer:'',replaced:false,replaces:null,...open};
@@ -68,4 +68,24 @@ test('the client reads what the builder got beyond the contract, from its own ro
     await waitFor(()=>expect(calls.some(c=>c.path==='/client/projects/p1/drawing')).toBe(true));
     expect(calls.some(c=>c.path.startsWith('/builder'))).toBe(false);
   }finally{delete view.works;}
+});
+test('a payment says that sheets and documents were only looked for',async()=>{
+  const was=payment.checks;payment.checks=[{ok:true,kind:'sheets',text:'Plantas: en la entrega 1 (A-01).'},{ok:true,kind:'paper',text:'Resolución: recibido el 1 de enero.'},{ok:true,text:'Cobra UF 120,50 de los UF 120,50 acordados.'}];
+  try{
+    await enter();
+    expect(await screen.findByText('Está lo que pide el plan y el monto calza.')).toBeInTheDocument();
+    expect(screen.getByText(/No revisa si están completos ni bien hechos\./)).toBeInTheDocument();
+    expect(['Hay láminas','Recibido','Cumple'].map(t=>screen.getAllByText(t).length)).toEqual([1,1,1]);
+  }finally{payment.checks=was;}
+  expect([mark({ok:false,kind:'paper'}),mark({ok:null,kind:'sheets'}),mark({ok:false})]).toEqual(['Falta','Por confirmar','No cumple']);
+});
+test('sheets that could not be drawn are not shown as gone',async()=>{
+  const d=view.deliveries[0],was={...d};
+  Object.assign(d,{first:false,sheets:[{code:'A-01',title:'Planta',proposed:false}],sheets_failed:{especialidades:'El modelo tarda demasiado.'},sheet_changes:{changed:[],added:[],gone:[],same:1,unknown:[{part:'especialidades',reason:'El modelo tarda demasiado.'}]}});
+  try{
+    await enter();
+    expect(await screen.findByText(/No se pudieron dibujar las láminas de especialidades/)).toBeInTheDocument();
+    expect(screen.getByText(/No se pudo comparar con la entrega anterior: especialidades\./)).toBeInTheDocument();
+    expect(screen.queryByText(/salen/)).toBeNull();
+  }finally{Object.assign(d,was);delete d.sheets_failed;}
 });

@@ -21,7 +21,7 @@ test('the fictional project can be followed from the change to the sheet',async(
   const pay=screen.getByRole('region',{name:'Qué está pagando el mandante'});
   expect(within(pay).getByText('Cobra $2.150.000, pero el cambio se presentó por $1.850.000.')).toBeTruthy();
   expect(within(pay).getByText('Memoria de cálculo firmada: no figura como entregado.')).toBeTruthy();
-  expect(within(pay).getAllByText('No cumple')).toHaveLength(2);
+  expect(within(pay).getAllByText('No cumple')).toHaveLength(1);expect(within(pay).getAllByText('Falta')).toHaveLength(1);
   expect(screen.getByText('Vence sin respuesta')).toBeTruthy();
   fireEvent.click(within(screen.getByRole('group',{name:'Láminas'})).getByRole('button',{name:/Cortes/}));
   expect(screen.getByRole('img',{name:'Lámina A-04, Cortes'})).toBeTruthy();

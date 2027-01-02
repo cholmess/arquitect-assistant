@@ -280,8 +280,8 @@ def test_fingerprints_of_another_kind_are_drawn_again(tmp_path):
     socio = office.who(office.create('Estudio', 'Sofía', 'socio'))
     project = office.create_project(socio, {'name': 'Casa'})
     office.approve(socio, office.propose(socio, project, 0, 'Inicial', 'Anteproyecto', HOUSE.encode()), 0, {}, '')
-    kept = {'sheets': [], 'areas': None, 'print': sheet_print.KIND}
-    for sheets, again in ({'sheets': [], 'areas': None}, True), (kept, False):
+    kept = {'sheets': [], 'areas': None, 'failed': {}, 'print': sheet_print.KIND}
+    for sheets, again in ({'sheets': [], 'areas': None}, True), ({**kept, 'failed': {'especialidades': 'x'}}, True), ({'error': 'x', 'print': sheet_print.KIND}, True), (kept, False):
         office.drawn(*office.undrawn()[:2], sheets)
         assert office.undrawn() is None
         office = core.Office(folder)

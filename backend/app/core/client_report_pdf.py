@@ -13,6 +13,8 @@ from app.core.office_words import amount_text, day
 STATUS = {'open': 'Espera respuesta', 'accepted': 'Visto bueno', 'objected': 'Objetado'}
 PAID = {'open': 'Por revisar', 'accepted': 'Conforme, sin pagar', 'objected': 'Objetado', 'withdrawn': 'Retirado', 'paid': 'Pagado'}
 MARK = {True: 'Cumple', False: 'No cumple', None: 'Por confirmar'}
+# Sheets and documents are only looked for: being there is not being complete or well done.
+THERE = {'sheets': {**MARK, True: 'Hay láminas', False: 'Falta'}, 'paper': {**MARK, True: 'Recibido', False: 'Falta'}}
 n = lambda count, one, many: f'{count} {one if count == 1 else many}'
 
 
@@ -37,7 +39,9 @@ def build(found):
         story.insert(2, text('Atención: el historial no coincide con su huella. Alguien alteró la base de datos.', LATE))
     for p in (p for p in found['payments'] or [] if p['status'] == 'open'):
         story += [text(f"Estado de pago {p['number']} por revisar: {p['title']}, {amount_text(p['amount'], p['currency'])}", HEAD),
-                  table(['Qué se comparó', 'Resultado'], [[text(c['text']), text(MARK[c['ok']], LATE if c['ok'] is False else SMALL)] for c in p['checks']], (140, 34))]
+                  table(['Qué se comparó', 'Resultado'], [[text(c['text']), text(THERE.get(c.get('kind'), MARK)[c['ok']], LATE if c['ok'] is False else SMALL)] for c in p['checks']], (140, 34))]
+        if any(c.get('kind') for c in p['checks']):
+            story.append(text('Sólo se mira si la última entrega trae láminas de cada tipo y si el mandante confirmó que recibió los documentos. No se revisa si están completos ni bien hechos.', SMALL))
     if found['deliveries']:
         story.append(text('Entregas y cambios', HEAD))
         rows = []
@@ -62,7 +66,7 @@ def build(found):
         story += [text('Historial', HEAD), table(['Cuándo', 'Qué pasó'], [[text(day(e['at']), SMALL), text(e['text'])] for e in shown], (24, 150))]
         if len(found['events']) > len(shown):
             story.append(text(f"Hay {len(found['events']) - len(shown)} movimientos anteriores en el historial en CSV.", SMALL))
-    story += [Spacer(1, 14), text('Compara documentos y montos declarados por la oficina con las entregas registradas. No evalúa la calidad del diseño ni la ejecución de la obra.', SMALL)]
+    story += [Spacer(1, 14), text('Compara documentos y montos declarados por la oficina con las entregas registradas. No evalúa si las láminas y los documentos están completos, la calidad del diseño ni la ejecución de la obra.', SMALL)]
 
     def foot(canvas, d):
         canvas.setFont('Helvetica', 8)
