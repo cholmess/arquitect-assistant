@@ -42,6 +42,10 @@ section>.office-actions{margin-top:18px}
 .office-table td{padding:14px 20px 14px 0;border-bottom:1px solid var(--studio-line);vertical-align:top;overflow-wrap:anywhere}
 .office-table td>a{font-weight:500}
 .office-table small{display:block;margin-top:2px}
+.office-table .is-local>td>a{font-weight:500}
+.office-table .is-form>td{padding-top:0}.office-table .is-form .office-form{margin:0;border-top:0;border-bottom:0}
+.office-tabs{display:flex;flex-wrap:wrap;margin-top:28px}
+.office-documents .office-head>.MuiButton-root{flex:none}
 .office-form{display:grid;gap:16px;max-width:520px;justify-items:start}
 .office-form .MuiTextField-root,.office-review .MuiTextField-root,.office-notes .MuiTextField-root{width:100%}
 .office-form h2{margin:0;font-size:1.2rem;font-weight:500}
@@ -96,6 +100,6 @@ section>.office-actions{margin-top:18px}
  .office-table,.office-table tbody{display:block}.office-table tr{display:grid;gap:8px;padding:16px 0;border-top:1px solid var(--studio-line)}
  .office-table td{display:grid;grid-template-columns:118px minmax(0,1fr);gap:0 12px;border:0;padding:0}
  .office-table td::before{content:attr(data-label);font-size:13px;color:var(--studio-muted);grid-row:1/span 2;line-height:1.6}
- .office-table td[data-label=""]{display:block;font-size:17px}.office-table td[data-label=""]::before{display:none}
+ .office-table td[data-label=""]{display:block;font-size:17px}.office-table .is-form{border-top:0;padding-top:0}.office-table .is-form>td{font-size:15px}.office-table .MuiButton-sizeSmall{min-height:44px}.office-table td[data-label=""]::before{display:none}
  .office-table td>*{grid-column:2}.office-table td[data-label=""]>*{grid-column:auto}
 }

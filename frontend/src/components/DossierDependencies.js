@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Chip,LinearProgress,MenuItem,Paper,Stack,TextField,Typography} from '@mui/material';
+import DeclaredName,{useSigned} from './DeclaredName';
 import {readFile} from './dossierModel';
 import {localCivilDate,STATUS_LABELS} from './dossierReportModel';
 import {createGraph,deriveDependencies,addDependency,removeDependency,discardConfirmation,confirmDependencies,importGraph,exportGraph,MAX_GRAPH_BYTES} from './dependencyGraphModel';
@@ -8,16 +9,16 @@ function download(text){
  const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='dependencias-expediente.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 export default function DossierDependencies({dossier,asOf=localCivilDate(),initialGraph=null,onGraphChange=null,durable=false,externalBusy=false,focusItemId=null}){
- const [graph,setGraph]=useState(()=>initialGraph?.projectId===dossier.project.id&&initialGraph?.projectCreatedAt===dossier.project.createdAt?initialGraph:createGraph(dossier));
- const [computed,setComputed]=useState(null),[downstream,setDownstream]=useState(''),[prerequisite,setPrerequisite]=useState(''),[actor,setActor]=useState(''),[reason,setReason]=useState('');
+ const signed=useSigned(),[graph,setGraph]=useState(()=>initialGraph?.projectId===dossier.project.id&&initialGraph?.projectCreatedAt===dossier.project.createdAt?initialGraph:createGraph(dossier));
+ const [computed,setComputed]=useState(null),[downstream,setDownstream]=useState(''),[prerequisite,setPrerequisite]=useState(''),[actor,setActor]=useState(signed),[reason,setReason]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const source=useRef(dossier),current=useRef(graph),running=useRef(false),mounted=useRef(true);
  source.current=dossier;current.current=graph;
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const belongs=graph.projectId===dossier.project.id&&graph.projectCreatedAt===dossier.project.createdAt;
  useEffect(()=>{
-  if(!belongs){setGraph(createGraph(dossier));setDownstream('');setPrerequisite('');setActor('');setReason('');setError('');setNotice('');}
- },[belongs,dossier]);
+  if(!belongs){setGraph(createGraph(dossier));setDownstream('');setPrerequisite('');setActor(signed);setReason('');setError('');setNotice('');}
+ },[belongs,dossier,signed]);
  useEffect(()=>{
   let active=true;if(belongs)deriveDependencies(graph,dossier,asOf).then(report=>{if(active)setComputed({graph,dossier,asOf,report});}).catch(e=>{if(active){setComputed({graph,dossier,asOf,report:null});setError(e.message);}});
   return()=>{active=false;};
@@ -40,20 +41,20 @@ export default function DossierDependencies({dossier,asOf=localCivilDate(),initi
   finally{running.current=false;if(mounted.current)setBusy(false);}
  }
  const event=(kind,payload,at)=>({kind,payload,at,actor:actor.trim(),note:reason.trim()});
- const edit=(fn,journal)=>operation(fn,durable?'Decisión guardada en cartera v2.':'Decisión registrada en el grafo de sesión.',{journal});
+ const edit=(fn,journal)=>operation(fn,signed?'Decisión guardada en la oficina.':durable?'Decisión guardada en cartera v2.':'Decisión registrada en el grafo de sesión.',{journal});
  const add=()=>edit((g,d)=>addDependency(g,d,downstream,prerequisite,actor.trim(),reason.trim()),g=>event('graph_add',{downstream,prerequisite},g.edges.at(-1).at));
  const remove=e=>edit((g,d)=>removeDependency(g,d,e.downstream,e.prerequisite,actor.trim(),reason.trim()),g=>event('graph_remove',{downstream:e.downstream,prerequisite:e.prerequisite},g.scopeMarks.find(m=>m.itemId===e.downstream).at));
  async function intake(file){
   if(!file)return;
   if(!editable||externalBusy||file.size>MAX_GRAPH_BYTES){setError('Importación no disponible o archivo mayor a 1 MB.');return;}
   if(durable&&!declared){setError('Indica responsable y justificación antes de migrar un grafo.');return;}
-  if(durable&&(graph.edges.length||graph.scopeMarks.length||graph.confirmations.length)){setError('La cartera v2 conserva el historial: no se reemplaza un grafo existente.');return;}
+  if(durable&&(graph.edges.length||graph.scopeMarks.length||graph.confirmations.length)){setError('El historial se conserva: no se reemplaza un grafo existente.');return;}
   if(graph.edges.length||graph.scopeMarks.length||graph.confirmations.length){if(!window.confirm('¿Reemplazar el grafo de sesión por el archivo importado? Exporta primero si necesitas conservarlo.'))return;}
   await operation(async(g,d)=>importGraph(await readFile(file,true),d),durable?'Grafo migrado; sus confirmaciones previas quedan históricas y requieren nueva declaración.':'Grafo importado. Se recalculó su vigencia respecto del expediente actual.',{journal:g=>event('graph_migrate',{legacyGraph:g},new Date().toISOString())});
  }
  return <Stack spacing={2}>
   <Box><Typography component="h2" variant="h5" fontWeight={700}>Dependencias entre entregables</Typography><Typography variant="body2" color="text.secondary">Declara qué documento necesita a otro antes de considerarse preparado. No inferimos dependencias ni modificamos las revisiones del expediente.</Typography></Box>
-  <Alert severity="info">{durable?'Grafo guardado en la cartera local v2 con historial de decisiones. Exporta la cartera completa como respaldo.':'Grafo independiente de esta sesión. Exporta el JSON para conservarlo y volver a importarlo.'} La preparación aquí es documental, relativa únicamente a las dependencias declaradas. No certifica ingeniería, aprobación externa, autenticidad ni un programa de obra.</Alert>
+  <Alert severity="info">{signed?'Se guarda en el proyecto de la oficina, con su historial.':durable?'Grafo guardado en la cartera local v2 con historial de decisiones. Exporta la cartera completa como respaldo.':'Grafo independiente de esta sesión. Exporta el JSON para conservarlo y volver a importarlo.'} La preparación aquí es documental, relativa únicamente a las dependencias declaradas. No certifica ingeniería, aprobación externa, autenticidad ni un programa de obra.</Alert>
   {error&&<Alert severity="error">{error}</Alert>}{notice&&<Alert severity="success">{notice}</Alert>}
   <Stack direction={{xs:'column',sm:'row'}} spacing={1}>
    <Button variant="outlined" disabled={busy||!belongs} onClick={()=>operation(exportGraph,'Grafo exportado.',{write:false})}>Exportar grafo JSON</Button>
@@ -63,7 +64,7 @@ export default function DossierDependencies({dossier,asOf=localCivilDate(),initi
    <Typography variant="h6">Declarar dependencia</Typography>
    <TextField select fullWidth label="Entregable dependiente" value={active.some(i=>i.id===downstream)?downstream:''} disabled={disabled} onChange={e=>setDownstream(e.target.value)}>{active.map(i=><MenuItem value={i.id} key={i.id}>{i.title} · {i.id}</MenuItem>)}</TextField>
    <TextField select fullWidth label="Prerrequisito" value={active.some(i=>i.id===prerequisite)?prerequisite:''} disabled={disabled} onChange={e=>setPrerequisite(e.target.value)}>{active.filter(i=>i.id!==downstream).map(i=><MenuItem value={i.id} key={i.id}>{i.title} · {i.id}</MenuItem>)}</TextField>
-   <TextField label="Nombre declarado" value={actor} disabled={disabled} onChange={e=>setActor(e.target.value)} inputProps={{maxLength:120}}/>
+   <DeclaredName label="Nombre declarado" value={actor} disabled={disabled} onChange={e=>setActor(e.target.value)} inputProps={{maxLength:120}}/>
    <TextField label="Justificación de la acción" multiline minRows={2} value={reason} disabled={disabled} onChange={e=>setReason(e.target.value)} inputProps={{maxLength:1000}}/>
    <Button variant="contained" disabled={!canEdit||!active.some(i=>i.id===downstream)||!active.some(i=>i.id===prerequisite)||downstream===prerequisite} onClick={add}>Agregar dependencia</Button>
   </Stack></Paper>

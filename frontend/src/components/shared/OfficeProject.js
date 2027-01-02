@@ -35,7 +35,7 @@ export default function OfficeProject(){
     <header className="office-head">
       <div className="tool-head"><Link className="office-back" to="/oficina">{state.office}</Link><Typography component="h1" variant="h4">{project.name}</Typography>
         <p className="office-facts"><span>{project.stage}</span><span>{project.lead_name?`A cargo de ${project.lead_name}`:'Nadie a cargo'}</span><Due project={project}/></p></div>
-      <nav aria-label="Proyecto"><Link to={`/oficina/proyecto/${id}/mandante`}>{project.client?'Mandante':'Compartir con el mandante'}</Link><Link to={`/oficina/proyecto/${id}/constructora`}>{project.builder?'Constructora':'Sumar a la constructora'}</Link><Link to={`/oficina/proyecto/${id}/calculista`}>{project.engineer?'Calculista':'Sumar al calculista'}</Link>{can('manage')&&open!=='edit'&&<button type="button" onClick={()=>setOpen('edit')}>Editar datos</button>}</nav>
+      <nav aria-label="Proyecto"><Link to={`/oficina/proyecto/${id}/documentos`}>Documentos</Link><Link to={`/oficina/proyecto/${id}/mandante`}>{project.client?'Mandante':'Compartir con el mandante'}</Link><Link to={`/oficina/proyecto/${id}/constructora`}>{project.builder?'Constructora':'Sumar a la constructora'}</Link><Link to={`/oficina/proyecto/${id}/calculista`}>{project.engineer?'Calculista':'Sumar al calculista'}</Link>{can('manage')&&open!=='edit'&&<button type="button" onClick={()=>setOpen('edit')}>Editar datos</button>}</nav>
     </header>
     {open==='edit'&&<ProjectForm project={project} onDone={()=>setOpen('')}/>}
     {failed&&<Alert severity="error">{failed}</Alert>}{error&&<Alert severity="error">{error}</Alert>}{busy&&<LinearProgress/>}

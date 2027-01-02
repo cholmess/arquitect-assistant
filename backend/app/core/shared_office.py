@@ -29,9 +29,9 @@ from app.core.office_words import tell
 OFFICE, CLIENT, BUILDER, ENGINEER, INSPECTOR = 'oficina', 'mandante', 'constructora', 'calculista', 'ito'
 PARTIES = ('client', 'builder', 'engineer')  # Columns of an observation: with whom the office shares it.
 PERMISSIONS = {
-    (OFFICE, 'gerencia'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'deliver', 'bill'}),
-    (OFFICE, 'socio'): frozenset({'view', 'comment', 'report', 'people', 'manage', 'propose', 'approve', 'download', 'deliver', 'bill'}),
-    (OFFICE, 'arquitecto'): frozenset({'view', 'comment', 'propose', 'download'}),
+    (OFFICE, 'gerencia'): frozenset({'view', 'comment', 'documents', 'report', 'people', 'manage', 'deliver', 'bill'}),
+    (OFFICE, 'socio'): frozenset({'view', 'comment', 'documents', 'report', 'people', 'manage', 'propose', 'approve', 'download', 'deliver', 'bill'}),
+    (OFFICE, 'arquitecto'): frozenset({'view', 'comment', 'documents', 'propose', 'download'}),
     (CLIENT, 'mandante'): frozenset(),
     (BUILDER, 'constructora'): frozenset(),
     (ENGINEER, 'calculista'): frozenset(),
@@ -366,14 +366,17 @@ class Office:
     def create_project(self, me, raw):
         with self.db(True) as db:
             me, _ = self._need(db, me, 'manage')
-            if db.execute('SELECT COUNT(*) FROM projects WHERE office=? AND archived=0', (me['office'],)).fetchone()[0] >= MAX_PROJECTS:
-                raise OfficeError('La oficina llegó al máximo de proyectos abiertos. Archiva los terminados.')
-            found = self._details(db, me, raw)
-            project = secrets.token_hex(8)
-            db.execute('INSERT INTO projects(id,office,name,stage,lead,due_title,due_date,created_at) VALUES(?,?,?,?,?,?,?,?)',
-                       (project, me['office'], found['name'], found['stage'], found['lead'], found['due_title'], found['due_date'], now()))
-            self._log(db, me, 'project.created', project, **self._told(db, found))
-            return project
+            return self._create(db, me, raw)
+
+    def _create(self, db, me, raw):
+        if db.execute('SELECT COUNT(*) FROM projects WHERE office=? AND archived=0', (me['office'],)).fetchone()[0] >= MAX_PROJECTS:
+            raise OfficeError('La oficina llegó al máximo de proyectos abiertos. Archiva los terminados.')
+        found = self._details(db, me, raw)
+        project = secrets.token_hex(8)
+        db.execute('INSERT INTO projects(id,office,name,stage,lead,due_title,due_date,created_at) VALUES(?,?,?,?,?,?,?,?)',
+                   (project, me['office'], found['name'], found['stage'], found['lead'], found['due_title'], found['due_date'], now()))
+        self._log(db, me, 'project.created', project, **self._told(db, found))
+        return project
 
     def _told(self, db, found):
         told = {k: v for k, v in found.items() if k != 'lead'}
@@ -748,7 +751,7 @@ class Office:
                 projects.append({'approved': {'changes': sums['n'], 'priced': sums['priced'], 'cost': sums['cost'] or 0, 'delay': sums['delay'] or 0}, 'id': p['id'], 'name': p['name'], 'stage': p['stage'], 'lead': p['lead'], 'lead_name': names.get(p['lead'], ''), 'due_title': p['due_title'], 'due_date': p['due_date'],
                                  'days_late': late, 'archived': bool(p['archived']), 'version': p['version'], 'version_at': approved['created_at'] if approved else None, 'version_title': approved['title'] if approved else '',
                                  'waiting': [{**{k: w[k] for k in ('id', 'number', 'title', 'created_at')}, 'author': names[w['author']]} for w in waiting], 'last': dict(last) if last else None, 'observations': self._observations(db, p['id'], names, True),
-                                 'can': sorted(a for a in ('manage', 'approve', 'propose', 'download', 'comment', 'deliver') if self.may(fresh, a, p))})
+                                 'can': sorted(a for a in ('manage', 'approve', 'propose', 'download', 'comment', 'deliver', 'documents') if self.may(fresh, a, p))})
             return {'rev': office['rev'], 'office': office['name'], 'today': day.isoformat(), 'stages': STAGES,
                     'me': {'id': fresh['id'], 'name': fresh['name'], 'role': fresh['role'], 'can': sorted(PERMISSIONS.get((fresh['company_kind'], fresh['role']), ()))},
                     'members': [{'id': m['id'], 'name': m['name'], 'role': m['role'], 'joined': bool(m['joined_at']), 'invited': m['id'] in pending}

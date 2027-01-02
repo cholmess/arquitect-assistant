@@ -14,7 +14,8 @@ from datetime import date, timedelta
 
 from app.core import model_versions
 from app.core.office_words import amount_text, day, local, tell
-from app.core.shared_office import CLIENT, OFFICE, Office, OfficeError, clean, clean_date, entry_hash, now, sheet_changes, today
+from app.core.shared_documents import DocumentOffice
+from app.core.shared_office import CLIENT, OFFICE, OfficeError, clean, clean_date, entry_hash, now, sheet_changes, today
 
 ANSWER_DAYS = 7
 QUIET_DAYS = 21  # Without a delivery, the client is told how long it has been.
@@ -72,7 +73,7 @@ def stamped(found):
     return {**found, 'rev': zlib.crc32(json.dumps(found, sort_keys=True).encode()) or 1}
 
 
-class ProjectOffice(Office):
+class ProjectOffice(DocumentOffice):
     """An office that also deals with the client of each project."""
 
     def __init__(self, folder):

@@ -155,12 +155,30 @@ def _tell_review(e):
     return e['action']
 
 
+DOCUMENT = {'item_added': 'agregó «{title}»', 'item_edited': 'editó «{title}»', 'item_archived': 'archivó «{title}»', 'evidence_attached': 'adjuntó «{file}» a «{title}»', 'applicable': 'declaró que «{title}» aplica',
+            'not_applicable': 'declaró que «{title}» no aplica', 'reviewed': 'revisó «{title}»', 'submitted': 'registró la presentación de «{title}»', 'review_required': 'pidió corregir «{title}»', 'reopen': 'reabrió «{title}»',
+            'discipline_added': 'sumó {count} documentos de una especialidad', 'project_edited': 'actualizó los datos de la lista', 'project_archived': 'archivó la lista', 'project_restored': 'reabrió la lista',
+            'milestone': 'creó el hito «{title}»', 'milestones': 'actualizó los hitos', 'dependencies': 'actualizó qué documento depende de otro'}
+
+
+def _tell_documents(e):
+    who, d = e['who'], e['data']
+    if e['action'] == 'documents.moved':
+        return f"{who} pasó a la oficina el proyecto «{d['name']}», que tenía en su navegador desde el {day(d['since'])}, con {d['entries']} {'registro' if d['entries'] == 1 else 'registros'} de su historial."
+    if e['action'] == 'documents.created':
+        return f"{who} creó la lista de documentos, con {d['count']} requeridos."
+    told = [DOCUMENT[c['what']].format(**c) + (f": {c['note'].rstrip('.')}" if c.get('note') else '') for c in d['changes']]
+    return f"{who} {'; '.join(told)}{f'; y {d['more']} cambios más' if d['more'] else ''}."
+
+
 def tell(e):
     who, d = e['who'], e['data']
     shown = lambda k, v: 'sí' if v is True or k == 'archived' and v == 1 else 'no' if k == 'archived' else day(v) if k == 'due_date' and v else v or 'nada'
     action = e['action']
     if action.startswith('client.'):
         return _tell_client(e)
+    if action.startswith('documents.'):
+        return _tell_documents(e)
     if action.startswith(('engineer.', 'builder.inspector.')):
         return _tell_review(e)
     if action.startswith('builder.'):
