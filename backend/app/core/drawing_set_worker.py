@@ -11,11 +11,11 @@ import re
 import sys
 
 import numpy as np
-from drawing_plan_geometry import FURNITURE, floor_plan, polygons, roof_slopes, stair_paths
+from drawing_plan_geometry import FURNITURE, floor_plan, polygons, roof_slopes, sound, stair_paths
 import site_geometry
 from plan_geometry import cut_triangles, room_polygon
 
-MAX_ELEMENTS = 3500
+MAX_ELEMENTS = 5000
 MAX_TRIANGLES = 500_000
 MAX_SEGMENTS = 150_000
 MAX_LEVELS = 8
@@ -589,9 +589,9 @@ def run():
             for polygon in getattr(union, 'geoms', [union]):
                 if polygon.geom_type != 'Polygon' or polygon.area < 1e-5:
                     continue
-                polygon = polygon.simplify(.0005)
-                boundary.append(polygon)
-                filled.append({'group': group, 'rings': [[(x, y) for x, y in r.coords] for r in (polygon.exterior, *polygon.interiors)]})
+                for polygon in sound(polygon.simplify(.0005)):
+                    boundary.append(polygon)
+                    filled.append({'group': group, 'rings': [[(x, y) for x, y in r.coords] for r in (polygon.exterior, *polygon.interiors)]})
         surfaces = Surfaces(meshes, plane['origin'], plane['u'], plane['v'], plane['n'])
         lines = [((a[0] + du, a[1] + dv), (b[0] + du, b[1] + dv), strong and plane['kind'] != 'plan') for a, b, strong in surfaces.classify(merge_collinear(lines))]
         if boundary:

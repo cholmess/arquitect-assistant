@@ -13,7 +13,7 @@ import numpy as np
 
 from plan_geometry import cut_triangles, room_polygon
 
-MAX_ELEMENTS, MAX_TRIANGLES, MAX_ROOMS, MAX_EDITS = 3500, 500_000, 600, 60
+MAX_ELEMENTS, MAX_TRIANGLES, MAX_ROOMS, MAX_EDITS = 5000, 500_000, 2000, 60
 REACH = .6  # a window belongs to a room no further than this from it
 SPECIFIED = ('IfcWall', 'IfcSlab', 'IfcRoof', 'IfcColumn', 'IfcBeam', 'IfcFooting', 'IfcStair', 'IfcRamp', 'IfcRailing', 'IfcDoor', 'IfcWindow', 'IfcCurtainWall', 'IfcCovering',
              'IfcChimney', 'IfcSanitaryTerminal', 'IfcFurnishingElement', 'IfcPlate', 'IfcMember', 'IfcPile')
@@ -91,9 +91,9 @@ def sloped(row):
 def near(row, rooms):
     """Rooms at each side of a window or door: one when it looks outside."""
     from shapely.geometry import MultiPoint
-    shape = MultiPoint(row['v'][:, :2]).convex_hull
+    centre = MultiPoint(row['v'][:, :2]).convex_hull.centroid
     middle = (row['low'] + row['high']) / 2
-    found = [(room['shape'].distance(shape.centroid), n) for n, room in enumerate(rooms) if room['shape'] is not None and room['low'] - .05 <= middle <= room['high'] + .05]
+    found = [(room['shape'].distance(centre), n) for n, room in enumerate(rooms) if room['shape'] is not None and room['low'] - .05 <= middle <= room['high'] + .05]
     found = sorted(d for d in found if d[0] <= REACH)
     return [n for d, n in found if d <= found[0][0] + .05]
 
@@ -132,14 +132,17 @@ def faces_out(row, covered):
     return any(not covered.contains(Point(centre + np.array([-along[1], along[0]]) * d)) for d in (.6, -.6))
 
 
-def places(room, rows, rooms, taken):
-    """Where a window fits on the outer walls of a room, widest first."""
+def places(room, rows, rooms, taken, floors=None):
+    """Where a window fits on the outer walls of a room, widest first. floors: what rooms of equal height already found."""
     from shapely.geometry import LineString, MultiPoint, Point
     head = min(2.1, room['high'] - room['low'] - .15)
     sill = .9
     if room['shape'] is None or head - sill < .6:
         return []
-    covered = indoors(room, rows, rooms)
+    floors, key = {} if floors is None else floors, (room['low'], room['high'])
+    if key not in floors:
+        floors[key] = indoors(room, rows, rooms)
+    covered = floors[key]
     if covered is None:
         return []
     ring = list(room['shape'].exterior.coords)[:-1]
@@ -215,10 +218,10 @@ def facts(model, rows, rooms):
             for n in near(row, rooms):
                 views[n]['glazed'] += 1
     openings = [r for r in rows if r['type'].startswith(('IfcWindow', 'IfcDoor'))]
-    out = []
+    out, floors = [], {}
     for n, room in enumerate(rooms):
         parent = element.get_aggregate(room['entity'])
-        fits = [] if views[n]['windows'] else places(room, rows, rooms, openings)
+        fits = [] if views[n]['windows'] else places(room, rows, rooms, openings, floors)
         out.append({'guid': room['entity'].GlobalId, 'number': (room['entity'].Name or '')[:40], 'name': (room['entity'].LongName or '').strip()[:80], 'level': label(parent) if parent is not None else '',
                     'height_m': round(room['high'] - room['low'], 3), 'sloped': room['sloped'], **views[n],
                     'places': [{'wall': p['wall'].GlobalId, 'wall_name': label(p['wall']), 'width_m': p['width'], 'height_m': round(p['head'] - p['sill'], 2), 'sill_m': p['sill'],

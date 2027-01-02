@@ -152,6 +152,13 @@ def sidestep(dims, cuts, k, width):
     return dims
 
 
+def askew(polygon):
+    """Whether no side of a room runs along the sheet: a horizontal measure across it would be a false width."""
+    ring = list(polygon.exterior.coords)
+    a, b = max(zip(ring, ring[1:]), key=lambda s: math.dist(*s))
+    return abs(math.remainder(math.atan2(b[1] - a[1], b[0] - a[0]), math.pi / 2)) > math.radians(.5)
+
+
 def inside(rooms, walls, clutter, avoid, k, width):
     """Clear width and depth of each room, on the calmest line that crosses it."""
     tree, dims, hidden, taken = STRtree(clutter), [], [], list(avoid)
@@ -159,10 +166,16 @@ def inside(rooms, walls, clutter, avoid, k, width):
         polygon = Polygon(room['polygon']) if room.get('polygon') else None
         if polygon is None or not polygon.is_valid or polygon.area < .8:
             continue
+        if askew(polygon):
+            hidden.append(room.get('label') or room.get('name') or 'recinto')
+            continue
         x0, y0, x1, y1 = polygon.bounds
+        # Nothing past the 4 m a measure may reach changes the result: a floor of many homes costs the same per room.
+        about = box(x0 - 5, y0 - 5, x1 + 5, y1 + 5)
+        near_walls = walls.intersection(about)
         for axis in ('x', 'y'):
             lo, hi, start, end = (y0, y1, x0, x1) if axis == 'x' else (x0, x1, y0, y1)
-            best = None
+            best, close = None, [t for t in taken if t.intersects(about)]
             steps = max(4, min(60, int((hi - lo) / (1.5 * k))))
             for i in range(1, steps):
                 at = lo + (hi - lo) * i / steps
@@ -174,10 +187,10 @@ def inside(rooms, walls, clutter, avoid, k, width):
                 if piece.length < .5:
                     continue
                 a, b = sorted(c[0 if axis == 'x' else 1] for c in (piece.coords[0], piece.coords[-1]))
-                if piece.intersection(walls).length > .02 or any(t.geom_type == 'LineString' and t.intersection(piece.buffer(3.5 * k)).length > 8 * k for t in avoid):
+                if piece.intersection(near_walls).length > .02 or any(t.geom_type == 'LineString' and t.intersection(piece.buffer(3.5 * k)).length > 8 * k for t in avoid):
                     continue  # through a wall, or running along a section line
                 # A room may end in the open: measure to the wall that is really there.
-                far = LineString([(a - 30, at), (b + 30, at)] if axis == 'x' else [(at, a - 30), (at, b + 30)]).intersection(walls)
+                far = LineString([(a - 30, at), (b + 30, at)] if axis == 'x' else [(at, a - 30), (at, b + 30)]).intersection(near_walls)
                 solid = [sorted(c[0 if axis == 'x' else 1] for c in (g.coords[0], g.coords[-1])) for g in getattr(far, 'geoms', [far]) if g.geom_type == 'LineString' and g.length > .02]
                 before, after = [v[1] for v in solid if v[1] < a + .06], [v[0] for v in solid if v[0] > b - .06]
                 if not before or not after or max(before) < a - 4 or min(after) > b + 4:
@@ -187,14 +200,14 @@ def inside(rooms, walls, clutter, avoid, k, width):
                 w = (width(figure(b - a), TEXT) + 1.2) * k
                 if w > b - a:
                     continue
-                crossings = len(tree.query(piece, 'crosses')) + 6 * sum(piece.intersects(t) for t in taken)
+                crossings = len(tree.query(piece, 'crosses')) + 6 * sum(piece.intersects(t) for t in close)
                 for shift in (0, .25, -.25, .36, -.36):
                     middle = (a + b) / 2 + shift * (b - a)
                     if middle - w / 2 < a or middle + w / 2 > b:
                         continue
                     h = (TEXT + 1.8) * k
                     spot = box(middle - w / 2, at + .3 * k, middle + w / 2, at + h) if axis == 'x' else box(at - h, middle - w / 2, at - .3 * k, middle + w / 2)
-                    if len(tree.query(spot, 'intersects')) or any(spot.intersects(t) for t in taken):
+                    if len(tree.query(spot, 'intersects')) or any(spot.intersects(t) for t in close):
                         continue
                     cost = 2 * crossings + 3 * abs(shift) + min(at - lo, hi - at) / (hi - lo) - 2 * piece.length / max(end - start, .1)
                     if best is None or cost < best[0] - 1e-9:
