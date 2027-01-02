@@ -8,6 +8,10 @@ import {ledgerReceiptFile,sessionLedgerFilesMatch,STRICT_PDF_POLICY} from './led
 const MIB=1024*1024;
 // Deliberately no import of the experimental v2 storage implementation.
 const V2_LOCAL_KEY='arquitect-assistant:project-workspace:v2';
+// A project of the shared office lives in the server: its session lasts while
+// the same person is signed in on this browser.
+const OFFICE_KEY='edivetra:oficina';
+const KEYS={v2:V2_LOCAL_KEY,office:OFFICE_KEY};
 const LIMITS={closure:16*MIB,gate:8*MIB,register:256*1024,mapping:256*1024,ledger:8*MIB};
 const EXT={closure:'.zip',gate:'.json',register:'.csv',mapping:'.csv',ledger:'.json'};
 const LABELS={closure:'ZIP de cierre',gate:'JSON de control',register:'Registro de láminas',mapping:'Mapeo cambio–lámina',ledger:'Expediente JSON'};
@@ -75,7 +79,7 @@ export function ReleaseSessionProvider({children}){
   if(ref.current.session?.kind!=='project')return true;
   const basis=bound.current;if(!basis)return false;
   try{
-   if(basis.mode==='v2')return globalThis.localStorage.getItem(V2_LOCAL_KEY)===basis.raw;
+   if(KEYS[basis.mode])return globalThis.localStorage.getItem(KEYS[basis.mode])===basis.raw;
    if(globalThis.localStorage.getItem(V2_LOCAL_KEY)!==null)return false;
    const raw=globalThis.localStorage.getItem(LOCAL_KEY);
    if(raw===basis.raw)return true;
@@ -89,21 +93,21 @@ export function ReleaseSessionProvider({children}){
  const capture=()=>({id:refreshBinding()?ref.current.session?.id??null:null,version:ref.current.version});
  const matches=t=>!!t&&t.id!==null&&refreshBinding()&&ref.current.session?.id===t.id&&ref.current.version===t.version;
  const requireTicket=t=>{if(!matches(t))throw invalid();};
- const start=(kind,key,name,basis=null)=>{
+ const start=(kind,key,name,basis=null,home='/proyectos')=>{
   if(!key||!name)throw new Error('Selecciona un proyecto o el ejemplo sintético.');
-  const s=Object.freeze({id:++counter.current,kind,key,name});
+  const s=Object.freeze({id:++counter.current,kind,key,name,home});
   bound.current=basis;update({...empty(),session:s});return capture();
  };
  const clear=()=>{bound.current=null;update(empty());};
- const startProject=(d,{mode='v1',raw,persisted=true,conflict=false}={})=>{
+ const startProject=(d,{mode='v1',raw,persisted=true,conflict=false,home}={})=>{
   validateDossier(d);
-  if(conflict||d.project.archivedAt||typeof persisted!=='boolean'||!['v1','v2'].includes(mode))throw new Error('Selecciona un proyecto activo con una copia local sin conflicto.');
-  if(mode==='v2'){
+  if(conflict||d.project.archivedAt||typeof persisted!=='boolean'||!['v1','v2','office'].includes(mode))throw new Error('Selecciona un proyecto activo con una copia local sin conflicto.');
+  if(KEYS[mode]){
    // Caller must be the v2 workspace controller with its fully replay-
    // validated selected snapshot. This synchronous handoff only accepts its
    // exact observed raw key; never use or modify the historical v1 copy.
-   if(!persisted||typeof raw!=='string'||!raw||globalThis.localStorage.getItem(V2_LOCAL_KEY)!==raw)throw invalid();
-   return start('project',projectKey(d.project),d.project.name,{mode,persisted,raw,dossier:d});
+   if(!persisted||typeof raw!=='string'||!raw||globalThis.localStorage.getItem(KEYS[mode])!==raw)throw invalid();
+   return start('project',projectKey(d.project),d.project.name,{mode,persisted,raw,dossier:d},home);
   }
   if(globalThis.localStorage.getItem(V2_LOCAL_KEY)!==null)throw invalid();
   const actual=readBasis();
@@ -117,10 +121,10 @@ export function ReleaseSessionProvider({children}){
   if(s.kind==='demo'){if(d)clear();return;}
   const basis=bound.current;
   if(conflict||!basis||basis.mode!==mode||basis.persisted!==persisted||!extendsDossier(d,basis.dossier)){clear();return;}
-  if(mode==='v2'){
+  if(KEYS[mode]){
    // Refresh only from the same-tab validated CAS result; any raw change
    // without that explicit controller handoff invalidates pending tickets.
-   try{if(!persisted||typeof raw!=='string'||!raw||globalThis.localStorage.getItem(V2_LOCAL_KEY)!==raw){clear();return;}}
+   try{if(!persisted||typeof raw!=='string'||!raw||globalThis.localStorage.getItem(KEYS[mode])!==raw){clear();return;}}
    catch{clear();return;}
    bound.current={...basis,raw,dossier:d};rename();return;
   }
@@ -134,8 +138,8 @@ export function ReleaseSessionProvider({children}){
   const listener=e=>{
    if(ref.current.session?.kind!=='project')return;
    const basis=bound.current;
-   if(basis?.mode==='v2'){
-    if(e.key===null||e.key===V2_LOCAL_KEY&&(e.newValue!==basis.raw||!refreshBinding()))clear();
+   if(KEYS[basis?.mode]){
+    if(e.key===null||e.key===KEYS[basis.mode]&&(e.newValue!==basis.raw||!refreshBinding()))clear();
     return;
    }
    if(e.key===V2_LOCAL_KEY&&e.newValue!==null){clear();return;}

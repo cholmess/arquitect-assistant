@@ -9,7 +9,7 @@ export const OPERATOR_PREFLIGHT='docs/LOCAL_OPERATOR_ADMIN_PREFLIGHT.md';
 // Guidance only. Never opens the operator or carries a token/file/project
 // mutation. The actual project, if supplied, is a visible return reference,
 // not an inferred requirement or a verified receipt-to-project association.
-export default function NativePartialOperatorGuide({project=null,readOnly=false,onReturn,showReturnLink=false}){
+export default function NativePartialOperatorGuide({project=null,readOnly=false,onReturn,showReturnLink=false,returnTo='/proyectos'}){
  return <Paper id="operador-ifc-parcial" component="section" aria-label="Operador dedicado de IFC parcial editable" variant="outlined" sx={{p:{xs:1.5,sm:2},scrollMarginTop:16,minWidth:0,overflowWrap:'anywhere'}}>
   <Stack spacing={1.25}>
    <Stack direction="row" gap={.6} flexWrap="wrap" alignItems="center"><Typography component="h3" variant="h6" fontWeight={700}>Borrador IFC parcial editable · operador local dedicado</Typography><Chip size="small" color="warning" label="Experimental · selección parcial"/></Stack>
@@ -43,7 +43,7 @@ export default function NativePartialOperatorGuide({project=null,readOnly=false,
     <Typography variant="body2">Elige manualmente el mismo proyecto, requisito y revisión. En ese requisito, usa «Inspeccionar recibo JSON», selecciona <strong>receipt.json</strong> (no el ZIP ni el plan), coteja destino y hashes y, si corresponde, pulsa «Adjuntar como recibido». El checklist sólo registra metadatos y SHA; no reabre IFC, ZIP, CAD o PDF ni autentica al autor. Contrasta los borradores con originales, alcance y omisiones antes de registrar revisión humana. No se presenta, emite ni aprueba nada.</Typography>
    </Box>
    {onReturn&&<Button variant="outlined" onClick={onReturn} sx={{alignSelf:'flex-start'}}>Volver a requisitos y evidencias de este proyecto</Button>}
-   {showReturnLink&&<Button variant="outlined" component={Link} to="/proyectos" sx={{alignSelf:'flex-start'}}>Volver a la cartera y localizar el proyecto</Button>}
+   {showReturnLink&&<Button variant="outlined" component={Link} to={returnTo} sx={{alignSelf:'flex-start'}}>Volver a la cartera y localizar el proyecto</Button>}
   </Stack>
  </Paper>;
 }

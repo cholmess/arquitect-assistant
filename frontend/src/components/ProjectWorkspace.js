@@ -8,6 +8,8 @@ import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {plusEnabled,validatePlusDraft,createFromPlus} from './plusProjectDraft';
 import PlusProjectDraftBanner from './PlusProjectDraftBanner';
 import {finishMutation} from './awaitMutation';
+import RouteConfirmation,{noRoute,routeReady,routeValue} from './RouteConfirmation';
+import {useOfficeCopies,CopyBanner,CopyNotice,CopiesInOffice} from './OfficeCopies';
 import WorkspaceV2Local from './WorkspaceV2Local';
 import ProjectDeliveryPlan from './ProjectDeliveryPlan';
 import WorkspaceImportButton from './WorkspaceImportButton';
@@ -25,9 +27,9 @@ import {TEMPLATES,STATUS,requiresRouteConfirmation,emptyWorkspace,readLocalWorks
 
 function ProjectDialog({project,actor,onClose,onSave,initialDraft=null}){
  const [draft,setDraft]=useState(project?{name:project.name,code:project.code,owner:project.owner,dueDate:project.dueDate,template:project.template}:{name:initialDraft?.name||'',code:'',owner:'',dueDate:'',template:initialDraft?'prospect_feasibility':'technical_delivery'}),[reason,setReason]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
- const [route,setRoute]=useState({confirmed:false,professional:'',reference:''}),[declaredActor,setDeclaredActor]=useState(actor||'');
+ const [route,setRoute]=useState(noRoute),[declaredActor,setDeclaredActor]=useState(actor||'');
  const needsRoute=!project&&requiresRouteConfirmation(draft.template);
- const patch=(k,v)=>{if(k==='template')setRoute({confirmed:false,professional:'',reference:''});else if(!project)setRoute(r=>({...r,confirmed:false}));setDraft(d=>({...d,[k]:v}));};
+ const patch=(k,v)=>{if(k==='template')setRoute(noRoute());else if(!project)setRoute(r=>({...r,confirmed:false}));setDraft(d=>({...d,[k]:v}));};
  return <Dialog open onClose={pending?undefined:onClose} fullWidth maxWidth="sm"><DialogTitle>{project?'Editar proyecto':'Crear proyecto'}</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
   <TextField label="Nombre del proyecto" value={draft.name} onChange={e=>patch('name',e.target.value)} fullWidth/>
   <TextField label="Código del proyecto" value={draft.code} onChange={e=>patch('code',e.target.value)}/>
@@ -35,16 +37,10 @@ function ProjectDialog({project,actor,onClose,onSave,initialDraft=null}){
   <TextField type="date" label="Fecha objetivo del proyecto" value={draft.dueDate} onChange={e=>patch('dueDate',e.target.value)} InputLabelProps={{shrink:true}}/>
   <TextField select label="Plantilla documental inicial" value={draft.template} onChange={e=>patch('template',e.target.value)} SelectProps={{native:true}} InputLabelProps={{shrink:true}} disabled={!!project}>{Object.entries(TEMPLATES).map(([k,t])=><option key={k} value={k}>{t.label}</option>)}</TextField>
   <Alert severity="info">{TEMPLATES[draft.template].scope}</Alert>
-  {needsRoute&&<>
-   <Alert severity="warning">Esta es una plantilla documental orientativa; no determina el trámite ni acredita cumplimiento. Confirma el alcance o la ruta con un profesional competente antes de crearla.</Alert>
-   <TextField label="Profesional que confirmó el alcance o trámite" value={route.professional} onChange={e=>setRoute(r=>({...r,professional:e.target.value,confirmed:false}))} inputProps={{maxLength:120}}/>
-   <TextField label="Referencia y fundamento de confirmación" value={route.reference} onChange={e=>setRoute(r=>({...r,reference:e.target.value,confirmed:false}))} helperText="Fecha, informe, alcance y versión revisada; identidad y referencia declaradas, no verificadas." multiline inputProps={{maxLength:1000}}/>
-   <TextField label="Nombre declarado de quien registra" value={declaredActor} onChange={e=>{setDeclaredActor(e.target.value);setRoute(r=>({...r,confirmed:false}));}} inputProps={{maxLength:120}}/>
-   <FormControlLabel control={<Checkbox checked={route.confirmed} onChange={e=>setRoute(r=>({...r,confirmed:e.target.checked}))}/>} label="Confirmo que el profesional indicado determinó este alcance o trámite para este proyecto."/>
-  </>}
+  {needsRoute&&<RouteConfirmation route={route} onRoute={setRoute} actor={declaredActor} onActor={setDeclaredActor}/>}
   {project&&<TextField label="Motivo de edición del proyecto" value={reason} onChange={e=>setReason(e.target.value)} multiline/>}
   {error&&<Alert severity="error">{error}</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" disabled={pending||!draft.name.trim()||(!!project&&!reason.trim())||(needsRoute&&(!route.confirmed||!route.professional.trim()||!route.reference.trim()||!declaredActor.trim()))} onClick={()=>finishMutation(()=>onSave(needsRoute?{...draft,routeConfirmation:{confirmed:true,professional:route.professional.trim(),reference:route.reference.trim()}}:draft,reason,needsRoute?declaredActor.trim():actor),onClose,e=>setError(e.message),setPending)}>{project?'Guardar proyecto':'Crear proyecto'}</Button></DialogActions></Dialog>;
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={pending}>Cancelar</Button><Button variant="contained" disabled={pending||!draft.name.trim()||(!!project&&!reason.trim())||(needsRoute&&!routeReady(route,declaredActor))} onClick={()=>finishMutation(()=>onSave(needsRoute?{...draft,routeConfirmation:routeValue(route)}:draft,reason,needsRoute?declaredActor.trim():actor),onClose,e=>setError(e.message),setPending)}>{project?'Guardar proyecto':'Crear proyecto'}</Button></DialogActions></Dialog>;
 }
 function LifeDialog({kind,project,actor,onClose,onConfirm,durable=false,memoryOnly=false}){
  const [text,setText]=useState(''),[declaredActor,setDeclaredActor]=useState(actor),[error,setError]=useState(''),[pending,setPending]=useState(false);
@@ -63,7 +59,7 @@ function initial(){
  try{const present=globalThis.localStorage.getItem(LOCAL_KEY)!==null;return {workspace:readLocalWorkspace(),saved:present,persist:true,error:''};}
  catch(e){return {workspace:emptyWorkspace(),saved:false,persist:false,error:'No se pudo leer la cartera local. No se sobrescribirá automáticamente. '+e.message};}
 }
-function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,onActivateV2,plusDraft=null,onDismissPlus}){
+function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,onActivateV2,plusDraft=null,onDismissPlus,office,openFirst=null}){
  const release=useReleaseSession();
  const [loaded]=useState(initial),[w,setW]=useState(loaded.workspace),[persist,setPersist]=useState(loaded.persist),[actor,setActor]=useState(''),[error,setError]=useState(loaded.error),[conflict,setConflict]=useState(!!loaded.error),[busy,setBusy]=useState(false),[editing,setEditing]=useState(null),[life,setLife]=useState(null),[confirm,setConfirm]=useState(null),[tab,setTab]=useState('checklist'),[checklistFocus,setChecklistFocus]=useState(null),[workPlanFocus,setWorkPlanFocus]=useState(null),[showArchive,setShowArchive]=useState(false),[migration,setMigration]=useState(null),[migrationActor,setMigrationActor]=useState(''),[migrationError,setMigrationError]=useState(''),[backupDownloaded,setBackupDownloaded]=useState(false),[acceptMigration,setAcceptMigration]=useState(false),[acceptUnmigrated,setAcceptUnmigrated]=useState(false),[v2External,setV2External]=useState(false),[restoreDialog,setRestoreDialog]=useState(null);
  const ref=useRef(w),savedRef=useRef(loaded.saved?loaded.workspace:null),mounted=useRef(true),flags=useRef({persist,conflict,busy}),externalV2=useRef(false),migrationLock=useRef(false);
@@ -109,7 +105,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
   dependencySession.current.clear();dependencyVisited.current.clear();
   savedRef.current=next;ref.current=next;setW(next);setError('');setTab('checklist');return true;
  }
- const selected=w.projects.find(d=>d.project.id===w.selectedId),active=w.projects.filter(p=>!p.project.archivedAt),archived=w.projects.filter(p=>p.project.archivedAt);
+ const selected=w.projects.find(d=>d.project.id===w.selectedId),copy=office.find(selected),inOffice=w.projects.map(d=>({d,copy:office.find(d)})).filter(r=>r.copy?.same),here=w.projects.filter(d=>!office.find(d)?.same),active=here.filter(p=>!p.project.archivedAt),archived=here.filter(p=>p.project.archivedAt),moved=!!copy?.same;
  // v1 opt-out/conflict is a component-local session, not a persistent
  // project. Explicitly warn before workflow navigation or page unload.
  const hasUnsavedMemory=()=> (!flags.current.persist||flags.current.conflict)&&ref.current!==savedRef.current;
@@ -133,6 +129,7 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
 
  useEffect(()=>{release?.projectSelection(selected||null,{persisted:persist,conflict});},[release,selected,persist,conflict]);
  const open=id=>{setWorkPlanFocus(null);setChecklistFocus(null);setTab('checklist');commit(selectProject(ref.current,id));};
+ useEffect(()=>{if(openFirst&&!conflict&&ref.current.projects.some(d=>d.project.id===openFirst)&&ref.current.selectedId!==openFirst)open(openFirst);},[openFirst]);
  const openApplicability=(id,createdAt)=>{
   const d=ref.current.projects.find(p=>p.project.id===id&&p.project.createdAt===createdAt&&!p.project.archivedAt);
   if(!d){setError('El proyecto de estas decisiones cambió. Vuelve a consultar la cartera.');return;}
@@ -233,10 +230,11 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
  const confirmText={importWorkspace:'Reemplaza esta cartera local por la importada (hash y esquema comprobados). También descarta los grafos de dependencias de esta sesión. Exporta los registros antes si necesitas conservarlos.',importProject:'Importa el proyecto validado. Si su ID ya existe, reemplaza esa ficha, historial y su grafo de dependencias de sesión; exporta ambos antes si necesitas conservar la versión anterior.',reload:'Reemplaza la vista en memoria por la copia guardada en este navegador. Descarta los grafos de dependencias de sesión. Exporta cambios y grafos antes de continuar.',disable:'Deja de escribir la cartera en este navegador. No elimina la copia ya guardada ni los archivos originales.',clear:'Elimina la copia de metadatos persistida en este navegador (no los archivos originales). El estado visible permanece en memoria; exporta antes.',enable:'Guarda únicamente metadatos, nombres de archivo, hashes, decisiones declaradas e historial en este navegador. No se almacenan bytes fuente ni se sincroniza con terceros.'};
  return <Stack spacing={selected?2.5:{xs:w.projects.length?1.5:.75,sm:2.5}}>
   <StudioWorkspaceHeader selected={selected} back={<Button variant="text" className="studio-back" onClick={()=>open(null)}>Volver a cartera</Button>}>
-    {selected&&!selected.project.archivedAt&&release&&<Button variant="contained" disabled={!persist||conflict||busy} onClick={()=>{try{release.startProject(selected,{persisted:flags.current.persist,conflict:flags.current.conflict});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}
+    {selected&&!selected.project.archivedAt&&!moved&&release&&<Button variant="contained" disabled={!persist||conflict||busy} onClick={()=>{try{release.startProject(selected,{persisted:flags.current.persist,conflict:flags.current.conflict});}catch(e){setError(e.message);}}}>{release.state.session?'Reiniciar sesión de entrega (borra archivos anteriores)':'Iniciar sesión de entrega de este proyecto'}</Button>}
     {!selected&&<><Button variant="contained" onClick={()=>setEditing({project:null})}>{w.projects.length?'Nuevo proyecto':'Crear primer proyecto'}</Button><WorkspaceImportButton label="Importar proyecto o cartera" disabled={busy} onFile={importFile}/></>}
     {selected&&<Button component={Link} to="/caso-entrega" variant="outlined">Flujo de entrega</Button>}
   </StudioWorkspaceHeader>
+  {selected?<CopyNotice copy={copy}/>:<CopyBanner member={office.member}/>}
   <PlusProjectDraftBanner draft={plusDraft} disabled={busy||conflict} onPrepare={()=>{setEditing({project:null,plusDraft});onDismissPlus();}} onDismiss={onDismissPlus}/>
   <Stack spacing={1} component="section" aria-label="Estado de guardado">
    <Stack className="studio-save-strip" direction="row" useFlexGap flexWrap="wrap" alignItems="center" spacing={0}>
@@ -252,20 +250,21 @@ function LegacyProjectWorkspace({ProjectReporting=null,PortfolioReporting=null,o
    {!!active.length&&<Box className="studio-project-list">{active.map(d=><StudioProjectRow key={d.project.id} d={d} onOpen={()=>open(d.project.id)} onEdit={()=>setEditing({project:d.project})} onLife={kind=>lifeAction(kind,d)}/>)}</Box>}
    {!!archived.length&&<Typography className="studio-project-meta">{active.length+(active.length===1?' activo':' activos')+', '+archived.length+(archived.length===1?' archivado':' archivados')}</Typography>}
    {!!archived.length&&<><FormControlLabel control={<Switch checked={showArchive} onChange={e=>setShowArchive(e.target.checked)}/>} label="Mostrar proyectos archivados"/>{showArchive&&<Box className="studio-project-list">{archived.map(d=><StudioProjectRow key={d.project.id} d={d} onOpen={()=>open(d.project.id)} onEdit={()=>{}} onLife={kind=>lifeAction(kind,d)}/>)}</Box>}</>}
+   <CopiesInOffice rows={inOffice} onOpen={open}/>
    {PortfolioReporting&&!!w.projects.length&&<Fold title="Informe de la cartera" hint="Avance, vencimientos y descarga imprimible"><PortfolioReporting dossiers={w.projects} onSelectProject={open} onSelectApplicability={openApplicability}/></Fold>}
    <ExampleProjectOnboarding workspace={w} today={localCivilDate()} compact={!!w.projects.length} disabled={busy||conflict} onCommit={createExample}/>
    {process.env.REACT_APP_ENABLE_SERVER_WORKSPACE==='true'&&!v2External&&!migration&&!restoreDialog&&<><ServerWorkspaceSync enabled workspace={w} onLoad={replaceFromRemote} canOperate={()=>!externalV2.current&&!migrationLock.current&&globalThis.localStorage.getItem(V2_LOCAL_KEY)===null}/>{dependencySession.current.size>0&&<Alert severity="warning">Cargar una instantánea remota descarta los grafos de dependencias de esta sesión; expórtalos desde sus proyectos primero.</Alert>}</>}
   </Stack>:<Stack spacing={2}>
-   <Stack className="studio-aperture" direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&<Button size="small" onClick={()=>setEditing({project:selected.project})}>Editar proyecto</Button>}<Button size="small" onClick={()=>lifeAction(selected.project.archivedAt?'restore':'archive',selected)}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button><Button size="small" className="studio-quiet-delete" onClick={()=>lifeAction('delete',selected)}>Eliminar</Button></Stack>
-   <ProjectDeliveryPlan dossier={selected} readOnly={conflict||busy||v2External} onFocusItem={id=>{
+   <Stack className="studio-aperture" direction="row" flexWrap="wrap" useFlexGap spacing={1}>{!selected.project.archivedAt&&!moved&&<Button size="small" onClick={()=>setEditing({project:selected.project})}>Editar proyecto</Button>}{!moved&&<Button size="small" onClick={()=>lifeAction(selected.project.archivedAt?'restore':'archive',selected)}>{selected.project.archivedAt?'Restaurar':'Archivar'}</Button>}<Button size="small" className="studio-quiet-delete" onClick={()=>lifeAction('delete',selected)}>Eliminar</Button></Stack>
+   <ProjectDeliveryPlan dossier={selected} readOnly={moved||conflict||busy||v2External} onFocusItem={id=>{
     if(ref.current.selectedId!==selected.project.id||ref.current.projects.find(d=>projectKey(d)===projectKey(selected))!==selected)return;
     setChecklistFocus(null);setWorkPlanFocus({key:projectKey(selected),id});setTab('checklist');
    }}/>
    <Stack className="studio-workspace-tabs" direction="row" flexWrap="wrap" useFlexGap spacing={0}><Button variant={tab==='checklist'?'contained':'outlined'} onClick={()=>{setWorkPlanFocus(null);setChecklistFocus(null);setTab('checklist');}}>Checklist y evidencias</Button>{ProjectReporting&&<Button variant={tab==='report'?'contained':'outlined'} onClick={()=>setTab('report')}>Tablero, calendario e informes</Button>}<Button variant={tab==='milestones'?'contained':'outlined'} onClick={()=>{milestoneVisited.current.add(projectKey(selected));setTab('milestones');}}>Hitos contractuales</Button><Button variant={tab==='dependencies'?'contained':'outlined'} onClick={()=>{dependencyVisited.current.add(projectKey(selected));setTab('dependencies');}}>Dependencias</Button></Stack>
-   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected} onOpenApplicability={()=>openApplicability(selected.project.id,selected.project.createdAt)}/>:tab==='checklist'&&<DossierDashboard key={projectKey(selected)} dossier={selected} initialApplicabilityFilter={checklistFocus===projectKey(selected)} initialWorkPlanFocus={workPlanFocus?.key===projectKey(selected)?workPlanFocus:null} onChange={update} actor={actor} onActorChange={setActor} readOnly={!!selected.project.archivedAt||conflict||busy||v2External}/>}
-   {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null} initialAnchors={milestoneAnchorSession.current.get(projectKey(selected))||{}}
+   {tab==='report'&&ProjectReporting?<ProjectReporting dossier={selected} onOpenApplicability={()=>openApplicability(selected.project.id,selected.project.createdAt)}/>:tab==='checklist'&&<DossierDashboard key={projectKey(selected)} dossier={selected} initialApplicabilityFilter={checklistFocus===projectKey(selected)} initialWorkPlanFocus={workPlanFocus?.key===projectKey(selected)?workPlanFocus:null} onChange={update} actor={actor} onActorChange={setActor} readOnly={moved||!!selected.project.archivedAt||conflict||busy||v2External}/>}
+   {milestoneVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='milestones'?'block':'none',minWidth:0}}><ContractMilestones externalBusy={moved} key={projectKey(selected)} dossier={selected} initialRegister={milestoneSession.current.get(projectKey(selected))||null} initialAnchors={milestoneAnchorSession.current.get(projectKey(selected))||{}}
      onRegisterChange={(register,_journal,anchors)=>{if(migrationLock.current)throw new Error('Hay una migración v2 en preparación; vuelve a intentarlo al cancelar.');if(!mounted.current||ref.current.selectedId!==selected.project.id||ref.current.projects.find(d=>projectKey(d)===projectKey(selected))!==selected)throw new Error('Proyecto o expediente cambió; no se registró el hito.');milestoneSession.current.set(projectKey(selected),register);milestoneAnchorSession.current.set(projectKey(selected),anchors);}}/></Box>}
-   {dependencyVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='dependencies'?'block':'none',minWidth:0}}><DossierDependencies key={projectKey(selected)} dossier={selected} initialGraph={dependencySession.current.get(projectKey(selected))||null}
+   {dependencyVisited.current.has(projectKey(selected))&&<Box sx={{display:tab==='dependencies'?'block':'none',minWidth:0}}><DossierDependencies externalBusy={moved} key={projectKey(selected)} dossier={selected} initialGraph={dependencySession.current.get(projectKey(selected))||null}
     onGraphChange={graph=>{
      if(migrationLock.current)throw new Error('Hay una migración v2 en preparación; vuelve a intentarlo al cancelar.');
      const current=ref.current.projects.find(d=>projectKey(d)===projectKey(selected));
@@ -315,6 +314,11 @@ export default function ProjectWorkspace(props){
  },[location,navigate]);
  const dismissPlus=()=>setPlusDraft(null);
  const [version,setVersion]=useState(()=>{try{return globalThis.localStorage.getItem(V2_LOCAL_KEY)!==null?2:1;}catch{return 1;}}),[initialV2,setInitialV2]=useState(null);
- if(version===2)return <WorkspaceV2Local {...props} plusDraft={plusDraft} onDismissPlus={dismissPlus} initialSnapshot={initialV2} ProjectDialog={ProjectDialog} LifeDialog={LifeDialog}/>;
- return <LegacyProjectWorkspace {...props} plusDraft={plusDraft} onDismissPlus={dismissPlus} onActivateV2={saved=>{setInitialV2(saved);setVersion(2);}}/>;
+ const office=useOfficeCopies(),query=new URLSearchParams(location.search),openFirst=query.get('abrir'),asked=!!openFirst||query.has('copias'),settled=useRef(false);
+ // Once the whole list lives in the office there is one address for it.
+ const empty=!settled.current&&office.ready&&office.member&&!office.pending&&!asked&&!plusDraft&&!location.state?.plusDraft;
+ useEffect(()=>{if(empty)navigate('/oficina',{replace:true});else if(office.ready)settled.current=true;},[empty,office.ready,navigate]);
+ if(!office.ready||empty)return <LinearProgress aria-label="Abriendo tus proyectos"/>;
+ if(version===2)return <WorkspaceV2Local {...props} office={office} openFirst={openFirst} plusDraft={plusDraft} onDismissPlus={dismissPlus} initialSnapshot={initialV2} ProjectDialog={ProjectDialog} LifeDialog={LifeDialog}/>;
+ return <LegacyProjectWorkspace {...props} office={office} openFirst={openFirst} plusDraft={plusDraft} onDismissPlus={dismissPlus} onActivateV2={saved=>{setInitialV2(saved);setVersion(2);}}/>;
 }

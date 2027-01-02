@@ -307,7 +307,7 @@ export default function ReleaseLedger(){
         <Typography variant="caption" sx={{overflowWrap:'anywhere'}}>Hash del expediente: {m.manifest_sha256}</Typography>
         {release?.state.session&&!retainedReport&&<><Button variant="outlined" disabled={!!busy||!release.hasLedgerFiles(files)||!sessionValid()} onClick={retainLedger}>Conservar este expediente original en sesión</Button>{retentionReason&&<Typography variant="body2" color="text.secondary">{retentionReason}</Typography>}</>}
         {retainedReport&&<Alert severity="info">Recibo original conservado solo en la memoria de esta sesión. SHA-256 del archivo: {retained.sha256}. No se adjuntó a ningún requisito.</Alert>}
-        {retainedReport&&release.current().session?.kind==='project'&&<Button component={Link} to="/proyectos" variant="contained">Ir al proyecto y elegir requisito para adjuntar</Button>}
+        {retainedReport&&release.current().session?.kind==='project'&&<Button component={Link} to={release.current().session.home} variant="contained">Ir al proyecto y elegir requisito para adjuntar</Button>}
         {retainedReport&&release.current().session?.kind==='demo'&&<Typography variant="caption">Expediente sintético: no se puede adjuntar a un proyecto desde esta sesión de ejemplo.</Typography>}
       </Stack></Paper>
     </Stack>}
