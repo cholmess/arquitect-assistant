@@ -616,6 +616,10 @@ def layout(model, options):
     raise ValueError(f"El edificio no cabe a escala 1:{options['scale']} en {'A0' if options['paper'] == 'auto' else options['paper']}. Elige otra escala o formato.")
 
 
+class NoSpecialties(ValueError):
+    """The model was read well and only has architecture: nothing failed."""
+
+
 def extract(blob, options, propose=False):
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('El IFC está vacío o supera 16 MB.')
@@ -624,7 +628,7 @@ def extract(blob, options, propose=False):
     except IFCWorkerError as exc:
         raise ValueError('El modelo tarda demasiado o supera la memoria disponible. Expórtalo con menos detalle.') from exc
     if 'error' in model:
-        raise ValueError(model['error'])
+        raise (NoSpecialties if model.get('nothing') else ValueError)(model['error'])
     return model
 
 

@@ -403,6 +403,10 @@ def site_of_works(model, level, meshes, rooms, clean):
     return out
 
 
+class NothingToDraw(InputError):
+    """The model was read well and has no specialties, which is not a failure."""
+
+
 def run():
     import resource
     resource.setrlimit(resource.RLIMIT_CPU, (170, 170))
@@ -453,7 +457,7 @@ def run():
         wanted[e.id()] = row
     propose = config.get('propose') is True
     if not propose and not any(r['services'] or r['role'] not in (None, 'losa') for r in wanted.values()):
-        raise InputError('El modelo sólo trae arquitectura: no tiene vigas, pilares, fundaciones ni muros marcados como estructurales, y tampoco tuberías, ductos, cables ni artefactos de una instalación.')
+        raise NothingToDraw('El modelo sólo trae arquitectura: no tiene vigas, pilares, fundaciones ni muros marcados como estructurales, y tampoco tuberías, ductos, cables ni artefactos de una instalación.')
     if len(wanted) > MAX_ITEMS:
         raise InputError(f'El modelo tiene {len(wanted)} elementos de especialidades; el máximo es {MAX_ITEMS}.')
 
@@ -642,7 +646,7 @@ if __name__ == '__main__':
     try:
         result = run()
     except InputError as exc:
-        result = {'error': str(exc)}
+        result = {'error': str(exc), 'nothing': isinstance(exc, NothingToDraw)}
     except Exception:
         result = {'error': 'El motor no pudo leer este modelo. Revisa que el IFC abra en tu programa y vuelve a exportarlo.'}
     print(json.dumps(result, ensure_ascii=False, allow_nan=False))

@@ -145,6 +145,7 @@ def test_a_payment_is_compared_with_what_was_delivered(team, house, owner, monke
     pay = view(owner, house)['payments'][0]
     assert texts(pay) == [(True, 'Plantas: en la entrega 1 (PL-01).'), (True, 'Cortes: en la entrega 1 (SE-01).'), (False, 'Alcantarillado: la entrega 1 no trae láminas. Lo que se ve es una propuesta automática, no un proyecto.'),
                           (False, 'Hay 1 cambio sin visto bueno.'), (True, 'Cobra $4.000.000 de los $4.000.000 acordados.')]
+    assert [c.get('kind') for c in pay['checks']] == ['sheets', 'sheets', 'sheets', None, None]  # Only looked for, which the page and the report say.
     missing = [c['text'] for c in pay['checks'] if c['ok'] is not True]
     decide(owner, 'payments', pay['id'], status=409)  # Agreeing with something missing takes saying so.
     decide(owner, 'payments', pay['id'], ok=False, note='Falta el alcantarillado')
@@ -264,3 +265,12 @@ def test_plans_and_model_only_when_shared(team, house, owner, monkeypatch):
     assert drawing['levels'] and drawing['items']
     owner.ask('GET', f"/client/changes/{start['id']}/drawing", 404)
     owner.ask('GET', '/client/changes/otro/drawing', 404)
+
+
+def test_what_could_not_be_drawn_is_not_told_as_missing():
+    last = {'number': 2}
+    state = lambda family, failed: shared_client.ProjectOffice._need_state({'kind': 'sheets', 'family': family}, {'last': last, 'papers': {}, 'drawn': {**sheets('plan'), 'failed': failed}})
+    assert state('electricidad', {})['ok'] is False and state('plan', {})['ok'] is True
+    lost = state('electricidad', {'especialidades': 'x'})
+    assert lost['ok'] is None and 'no se sabe si trae láminas' in lost['text']
+    assert state('plan', {'especialidades': 'x'})['ok'] is True and state('section', {'arquitectura': 'x'})['ok'] is None
