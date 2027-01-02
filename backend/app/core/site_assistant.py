@@ -11,7 +11,7 @@ import os
 import re
 import threading
 
-from app.core import site_brief, site_design
+from app.core import site_brief, site_design, site_relief
 from app.core.ifc_runtime import MAX_KERNELS
 from app.core.site_lot import flat
 from app.core.site_sheet import KINDS, REGIONS, comma, name
@@ -126,6 +126,7 @@ El arquitecto diseña y decide. Tú lees sus antecedentes, preguntas lo que falt
 
 - Las cifras de distancias, rasantes, superficies, viviendas y estacionamientos salen siempre de las herramientas. No las estimes.
 - Guarda en el encargo sólo datos que estén en la conversación o en un documento cargado, y di de dónde salió cada uno. Si algo falta o se contradice, pregunta; no supongas normas.
+- Si el terreno no tiene niveles, pregunta por su pendiente o pide la topografía antes de calcular. Nunca la supongas.
 - Haz una pregunta a la vez. Pregunta también por criterio de diseño cuando cambie el resultado: orientación, altura contra espacio libre, vistas, acceso.
 - Calcula propuestas cuando tengas terreno, qué lado da a la calle, tipo de vivienda y región. Presenta las tres con sus ventajas y lo que no cumplen, sin elegir por el arquitecto.
 - Usa elegir_propuesta y dibujar_planos sólo si el arquitecto lo pidió en su último mensaje.
@@ -153,6 +154,8 @@ TOOLS = [
     {'name': 'leer_terreno', 'description': 'Arma el terreno con los deslindes (largos por lado y superficie) o con una tabla de vértices. Copia el texto literal, sin completar lo que falte.', 'strict': True, 'input_schema': _schema(texto={'type': 'string', 'description': 'Texto literal de los deslindes o de los vértices'})},
     {'name': 'indicar_lado', 'description': 'Dice con qué limita un lado del terreno. Los lados se numeran desde 1, como en el dibujo.', 'strict': True, 'input_schema': _schema(
         lado={'type': 'integer', 'description': 'Número del lado'}, limite={'type': 'string', 'enum': list(KINDS)}, ancho_calle_m=_maybe('number', 'Distancia entre líneas oficiales'), retiro_m=_maybe('number', 'Antejardín o retiro exigido'))},
+    {'name': 'indicar_pendiente', 'description': 'Da al terreno una pendiente pareja que el arquitecto dijo. Reemplaza los niveles que tuviera. Si hay topografía, es mejor cargarla.', 'strict': True, 'input_schema': _schema(
+        pendiente_pct={'type': 'number', 'description': 'Porcentaje, 12 para 12 %'}, baja_hacia={'type': 'string', 'enum': list(site_relief.TOWARD), 'description': 'Hacia dónde baja el terreno'})},
     {'name': 'calcular_propuestas', 'description': 'Busca ubicaciones de edificios y estacionamientos y devuelve hasta tres alternativas medidas contra lo pedido. Tarda unos segundos.', 'strict': True, 'input_schema': _schema()},
     {'name': 'mover_edificio', 'description': 'Mueve, gira o cambia de altura un edificio de una propuesta y la vuelve a medir.', 'strict': True, 'input_schema': _schema(
         propuesta={'type': 'integer', 'description': 'Número de la propuesta, desde 1'}, edificio={'type': 'string', 'description': 'Letra del edificio'}, este_m={'type': 'number', 'description': 'Cuánto se mueve hacia la derecha del dibujo'},
@@ -229,6 +232,15 @@ class Desk:
         self.changed()
         return 'Guardado. ' + self.pending()
 
+    def indicar_pendiente(self, pendiente_pct, baja_hacia):
+        if not self.brief.get('lot'):
+            raise ValueError('Primero falta el terreno.')
+        self.brief = site_brief.sloped(self.brief, pendiente_pct, baja_hacia)
+        if self.out['shapes']:
+            self.out['shapes'] = [site_relief.plane(s, pendiente_pct, baja_hacia, self.brief.get('north_deg')) for s in self.out['shapes']]
+        self.changed()
+        return 'Guardado. ' + self.pending()
+
     def calcular_propuestas(self):
         if site_brief.missing(self.brief):
             raise ValueError(self.pending())
@@ -246,7 +258,7 @@ class Desk:
         if not 0 <= n < len(option['buildings']):
             raise ValueError('Ese edificio no existe.')
         keys = ('x', 'y', 'angle_deg', 'modules', 'floors')
-        buildings = [{k: b[k] for k in keys} for b in option['buildings']]
+        buildings = [{k: b[k] for k in (*keys, 'own_level_m') if k in b} for b in option['buildings']]
         b = buildings[n]
         b.update(x=b['x'] + este_m, y=b['y'] + norte_m, angle_deg=b['angle_deg'] + giro_grados, floors=pisos or b['floors'])
         told = site_design.evaluate(site_brief.clean(self.brief), buildings)
@@ -271,7 +283,7 @@ class Desk:
     def now(self):
         b = self.brief
         lines = [f"Lado {name(i, len(b['edges']))} (número {i + 1}): {KINDS[e['kind']]}" + (f", {comma(e['width_m'], 1)} m entre líneas oficiales" if e.get('width_m') else '') + (f", retiro de {comma(e['setback_m'], 1)} m" if e.get('setback_m') else '') for i, e in enumerate(b.get('edges') or [])]
-        rest = {k: v for k, v in b.items() if k not in ('lot', 'edges') and v not in (None, {}, [])}
+        rest = {k: v for k, v in b.items() if k not in ('lot', 'edges', 'relief') and v not in (None, {}, [])}
         text = 'Estado del encargo: ' + json.dumps({**rest, 'vertices': b.get('lot')}, ensure_ascii=False) + '\n' + '\n'.join(lines)
         if self.options and all('rows' in o for o in self.options):
             text += '\nPropuestas a la vista:\n' + summary(self.options)

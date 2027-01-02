@@ -31,7 +31,7 @@ INK, GREY, RED = (.09, .1, .11), (.42, .44, .46), (.72, .2, .13)
 LAYERS = {
     'A-DESLINDE': (.5, INK, 7, (9, 1.6, 1, 1.6)), 'A-LINEA-OFICIAL': (.35, INK, 7, (7, 1.8)), 'A-EJE-CALLE': (.13, GREY, 8, (9, 1.6, 1, 1.6)),
     'A-ANTEJARDIN': (.18, INK, 7, (2, 1.4)), 'A-SILUETA': (.35, INK, 7, None), 'A-TERRENO': (.4, INK, 7, None), 'A-TERRENO-NATURAL': (.25, INK, 7, (4, 1.6)), 'A-RASANTE': (.3, RED, 1, None),
-    'A-ESTACIONAMIENTO': (.18, INK, 7, None), 'A-CALLE-INTERIOR': (.25, GREY, 8, None),
+    'A-CURVA-NIVEL': (.09, GREY, 8, None), 'A-CURVA-MAESTRA': (.18, GREY, 8, None), 'A-ESTACIONAMIENTO': (.18, INK, 7, None), 'A-CALLE-INTERIOR': (.25, GREY, 8, None),
 }
 
 
@@ -39,7 +39,7 @@ def validate(raw):
     """Clean site options; ValueError with a message for the person."""
     if raw is None:
         return None
-    keys = {'lot', 'edges', 'ground', 'angle_deg', 'region', 'single_family', 'limits', 'accesses', 'source', 'areas'}
+    keys = {'lot', 'edges', 'ground', 'angle_deg', 'region', 'single_family', 'limits', 'accesses', 'source', 'areas', 'relief'}
     if not isinstance(raw, dict) or set(raw) - keys:
         raise ValueError('Datos del terreno no válidos.')
     number = lambda v, low, high: type(v) in (int, float) and math.isfinite(v) and low <= v <= high
@@ -95,9 +95,15 @@ def validate(raw):
         if not isinstance(a, dict) or a.get('kind') not in AREAS or set(a) - {'kind', 'ring', 'label', *built} or not ring(a.get('ring')) or not isinstance(a.get('label', ''), str) or len(a.get('label', '')) > 60 or (
                 a['kind'] == 'edificio' and not all(number(a.get(k), 0, 1e6) for k in built)):
             raise ValueError('Datos del conjunto no válidos.')
+    relief = raw.get('relief') or []
+    if relief:
+        if ground != 'vertices':
+            raise ValueError('El relieve necesita el nivel de cada vértice del terreno.')
+        from app.core.site_relief import check
+        relief = check(relief)
     return {'lot': [[float(v) for v in p[:size]] for p in lot], 'edges': clean, 'ground': ground, 'region': region, 'declared_angle': angle is not None,
             'angle_deg': angle if angle is not None else REGIONS.get(region), 'single_family': raw.get('single_family', False),
-            'limits': {k: v for k, v in limits.items() if v is not None}, 'accesses': accesses, 'source': ' '.join(raw.get('source', '').split()), **({'areas': areas} if areas else {})}
+            'limits': {k: v for k, v in limits.items() if v is not None}, 'accesses': accesses, 'source': ' '.join(raw.get('source', '').split()), **({'areas': areas} if areas else {}), **({'relief': relief} if relief else {})}
 
 
 def name(i, count):
@@ -211,6 +217,7 @@ def plan(site, options, view, roof, model, scale, new, width):
                 for g in getattr(line, 'geoms', [line]):
                     if g.geom_type == 'LineString' and g.length > .1:
                         d.path('A-ANTEJARDIN', list(g.coords))
+    relief(d, site.get('contours') or (), [Polygon(o) for o in roof['outline']] + others(options.get('areas', ()), model['angle_deg']), k)
     group(d, options.get('areas', ()), model['angle_deg'], k)
     for i, (edge, row, inward) in enumerate(zip(site['edges'], options['edges'], site['inward'])):
         a, b = ring[i], ring[(i + 1) % count]
@@ -287,6 +294,29 @@ def plan(site, options, view, roof, model, scale, new, width):
         d.fill('A-TEXTO', [[tip, (c[0] + ny * 2.6 * k, c[1] - nx * 2.6 * k), c]])
         d.text('N', (tip[0] + nx * 3.5 * k, tip[1] + ny * 3.5 * k - 1.25 * k), 3)
     return d
+
+
+def others(areas, angle):
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return [Polygon([(x * c + y * s, -x * s + y * c) for x, y in a['ring']]) for a in areas if a['kind'] == 'edificio']
+
+
+def relief(d, lines, bodies, k):
+    """Contour lines of the natural ground, hidden under the buildings; the main ones carry their level."""
+    solid = unary_union([b.buffer(0) for b in bodies]) if bodies else Polygon()
+    only = not any(r['main'] for r in lines)
+    for row in lines:
+        main = row['main'] or only
+        seen = LineString(row['line']).difference(solid)
+        parts = [g for g in getattr(seen, 'geoms', [seen]) if g.geom_type == 'LineString' and g.length > 2 * k]
+        for g in parts:
+            d.path('A-CURVA-MAESTRA' if row['main'] else 'A-CURVA-NIVEL', list(g.coords))
+        longest = max(parts, key=lambda g: g.length, default=None)
+        if main and longest is not None and longest.length > 14 * k:
+            at = longest.length * .12
+            p, a, b = longest.interpolate(at), longest.interpolate(at - k), longest.interpolate(at + k)
+            angle = upright(math.degrees(math.atan2(b.y - a.y, b.x - a.x)))
+            d.turned.append(('A-NIVEL', comma(row['z']), (p.x - math.sin(math.radians(angle)) * 1.4 * k, p.y + math.cos(math.radians(angle)) * 1.4 * k), 1.6, angle))
 
 
 def group(d, areas, angle, k):

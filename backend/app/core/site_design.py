@@ -14,7 +14,7 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from app.core import site_sheet, site_types
+from app.core import site_relief, site_sheet, site_types
 from app.core.site_sheet import comma
 
 KINDS = ('departamentos', 'casas')
@@ -23,12 +23,15 @@ DRIVE = 5.5
 GABLE_END = 2.5  # the gable of the typical house rises over 3.5 m, where a blind wall keeps this distance
 GAPS = {'departamentos': (2., 5.), 'casas': (1.5, 3.)}  # kept around each building: blind end, facade
 MAX_BUILDINGS, MAX_MODULES = 40, 4
+# Design criteria on a slope, not rules: ground under one building, and natural slope where cars stand or drive.
+DROP, CARS, LANES = site_types.FLOOR, .15, .2
+RAMP, FLAT = .08, .02  # OGUC 4.1.7, a ramp up to 9 m long; OGUC 2.4.2, accessible parking
 PROGRAMME = {'kind': 'departamentos', 'units': None, 'unit_m2': None, 'bedrooms': 2, 'floors_min': 1, 'floors_max': None, 'parking_per_unit': None, 'accessible_units': 0, 'lift': False, 'terrace': True}
 
 
 def validate(raw):
     """Clean brief, or ValueError with a message for the person."""
-    if not isinstance(raw, dict) or set(raw) - {'lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2'}:
+    if not isinstance(raw, dict) or set(raw) - {'lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind'}:
         raise ValueError('Los datos del encargo no son válidos.')
     programme = raw.get('programme') or {}
     if not isinstance(programme, dict) or set(programme) - set(PROGRAMME):
@@ -41,7 +44,9 @@ def validate(raw):
     if not isinstance(edges, list):
         raise ValueError('Indica con qué limita cada lado del terreno.')
     site = site_sheet.validate({'lot': lot, 'edges': edges, 'ground': raw.get('ground', 0), 'region': raw.get('region'), 'angle_deg': raw.get('angle_deg'), 'limits': limits,
-                                'single_family': programme.get('kind') == 'casas', 'source': raw.get('source') or ''})
+                                'single_family': programme.get('kind') == 'casas', 'source': raw.get('source') or '', **({'relief': raw['relief']} if raw.get('relief') else {})})
+    if raw.get('relief_kind') not in (None, 'topografia', *site_relief.TOLD):
+        raise ValueError('Los datos del relieve no son válidos.')
     number = lambda v, low, high: type(v) in (int, float) and math.isfinite(v) and low <= v <= high
     p = {**PROGRAMME, **{k: v for k, v in programme.items() if v is not None}}
     if p['kind'] not in KINDS:
@@ -69,7 +74,7 @@ def validate(raw):
     if p['floors_min'] > p['floors_max']:
         raise ValueError('El mínimo de pisos supera el máximo.')
     p['said'] = said
-    return {'site': site, 'programme': p, 'density_viv_ha': raw.get('density_viv_ha'), 'north_deg': raw.get('north_deg'), 'area_m2': raw.get('area_m2')}
+    return {'site': site, 'programme': p, 'relief_kind': raw.get('relief_kind'), 'density_viv_ha': raw.get('density_viv_ha'), 'north_deg': raw.get('north_deg'), 'area_m2': raw.get('area_m2')}
 
 
 class Lot:
@@ -84,15 +89,33 @@ class Lot:
         self.edges = [LineString([self.points[i], self.points[(i + 1) % len(self.points)]]) for i in range(len(self.points))]
         self.low = [min(levels[i], levels[(i + 1) % len(levels)]) for i in range(len(levels))]
         if not self.flat:
-            # Same surface as the site plan: triangles between the corners of the lot.
+            # Same surface as the site plan: triangles between the corners of the lot and the points of the survey.
             from app.core.site_geometry import Ground
-            self.ground = Ground(self.points.tolist(), levels)
+            self.ground = Ground(self.points.tolist(), levels, relief=self.site.get('relief'))
+            if self.site.get('relief'):
+                self.low = [float(self.ground.z(shapely.get_coordinates(e.segmentize(1.))).min()) for e in self.edges]
         self.t = site_types.dwelling(self.p['bedrooms'], self.p['unit_m2'], self.p['kind'])
         self.slope = math.tan(math.radians(self.site['angle_deg'])) if self.site['angle_deg'] else None
-        self.masks, self.rings = {}, {}
+        self.masks, self.rings, self.drop = {}, {}, DROP
+        self.no_cars, self.no_lanes = (Polygon(), Polygon()) if self.flat else self.steep()
 
     def z(self, points):
         return np.full(len(points), float(self.site['ground'])) if self.flat else self.ground.z(points)
+
+    def steep(self, step=2.):
+        """Ground too steep to park on, and to drive on."""
+        at = site_relief.grid(self.points, step)
+        if not len(at):
+            return Polygon(), Polygon()
+        slope = site_relief.steepness(self.ground, at)
+        return tuple(unary_union([box(x - step / 2, y - step / 2, x + step / 2, y + step / 2) for x, y in at[slope > limit]]) for limit in (CARS, LANES))
+
+    def under(self, rings):
+        """Ground over a grid of each building: an array of buildings by points."""
+        a, b, d = rings[:, 0], rings[:, 1], rings[:, 3]
+        s, t = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 4))
+        at = a[:, None] + s.ravel()[None, :, None] * (b - a)[:, None] + t.ravel()[None, :, None] * (d - a)[:, None]
+        return self.z(at.reshape(-1, 2)).reshape(len(rings), -1)
 
     def need(self, i, top, base):
         """Distance a building keeps to side i. top: height over its first floor; base: its level (arrays)."""
@@ -138,7 +161,12 @@ class Lot:
             keep = shapely.contains(self.shape, bodies)
             at, rings, bodies = at[keep], rings[keep], bodies[keep]
         if len(at):
-            base = self.z(rings.reshape(-1, 2)).reshape(-1, 4).mean(axis=1)
+            below = self.under(rings) if not self.flat else self.z(rings[:, :1].reshape(-1, 2))[:, None]
+            base = below.mean(axis=1)
+            if not self.flat:
+                fits = np.ptp(below, axis=1) <= self.drop
+                at, rings, bodies, base = at[fits], rings[fits], bodies[fits], base[fits]
+        if len(at):
             keep, top = np.ones(len(at), bool), site_types.height(self.t, floors)
             facade = bodies
             if self.p['kind'] == 'casas':  # windows look out of the long sides only
@@ -183,9 +211,15 @@ def heights(parts, floors, lowest, wanted):
 
 
 def directions(lot):
-    """Orientations worth trying: the long sides of the lot and their perpendiculars."""
-    out = []
-    for edge in sorted(lot.edges, key=lambda e: -e.length):
+    """Orientations worth trying: the long sides of the lot and their perpendiculars, and the contour lines on a slope."""
+    out, lines = [], sorted(lot.edges, key=lambda e: -e.length)
+    if not lot.flat:  # along the contour lines first: less cut and fill
+        at = site_relief.grid(lot.points, 4.)
+        if len(at):
+            fall = np.linalg.lstsq(np.column_stack([at, np.ones(len(at))]), lot.z(at), rcond=None)[0][:2]
+            if np.hypot(*fall) > .03:
+                lines.insert(0, LineString([(0., 0.), (float(-fall[1]), float(fall[0]))]))
+    for edge in lines:
         (x0, y0), (x1, y1) = edge.coords
         for more in (0, 90):
             angle = round((math.degrees(math.atan2(y1 - y0, x1 - x0)) + more) % 180, 2)
@@ -315,6 +349,8 @@ def parking(lot, buildings, wanted=None, fast=False):
         if row['kind'].startswith('calle') and row['setback_m']:
             free = free.difference(edge.buffer(row['setback_m']))
     around = lot.shape.difference(solid.buffer(.6, join_style='mitre'))
+    if not lot.flat:
+        free, around = free.difference(lot.no_cars), around.difference(lot.no_lanes)
     # Only ground a car can reach from a street, and the row of cars beside it.
     wide, gate = around.buffer(-DRIVE / 2 + .05), unary_union(streets).buffer(DRIVE / 2 + 1.2)
     wide = unary_union([g for g in getattr(wide, 'geoms', [wide]) if g.intersects(gate)])
@@ -344,19 +380,20 @@ def parking(lot, buildings, wanted=None, fast=False):
     doors = {(i, j) for j, i in zip(*np.where(inside & shapely.contains_xy(door, xs, ys)))}
     if not doors:
         return empty
-    best = empty
+    best, need = empty, reserved(lot.p, wanted)
+    limit = math.ceil(1.1 * wanted) + math.ceil(need / 2) if wanted else None  # some room for visitors; the rest of the ground stays free
+    worth = lambda park: (min(len(park['stalls']), limit or math.inf), -sum(g.area for g in (*park['aisles'], *park['drive'])) if limit else 0)
     for total, a, shift in tries[:4]:
         found = rows(affinity.rotate(free, -a, origin=(0, 0)), a, shift - 16 + 2 * LENGTH + AISLE)
-        if sum(n for r in found for *_, n in r['cars']) <= len(best['stalls']):
+        if sum(n for r in found for *_, n in r['cars']) < len(best['stalls']):
             continue
-        got = lay(lot, found, a, cells, doors, (x0, y0), streets, around)
-        if len(got['stalls']) > len(best['stalls']):
+        got = lay(lot, found, a, cells, doors, (x0, y0), streets, limit)
+        if worth(got) > worth(best):
             best = got
-    need = reserved(lot.p, wanted)
     return accessible(best, need, solid) if need else best
 
 
-def lay(lot, found, angle, cells, doors, origin, streets, around):
+def lay(lot, found, angle, cells, doors, origin, streets, limit=None):
     back = lambda shape: affinity.rotate(shape, angle, origin=(0, 0))
     lanes, cars = [], []
     for r in found:
@@ -375,7 +412,13 @@ def lay(lot, found, angle, cells, doors, origin, streets, around):
         spines.append({names[k] for k in np.where(hit)[0]})
     weight = [sum(c['lane'] == i for c in cars) for i in range(len(lanes))]
     joined, paths, reached, entries = None, [], set(), 0
-    for i in sorted(range(len(lanes)), key=lambda i: (-weight[i], i)):
+    order = (lambda i: (-min(weight[i], limit), round(min(lanes[i].distance(s) for s in streets)), i)) if limit else (lambda i: (-weight[i], i))
+    roads = lambda: unary_union([line.buffer(DRIVE / 2, join_style='mitre') for line, _ in paths]) if paths else Polygon()
+    for i in sorted(range(len(lanes)), key=order):
+        if limit and sum(weight[n] for n in reached) >= limit:
+            over = roads()
+            if sum(c['lane'] in reached and c['shape'].intersection(over).area <= .3 for c in cars) >= limit:
+                break
         if not spines[i]:
             continue
         path = route(cells, blocked, sorted(spines[i]), doors if joined is None else joined | doors if entries < 3 and weight[i] >= 6 else joined)
@@ -404,9 +447,19 @@ def lay(lot, found, angle, cells, doors, origin, streets, around):
             edge = min(streets, key=lambda e: e.distance(end))
             line = LineString([edge.interpolate(edge.project(end)).coords[0], *line.coords])
         wide.append(line.buffer(DRIVE / 2, join_style='mitre', cap_style='flat'))
-    lanes = [lanes[i] for i in sorted(reached)]
     drive = unary_union(wide).intersection(lot.shape) if wide else Polygon()
     kept = [c for c in cars if c['lane'] in reached and c['shape'].intersection(drive).area <= .3]
+    if limit and len(kept) > limit:
+        # The cars farthest from the way in go first, and their aisle ends with the last one that stays.
+        start = {i: drive.intersection(lanes[i]) for i in reached}
+        far = lambda c: c['shape'].distance(start[c['lane']]) if not start[c['lane']].is_empty else c['shape'].distance(unary_union(streets))
+        kept = sorted(sorted(kept, key=lambda c: (round(far(c), 1), c['run'], c['i']))[:limit], key=lambda c: (c['run'], c['i']))
+        flat = lambda shape: affinity.rotate(shape, -angle, origin=(0, 0)).bounds
+        for i in sorted(reached):
+            uses = [flat(s) for s in (*(c['shape'] for c in kept if c['lane'] == i), *([start[i]] if not start[i].is_empty else []))]
+            x0, y0, x1, y1 = flat(lanes[i])
+            lanes[i] = back(box(max(x0, min(u[0] for u in uses) - 1), y0, min(x1, max(u[2] for u in uses) + 1), y1)) if uses else Polygon()
+    lanes = [lanes[i] for i in sorted(reached) if not lanes[i].is_empty]
     road = drive.difference(unary_union(lanes))
     parts = [g for g in getattr(road, 'geoms', [road]) if g.geom_type == 'Polygon' and g.area > .5]
     return {'stalls': [{'ring': c['shape'], 'run': c['run'], 'i': c['i'], 'accessible': False} for c in kept], 'aisles': lanes, 'drive': parts}
@@ -467,6 +520,10 @@ def clean(raw, lot):
         if not good or type(b.get('modules')) is not int or not 1 <= b['modules'] <= 6 or type(b.get('floors')) is not int or not 1 <= b['floors'] <= 8:
             raise ValueError('Los edificios de la propuesta no son válidos.')
         out.append({'x': round(float(b['x']), 3), 'y': round(float(b['y']), 3), 'angle_deg': round(float(b['angle_deg']) % 180, 2), 'modules': b['modules'], 'floors': 1 if lot.p['kind'] == 'casas' else b['floors']})
+        if b.get('own_level_m') is not None:
+            if type(b['own_level_m']) not in (int, float) or not abs(b['own_level_m'] - float(lot.z(np.array([[b['x'], b['y']]]))[0])) <= 15:
+                raise ValueError('El nivel del primer piso queda a más de 15 m del suelo. Revísalo.')
+            out[-1]['own_level_m'] = round(float(b['own_level_m']), 2)
     return out
 
 
@@ -479,11 +536,15 @@ def measure(lot, buildings):
     park = parking(lot, buildings, asked)
     cars = park['stalls']
     shapes, out, problems = [lot.outline(b) for b in buildings], [], []
-    worst = None
+    worst, cut, fill, deep, high_fill = None, 0., 0., 0., 0.
     for n, (b, shape) in enumerate(zip(buildings, shapes)):
         letter = chr(65 + n) if n < 26 else f'A{chr(65 + n - 26)}'
-        corners = lot.z(np.array(shape.exterior.coords[:4]))
-        level, top, issues = float(corners.mean()), site_types.height(t, b['floors']), []
+        below = lot.under(np.array([shape.exterior.coords[:4]]))[0]
+        natural = float(below.mean())
+        level, top, issues = b.get('own_level_m', round(natural, 2)), site_types.height(t, b['floors']), []
+        over = below - level
+        cut, fill = cut + float(np.maximum(over, 0).mean()) * shape.area, fill + float(np.maximum(-over, 0).mean()) * shape.area
+        deep, high_fill = max(deep, float(over.max())), max(high_fill, float(-over.min()))
         if not lot.shape.buffer(.01).contains(shape):
             issues.append('sale del terreno')
         for i, edge in enumerate(lot.edges):
@@ -499,7 +560,7 @@ def measure(lot, buildings):
         for m, other in enumerate(shapes):
             if m != n and shape.intersects(other):
                 issues.append(f'se cruza con el edificio {chr(65 + m) if m < 26 else "A" + chr(65 + m - 26)}')
-        out.append({**b, 'name': letter, 'ring': ring(shape), 'units': b['modules'] * b['floors'] * per, 'level_m': round(level, 2), 'drop_m': round(float(corners.max() - corners.min()), 2),
+        out.append({**b, 'name': letter, 'ring': ring(shape), 'units': b['modules'] * b['floors'] * per, 'level_m': round(level, 2), 'natural_m': round(natural, 2), 'drop_m': round(float(np.ptp(below)), 2), 'ground_low_m': float(below.min()),
                     'height_m': round(top, 2), 'faces': compass(b['angle_deg'], lot.brief['north_deg']), 'issues': issues})
         if issues:
             more = len(issues) - 1
@@ -536,14 +597,24 @@ def measure(lot, buildings):
     density = units / lot.area * 1e4
     ask = lot.brief['density_viv_ha']
     row('density', 'Densidad', f'{comma(ask, 0)} viv/ha' if ask else None, f'{comma(density, 0)} viv/ha', density <= ask + .5 if ask else None)
-    tall = max(b['height_m'] + (b['level_m'] - float(lot.z(np.array(Polygon(b['ring']).exterior.coords[:4])).min())) for b in out)
+    tall = max(b['height_m'] + b['level_m'] - b.pop('ground_low_m') for b in out)
     row('height', 'Altura', f"{comma(limits['height_m'], 1)} m" if 'height_m' in limits else None, f'{comma(tall, 1)} m', tall <= limits['height_m'] + 1e-6 if 'height_m' in limits else None)
     row('distance', 'Distancias y rasantes', 'OGUC 2.6.3' if site['angle_deg'] else 'Falta la región o la rasante', 'Dentro' if worst is not None and worst >= -.005 else f'Faltan {comma(-worst)} m', worst >= -.005 if site['angle_deg'] else None,
         f'El punto más justo tiene {comma(worst)} m de holgura' if worst >= 0 else '')
     if not lot.flat:
         drop = max(b['drop_m'] for b in out)
-        row('slope', 'Desnivel bajo un edificio', None, f'{comma(drop, 1)} m', None, 'Requiere corte, relleno o zócalo' if drop > .5 else '')
-    return {'buildings': out, 'units': units, 'rows': rows_, 'problems': problems, 'built_m2': round(built, 1), 'footprint_m2': round(foot, 1),
+        row('slope', 'Desnivel bajo un edificio', None, f'{comma(drop, 1)} m', None, f'Corte de hasta {comma(max(deep, 0), 1)} m y relleno de hasta {comma(max(high_fill, 0), 1)} m')
+        row('earth', 'Corte y relleno bajo edificios', None, f'{count(round(cut))} y {count(round(fill))} m³', None, 'Sin contar esponjamiento, fundaciones ni calles')
+        if cars:
+            natural = site_relief.steepness(lot.ground, np.array([s['ring'].centroid.coords[0] for s in cars]))
+            row('cars_slope', 'Pendiente natural en estacionamientos', None, f'hasta {comma(100 * natural.max(), 0)} %', None, f'No se ubican autos sobre {comma(100 * CARS, 0)} %, criterio de diseño')
+            marked = [(s, v) for s, v in zip(cars, natural) if s['accessible']]
+            if marked:
+                steepest = max(v for _, v in marked)
+                row('accessible_slope', 'Pendiente natural en los accesibles', f'hasta {comma(100 * FLAT, 0)} %', f'{comma(100 * steepest, 1)} %', True if steepest <= FLAT + 5e-4 else None, 'OGUC 2.4.2' if steepest <= FLAT + 5e-4 else 'OGUC 2.4.2: hay que nivelar esa superficie')
+                gap = max(min((s['ring'].distance(shape), abs(float(lot.z(np.array([s['ring'].centroid.coords[0]]))[0]) - b['level_m'])) for shape, b in zip(shapes, out))[1] for s, _ in marked)
+                row('link', 'De los accesibles al primer piso', None, f'{comma(gap, 1)} m de desnivel', None, f'Una rampa al {comma(100 * RAMP, 0)} % necesita {comma(gap / RAMP, 0)} m, más descansos' if gap > .05 else '')
+    return {'buildings': out, 'units': units, 'rows': rows_, 'problems': problems, 'earth_m3': round(cut + fill), 'built_m2': round(built, 1), 'footprint_m2': round(foot, 1),
             'parking': {'total': len(cars), 'accessible': special, 'stalls': [{'ring': ring(s['ring']), 'accessible': s['accessible']} for s in cars],
                         'strips': [ring(s['strip']) for s in cars if s.get('strip') is not None and s['strip'].geom_type == 'Polygon'],
                         'lanes': [[[round(x, 3), round(y, 3)] for x, y in r.coords[:-1]] for g in [*park['aisles'], *park['drive']] for r in (g.exterior,)]}}
@@ -571,11 +642,13 @@ def propose(raw):
     angles = directions(lot)
     sets = [[a] for a in angles[:6]] + [angles]
     found, tried = [], set()
+    if not lot.flat and not any(len(lot.spots(1, p['floors_min'], a)) for a in angles):
+        lot.drop, lot.masks = math.inf, {}  # steep everywhere: shown with its cut and fill
 
     def search(modules, top, wanted):
         """Every distinct arrangement of these modules, with a quick guess of its free ground."""
         out = []
-        for parts in bars(modules, p['kind'])[:3]:
+        for parts in bars(modules, p['kind'])[:3 if lot.flat else 6]:
             floors = heights(parts, top, p['floors_min'], wanted)
             key = (tuple(parts), tuple(floors))
             if key in tried:
@@ -612,16 +685,21 @@ def propose(raw):
     quick = []
     for _, placed in found:
         units = sum(b['modules'] * b['floors'] * per for b in placed)
-        quick.append((units, parking(lot, placed, fast=True), max(b['floors'] for b in placed), placed))
+        earth = 0 if lot.flat else sum(float(np.abs(u - u.mean()).mean()) * s.area for s in map(lot.outline, placed) for u in lot.under(np.array([s.exterior.coords[:4]])))
+        quick.append((units, parking(lot, placed, fast=True), max(b['floors'] for b in placed), placed, earth))
     ratio = p['parking_per_unit'] or 0
     goal = p['units'] or max(q[0] for q in quick)
     full = lambda q: min(q[0], goal)
-    orders = [('completa', 'Todas las viviendas' if any(full(q) >= goal for q in quick) and p['units'] else 'Más viviendas', lambda q: (-full(q), -q[1], q[2])),
-              ('equilibrada', 'Viviendas y autos en equilibrio' if ratio else 'Más espacio libre', lambda q: (-min(full(q), .88 * q[1] / ratio), full(q), q[2]) if ratio else (-q[1], -full(q), q[2])),
-              ('baja', 'La más baja', lambda q: (q[2], -full(q), -q[1]))]
+    # Cars beyond the ones asked for are worth nothing: the ground is better left free.
+    autos = lambda q: q[1] if not ratio else min(q[1], math.ceil(goal * ratio) / .88)
+    orders = [('completa', 'Todas las viviendas' if any(full(q) >= goal for q in quick) and p['units'] else 'Más viviendas', lambda q: (-full(q), -autos(q) if lot.flat else -min(autos(q), goal * ratio), q[2], q[4])),
+              ('equilibrada', 'Viviendas y autos en equilibrio' if ratio else 'Más espacio libre', lambda q: (-min(full(q), .88 * autos(q) / ratio), full(q), q[2], q[4]) if ratio else (-q[1], -full(q), q[2], q[4])),
+              ('baja', 'La más baja', lambda q: (q[2], -full(q), -autos(q), q[4]))]
+    spread = lambda buildings: sum(b['modules'] for b in buildings)
+    free = ('libre', 'Más suelo libre', lambda q: (-full(q), -min(q[1], goal * ratio), spread(q[3]), -q[1], q[4]))  # in place of a third that is not lower
     pool, most = {}, max(full(q) for q in quick)
     kind = lambda placed: tuple(sorted((b['modules'], b['floors'], round(b['angle_deg'] / 10) % 18) for b in placed))
-    for _, _, order in orders:
+    for _, _, order in (*orders, free):
         kinds, taken = {}, 0
         for n in sorted(range(len(quick)), key=lambda n: order(quick[n])):
             same = kind(quick[n][3])
@@ -636,9 +714,13 @@ def propose(raw):
     good, options = [o for o in pool.values() if not o['problems']], []
     top = lambda o: max(b['floors'] for b in o['buildings'])
     for key, name, order in orders:
+        if key == 'baja' and options and min(map(top, good)) >= min(map(top, options)) and min(spread(o['buildings']) for o in good) < min(spread(o['buildings']) for o in options):
+            key, name, order = free
         left = [o for o in good if all(kind(o['buildings']) != kind(other['buildings']) for other in options) and (key != 'baja' or full((o['units'],)) >= .6 * most)]
         if left:
-            best = min(left, key=lambda o: order((o['units'], o['parking']['total'] / (.88 if key == 'equilibrada' else 1), top(o))))
+            best = min(left, key=lambda o: order((o['units'], o['parking']['total'] / (.88 if key == 'equilibrada' else 1), top(o), o['buildings'], o['earth_m3'])))
+            if key == 'libre' and spread(best['buildings']) >= min(spread(o['buildings']) for o in options):
+                name = 'Otra disposición'
             if options and (key == 'baja' and top(best) >= min(top(o) for o in options) or key == 'equilibrada' and best['parking']['total'] <= options[0]['parking']['total'] and best['units'] >= options[0]['units']):
                 name = 'Otra disposición'
             options.append({'id': key, 'name': name, **best})
@@ -662,7 +744,17 @@ def notes(lot):
     if site['angle_deg'] is None:
         out.append('Falta la región o la rasante del plan: sólo se consideraron las distancias.')
     if lot.flat:
-        out.append('El terreno se supuso plano.')
+        out.append('El terreno se supuso plano. Carga la topografía, escribe la pendiente o estímala con datos públicos.')
+    else:
+        if lot.brief['relief_kind'] in site_relief.TOLD:
+            out.append(site_relief.TOLD[lot.brief['relief_kind']])
+        elif not site.get('relief'):
+            out.append('El suelo se interpoló entre los niveles de los vértices: una topografía mostraría lo que pasa al centro.')
+        steep = 100 * lot.no_cars.area / lot.shape.area
+        if steep >= 1:
+            out.append(f'El {comma(steep, 0)} % del terreno supera {comma(100 * CARS, 0)} % de pendiente: ahí no se ubicaron autos. Con muros y terrazas podrías usarlo.')
+        if lot.drop == math.inf:
+            out.append(f'Ninguna ubicación baja de {comma(DROP, 1)} m de desnivel bajo un edificio: conviene un proyecto escalonado, que esta propuesta no dibuja.')
     if not p['lift'] and p['floors_max'] > 4:
         out.append(f"Se pidieron hasta {p['floors_max']} pisos sin ascensor: confirma que el encargo y la norma lo permiten.")
     front = [site_sheet.name(i, len(lot.edges)) for i, r in enumerate(site['edges']) if r['kind'].startswith('calle') and r['setback_m'] is None]
@@ -714,13 +806,14 @@ def draft(raw, buildings, chosen, project):
                           'footprint_m2': round(site_types.gross(t, one['modules'], 1, p['lift']), 2), 'built_m2': round(site_types.gross(t, one['modules'], one['floors'], p['lift']), 2)})
     basis = [f"Edificio {me['name']} de la propuesta: {me['units']} viviendas en {b['floors']} {'pisos' if b['floors'] > 1 else 'piso'}.",
              f"Planta tipo de {site_types.NAMES[t['bedrooms']]} generada por Trazavera, {comma(site_types.area(t), 1)} m² interiores. El arquitecto la ajusta.",
-             f'Altura entre pisos de {comma(site_types.FLOOR)} m y libre de {comma(site_types.CLEAR)} m.', f"Primer piso en la cota {comma(me['level_m'])}, promedio del suelo bajo el edificio."]
+             f'Altura entre pisos de {comma(site_types.FLOOR)} m y libre de {comma(site_types.CLEAR)} m.', f"Primer piso en la cota {comma(me['level_m'])}, {'promedio del suelo bajo el edificio' if 'own_level_m' not in b else 'indicada por el arquitecto'}.",
+             *[t for k, t in site_relief.TOLD.items() if lot.brief['relief_kind'] == k]]
     return {'draft': {'project': project, 'north_deg': raw.get('north_deg'), 'levels': levels, 'base_z': me['level_m'], 'placed': [round(corner[0], 4), round(corner[1], 4), b['angle_deg']],
                       'heights': {'clear': site_types.CLEAR, 'slab': round(site_types.FLOOR - site_types.CLEAR, 3)},
                       'roof': {'kind': 'gable', 'slope': site_types.GABLE_SLOPE * 100, 'eave': site_types.EAVE, 'axis': 'long'} if p['kind'] == 'casas' else {'kind': 'flat'},
                       'source': {'kind': 'Propuesta sobre el terreno', 'file': '', 'sha256': ''}, 'basis': [{'views': ['plan'], 'text': text, 'confirmed': False} for text in basis]},
             'site': {'lot': site['lot'], 'edges': site['edges'], 'ground': site['ground'], 'region': site['region'], 'angle_deg': site['angle_deg'] if site['declared_angle'] else None,
-                     'single_family': site['single_family'], 'limits': site['limits'], 'accesses': [], 'source': site['source'], 'areas': areas}}
+                     'single_family': site['single_family'], 'limits': site['limits'], 'accesses': [], 'source': site['source'], 'areas': areas, **({'relief': site['relief']} if site.get('relief') else {})}}
 
 
 def model(raw, buildings, chosen=0, project='Proyecto sobre el terreno'):

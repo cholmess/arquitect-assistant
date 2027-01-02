@@ -20,6 +20,14 @@
 .lot-plan{display:block;width:100%;height:auto;max-height:min(70vh,760px);background:#fff;border:1px solid var(--studio-line);touch-action:manipulation}
 .lot-plan text{fill:var(--studio-ink);font-family:var(--studio-sans);pointer-events:none;user-select:none}
 .lot-ground{fill:#f6f7f5}
+.lot-contour{fill:none;stroke:#b9bfb4}
+.lot-contour.is-main{stroke:#8f9788}
+.lot-plan .lot-level{fill:#69705f;stroke:#f6f7f5;paint-order:stroke}
+.design-ways{display:grid;gap:20px;margin-top:14px}
+.design-ways p{margin:0 0 10px}
+.design-ways strong{font-weight:500}
+.design-controls .MuiTextField-root.is-wide{width:190px}
+.design-ways .design-controls .MuiTextField-root.is-wide{width:min(290px,100%)}
 .lot-lane{fill:#e3e6e7}
 .lot-stall{fill:#fff;stroke:#8d9497}
 .lot-stall.is-accessible{fill:#cdd7f6;stroke:#1f3fbf}

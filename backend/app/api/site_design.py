@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from app.core import site_assistant, site_brief, site_design
+from app.core import site_assistant, site_brief, site_design, site_kml, site_relief
 from app.core.ifc_runtime import IFCWorkerError, run_json_worker
 from app.api.plan_source import answer
 
@@ -54,8 +54,13 @@ async def read(file: UploadFile = File(...), unit: str = Form('')):
                 raise ValueError('El plano tarda demasiado. Deja sólo el terreno, sus calles y sus curvas de nivel.') from exc
             if 'error' in result:
                 raise ValueError(result['error'])
-            lots = [{**o, **dict(zip(('points', 'away'), site_brief.site_lot.settle(o['points'])))} for o in result['lots']]
+            lots = []
+            for o in result['lots']:
+                points, away = site_brief.site_lot.settle(o['points'])
+                lots.append({**o, 'points': points, 'away': away, **({'relief': [[round(x - away[0], 3), round(y - away[1], 3), z] for x, y, z in o['relief']]} if o.get('relief') else {})})
             return {'kind': 'lot', 'name': name, **result, 'lots': lots}
+        if name.lower().endswith(('.kml', '.kmz')) or b'<kml' in blob[:2000]:
+            return {'kind': 'lot', 'name': name, **site_kml.read(blob)}
         return {'kind': 'text', 'name': name, 'text': site_brief.document(blob, name)}
     return await answer(file, MAX_FILE, 'El archivo supera 16 MB.', work)
 
@@ -79,3 +84,27 @@ async def evaluate(request: Request):
 async def model(request: Request):
     """IFC of one building of the proposal, and the site options of its drawings."""
     return await reply(request, lambda raw: site_design.model(site_brief.clean(raw.get('brief') or {}), raw.get('buildings'), raw.get('chosen', 0), raw.get('project') or 'Proyecto sobre el terreno'))
+
+
+@router.post('/relief')
+async def relief(request: Request):
+    """Contour lines and slope of the lot of a brief."""
+    def work(raw):
+        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k != 'programme'})
+        site = brief['site']
+        if site['ground'] != 'vertices':
+            raise ValueError('El terreno no tiene niveles.')
+        return site_relief.describe([p[:2] for p in site['lot']], [p[2] for p in site['lot']], site.get('relief'))
+    return await reply(request, work)
+
+
+@router.post('/elevation')
+async def elevation(request: Request):
+    """Levels for a lot: an even slope told by the person or, when they ask for it, public data. Only then its place leaves the engine."""
+    def work(raw):
+        brief = site_design.validate({k: v for k, v in site_brief.clean(raw.get('brief') or {}).items() if k not in ('programme', 'relief', 'relief_kind')})
+        if raw.get('slope_pct') is not None:
+            return {'lot': site_relief.plane(brief['site']['lot'], raw['slope_pct'], raw.get('toward'), brief['north_deg']), 'relief': [], 'relief_kind': 'declarado'}
+        found = site_relief.estimate(brief['site']['lot'], raw.get('latitude'), raw.get('longitude'), raw.get('zone'), brief['north_deg'], away=raw.get('away') or (0, 0))
+        return {**found, 'relief_kind': 'estimado', 'note': site_relief.ESTIMATED}
+    return await reply(request, work)

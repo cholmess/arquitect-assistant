@@ -2,17 +2,20 @@
 import io
 import json
 import math
+import re
+import zipfile
 from types import SimpleNamespace as NS
 
 import ezdxf
 import ifcopenshell
 import ifcopenshell.geom
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from app.core import site_assistant, site_brief, site_design, site_lot, site_types
+from app.core import site_assistant, site_brief, site_design, site_lot, site_relief, site_types
 from main import app
 
 client = TestClient(app)
@@ -318,3 +321,146 @@ def test_a_union_that_defeats_the_exact_method_is_still_drawn(monkeypatch):
         return exact(shapes, grid_size=grid_size, **more)
     monkeypatch.setattr(site_geometry.shapely, 'union_all', brittle)
     assert site_geometry.merged([shapely.box(0, 0, 1, 1), shapely.box(1, 0, 2, 1)]).area == pytest.approx(2)
+
+
+# --- slopes --------------------------------------------------------------------
+
+def sloping(pct, **more):
+    lot = [[x, y, round(pct / 100 * y, 3)] for x, y in ((0, 0), (60, 0), (60, 60), (0, 60))]
+    return {'lot': lot, 'ground': 'vertices', 'edges': [{'kind': 'calle', 'width_m': 12, 'setback_m': 3}] + [{'kind': 'vecino'}] * 3, 'region': 'Valparaíso',
+            'programme': {'kind': 'departamentos', 'units': 32, 'bedrooms': 2, 'floors_max': 4, 'parking_per_unit': 1, 'accessible_units': 2}, **more}
+
+
+def test_buildings_follow_the_slope_and_tell_their_earthwork():
+    got = site_design.propose(sloping(12))
+    for option in got['options']:
+        rows = {r['key']: r for r in option['rows']}
+        assert all(b['drop_m'] <= site_design.DROP + .01 and b['level_m'] == pytest.approx(.12 * np.mean([y for _, y in b['ring']]), abs=.02) for b in option['buildings'])
+        assert {'slope', 'earth', 'cars_slope'} <= set(rows)
+    assert 'interpoló' in ' '.join(got['notes'])
+    steep = site_design.propose(sloping(18))
+    assert all(o['parking']['total'] == 0 for o in steep['options']) and 'supera 15 %' in ' '.join(steep['notes'])
+
+
+def test_cut_and_fill_balance_at_the_natural_level_and_change_with_the_chosen_one():
+    raw = sloping(10)
+    b = {k: v for k, v in site_design.propose(raw)['options'][0]['buildings'][0].items() if k in ('x', 'y', 'angle_deg', 'modules', 'floors')}
+    cut, fill = (float(v) for v in re.match(r'([\d.]+) y ([\d.]+)', {r['key']: r for r in site_design.evaluate(raw, [b])['rows']}['earth']['got']).groups())
+    assert cut == pytest.approx(fill, abs=2) and cut > 5
+    own = site_design.evaluate(raw, [{**b, 'own_level_m': .1 * b['y'] + 3}])
+    assert own['buildings'][0]['level_m'] == pytest.approx(.1 * b['y'] + 3, abs=.01)
+    assert {r['key']: r for r in own['rows']}['earth']['got'].startswith('0 y ')
+    with pytest.raises(ValueError, match='15 m'):
+        site_design.evaluate(raw, [{**b, 'own_level_m': 90}])
+
+
+def test_points_inside_the_lot_shape_the_ground():
+    raw = sloping(0, relief=[[30, 30, 6.], [30, 45, 3.]], relief_kind='topografia')
+    lot = site_design.Lot(site_design.validate(raw))
+    assert float(lot.z(np.array([[30, 30]]))[0]) == pytest.approx(6) and float(lot.z(np.array([[1, 1]]))[0]) < 1
+    told = site_relief.describe([p[:2] for p in raw['lot']], [0] * 4, raw['relief'])
+    assert told['high_m'] == pytest.approx(6, abs=.5) and {c['z'] for c in told['contours']} >= {1., 2., 3.}
+    with pytest.raises(ValueError):
+        site_design.validate(sloping(0, relief=[[0, 0]]))
+
+
+def test_survey_in_a_drawing_brings_its_contour_lines():
+    doc = ezdxf.new('R2010')
+    doc.units = 6
+    m = doc.modelspace()
+    m.add_lwpolyline([(0, 0), (60, 0), (60, 50), (0, 50)], close=True, dxfattribs={'layer': 'DESLINDE'})
+    for n in range(-1, 7):  # one metre every ten, rising to the north
+        m.add_lwpolyline([(-20, 10 * n), (80, 10 * n)], dxfattribs={'layer': 'CURVAS', 'elevation': 100 + n})
+    out = io.StringIO()
+    doc.write(out)
+    got = client.post('/api/v1/site-design/read', files={'file': ('topografia.dxf', out.getvalue().encode())}).json()
+    lot = next(o for o in got['lots'] if o['layer'] == 'DESLINDE')
+    for x, y, z in lot['points']:
+        assert z == pytest.approx(100 + y / 10, abs=.05)
+    assert 3 < len(lot['relief']) <= site_relief.MAX_POINTS
+    told = client.post('/api/v1/site-design/relief', json={'brief': {'lot': lot['points'], 'relief': lot['relief'], 'ground': 'vertices', 'edges': [{'kind': 'vecino'}] * 4}}).json()
+    assert told['slope_pct'] == pytest.approx(10, abs=.6) and told['contours']
+
+
+def test_public_heights_are_read_at_the_right_place():
+    lat, lon = site_relief.geographic(262000, 6344000, 19)
+    assert (lat, lon) == (pytest.approx(-33.01649, abs=1e-4), pytest.approx(-71.54788, abs=1e-4))
+    asked = []
+
+    def fetch(x, y):  # rises one metre per pixel to the south
+        asked.append((x, y))
+        return np.arange(256.)[:, None] + 256 * (y - 9700) + np.zeros((256, 256))
+    got = site_relief.estimate([[0, 0], [60, 0], [60, 50], [0, 50]], -33.0165, -71.5479, fetch=fetch)
+    size = 156543.03 * np.cos(np.radians(33.0165)) / 2 ** 14
+    assert got['lot'][0][2] - got['lot'][3][2] == pytest.approx(50 / size, abs=.1) and asked[0][0] == 4935
+    for bad in ((-33.0, None), (51.5, -.1)):
+        with pytest.raises(ValueError, match='latitud'):
+            site_relief.estimate([[0, 0], [60, 0], [60, 50]], *bad)
+
+
+def test_slope_reaches_the_drawing_of_the_building():
+    raw = sloping(0, relief=[[30, 30, 2.]], relief_kind='estimado')
+    b = {k: v for k, v in site_design.propose(raw)['options'][0]['buildings'][0].items() if k in ('x', 'y', 'angle_deg', 'modules', 'floors')}
+    made = site_design.draft(raw, [b], 0, 'Prueba')
+    assert made['site']['relief'] == [[30., 30., 2.]] and 'no reemplaza' in made['draft']['basis'][-1]['text']
+
+
+def test_a_slope_told_in_words_goes_down_where_it_says():
+    got = site_brief.read('Terreno de 60 x 50 m en Viña del Mar, con una pendiente de 12 % que baja hacia el poniente. 32 departamentos.')
+    z = {(p[0], p[1]): p[2] for p in got['brief']['lot']}
+    assert got['brief']['relief_kind'] == 'declarado' and max(z.values()) == pytest.approx(7.2) and min(z, key=z.get)[0] == 0
+    up = site_brief.read('El terreno tiene 10% de pendiente y sube hacia el norte.')['brief']
+    assert up['slope'] == [10., 'sur'] and site_brief.read('Terreno de 60 x 50 m.', up)['brief']['relief_kind'] == 'declarado'
+    assert 'slope' not in site_brief.read('La ruta accesible tendrá una pendiente de 8 % como máximo.')['brief']
+
+
+def test_a_survey_in_utm_keeps_its_points_around_the_lot():
+    away = [262000, 6343000]
+    seen = []
+    def fetch(x, y):
+        seen.append((x, y))
+        return np.full((256, 256), 80.)
+    got = site_relief.estimate([[0, 0], [60, 0], [60, 50], [0, 50]], zone=19, fetch=fetch, away=away)
+    assert got['lot'][0] == [0., 0., 80.] and seen
+    with pytest.raises(ValueError, match='UTM'):
+        site_relief.estimate([[0, 0], [60, 0], [60, 50], [0, 50]], zone=19, fetch=fetch)
+
+
+def test_a_drawing_in_utm_brings_its_lot_and_relief_to_the_same_origin():
+    doc = ezdxf.new(units=6)
+    m, x, y = doc.modelspace(), 262000, 6343000
+    m.add_lwpolyline([(x, y), (x + 60, y), (x + 60, y + 50), (x, y + 50)], close=True, dxfattribs={'layer': 'DESLINDE'})
+    for i in range(-2, 13):
+        m.add_lwpolyline([(x - 20, y + 5 * i), (x + 30, y + 5 * i + 2), (x + 80, y + 5 * i)], dxfattribs={'layer': 'CURVAS', 'elevation': 40 + i})
+    stream = io.StringIO()
+    doc.write(stream)
+    with TestClient(app) as client:
+        lot = client.post('/api/v1/site-design/read', files={'file': ('topo.dxf', stream.getvalue().encode())}).json()['lots'][0]
+    assert lot['away'] == [x, y] and lot['relief'] and all(-60 < px < 120 and -60 < py < 110 for px, py, _ in lot['relief'])
+
+
+def earth(altitude, tag='Polygon'):
+    ring = [(-71.5500, -33.0150), (-71.5494, -33.0150), (-71.5494, -33.0145), (-71.5500, -33.0145), (-71.5500, -33.0150)]
+    at = ' '.join(f'{x},{y},{altitude(y)}' for x, y in ring)
+    body = f'<Polygon><outerBoundaryIs><LinearRing><coordinates>{at}</coordinates></LinearRing></outerBoundaryIs></Polygon>' if tag == 'Polygon' else f'<LineString><coordinates>{at}</coordinates></LineString>'
+    return f'<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Mi terreno</name>{body}</Placemark></Document></kml>'.encode()
+
+
+def test_a_lot_drawn_in_google_earth_brings_its_shape_and_place_and_rarely_its_heights():
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, 'w') as z:
+        z.writestr('doc.kml', earth(lambda y: 0))
+    with TestClient(app) as client:
+        read = lambda name, blob: client.post('/api/v1/site-design/read', files={'file': (name, blob)})
+        for name, blob in (('lote.kml', earth(lambda y: 0)), ('lote.kmz', packed.getvalue()), ('lote.kml', earth(lambda y: 0, 'LineString'))):
+            got = read(name, blob).json()
+            lot = got['lots'][0]
+            assert got['earth'] and got['levels'] == 0 and len(lot['points'][0]) == 2 and lot['layer'] == 'Mi terreno'
+            assert lot['place'] == {'latitude': -33.01475, 'longitude': -71.5497}
+            width, height = np.ptp(np.array(lot['points']), axis=0)
+            assert width == pytest.approx(56.06, abs=.05) and height == pytest.approx(55.46, abs=.05)
+        high = read('gps.kml', earth(lambda y: 40 + (y + 33.0150) * 10000)).json()['lots'][0]
+        assert sorted({p[2] for p in high['points']}) == [40., 45.] and high['relief']
+        assert read('x.kml', b'<!DOCTYPE a [<!ENTITY b "c">]><kml>&b;</kml>').status_code == 422
+        assert read('x.kmz', b'PK no es').status_code == 422
+        assert 'polígono' in read('x.kml', b'<kml></kml>').json()['detail']

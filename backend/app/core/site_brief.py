@@ -6,7 +6,7 @@ not understand stays out and is asked.
 import io
 import re
 
-from app.core import permit_norms, site_lot
+from app.core import permit_norms, site_lot, site_relief
 from app.core.site_lot import NUMBER, flat, number
 from app.core.site_sheet import REGIONS, comma
 
@@ -146,7 +146,31 @@ def with_lot(brief, lot, pick=0):
     for e in rows:
         if e['kind'] == 'calle':
             e.update(width_m=e.get('width_m') or brief.get('street_m'), setback_m=e.get('setback_m') if e.get('setback_m') is not None else brief.get('front_m'))
+    brief = {k: v for k, v in brief.items() if k not in ('relief', 'relief_kind')}  # another lot, another ground
     return {**brief, 'lot': points, 'edges': rows, 'ground': 'vertices' if all(len(p) > 2 for p in points) else 0, 'area_m2': lot.get('area_m2')}
+
+
+SLOPE = re.compile(r'\b(?:pendiente|terreno|suelo|sitio|lote)\b[^.;\n]{0,40}?(\d{1,2}(?:[.,]\d+)?) ?(?:%|por ciento)[^.;\n\d]{0,25}?\b(baja|cae|desciende|bajando|descendiendo|hacia abajo|sube|subiendo|asciende)\b[^.;\n\d]{0,14}?\b(?:al?|hacia(?: el)?) (?:el )?(norte|sur|oriente|este|poniente|oeste|nororiente|noreste|suroriente|sureste|surponiente|suroeste|norponiente|noroeste)\b')
+SAME = {'este': 'oriente', 'oeste': 'poniente', 'noreste': 'nororiente', 'sureste': 'suroriente', 'suroeste': 'surponiente', 'noroeste': 'norponiente'}
+
+
+def slope(text):
+    """An even slope told in words, always as where it goes down. Without a direction it says nothing about the ground."""
+    m = SLOPE.search(flat(text))
+    if not m:
+        return []
+    toward = SAME.get(m[3], m[3])
+    if m[2].startswith(('sub', 'asc')):
+        names = list(site_relief.TOWARD)
+        toward = names[(names.index(toward) + 4) % 8]
+    pct = float(m[1].replace(',', '.'))
+    return [{'key': 'slope', 'label': 'Pendiente', 'value': [pct, toward], 'quote': quote(text, m), 'shown': f'{comma(pct, 1)} %, baja hacia el {toward}'}]
+
+
+def sloped(brief, pct, toward):
+    """The lot of a brief on an even slope, in place of the ground it had."""
+    brief = {k: v for k, v in brief.items() if k not in ('relief', 'relief_kind', 'slope')}
+    return {**brief, 'lot': site_relief.plane(brief['lot'], pct, toward, brief.get('north_deg')), 'ground': 'vertices', 'relief_kind': 'declarado'}
 
 
 def missing(brief):
@@ -165,7 +189,7 @@ def missing(brief):
 
 def clean(brief):
     """Only the keys the calculation takes."""
-    keys = ('lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2')
+    keys = ('lot', 'edges', 'ground', 'region', 'angle_deg', 'limits', 'programme', 'north_deg', 'source', 'density_viv_ha', 'area_m2', 'relief', 'relief_kind')
     return {k: brief[k] for k in keys if brief.get(k) is not None}
 
 
@@ -173,7 +197,7 @@ def read(text, brief=None):
     """Everything a text adds to the brief."""
     if not isinstance(text, str) or len(text) > MAX_TEXT:
         raise ValueError('El texto es demasiado largo. Pega sólo los deslindes, el programa y las normas.')
-    brief, found, warning, lot = dict(brief or {}), facts(text), '', None
+    brief, found, warning, lot = dict(brief or {}), facts(text) + slope(text), '', None
     try:
         lot = site_lot.read(text)
     except ValueError as exc:
@@ -186,6 +210,11 @@ def read(text, brief=None):
     brief = merge(brief, found)
     if lot:
         brief = with_lot(brief, lot)
+    told = next((f['value'] for f in found if f['key'] == 'slope'), brief.get('slope'))
+    if told:  # it waits for the lot when it comes first
+        if lot:
+            lot['shapes'] = [site_relief.plane(s, *told, brief.get('north_deg')) for s in lot['shapes']]
+        brief = sloped(brief, *told) if brief.get('lot') else {**brief, 'slope': told}
     return {'brief': brief, 'found': [f for f in found if f['key'] != 'parking_total'], 'shapes': lot['shapes'] if lot and len(lot['shapes']) > 1 else None, 'notes': lot['notes'] if lot else [], 'warning': warning, 'missing': missing(brief)}
 
 
